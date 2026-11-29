@@ -100,6 +100,16 @@ for p in p2 p3 p4 p5 p6 p7; do [ "$main_area" -ge "$(area $p)" ] || ok=1; done
 check "6 workers：主 pane 面積 >= 任一 worker" $ok
 ! grep -q 'tab.new' "$TMP/log"; check "6 workers：不開新 tab" $?
 grep -q 'terminal.keep --terminal t2 --place down' "$TMP/log" && grep -q 'terminal.keep --terminal t3 --place right' "$TMP/log"; check "6 workers：之後輪流 down／right" $?
+amax=0; amin=999999
+for p in p2 p3 p4 p5 p6 p7; do a=$(area $p); if [ "$a" -gt "$amax" ]; then amax=$a; fi; if [ "$a" -lt "$amin" ]; then amin=$a; fi; done
+[ "$amax" -le $((amin * 2)) ] && r=0 || r=1; check "6 workers：worker 大小平均（最大 <= 最小 x2，實際 ${amax}/${amin}）" $r
+for n in 2 3 4 5; do
+  reset
+  for i in $(seq 1 "$n"); do placew "$i" > /dev/null; done
+  amax=0; amin=999999
+  for i in $(seq 2 $((n + 1))); do a=$(area "p$i"); if [ "$a" -gt "$amax" ]; then amax=$a; fi; if [ "$a" -lt "$amin" ]; then amin=$a; fi; done
+  [ "$amax" -le $((amin * 2)) ] && r=0 || r=1; check "$n workers：worker 大小平均（最大 <= 最小 x2，實際 ${amax}/${amin}）" $r
+done
 
 # 7 個 worker：第 7 個 terminal.keep 不帶 place（新 tab）；不呼叫 tab.new、不重排、回 worker 自己的 pane、focus 還給主 pane
 reset

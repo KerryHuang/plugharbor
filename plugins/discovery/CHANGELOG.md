@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.2.4] - 2026-11-29
+
+起因：同 toolkit 0.43.7（Herdr.app worker 版面不均）。
+- fix：app_layout.py 副本同步 toolkit 0.43.7：worker 改廣度優先對半切，大小平均。
+
 ## [1.2.3] - 2026-11-24
 
 起因：同 toolkit 0.38.0（claude-api 派工路由）。

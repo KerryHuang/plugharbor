@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.43.7] - 2026-11-29
+
+起因：formwright 主 session 派出 5 個 pane worker 後，使用者截圖指出 tab 內 pane 大小嚴重不均（最右下兩格只剩幾個字寬）。
+- fix：Herdr.app 的 worker 版面改廣度優先對半切（2 個上下、4 個 2×2），6 個 worker 時最大格 ≤ 最小格 2 倍；舊版只切最新那格（螺旋），第 6 個只剩右半邊的 1/32。tests/app_layout.sh 補 2～6 個 worker 的平均度檢查。
+
 ## [0.43.6] - 2026-11-29
 
 起因：2026-11-29 formwright 自動駕駛用 `bg.mjs start` 派實作 worker 後就結束回合，worker 01:36 交回，09:00 使用者問進度才發現。文件寫「macOS 等通知」，但桌面通知只給人看，叫不醒主控。
