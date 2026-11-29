@@ -22,7 +22,8 @@ def opt(name):
     return args[args.index(name) + 1]
 if args[0] == "ls":
     tabs = {}
-    for p in st["panes"]:
+    # 實機 app 的 ls 依畫面位置（上到下、左到右）列，不是建立順序
+    for p in sorted(st["panes"], key=lambda p: (p["rect"]["y"], p["rect"]["x"])):
         tabs.setdefault(p.get("tab", "tb1"), []).append(
             {"terminal": p["terminal"], "pane": p["pane"], "name": p.get("name")})
     print(json.dumps({"spaces": [{"tabs": [{"tab": t, "terminals": ts} for t, ts in tabs.items()]}]}))
@@ -89,17 +90,18 @@ grep -q 'do terminal.keep --terminal t1 --place right' "$TMP/log"; check "1 work
 ! grep -Eq 'pane\.close|pane\.move|pane\.swap|tab\.move' "$TMP/log"; check "1 worker：主 pane 未被 close／move／swap" $?
 [ "$(grep -c 'pane.focus --pane p1' "$TMP/log")" -ge 1 ]; check "1 worker：focus 還給主 pane" $?
 
-# 6 個 worker：主 pane 只被切一次，主 pane 面積 >= 任一 worker，其餘切法的目標都不是主 pane
+# 6 個 worker：主 pane 被切兩次（1/2 → 1/4）就停，主 pane 面積 >= 任一 worker
 reset
 for i in 1 2 3 4 5 6; do placew "$i" > /dev/null; done
 splits_main=$(awk '/pane.focus --pane/{t=$NF} /terminal.keep/{if(t=="p1")c++} END{print c+0}' "$TMP/log")
-[ "$splits_main" -eq 1 ]; check "6 workers：主 pane 只被切一次" $?
+[ "$splits_main" -eq 2 ] && r=0 || r=1; check "6 workers：主 pane 只被切兩次" $r
+[ "$(area p1)" -eq 1000 ] && r=0 || r=1; check "6 workers：主 pane 剩整個畫面的 1/4" $r
 main_area=$(area p1)
 ok=0
 for p in p2 p3 p4 p5 p6 p7; do [ "$main_area" -ge "$(area $p)" ] || ok=1; done
 check "6 workers：主 pane 面積 >= 任一 worker" $ok
 ! grep -q 'tab.new' "$TMP/log"; check "6 workers：不開新 tab" $?
-grep -q 'terminal.keep --terminal t2 --place down' "$TMP/log" && grep -q 'terminal.keep --terminal t3 --place right' "$TMP/log"; check "6 workers：之後輪流 down／right" $?
+grep -q 'terminal.keep --terminal t2 --place down' "$TMP/log" && grep -q 'terminal.keep --terminal t3 --place down' "$TMP/log"; check "6 workers：第 2 個切 W1 下方、第 3 個切主 pane 下方" $?
 amax=0; amin=999999
 for p in p2 p3 p4 p5 p6 p7; do a=$(area $p); if [ "$a" -gt "$amax" ]; then amax=$a; fi; if [ "$a" -lt "$amin" ]; then amin=$a; fi; done
 [ "$amax" -le $((amin * 2)) ] && r=0 || r=1; check "6 workers：worker 大小平均（最大 <= 最小 x2，實際 ${amax}/${amin}）" $r
@@ -109,6 +111,7 @@ for n in 2 3 4 5; do
   amax=0; amin=999999
   for i in $(seq 2 $((n + 1))); do a=$(area "p$i"); if [ "$a" -gt "$amax" ]; then amax=$a; fi; if [ "$a" -lt "$amin" ]; then amin=$a; fi; done
   [ "$amax" -le $((amin * 2)) ] && r=0 || r=1; check "$n workers：worker 大小平均（最大 <= 最小 x2，實際 ${amax}/${amin}）" $r
+  [ "$(area p1)" -ge 1000 ] && [ "$(area p1)" -ge "$amax" ] && r=0 || r=1; check "$n workers：主 pane >= 1/4 且 >= 任一 worker" $r
 done
 
 # 7 個 worker：第 7 個 terminal.keep 不帶 place（新 tab）；不呼叫 tab.new、不重排、回 worker 自己的 pane、focus 還給主 pane

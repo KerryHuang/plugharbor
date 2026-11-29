@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.43.9] - 2026-11-29
+
+起因：0.43.7 實機開 2～6 個 worker 驗收，4 個起切錯格；使用者另要求主 pane 也可縮，最小 1/4。
+- fix：app 的 ls 依畫面位置列 terminal、不是建立順序，worker 改照 hc 位址流水號排序；stub 的 ls 也改按位置列以重現。
+- fix：版型改為主 pane 最小 1/4：1～2 個主 pane 1/2，3 個 2×2，4～6 個把 W1～W3 依序往右對半切；6 個時 worker 各 1/8（舊版 1/16）。
+
 ## [0.43.8] - 2026-11-29
 
 起因：本機（macOS）跑 hook 測試時 `test_memory_context.py` 3 項一直失敗，CI（Linux）是綠的。查出 macOS 暫存目錄 `/var/folders/...` 是 symlink，hook 用未解析的 cwd 算 slug，Claude 的 slug 卻是真實路徑（`/private/var/...`），所以找不到索引、靜默不注入。

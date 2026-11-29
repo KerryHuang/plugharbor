@@ -7,12 +7,12 @@
   app 的格子在 hc kill 後自動消失，不需重排，所以沒有 relayout。
 
 版型（Ruling F，spike 筆記第 6 項：app 沒有指定比例的指令，只能對半切）：
-  第 1 個 worker 從主 pane 往右切；之後在右半邊按廣度優先對半切：第 k 個（k≥2，2^m < k ≤ 2^(m+1)）
-  切第 k−2^m 個 worker，m 偶數 down、奇數 right（2 個上下、4 個 2×2、6 個最大格 ≤ 最小格 2 倍）；
-  舊版只切最新那格（螺旋），第 6 個只剩右半邊的 1/32。主 pane 之後不再被切，所以始終 ≥ 任一 worker。
+  照 PLAN 對半切，主 pane 最小留整個畫面的 1/4、且始終 ≥ 任一 worker：
+  1 個左右各半；2 個主 pane 1/2、右側上下；3 個 2×2；4～6 個把 W1、W2、W3 依序往右對半切成 1/8。
+  舊版只切最新那格（螺旋），第 6 個只剩右半邊的 1/32。
   worker 中途關掉會讓剩下的格子與序號對不上，之後的新 worker 不保證平均（app 不給 pane 尺寸，無從校正）。第 7 個起 `terminal.keep --terminal <t>` 不帶 place
   （官方說明：不帶 place 即開新 tab，tab 內只有 worker），不重排。
-  worker 數 = 主 pane 所在 tab 內主 pane 以外的終端數。
+  worker 數 = 主 pane 所在 tab 內主 pane 以外的終端數；序號照 hc 位址的流水號排（app 的 ls 依畫面位置列，不是建立順序）。
   MAX_WORKERS 與 herdr_layout.py 相同（TUI 版為 6）；該檔 import 會執行 stream 設定，故複製常數。
 
 放置做法是 spike 的 D：呼叫端先 `hc run --bg` 得到 hc 位址，這裡 `pane.focus` 到被切的 pane，
@@ -37,6 +37,8 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8")
 
 MAX_WORKERS = 6  # 同 herdr_layout.py
+# 第 n+1 個 worker 切哪格（None＝主 pane，數字＝第幾個 worker，0 起算）、往哪切
+PLAN = [(None, "right"), (0, "down"), (None, "down"), (0, "right"), (1, "right"), (2, "right")]
 KEEP_RETRIES = 10  # 實機：spawn 後立刻 keep 會回 no running terminal
 
 
@@ -121,6 +123,15 @@ def locked():
                 msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
+def created_order(address):
+    """hc 位址（t10g、msi/t2v）末段是 36 進位流水號，越大越晚建立；認不得的排最後。
+    app 的 ls 依畫面位置列 terminal，不是建立順序，所以要自己排。"""
+    try:
+        return int(str(address).rsplit("/", 1)[-1].lstrip("t"), 36)
+    except ValueError:
+        return float("inf")
+
+
 def restore_focus(main):
     try:
         app("do", "pane.focus", "--pane", main)
@@ -142,19 +153,16 @@ def place(main, terminal):
         terms = terminals_of_tab(app("ls"), main)
         if terms is None:
             raise LayoutError(f"ls 找不到主 pane {main}")
-        workers = [t for t in terms if t.get("pane") != main and t.get("terminal") != terminal]
+        workers = sorted((t for t in terms if t.get("pane") != main and t.get("terminal") != terminal),
+                         key=lambda t: created_order(t.get("terminal")))
         n = len(workers)
         try:
             if n >= MAX_WORKERS:
                 # 不帶 --place：開新 tab，tab 內只有這個 worker
                 kept = keep("--terminal", terminal)
             else:
-                if n == 0:
-                    target, direction = main, "right"
-                else:
-                    m = n.bit_length() - 1  # 新 worker 是第 n+1 個：2^m < n+1 ≤ 2^(m+1)
-                    target = workers[n - (1 << m)].get("pane")
-                    direction = "right" if m % 2 else "down"
+                idx, direction = PLAN[n]
+                target = main if idx is None else workers[idx].get("pane")
                 focus_pane(target)
                 kept = keep("--terminal", terminal, "--place", direction)
         finally:
