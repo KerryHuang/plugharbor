@@ -23,7 +23,7 @@ def slug(path):
 
 def find_index(cwd, home):
     base = os.path.join(home, ".claude", "projects")
-    cur = os.path.abspath(cwd)
+    cur = os.path.realpath(cwd)  # Claude 的 slug 用真實路徑；macOS 的 /var、/tmp 是 symlink
     while True:
         f = os.path.join(base, slug(cur), "memory", "MEMORY.md")
         if os.path.isfile(f):

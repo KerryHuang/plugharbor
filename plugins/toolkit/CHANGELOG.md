@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.43.8] - 2026-11-29
+
+起因：本機（macOS）跑 hook 測試時 `test_memory_context.py` 3 項一直失敗，CI（Linux）是綠的。查出 macOS 暫存目錄 `/var/folders/...` 是 symlink，hook 用未解析的 cwd 算 slug，Claude 的 slug 卻是真實路徑（`/private/var/...`），所以找不到索引、靜默不注入。
+- fix：`hooks/memory-context.py` 與 `pi/memory.ts` 找 auto-memory 索引前先解析 symlink（realpath），codex／agy／pi 從 symlink 路徑開 session 也讀得到索引；pi 版路徑不存在時退回 `resolve`。
+
 ## [0.43.7] - 2026-11-29
 
 起因：formwright 主 session 派出 5 個 pane worker 後，使用者截圖指出 tab 內 pane 大小嚴重不均（最右下兩格只剩幾個字寬）。

@@ -3,7 +3,7 @@
  * 規則同 hooks/memory-context.py：從 cwd 往上找 ~/.claude/projects/<slug>/memory/MEMORY.md
  * （slug＝絕對路徑的非英數字元換成 `-`），取前 200 行寫進 system prompt 區段。找不到就不加。
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -11,7 +11,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const MAX_LINES = 200;
 
 export function findIndex(cwd: string, home = homedir()): string | undefined {
-  let cur = resolve(cwd);
+  // Claude 的 slug 用真實路徑；macOS 的 /var、/tmp 是 symlink，不解析會找不到
+  let cur: string;
+  try { cur = realpathSync(cwd); } catch { cur = resolve(cwd); }
   for (;;) {
     const f = join(home, ".claude", "projects", cur.replace(/[^A-Za-z0-9]/g, "-"), "memory", "MEMORY.md");
     if (existsSync(f)) return f;
