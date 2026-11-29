@@ -94,7 +94,7 @@ argument-hint: "[對象] <任務>"
 - 「不要刪暫存資料夾，把要清的路徑列在結果檔」。
 - 授權範圍：寫明可以改哪個 repo、哪些路徑，其他 repo 一律不動；prompt 沒寫明可以 push、發版的，就不 push、不發版。
 - 並行多個 worker 時，各自的結果檔與工作區分開，並寫明「另一個 worker 正在寫 X，不要碰」。並行上限預設 4（背景 worker 以同一個 `--ws` 上層目錄計），遇到額度錯誤或逾時就降。
-- **不輪詢**。Claude worker 用 SendMessage 回報；其他 CLI 用阻塞等待（`mux.py send --wait`）或完工通知。背景 worker 在 macOS 等通知、用 `bg.mjs status` 看一次；其他平台用 `bg.mjs wait` 阻塞等結束。
+- **不輪詢**。pane／分割的 Claude worker 用 SendMessage 回報；其他 CLI 用阻塞等待（`mux.py send --wait`）。背景 worker 不分平台：呼叫者是 agent 時，`start` 後**立刻**用背景執行掛 `bg.mjs wait --ws <工作目錄> --timeout <start 的 timeout＋300>`（`start` 最後一行印出完整指令；沒有背景執行的主控如 pi 改前景跑、工具逾時設得更長）；桌面通知只給人看，叫不醒主控。
 - **完成的唯一證據是結果檔存在**。
 
 ## 6. herdr／Herdr.app 步驟

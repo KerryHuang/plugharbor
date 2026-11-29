@@ -73,7 +73,8 @@ node "${CLAUDE_SKILL_DIR}/scripts/bg.mjs" wait --ws <工作目錄> [--timeout <�
   - 不傳推送用 token：`GH_TOKEN`、`GITHUB_TOKEN`、`GH_ENTERPRISE_TOKEN`、`GITHUB_ENTERPRISE_TOKEN`、`GITLAB_TOKEN`、`GLAB_TOKEN`。確定要傳就設 `AGENT_DISPATCH_KEEP_ENV=名1,名2`。
   - 用 `GIT_CONFIG_COUNT`／`KEY`／`VALUE` 設 `protocol.allow=never`（含 file、git、ssh、http、https、ext 各自的 `protocol.<名>.allow`）：git 的 push 與 fetch 都會失敗，remote 明設 `pushurl` 也一樣。worker 需要 fetch 的工作不要用背景 worker。
   - 擋不住的：worker 自己清掉這些環境變數，或繞過 git 推送（如 `gh` 用 keychain 裡的登入、`curl` 打 API）。需要硬隔離就改用容器或另一個帳號。
-- macOS 會跳桌面通知。其他平台沒有通知，主控用 `bg.mjs wait` 阻塞等結束。
+- 等結束（不分平台）：呼叫者是 agent 時，`start` 後**立刻**用背景執行掛 `wait --ws <工作目錄> --timeout <start 的 timeout＋300>`，指令結束才叫得醒主控（沒有背景執行的主控如 pi 改前景跑、工具逾時設得更長，不結束回合）；`start` 最後一行印出帶好路徑與秒數的指令。`--timeout` 是每個候選各算一次，改派後可能超過：`wait` exit 124（印出 `state: timeout`）就跑 `status`，仍是 running 就重掛。換 session 接回時，對還在 running 的工作目錄重掛。
+- macOS 另跳桌面通知，只給人看，不是主控的訊號。
 - 收工：
   1. 使用者審 `wt/` 的改動（或照專案授權的審查與閘門）。
   2. 由主控合併。

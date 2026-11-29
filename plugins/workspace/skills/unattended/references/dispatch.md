@@ -40,13 +40,14 @@ SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 
    - `done`：讀 `result.md`。寫的是「待決」或「未完成」（worker 遇到決策就停）時不送審：照 SKILL.md 第 4 節判斷是停下條件還是主控裁決（記成待確認），補上決定後用 `--continue` 續派。真的完成才進審查；worker 的 commit 已在單元分支上，沒有東西要另外合併回來。
    - `quota`：候選都用完了；照 `退回訂閱：額度用完` 改派 Agent subagent。worktree 可能有半成品，prompt 加一句「worktree 可能留有前一位沒做完的改動，先看 git status 與 git log」，並附上一輪 `result.md` 路徑與目前 SHA。
    - `failed`：看 `tail`；同一段失敗兩次就換人診斷。
+   - `timeout`（exit 124，改派後總時間可能超過）：跑 `status`，`running` 就重掛 `wait`，其他照上面判讀。
 4. 修正輪（第 4 步「交回原實作者」）：
 
    ```bash
    node "$BG" start --continue <帳本資料夾>/bg/<段>-r1 --name <段>-r2 --ws <帳本資料夾>/bg/<段>-r2 <修正 prompt 檔>
    ```
 
-   上一輪是 claude 系就接續同一個 session（`status.json` 的 `resumed: true`）；改派到別家或 session 不見時是新 session，所以修正 prompt 照第 4 步自足：審查發現、通過條件、目前 SHA、上一輪 `result.md` 路徑。
+   `start` 後一樣照第 2 步掛 `wait`（秒數照 `start` 最後一行）；`--timeout` 不沿用上一輪，要長就重帶。上一輪是 claude 系就接續同一個 session（`status.json` 的 `resumed: true`）；改派到別家或 session 不見時是新 session，所以修正 prompt 照第 4 步自足：審查發現、通過條件、目前 SHA、上一輪 `result.md` 路徑。
 
 帳本每個 worker 記一行：ws 路徑、單元 worktree、輪次。context 壓縮或換 session 接回時，先對帳本裡還沒收尾的每個 ws 跑 `node "$BG" status --ws <ws>`：`running` 就重掛第 2 步的 `wait`、不重派、不動那個 worktree；其他照第 3 步判讀。還有 running 的背景 worker 時不 self-rotate（`references/autopilot.md`「換新」的前提）。
 

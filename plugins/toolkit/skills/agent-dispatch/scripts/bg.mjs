@@ -5,7 +5,7 @@
 //   node bg.mjs start (--repo <r> | --worktree <既有 worktree>) --name <n> (--to <cli> | --type <類型>) [--model <m>] [--effort <e>] [--agent <plugin>:<agent>] [--timeout <秒>] --ws <dir> [--state <檔>] [--mesh <檔>] <prompt 檔>
 //   node bg.mjs start --continue <上一輪 ws> --name <n> --ws <dir> [--model] [--effort] <prompt 檔>   修正輪：同一個 worktree、沿用上一輪的模型與等級；claude 系接續上一輪 session
 //   node bg.mjs status --ws <dir>        只讀狀態，不等待
-//   node bg.mjs wait --ws <dir> [--timeout <秒>]   阻塞到狀態不再是 running（沒有完工通知的平台用）
+//   node bg.mjs wait --ws <dir> [--timeout <秒>]   阻塞到狀態不再是 running（agent 主控 start 後用背景執行掛著，不分平台）
 //   node bg.mjs ghostty-split --cwd <dir> "<指令>"   印出新分割的 id（macOS、在 Ghostty 裡）
 //   node bg.mjs ghostty-close <id>
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync, statSync } from 'node:fs'
@@ -146,7 +146,7 @@ ${body}
     const line = routeLine(list[0], reason)
     writeJson(join(ws, 'job.json'), { name, to: cli ?? null, type: cli ? null : type, candidates: list, reason, timeout, worktree, resultFile, statusFile, stateFile, prompt, resumeSession, resumeAgentApplied, agent: agent ?? null })
     writeJson(statusFile, { state: 'running', pid: process.pid, cli: list[0].cli, model: list[0].model, effort: list[0].effort, line, startedAt: new Date().toISOString() })
-    return { ws, worktree, statusFile, resultFile, line }
+    return { ws, worktree, statusFile, resultFile, line, timeout }
   }, lockWaitMs)
 }
 
@@ -304,6 +304,8 @@ function cli(argv) {
       const j = start({ ...o, timeout: o.timeout ? Number(o.timeout) : undefined, promptFile: file })
       console.log(j.line)  // 第一行固定「交給 <cli>（<模型>／<等級>），理由：…」；改派後的實際對象看 status 的 line
       console.log(`已啟動背景 worker ${o.name}：worktree ${j.worktree}；狀態 ${j.statusFile}；結果 ${j.resultFile}`)
+      // 最後一行固定是下一步：agent 主控只會被自己背景指令的結束叫醒，只 start 不 wait 就沒人接結果
+      console.log(`下一步：用背景執行跑 node "${self}" wait --ws "${j.ws}" --timeout ${j.timeout + 300}`)
       return 0
     } catch (e) { console.error(e.message); return e.code === 'NO_CANDIDATE' ? 75 : 1 }
   }

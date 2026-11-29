@@ -347,7 +347,7 @@ test('meshAvailable：只排除第 2 層明確沒過的；結果裡沒有的（�
 
 // ── ask.mjs：改派與長結果 ──
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, renameSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, renameSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { summarize, fmt } from './scripts/ask.mjs'
 
@@ -744,6 +744,19 @@ test('start：狀態檔立刻記監督程序的 pid，不是 start 自己的', a
   } finally {
     process.env.PATH = old
     oldN === undefined ? delete process.env.AGENT_DISPATCH_NO_NOTIFY : (process.env.AGENT_DISPATCH_NO_NOTIFY = oldN)
+  }
+})
+
+test('start 指令：最後一行印下一步的 wait 指令，帶絕對路徑的 ws 與 timeout＋300', async () => {
+  const bg = fileURLToPath(new URL('./scripts/bg.mjs', import.meta.url))
+  const env = { ...process.env, PATH: driverShim() + delimiter + process.env.PATH, AGENT_DISPATCH_NO_NOTIFY: '1' }
+  for (const [extra, expected] of [[[], 3900], [['--timeout', '600'], 900]]) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'ad hint ')))
+    const r = spawnSync(process.execPath, [bg, 'start', '--repo', tmpRepo(), '--name', 'h', '--to', 'claude', ...extra,
+      '--ws', 'h', '--state', join(root, 'state.json'), promptStub()], { cwd: root, encoding: 'utf8', env })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(r.stdout.trimEnd().split('\n').at(-1), `下一步：用背景執行跑 node "${bg}" wait --ws "${join(root, 'h')}" --timeout ${expected}`)
+    assert.equal((await wait(join(root, 'h'), { timeoutMs: 20000, intervalMs: 100 })).state, 'done')
   }
 })
 

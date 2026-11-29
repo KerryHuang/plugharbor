@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.2.4] - 2026-11-29
+
+起因：同 toolkit 0.43.6——自動駕駛派背景 worker 後沒掛 `wait`，空轉約 7.5 小時；接手的 session 沒讀 dispatch.md。
+- fix(unattended)：派實作步驟寫明派背景 worker 前必讀 dispatch.md、`start` 後立刻背景掛 `wait`；接回時對未收尾的 worker 重掛；dispatch.md 補修正輪掛 `wait` 與 `wait` 逾時的判讀。
+
 ## [2.2.3] - 2026-11-28
 
 起因：同 toolkit 0.43.2（API 帳單三天用掉 $200，背景 worker 的 standard 路由是 API 優先）。

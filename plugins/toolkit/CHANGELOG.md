@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.43.6] - 2026-11-29
+
+起因：2026-11-29 formwright 自動駕駛用 `bg.mjs start` 派實作 worker 後就結束回合，worker 01:36 交回，09:00 使用者問進度才發現。文件寫「macOS 等通知」，但桌面通知只給人看，叫不醒主控。
+- fix(agent-dispatch)：背景 worker 不分平台，agent 呼叫者 `start` 後立刻背景掛 `wait --timeout <timeout＋300>`；exit 124 的處理一併寫明。
+- fix(bg.mjs)：`start` 成功時最後一行印出帶好 `--ws` 與 `--timeout` 的下一步 `wait` 指令（附測試）。
+
 ## [0.43.5] - 2026-11-28
 
 起因：retrospective 驗收 M-20261113-01 判定未生效（`docs/retrospective/20261128-language-guard-blind-spots/report.md`）。2026-11-26 formwright 自動駕駛 session 在 context 壓縮後整段英文回報送達使用者，使用者回「說中文」；佇列沒收到這筆。
