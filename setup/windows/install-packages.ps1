@@ -13,7 +13,8 @@ foreach ($layer in $layers) {
         $id = ($line -split '\s+')[0]
         winget list --id $id -e --accept-source-agreements *> $null
         if ($LASTEXITCODE -eq 0) { Write-Host "SKIP: $id"; continue }
-        winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+        # 指定 winget 來源：msstore 憑證錯誤（0x8a15005e）時不指定會因「多個來源」拒裝
+        winget install --id $id -e --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
         if ($LASTEXITCODE -eq 0) { Write-Host "OK: $id" } else { Write-Host "FAIL: $id ($LASTEXITCODE)"; $failed += $id }
     }
 }
