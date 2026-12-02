@@ -39,6 +39,8 @@ INSPECT_LIMIT = 2000
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 DELIVERABLE_EXT = {".pptx", ".docx", ".xlsx", ".pdf", ".key", ".mp4", ".mov", ".wav", ".flac", ".m4a"}
 SCRIPT = os.path.abspath(__file__)
+# 提示裡的指令用實際跑 hook 的直譯器：Windows 的 python3 常是 Store 假執行檔
+PY = shlex.quote(sys.executable or "python3")
 
 
 def home():
@@ -310,7 +312,7 @@ def propose_text(cands, root):
     lines += [describe(c) for c in shown]
     lines.append(
         "處理完使用者第一個請求、回合收尾前，" + ASK_RULES +
-        f"沒勾的與使用者略過的跑 `python3 {shlex.quote(SCRIPT)} keep --root {shlex.quote(root)} \"<路徑>\"…`（7 天內不再列）；"
+        f"沒勾的與使用者略過的跑 `{PY} {shlex.quote(SCRIPT)} keep --root {shlex.quote(root)} \"<路徑>\"…`（7 天內不再列）；"
         "全刪了也要跑一次不帶路徑的 keep，記下今天已問過。")
     if rest:
         lines.append(f"其餘 {len(rest)} 個（共 {human(sum(c['size'] for c in rest))}）下次再問。")
@@ -372,7 +374,7 @@ def on_post_tool(p):
         return None
     return ("[toolkit] 新暫存已記到本 session：" + "、".join(f"`{u}`" for u in marked) +
             "。期限預設 7 天（從最後使用起算）。你依任務自己判斷、不必問使用者，用一行補上用途與期限："
-            f"`python3 {shlex.quote(SCRIPT)} mark \"<資料夾>\" --purpose \"<一句話>\" --ttl 7d`"
+            f"`{PY} {shlex.quote(SCRIPT)} mark \"<資料夾>\" --purpose \"<一句話>\" --ttl 7d`"
             "（`--ttl` 擇一填 1d、7d、handoff；交接檔用 handoff）。")
 
 
@@ -414,9 +416,9 @@ def on_session_start(p):
         parts.append(
             f"[toolkit] {reason}：處理完使用者第一個請求（與上面的暫存提議）後，用一題 AskUserQuestion 問要不要跑全區暫存掃描"
             "（掃各專案的 .tmp／.superpowers，可能要數十秒，只讀不刪）。同意就跑 "
-            f"`python3 {shlex.quote(SCRIPT)} sweep`，照輸出依大小問前 4 個，" + ASK_RULES +
-            f"沒勾的跑 `python3 {shlex.quote(SCRIPT)} keep \"<路徑>\"…`。"
-            f"婉拒就跑 `python3 {shlex.quote(SCRIPT)} sweep --skip`（7 天後再提）。")
+            f"`{PY} {shlex.quote(SCRIPT)} sweep`，照輸出依大小問前 4 個，" + ASK_RULES +
+            f"沒勾的跑 `{PY} {shlex.quote(SCRIPT)} keep \"<路徑>\"…`。"
+            f"婉拒就跑 `{PY} {shlex.quote(SCRIPT)} sweep --skip`（7 天後再提）。")
     return "\n\n".join(parts) or None
 
 
@@ -556,6 +558,9 @@ def cmd_sweep(a):
 
 
 def main(argv):
+    # Windows 中文版 console 預設 cp950，輸出的 ⚠️ 會讓 print 崩潰
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="scratch-ledger.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("mark")

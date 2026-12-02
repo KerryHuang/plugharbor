@@ -3,6 +3,7 @@ import datetime
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -55,7 +56,7 @@ class Base(unittest.TestCase):
         return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
 
     def cli(self, *args, cwd=None):
-        p = subprocess.run([sys.executable, str(HOOK), *args], capture_output=True, text=True,
+        p = subprocess.run([sys.executable, str(HOOK), *args], capture_output=True, text=True, encoding="utf-8",
                            env=self.env, cwd=cwd or self.root)
         return p.returncode, p.stdout, p.stderr
 
@@ -97,17 +98,18 @@ class Base(unittest.TestCase):
 
 class Units(Base):
     def test_unit_of(self):
-        self.assertEqual(sl.unit_of("/p/.tmp/a/b.txt"), "/p/.tmp/a")
+        A = os.path.abspath  # Windows 上絕對路徑會補磁碟機代號
+        self.assertEqual(sl.unit_of("/p/.tmp/a/b.txt"), A("/p/.tmp/a"))
         self.assertIsNone(sl.unit_of("/p/.tmp/x.txt"))
         self.assertIsNone(sl.unit_of("/p/.tmp"))
         self.assertIsNone(sl.unit_of("/p/src/a.py"))
-        self.assertEqual(sl.unit_of("/p/.superpowers/brainstorm/1/x"), "/p/.superpowers/brainstorm")
+        self.assertEqual(sl.unit_of("/p/.superpowers/brainstorm/1/x"), A("/p/.superpowers/brainstorm"))
         d = self.unit("20261119-x")
         self.assertEqual(sl.unit_of(str(d)), str(d))
 
     def test_bash_units(self):
         got = sl.bash_units("cat .tmp/a/x.txt && ls '../q/.tmp/b/c' > /dev/null; echo hi", "/w/p")
-        self.assertEqual(got, ["/w/p/.tmp/a", "/w/q/.tmp/b"])
+        self.assertEqual(got, [os.path.abspath("/w/p/.tmp/a"), os.path.abspath("/w/q/.tmp/b")])
 
     def test_fold_skips_bad_lines(self):
         (self.state / "ledger.jsonl").write_text(
@@ -356,6 +358,21 @@ class Sweep(Base):
         state["swept"] = iso_days_ago(1)
         (self.state / "state.json").write_text(json.dumps(state), encoding="utf-8")
         self.assertIn("12", self.start())
+
+    def test_sweep_survives_legacy_console_encoding(self):
+        # Windows 中文版 console 預設 cp950，輸出含 ⚠️ 時 print 會丟 UnicodeEncodeError
+        age(self.unit("deck", files=("成品.pptx",)), 15)
+        p = subprocess.run([sys.executable, str(HOOK), "sweep", "--root", str(self.projects)], capture_output=True,
+                           env={**self.env, "PYTHONIOENCODING": "cp950", "PYTHONUTF8": "0"}, cwd=self.root)
+        self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        self.assertIn("⚠️", p.stdout.decode("utf-8"))
+
+    def test_injected_commands_use_running_interpreter(self):
+        # Windows 的 python3 常是 Store 假執行檔，提示裡的指令要用實際跑 hook 的直譯器
+        (self.state / "state.json").unlink()
+        ctx = self.start()
+        self.assertNotIn("`python3 ", ctx)
+        self.assertIn(shlex.quote(sys.executable), ctx)
 
     def classify(self):
         rc, out, err = self.cli("sweep", "--json", "--root", str(self.projects))

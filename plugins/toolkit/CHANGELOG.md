@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.44.1] - 2026-12-02
+
+起因：Windows 上照 scratch-ledger 開場提示跑全區暫存掃描，`python3` 是 Microsoft Store 假執行檔（exit 49）；改用 `python` 後輸出含 ⚠️ 又在 cp950 console 丟 UnicodeEncodeError。
+- fix(scratch-ledger)：注入提示裡的指令改用實際跑 hook 的直譯器（`sys.executable`），不寫死 `python3`。
+- fix(scratch-ledger)：CLI 子命令的 stdout／stderr 固定 UTF-8。
+- test(scratch-ledger)：補兩項重現測試；CLI helper 以 UTF-8 解碼；`unit_of`／`bash_units` 的期望路徑改用 `os.path.abspath`，Windows 上不再誤報。
+
 ## [0.44.0] - 2026-12-02
 
 起因：使用者 CLAUDE.md 要求工具呼叫說明也用繁中，`reply-language-guard` 只看回覆文字。掃近期 transcript，163 筆帶 description 的工具呼叫中有 10 筆是整句英文（同一 session 的 PowerShell 與 Bash），都沒被擋。
