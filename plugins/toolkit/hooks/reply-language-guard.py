@@ -5,6 +5,9 @@
 漂移多在工具呼叫之間的進度短句（2026-11-12）。
 判斷：去掉程式碼、inline code、URL、路徑後，有 3 個以上英文單字、且沒有任何 CJK 字的文字段就算英文段。
 使用者最後一則提問不是 CJK 為主就不管；只掃最後一個回合起點（含 meta 列開啟的回合）之後的回覆。stop_hook_active 代表已擋過一次，放行避免迴圈。fail-open。
+
+PreToolUse（Bash、PowerShell）：工具呼叫的 description 是使用者看得到的進度說明，同一套判斷，英文就 deny 要求改寫再送。
+每次工具呼叫都會跑，只讀尾段 1MB、只解析 user 列；找不到提問就放行，不掃全檔。
 """
 import json
 import os
@@ -76,10 +79,47 @@ def english_block(text):
     return not CJK.search(text) and len(WORD.findall(text)) >= 3
 
 
+def last_prompt_in_tail(path, tail_bytes=1024 * 1024):
+    with open(path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        f.seek(max(0, f.tell() - tail_bytes))
+        lines = f.read().decode("utf-8", "replace").splitlines()
+    for line in reversed(lines):
+        if '"type":"user"' not in line and '"type": "user"' not in line:
+            continue
+        try:
+            text = prompt_text(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+        if text is not None:
+            return text
+    return None
+
+
+def check_description(payload):
+    """起因：2026-11 一個 session 有 10 筆 PowerShell／Bash description 是整句英文，Stop 只看回覆文字擋不到。"""
+    desc = (payload.get("tool_input") or {}).get("description")
+    path = payload.get("transcript_path")
+    if not isinstance(desc, str) or not english_block(desc) or not path or not os.path.exists(path):
+        return
+    prompt = last_prompt_in_tail(path)
+    if prompt is None or not is_cjk_prompt(prompt):
+        return
+    reason = (f"工具呼叫的 description 用了英文（「{desc.strip()[:80]}」），使用者用中文提問。"
+              "description 是使用者看得到的進度說明，語言照使用者的 CLAUDE.md：改用使用者的語言重寫 description 再送一次。")
+    sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}},
+        ensure_ascii=False).encode("utf-8"))
+
+
 def main():
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
-    except json.JSONDecodeError:
+        # Windows 預設編碼不是 UTF-8：payload 有中文時 sys.stdin.read() 會解碼失敗、整支靜默放行
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return
+    if payload.get("hook_event_name") == "PreToolUse":
+        check_description(payload)
         return
     path = payload.get("transcript_path")
     if payload.get("stop_hook_active") or not path or not os.path.exists(path):

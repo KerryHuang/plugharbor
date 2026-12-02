@@ -133,5 +133,52 @@ class ReplyLanguageGuard(unittest.TestCase):
         self.assertTrue(any("reply-language-guard.py" in c for c in cmds), cfg)
 
 
+class ToolDescriptionLanguage(unittest.TestCase):
+    """PreToolUse：Bash／PowerShell 的 description 是使用者看得到的進度說明，英文就 deny。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.transcript = Path(self._tmp.name) / "t.jsonl"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_hook(self, rows, desc, tool="Bash", command="ls"):
+        self.transcript.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "transcript_path": str(self.transcript),
+                   "tool_input": {"command": command, "description": desc}}
+        p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                           capture_output=True, timeout=10)
+        self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        return p.stdout.decode("utf-8").strip()
+
+    def test_english_description_after_chinese_prompt_denies(self):
+        # 2026-11 一個 session 有 10 筆整句英文的 PowerShell／Bash description
+        out = json.loads(self.run_hook([user("幫我設定 sshd"), tool_result()],
+                                       "Read sshd setup log and verify service", tool="PowerShell"))
+        hso = out["hookSpecificOutput"]
+        self.assertEqual(hso["permissionDecision"], "deny")
+        self.assertIn("Read sshd setup log", hso["permissionDecisionReason"])
+
+    def test_chinese_payload_decodes(self):
+        # command 含中文時，Windows 預設編碼讀 stdin 會解碼失敗而靜默放行
+        out = self.run_hook([user("幫我建置")], "Copy legacy folder to build dir", command="cp 執行 .build/")
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_chinese_description_passes(self):
+        self.assertEqual(self.run_hook([user("幫我建置")], "以 MSBuild 建置 Stat.sln"), "")
+
+    def test_short_command_like_description_passes(self):
+        self.assertEqual(self.run_hook([user("幫我看狀態")], "git status"), "")
+
+    def test_english_prompt_passes(self):
+        self.assertEqual(self.run_hook([user("check the build")], "Run the build script now"), "")
+
+    def test_registered_for_bash_and_powershell(self):
+        cfg = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+        matchers = [m["matcher"] for m in cfg if any("reply-language-guard.py" in h["command"] for h in m["hooks"])]
+        self.assertEqual(matchers, ["Bash|PowerShell"])
+
+
 if __name__ == "__main__":
     unittest.main()

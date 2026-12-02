@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.44.0] - 2026-12-02
+
+起因：使用者 CLAUDE.md 要求工具呼叫說明也用繁中，`reply-language-guard` 只看回覆文字。掃近期 transcript，163 筆帶 description 的工具呼叫中有 10 筆是整句英文（同一 session 的 PowerShell 與 Bash），都沒被擋。
+- feat(reply-language-guard)：加掛 PreToolUse `Bash|PowerShell`。使用者最後一則提問以 CJK 為主、description 卻是英文段（同 Stop 的判斷）就 deny，要求用使用者的語言改寫再送。每次工具呼叫都會跑，只讀 transcript 尾段 1MB、只解析 user 列，找不到提問就放行。
+- fix(reply-language-guard)：stdin 改以 UTF-8 解碼。Windows 預設編碼下 payload 含中文時原本解碼失敗、整支靜默放行。
+
 ## [0.43.9] - 2026-11-29
 
 起因：0.43.7 實機開 2～6 個 worker 驗收，4 個起切錯格；使用者另要求主 pane 也可縮，最小 1/4。
