@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.2.8] - 2026-12-03
+
+起因：Windows 開了開發人員模式（能建 symlink）後重跑完整測試，原本因不能建 symlink 而跳過的 case 照跑，冒出被 skip 蓋住的失敗。
+- test(project-setup)：`test_symlink_elsewhere_skipped` 改比對解析後的實際路徑；Windows 的 `os.readlink` 對絕對路徑連結會帶 `\\?\` 前綴。產品只拿相對路徑的連結做比對，實測跑兩次都能認出自己建的連結，不受影響。
+- test(setup)：`setup/tests/install-project.sh` 全域 export `MSYS=winsymlinks:nativestrict`，讓測試自己建夾具時也建真 symlink（Git Bash 預設的 `ln -s` 遇到目標不存在會直接失敗）。
+
 ## [2.2.7] - 2026-12-03
 
 起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗。根因：不能建 symlink、NTFS 沒有可執行位元、git 回正斜線路徑、沒有 AF_UNIX。

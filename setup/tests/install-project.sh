@@ -20,6 +20,8 @@ URL="https://github.com/KerryHuang/plugharbor.git"
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 # 這台能不能建 symlink（Windows 沒開開發人員模式就不能）：不能時 install-project 走複製退路
 CAN_LINK=0; mkdir -p "$TMP/lt"; MSYS=winsymlinks:nativestrict ln -s "$TMP/lt" "$TMP/lt-link" 2>/dev/null && [ -L "$TMP/lt-link" ] && CAN_LINK=1
+# 測試自己建夾具的 ln -s 也要真 symlink：Git Bash 預設不建，目標不存在時直接失敗（其他平台忽略此變數）
+export MSYS=winsymlinks:nativestrict
 linked() {  # $1=.agents/skills/<skill>：能建 symlink 就要是 link，不能就要是帶 marker 的複本
   if [ "$CAN_LINK" -eq 1 ]; then [ -L "$1" ]; else [ -d "$1" ] && [ -f "$1/.plugharbor-root" ]; fi
 }

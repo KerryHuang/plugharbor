@@ -90,7 +90,7 @@ class TestMirror(MirrorBase):
         os.symlink(str(other), str(dest))
         r = mirror.mirror(self.root)
         self.assertEqual(r["skipped"], ["a"])
-        self.assertEqual(Path(os.readlink(dest)), other)
+        self.assertEqual(dest.resolve(), other.resolve())  # Windows 的 readlink 帶 \\?\ 前綴，不比字串
 
     def test_rerun_idempotent(self):
         self.skill("a")
