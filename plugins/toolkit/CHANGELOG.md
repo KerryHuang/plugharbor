@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.44.4] - 2026-12-03
+
+起因：在 Windows 跑完整測試時發現，塔台落地守衛遇到 Git Bash 寫法的路徑（`cd /c/.../repo && git commit`、`git -C /c/.../repo commit`）會放行：`os.path.join` 把 `/c/x` 解成 `C:\c\x`，找不到航班就 fail-open，超出申報範圍的改動照樣落到預設分支。已實際重現。
+- fix(tower-landing)：在 Windows 上解析 `cd`、`git -C` 的目錄前，先把 `/x/...` 轉成 `X:/...`。
+- fix(rm-scratch-allow)：同樣的轉換。原本 `/c/...` 寫法的暫存區刪除不會自動核准，只是多跳一次權限提示。
+- test：補兩支 hook 的 `/c/` 路徑重現測試（只在 Windows 跑）。
+
 ## [0.44.3] - 2026-12-03
 
 起因：0.44.2 的修正在另一台 Windows 仍失敗：該機的 python3／python 都是 Python Install Manager 放在 WindowsApps 的別名（真 python），`command -v` 只回這一個，全被跳過，停在「找不到可用的 python」。

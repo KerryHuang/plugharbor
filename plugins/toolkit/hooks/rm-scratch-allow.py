@@ -33,10 +33,16 @@ def scratch_roots():
                    if re.fullmatch(r"claude-\d+", os.path.basename(p))})
 
 
+def native(path):
+    """Windows：Git Bash 的 /c/x 轉成 C:/x，否則 os.path.join 會解成 C:\\c\\x。"""
+    m = re.match(r"/([A-Za-z])(?:/|$)", path) if os.name == "nt" else None
+    return f"{m.group(1).upper()}:/{path[3:]}" if m else path
+
+
 def resolve(path, cwd):
     """解開 .. 與上層 symlink；目標本身是 symlink 時保留連結本身（rm 只刪連結）。"""
     trailing = path.endswith("/")
-    full = os.path.normpath(os.path.join(cwd, path))
+    full = os.path.normpath(os.path.join(cwd, native(path)))
     if trailing and os.path.islink(full):
         return None
     return os.path.join(os.path.realpath(os.path.dirname(full)), os.path.basename(full))
@@ -101,7 +107,7 @@ def decide(command, cwd):
         if name == "cd":
             if len(args) != 1:
                 return False
-            cwd = os.path.normpath(os.path.join(cwd, args[0]))
+            cwd = os.path.normpath(os.path.join(cwd, native(args[0])))
         elif name == "rm":
             targets = [a for a in args if not a.startswith("-")]
             if not targets:

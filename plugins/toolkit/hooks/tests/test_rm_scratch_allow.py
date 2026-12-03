@@ -148,5 +148,32 @@ class RmScratchAllow(unittest.TestCase):
         self.assertTrue(any("rm-scratch-allow.py" in c for c in cmds), cfg)
 
 
+def msys(p):
+    """C:\\x\\y → /c/x/y（Git Bash 寫法）。"""
+    s = str(p).replace("\\", "/")
+    return "/" + s[0].lower() + s[2:]
+
+
+@unittest.skipUnless(sys.platform == "win32", "Git Bash 的 /c/ 路徑只在 Windows 轉換")
+class RmScratchAllowMsysPath(RmScratchAllow):
+    def setUp(self):  # 不建 symlink：沒開開發人員模式的 Windows 也能跑
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(os.path.realpath(self._tmp.name))
+        self.repo = root / "repo"
+        (self.repo / ".tmp" / "20261113-x").mkdir(parents=True)
+        self.scratch = root / "claude-501" / "-proj" / "sess-1" / "scratchpad"
+        (self.scratch / "e2e").mkdir(parents=True)
+
+    def test_msys_scratchpad_allows(self):
+        self.assertEqual(self.run_hook(f"rm -rf {msys(self.scratch)}/e2e"), "allow")
+
+    def test_msys_cd_then_relative_allows(self):
+        self.assertEqual(self.run_hook(f"cd {msys(self.repo)} && rm -rf .tmp/20261113-x", cwd=self.scratch), "allow")
+
+
+for _name in [n for n in vars(RmScratchAllow) if n.startswith("test_")]:
+    setattr(RmScratchAllowMsysPath, _name, None)  # 不重跑父類別的 case
+
+
 if __name__ == "__main__":
     unittest.main()

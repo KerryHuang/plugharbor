@@ -26,6 +26,12 @@ sys.path.insert(0, str(PLUGIN / "skills" / "tower" / "scripts"))
 SYNC_ONLY = {"--abort", "--continue", "--skip", "--quit"}
 
 
+def native(path):
+    """Windows：Git Bash 的 /c/x 轉成 C:/x，否則 os.path.join 會解成 C:\\c\\x。"""
+    m = re.match(r"/([A-Za-z])(?:/|$)", path) if os.name == "nt" else None
+    return f"{m.group(1).upper()}:/{path[3:]}" if m else path
+
+
 def git_calls(command, cwd):
     """從指令字串取出 (子指令, 參數, 工作目錄) 清單；只認以 git 起頭的片段。
 
@@ -47,7 +53,7 @@ def git_calls(command, cwd):
             continue
         if toks[0] == "cd":
             if len(toks) > 1 and toks[1] != "-":
-                where = os.path.join(where, os.path.expanduser(toks[1]))
+                where = os.path.join(where, os.path.expanduser(native(toks[1])))
             continue
         if toks[0] != "git":
             continue
@@ -55,7 +61,7 @@ def git_calls(command, cwd):
         while i < len(toks) and toks[i].startswith("-"):
             if toks[i] in ("-C", "-c", "--git-dir", "--work-tree") and i + 1 < len(toks):
                 if toks[i] == "-C":
-                    here = os.path.join(here, os.path.expanduser(toks[i + 1]))
+                    here = os.path.join(here, os.path.expanduser(native(toks[i + 1])))
                 i += 1
             i += 1
         if i < len(toks):

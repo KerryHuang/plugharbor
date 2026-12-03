@@ -298,6 +298,16 @@ class LandingTest(HookTest):
         self.assertEqual(self.landing("cd ~ && git -C proj commit -m x", cwd=other)["permissionDecision"], "deny")
         self.assertEqual(self.landing("cd ~/proj && git commit -m x", cwd=other)["permissionDecision"], "deny")
 
+    @unittest.skipUnless(sys.platform == "win32", "Git Bash 的 /c/ 路徑只在 Windows 轉換")
+    def test_msys_drive_path_in_cd_and_dash_c(self):
+        self.takeoff()
+        self.dirty_extra(self.repo)
+        wt, _ = self.mkwt("fa", branch="feat/x")
+        s = str(self.repo).replace("\\", "/")
+        msys = "/" + s[0].lower() + s[2:]
+        self.assertEqual(self.landing(f"cd {msys} && git commit -m x", cwd=wt)["permissionDecision"], "deny")
+        self.assertEqual(self.landing(f"git -C {msys} commit -m x", cwd=wt)["permissionDecision"], "deny")
+
     def test_non_landing_commands_silent(self):
         self.takeoff()
         self.dirty_extra(self.repo)
