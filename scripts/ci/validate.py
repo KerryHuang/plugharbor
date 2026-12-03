@@ -76,26 +76,26 @@ def check_versions(market: dict, readme: str) -> None:
         pdir = ROOT / entry["source"]
         pj = pdir / ".claude-plugin" / "plugin.json"
         if not pj.exists():
-            err(".claude-plugin/marketplace.json", f"{name} 的 source 找不到 plugin.json")
+            err(".claude-plugin/marketplace.json", f"{name} 的 source 找不到 plugin.json（核對 source 路徑，或補 .claude-plugin/plugin.json）")
             continue
         pdata = json.loads(pj.read_text(encoding="utf-8"))
         pver = pdata.get("version")
         if pdata.get("dependencies") or entry.get("dependencies"):
             err(pj, "不得宣告 dependencies：每個 plugin 要能單獨安裝使用，跨 plugin 叫用改成可選並寫退路")
         if pver != ver:
-            err(pj, f"version {pver} ≠ marketplace.json 的 {ver}")
+            err(pj, f"version {pver} ≠ marketplace.json 的 {ver}（用 release-plugin skill 同步 plugin.json、marketplace.json、README 三處）")
         row = re.search(rf"^\|\s*\[{re.escape(name)}\]\([^)]*\)\s*\|\s*([^|]+?)\s*\|", readme, re.M)
         if not row:
-            err("README.md", f"版本表缺 {name}")
+            err("README.md", f"版本表缺 {name}（根 README 版本表補一列 `| [name](路徑) | 版本 |`）")
         elif row.group(1) != pver:
-            err("README.md", f"{name} 版本欄 {row.group(1)} ≠ plugin.json 的 {pver}")
+            err("README.md", f"{name} 版本欄 {row.group(1)} ≠ plugin.json 的 {pver}（用 release-plugin skill 同步 plugin.json、marketplace.json、README 三處）")
         cl = pdir / "CHANGELOG.md"
         if not cl.exists():
-            err(pdir, "缺 CHANGELOG.md")
+            err(pdir, "缺 CHANGELOG.md（新建，最上方寫 `## [x.y.z] - yyyy-mm-dd` 對應目前版號）")
             continue
         top = re.search(r"^## \[([^\]]+)\] - \d{4}-\d{2}-\d{2}", cl.read_text(encoding="utf-8"), re.M)
         if not top:
-            err(cl, "找不到 `## [x.y.z] - yyyy-mm-dd` 格式的條目")
+            err(cl, "找不到 `## [x.y.z] - yyyy-mm-dd` 格式的條目（最上方補一條，版號等於 plugin.json）")
         elif top.group(1) != pver:
             err(cl, f"最新條目 {top.group(1)} ≠ plugin.json 的 {pver}（升版要同步補 CHANGELOG）")
 
@@ -121,15 +121,15 @@ def check_frontmatter(pdir: Path) -> None:
     targets += [(f, "agent") for f in sorted(pdir.glob("agents/*.md"))]
     for d in sorted(p for p in pdir.glob("skills/*") if p.is_dir()):
         if not (d / "SKILL.md").exists():
-            err(d, "skill 目錄缺 SKILL.md")
+            err(d, "skill 目錄缺 SKILL.md（補上，或刪掉這個空目錄）")
     for f, kind in targets:
         fm = frontmatter(f)
         if fm is None:
-            err(f, "缺 frontmatter")
+            err(f, "缺 frontmatter（檔首加 `---` 包住的 `name`、`description`）")
             continue
         for key in ("name", "description"):
             if not fm.get(key):
-                err(f, f"frontmatter 缺 `{key}`")
+                err(f, f"frontmatter 缺 `{key}`（name 要等於目錄／檔名）")
         if fm.get("description", "").startswith("|"):
             err(f, "description 不得用 `|` 區塊（會保留換行、破壞清單呈現），改用 `>-` 或單行")
         if kind == "skill" and fm.get("triggers") and (msg := triggers_error(fm["triggers"])):
@@ -138,7 +138,7 @@ def check_frontmatter(pdir: Path) -> None:
             err(f, "SKILL.md 超過 300 行，實作邏輯移到 references/ 或 scripts/")
         expect = f.parent.name if kind == "skill" else f.stem
         if fm.get("name") and fm["name"] != expect:
-            err(f, f"name `{fm['name']}` 與檔名／目錄名 `{expect}` 不一致")
+            err(f, f"name `{fm['name']}` 與檔名／目錄名 `{expect}` 不一致（改 name；要改目錄名就同步 README 表與所有引用）")
 
 
 def check_name_collisions(pdirs: list[Path]) -> None:
@@ -149,7 +149,7 @@ def check_name_collisions(pdirs: list[Path]) -> None:
             for f in sorted(pdir.glob(pattern)):
                 name = f.parent.name if kind == "skill" else f.stem
                 if name in seen:
-                    err(f, f"{kind} 名稱 `{name}` 與 {seen[name].relative_to(ROOT)} 重複（扁平命名的 CLI 會互蓋）")
+                    err(f, f"{kind} 名稱 `{name}` 與 {seen[name].relative_to(ROOT)} 重複（扁平命名的 CLI 會互蓋；改名其中一個）")
                 else:
                     seen[name] = f
 
@@ -195,11 +195,11 @@ def check_refs(pdir: Path, all_plugins: dict[str, set[str]]) -> None:
             if Path(token).name in KNOWN_MISSING.get(pdir.name, set()):
                 continue
             if cands is not None and not any(c.exists() for c in cands):
-                err(f, f"引用不存在：{token}")
+                err(f, f"引用不存在：{token}（修正路徑或補檔；範例檔名用 example／foo 這類佔位名）")
         for m in prefix_re.finditer(text):
             plugin, target = m.groups()
             if target not in all_plugins[plugin]:
-                err(f, f"引用不存在的 skill／agent：{plugin}:{target}")
+                err(f, f"引用不存在的 skill／agent：{plugin}:{target}（改成現有名稱；對方改名或刪除就同步改這裡）")
 
 
 # ---------- 4. README 清單 ----------
@@ -210,7 +210,7 @@ def check_catalog(market: dict, readme: str) -> None:
         pdir = ROOT / entry["source"]
         row = re.search(rf"^\|\s*{re.escape(name)}\s*\|([^|]*)\|([^|]*)\|", readme, re.M)
         if not row:
-            err("README.md", f"「skills 與 agents」表缺 {name}")
+            err("README.md", f"「skills 與 agents」表缺 {name}（根 README 該表補一列）")
             continue
         listed_s = set(re.findall(r"`([^`]+)`", row.group(1)))
         listed_a = set(re.findall(r"`([^`]+)`", row.group(2)))
@@ -218,9 +218,9 @@ def check_catalog(market: dict, readme: str) -> None:
         actual_a = {p.stem for p in pdir.glob("agents/*.md")}
         for kind, listed, actual in (("skill", listed_s, actual_s), ("agent", listed_a, actual_a)):
             if missing := sorted(actual - listed):
-                err("README.md", f"{name} 表格漏列 {kind}：{', '.join(missing)}")
+                err("README.md", f"{name} 表格漏列 {kind}：{', '.join(missing)}（補進根 README 表與該 plugin 的 README）")
             if extra := sorted(listed - actual):
-                err("README.md", f"{name} 表格列了不存在的 {kind}：{', '.join(extra)}")
+                err("README.md", f"{name} 表格列了不存在的 {kind}：{', '.join(extra)}（從根 README 表與該 plugin 的 README 移除）")
 
 
 # ---------- 5. 外洩掃描 ----------
@@ -268,15 +268,15 @@ def check_leaks() -> None:
         for lineno, line in enumerate(text.split("\n"), 1):
             for m in PERSONAL_PATH.finditer(line):
                 if m.group(1).strip().lower() not in PLACEHOLDER_USERS:
-                    err(f, f"L{lineno} 個人路徑：{m.group(0)}")
+                    err(f, f"L{lineno} 個人路徑：{m.group(0)}（改成 `~/` 或 /Users/example 這類佔位）")
             for m in EMAIL.finditer(line):
                 if not EMAIL_OK.search(m.group(0)):
-                    err(f, f"L{lineno} 非範例 email：{m.group(0)}")
+                    err(f, f"L{lineno} 非範例 email：{m.group(0)}（改成 @example.com）")
             if m := CGNAT_IP.search(line):
-                err(f, f"L{lineno} 內網（CGNAT／Tailscale）IP：{m.group(0)}")
+                err(f, f"L{lineno} 內網（CGNAT／Tailscale）IP：{m.group(0)}（改成 192.0.2.x 這類文件用位址或主機名佔位）")
             for p in deny:
                 if m := p.search(line):
-                    err(f, f"L{lineno} 命中本機黑名單：{m.group(0)}")
+                    err(f, f"L{lineno} 命中本機黑名單：{m.group(0)}（改內容，絕不加白名單放行）")
     # 檔案掃不到 commit 身分：別台機器的 git 設定若是公司信箱，會直接公開在歷史裡
     for var in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
         r = subprocess.run(["git", "var", var], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
@@ -306,7 +306,7 @@ def shared_copy_errors(root: Path, manifest: dict) -> list[str]:
         canon_rel, copies = group[0], group[1:]
         canon = root / canon_rel
         if not canon.is_file():
-            out.append(f"{canon_rel}: 缺 canonical")
+            out.append(f"{canon_rel}: 缺 canonical（檔案搬家就改 scripts/ci/shared-copies.json 該組第一個路徑）")
             continue
         raw = canon.read_bytes()
         try:
@@ -316,7 +316,7 @@ def shared_copy_errors(root: Path, manifest: dict) -> list[str]:
         for copy_rel in copies:
             copy = root / copy_rel
             if not copy.is_file():
-                out.append(f"{copy_rel}: 缺副本（canonical：{canon_rel}）")
+                out.append(f"{copy_rel}: 缺副本（從 canonical {canon_rel} 複製一份）")
                 continue
             if text is None:
                 want = raw
