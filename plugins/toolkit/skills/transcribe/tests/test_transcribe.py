@@ -112,6 +112,11 @@ def test_prompt_file_passed(audio, tmp_path):
 
 
 def on_mac(monkeypatch):
+    if not hasattr(os, "WNOHANG"):  # Windows 上假裝 Darwin：os 仍是 Windows 版，補上 _child_exited 用到的 POSIX 介面
+        def no_child(pid, options):
+            raise ChildProcessError
+        monkeypatch.setattr(os, "WNOHANG", 1, raising=False)
+        monkeypatch.setattr(os, "waitpid", no_child)
     monkeypatch.setattr(t.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(t.platform, "machine", lambda: "arm64")
 
@@ -567,6 +572,7 @@ def test_kill_tolerates_process_exiting_midway(monkeypatch):
     t._kill(4242, "Darwin")  # 不丟例外即通過
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 沒有 zombie 程序")
 def test_child_exited_detects_zombie():
     # ffmpeg 一啟動就死時是本程序的 zombie，os.kill(pid, 0) 仍成功；要先 reap 才判得出來
     import subprocess

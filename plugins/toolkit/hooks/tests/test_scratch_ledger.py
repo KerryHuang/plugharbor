@@ -400,7 +400,10 @@ class Sweep(Base):
         age(d, 20)
         self.cli("keep", str(d))
         link = self.projects.parent / "link"
-        link.symlink_to(self.projects)
+        try:
+            link.symlink_to(self.projects, target_is_directory=True)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"不能建 symlink：{e}")
         rc, out, err = self.cli("sweep", "--json", "--root", str(link))
         self.assertEqual((rc, json.loads(out)), (0, []), err)
 

@@ -120,7 +120,11 @@ class ScriptsSanity(unittest.TestCase):
         for sh in HERE.glob("*.sh"):
             r = subprocess.run(["bash", "-n", str(sh)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, "%s: %s" % (sh.name, r.stderr))
-            self.assertTrue(sh.stat().st_mode & 0o111, "%s 不可執行" % sh.name)
+            if sys.platform == "win32":  # NTFS 沒有 x bit，看 git index 記的 mode
+                ls = subprocess.run(["git", "ls-files", "-s", "--", sh.name], cwd=HERE, capture_output=True, text=True)
+                self.assertTrue(ls.stdout.startswith("100755 "), "%s 不可執行：%r" % (sh.name, ls.stdout))
+            else:
+                self.assertTrue(sh.stat().st_mode & 0o111, "%s 不可執行" % sh.name)
 
     def test_ensure_tools_checks_pillow(self):
         self.assertTrue("PIL:pillow" in (HERE / "ensure-tools.sh").read_text(encoding="utf-8"), "ensure-tools.sh 沒檢查 Pillow")

@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.44.6] - 2026-12-03
+
+起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗；其中 dispatch.test.mjs、hooks 與版型的假 CLI 在 Windows 隔離失效，會叫到本機真的 agy、hc、herdr。
+- fix(clis)：`taskkill` 啟動失敗（PATH 找不到）時改用 `child.kill`，不再以未處理的 error 讓程序崩潰。
+- test：假 CLI 的 PATH 在 Windows 只補 System32；shebang 假 CLI 與 AF_UNIX 的測試在 Windows 跳過；不能建 symlink 時只跳過用到的 case；修正反斜線路徑、`USERPROFILE`、`file://` import、MSYS 路徑轉換等測試寫法。POSIX 上照跑。
+
 ## [0.44.5] - 2026-12-03
 
 起因：rm-scratch-allow 在 Windows 找不到 scratchpad 根目錄（實測 `scratch_roots()` 回空清單）：Windows 的配置是 `%TEMP%\claude\<hash>\<session>\scratchpad`，hook 只找 `claude-<uid>`。另外 Git Bash 的 `/tmp` 掛在 `%TEMP%`，原生 Python 卻解成 `C:\tmp`。結果 Windows 上刪 scratchpad 每次都跳權限提示。

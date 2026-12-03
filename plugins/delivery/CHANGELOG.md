@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.3.7] - 2026-12-03
+
+起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗。根因：Windows 的 `kill('SIGINT')` 等於直接終止；NTFS 沒有可執行位元。
+- test：demo-video 兩個 SIGINT case 在 Windows 跳過；test_manual_brand 在 Windows 看 git index 的 mode。產品行為不變。
+
 ## [1.3.6] - 2026-11-29
 
 起因：同 toolkit 0.43.9。

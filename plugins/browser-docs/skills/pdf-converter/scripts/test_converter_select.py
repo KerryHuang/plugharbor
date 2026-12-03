@@ -57,12 +57,13 @@ class SelectConverterTest(unittest.TestCase):
 
     def test_detect_env_finds_soffice_on_path(self):
         with tempfile.TemporaryDirectory() as d:
-            exe = Path(d) / "soffice"
+            # Windows 的 which 只認 PATHEXT 副檔名
+            exe = Path(d) / ("soffice.bat" if sys.platform == "win32" else "soffice")
             exe.write_text("#!/bin/sh\n")
             exe.chmod(0o755)
             with mock.patch.dict(os.environ, {"PATH": d}):
                 env = cs.detect_env()
-        self.assertEqual(Path(env["soffice"]).name, "soffice")
+        self.assertEqual(Path(env["soffice"]).stem, "soffice")
 
 
 class CliTest(unittest.TestCase):

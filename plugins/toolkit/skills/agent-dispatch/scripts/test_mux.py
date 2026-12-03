@@ -31,6 +31,7 @@ HC_ENV = {"HC_TERMINAL_ID": "t1", "MUX_BACKEND": "hc"}
 HERDR_ENV = {"HERDR_ENV": "1", "HERDR_PANE_ID": "main1", "MUX_BACKEND": "herdr"}
 
 
+@unittest.skipIf(sys.platform == "win32", "需要 AF_UNIX 與 shebang stub；Windows 路徑由 TestWindows 覆蓋")
 class MuxCase(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="mx"))
@@ -111,6 +112,7 @@ class TestDetect(unittest.TestCase):
         self.assertEqual(mux.detect_backend(env), "none")
         self.assertEqual(mux.detect_backend({"MUX_BACKEND": "herdr"}), "herdr")
 
+    @mock.patch.object(mux.sys, "platform", "linux")
     def test_clean_env_prefix_posix_extra_unset(self):
         out = mux.clean_env_prefix({"A": "1"}, ("ANTHROPIC_API_KEY",))
         i = out.index("ANTHROPIC_API_KEY")
@@ -118,6 +120,7 @@ class TestDetect(unittest.TestCase):
         self.assertLess(i, out.index("A=1"))
         self.assertNotIn("ANTHROPIC_API_KEY", mux.clean_env_prefix({"A": "1"}))
 
+    @mock.patch.object(mux.sys, "platform", "linux")
     def test_clean_env_prefix(self):
         want = ["env"] + [x for v in mux.POLLUTED_VARS for x in ("-u", v)] + ["A=1", "B=x y"]
         self.assertEqual(mux.clean_env_prefix({"A": "1", "B": "x y"}), want)

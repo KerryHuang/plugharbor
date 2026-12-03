@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # herdr_layout.py 行為測試：PATH 前面放 stub herdr，檢查它收到的指令序列
 set -euo pipefail
+# Windows 不能用 shebang 假 CLI（會叫到本機真的 herdr／herdr-app），整支跳過
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: 只在 Unix 跑"; exit 0 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../scripts/herdr_layout.py"
 TMP="$(mktemp -d)"

@@ -31,7 +31,7 @@ def hook_inside(sample):
 
 
 def node_inside(sample):
-    code = ("import('" + (PLUGIN / "skills/agent-dispatch/scripts/bg.mjs").as_posix() + "').then(m=>"
+    code = ("import('" + (PLUGIN / "skills/agent-dispatch/scripts/bg.mjs").as_uri() + "').then(m=>"
             "console.log(m.detectEnv(JSON.parse(process.argv[1]),{ghostty:false})))")
     r = subprocess.run(["node", "-e", code, json.dumps(sample)], capture_output=True, timeout=20)
     return r.stdout.decode().strip() == "herdr"

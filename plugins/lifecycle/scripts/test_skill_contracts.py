@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """skill 之間的接點契約：一方產出、另一方讀取的字樣要對得上（3.0.0 試用發現的斷點）。"""
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -245,8 +247,13 @@ class SkillContracts(unittest.TestCase):
             f = Path(d) / "x.md"
 
             def h():
-                c = re.sub(r"<[^>]+>", str(f), cmds[0])
-                return subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
+                c = re.sub(r"<[^>]+>", lambda _: f.as_posix(), cmds[0])
+                if sys.platform != "win32":
+                    return subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
+                bash = shutil.which("bash")  # cmd.exe 跑不了這條管線；System32 的 bash 是 WSL，看不到這個路徑
+                if not bash or "system32" in bash.lower():
+                    self.skipTest("沒有 Git Bash")
+                return subprocess.run([bash, "-c", c], capture_output=True, text=True).stdout.strip()
 
             body = "# 功能\n票號：無 · 狀態：草稿 · 2026-11-16\n%s\n## 起因\n甲\n"
             f.write_text(body % "> 實作前檢查：✅ 2026-11-16（內容 aaaaaaaa）", encoding="utf-8")

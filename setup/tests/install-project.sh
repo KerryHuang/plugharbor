@@ -345,7 +345,7 @@ if grep -qs "$SP" "$P15a/.claude/settings.json"; then fail "(15a) local 不該�
 # (b) --shared、無 AGENTS.md → 建出且內容＝段落檔；重跑不變
 P15b="$(newproj p15b)"
 OUT="$(run --shared "$P15b" lifecycle)" || fail "(15b) exit 非 0：$OUT"
-cmp -s "$P15b/AGENTS.md" "$SEC" || fail "(15b) AGENTS.md 應＝段落檔"
+cmp -s <(tr -d '\r' < "$P15b/AGENTS.md") <(tr -d '\r' < "$SEC") || fail "(15b) AGENTS.md 應＝段落檔"
 echo "$OUT" | grep -q '^OK:   AGENTS.md lifecycle 段落$' || fail "(15b) 應印 OK：$OUT"
 cp "$P15b/AGENTS.md" "$TMP/a-before"
 OUT="$(run --shared "$P15b" lifecycle)" || fail "(15b) 重跑 exit 非 0：$OUT"
@@ -357,7 +357,7 @@ printf '# 專案\r\n前文\r\n%s\r\n舊內容\r\n%s\r\n後文\r\n' "$BEGIN" "$EN
 run --shared "$P15c" lifecycle >/dev/null || fail "(15c) exit 非 0"
 python3 - "$P15c/AGENTS.md" "$SEC" <<'PYEOF' || fail "(15c) 標記外 bytes 應不變、標記內應＝段落檔"
 import sys
-a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read().rstrip(b"\r\n").replace(b"\n", b"\r\n")
+a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read().replace(b"\r\n", b"\n").rstrip(b"\r\n").replace(b"\n", b"\r\n")
 pre = "# 專案\r\n前文\r\n".encode(); post = "\r\n後文\r\n".encode()
 assert a == pre + sec + post, a
 PYEOF
@@ -367,7 +367,7 @@ printf '# 專案\n既有內容' > "$P15c2/AGENTS.md"
 run --shared "$P15c2" lifecycle >/dev/null || fail "(15c2) exit 非 0"
 python3 - "$P15c2/AGENTS.md" "$SEC" <<'PYEOF' || fail "(15c2) 應附檔尾且前空一行"
 import sys
-a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read()
+a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read().replace(b"\r\n", b"\n")
 assert a == "# 專案\n既有內容".encode() + b"\n\n" + sec, a
 PYEOF
 # (d) CLAUDE.md 引用
@@ -390,7 +390,7 @@ if [ "$CAN_LINK" -eq 1 ]; then
   [ -L "$P15s/CLAUDE.md" ] || fail "(15d2) CLAUDE.md 應仍是 symlink"
   python3 - "$P15s/AGENTS.md" "$SEC" <<'PYEOF' || fail "(15d2) AGENTS.md 標記外不該變、不該自我 import"
 import sys
-a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read()
+a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read().replace(b"\r\n", b"\n")
 assert a == "# 專案\n使用者內容\n".encode() + b"\n" + sec, a
 assert b"@AGENTS.md" not in a.replace(sec, b""), a
 PYEOF
@@ -509,7 +509,7 @@ if ln "$P15n/AGENTS.md" "$P15n/CLAUDE.md" 2>/dev/null; then
   [ "$P15n/AGENTS.md" -ef "$P15n/CLAUDE.md" ] || fail "(15n) hardlink 應保留"
   python3 - "$P15n/AGENTS.md" "$SEC" <<'PYEOF' || fail "(15n) AGENTS.md 標記外不該變、不該自我 import"
 import sys
-a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read()
+a = open(sys.argv[1], "rb").read(); sec = open(sys.argv[2], "rb").read().replace(b"\r\n", b"\n")
 assert a == "# 專案\n使用者內容\n".encode() + b"\n" + sec, a
 assert b"@AGENTS.md" not in a.replace(sec, b""), a
 PYEOF

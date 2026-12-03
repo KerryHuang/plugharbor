@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.6.2] - 2026-12-03
+
+起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗。根因：daily.py 是 macOS 專用（import fcntl）。
+- test(ai-radar)：test_daily 在 Windows 整檔跳過。產品行為不變。
+
 ## [0.6.1] - 2026-11-15
 
 - fix(plugin-harvest): pi 的提問工具名改為 `ask_user_question`。起因：2026-11-15 lifecycle 3.0.0 在 Formwright 用 pi 試用，模型照 harness-terms 找 `ask_user` 找不到；已安裝的 `rpiv-ask-user-question` 擴充註冊的是 `ask_user_question`，參數與 `AskUserQuestion` 同格式，舊寫法的 `title`／`allowMultiple` 對照也不存在。

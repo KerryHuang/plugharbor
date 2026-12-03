@@ -264,14 +264,14 @@ class LandingTest(HookTest):
         self.assertEqual(self.landing("git add a.py && git commit -m x")["permissionDecision"], "deny")
         other = self.base / "elsewhere"
         other.mkdir()
-        self.assertEqual(self.landing(f"git -C {self.repo} commit -m x", cwd=other)["permissionDecision"], "deny")
+        self.assertEqual(self.landing(f"git -C {self.repo.as_posix()} commit -m x", cwd=other)["permissionDecision"], "deny")
 
     def test_cd_into_main_from_feature_worktree_triggers(self):
         self.takeoff()
         self.dirty_extra(self.repo)
         wt, _ = self.mkwt("fa", branch="feat/x")
         self.assertIsNone(self.landing("git commit -m x", cwd=wt))
-        self.assertEqual(self.landing(f"cd {self.repo} && git commit -m x", cwd=wt)["permissionDecision"], "deny")
+        self.assertEqual(self.landing(f"cd {self.repo.as_posix()} && git commit -m x", cwd=wt)["permissionDecision"], "deny")
         self.assertEqual(self.landing("cd ../repo && git commit -m x", cwd=wt)["permissionDecision"], "deny")
         self.assertEqual(self.landing("cd .. && cd repo && git commit -m x", cwd=wt)["permissionDecision"], "deny")
 
@@ -279,19 +279,22 @@ class LandingTest(HookTest):
         self.takeoff()
         self.dirty_extra(self.repo)
         wt, _ = self.mkwt("fa", branch="feat/x")
-        self.assertEqual(self.landing(f"(cd {self.repo} && git commit -m y)", cwd=wt)["permissionDecision"], "deny")
+        self.assertEqual(self.landing(f"(cd {self.repo.as_posix()} && git commit -m y)", cwd=wt)["permissionDecision"], "deny")
 
     def test_cd_into_feature_worktree_judged_by_its_branch(self):
         self.takeoff()
         self.dirty_extra(self.repo)
         wt, _ = self.mkwt("fa", branch="feat/x")
-        self.assertIsNone(self.landing(f"cd {wt} && git commit -m x"))
-        self.assertIsNone(self.landing(f"cd {wt}; git commit -m x"))
+        self.assertIsNone(self.landing(f"cd {wt.as_posix()} && git commit -m x"))
+        self.assertIsNone(self.landing(f"cd {wt.as_posix()}; git commit -m x"))
 
     def test_git_dash_c_stacks_on_cd_and_expands_tilde(self):
         self.takeoff()
         self.dirty_extra(self.repo)
-        (self.home / "proj").symlink_to(self.repo)
+        try:
+            (self.home / "proj").symlink_to(self.repo, target_is_directory=True)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"不能建 symlink：{e}")
         other = self.base / "elsewhere"
         other.mkdir()
         self.assertEqual(self.landing("git -C ~/proj commit -m x", cwd=other)["permissionDecision"], "deny")

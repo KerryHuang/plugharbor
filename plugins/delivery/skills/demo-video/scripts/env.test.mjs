@@ -110,7 +110,8 @@ test('cmd 陣列含空白路徑可啟動', async () => {
   await h.stop()
 })
 
-test('SIGINT 會收掉 server', async () => {
+// Windows 的 p.kill('SIGINT') 等於 TerminateProcess，收不到訊號
+test('SIGINT 會收掉 server', { skip: process.platform === 'win32' }, async () => {
   const root = tmp()
   const pidFile = join(root, 'app.pid')
   const app = `require('fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));setTimeout(()=>{${APP}},20000)`
@@ -126,7 +127,8 @@ test('SIGINT 會收掉 server', async () => {
   assert.equal(alive(Number(readFileSync(pidFile, 'utf8'))), false)
 })
 
-test('SIGTERM 後延遲才結束的 server：SIGINT 仍是 130、子程序與鎖都收乾淨', async () => {
+// Windows 的 p.kill('SIGINT') 等於 TerminateProcess，收不到訊號
+test('SIGTERM 後延遲才結束的 server：SIGINT 仍是 130、子程序與鎖都收乾淨', { skip: process.platform === 'win32' }, async () => {
   const root = tmp()
   const pidFile = join(root, 'app.pid')
   const app = `require('fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));process.on('SIGTERM',()=>setTimeout(()=>process.exit(0),1000));setTimeout(()=>{${APP}},20000)`

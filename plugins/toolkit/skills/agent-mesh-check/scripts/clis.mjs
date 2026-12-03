@@ -201,6 +201,7 @@ export function run(bin, args, { cwd, timeoutMs = 180_000, idleMs = 0, env = pro
     const killTree = () => {
       try {
         if (platform === 'win32') spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore', windowsHide: true })
+          .on('error', () => child.kill('SIGKILL'))  // 找不到 taskkill 是非同步 error，不接會讓整個程序崩潰
         else process.kill(-child.pid, 'SIGKILL')
       } catch { try { child.kill('SIGKILL') } catch { /* 已結束 */ } }
     }

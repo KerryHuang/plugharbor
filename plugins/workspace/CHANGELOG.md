@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.2.7] - 2026-12-03
+
+起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗。根因：不能建 symlink、NTFS 沒有可執行位元、git 回正斜線路徑、沒有 AF_UNIX。
+- test：project-setup 不能建 symlink／可執行位元時跳過對應 case（可退回複製的改驗 copied）、路徑比對前正規化；unattended 的 self-rotate 測試在 Windows 跳過。產品行為不變。
+
 ## [2.2.6] - 2026-12-03
 
 起因：2.2.5 的修正在另一台 Windows 仍失敗：該機的 python3／python 都是 Python Install Manager 放在 WindowsApps 的別名（真 python），`command -v` 只回這一個，全被跳過，停在「找不到可用的 python」。

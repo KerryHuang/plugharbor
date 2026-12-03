@@ -107,6 +107,10 @@ case "$CTX" in *"不是標題"*) ;; *) fail "沒說明 derived 名稱不是標�
 [ -z "$(run "下一題" | ctx_of)" ] || fail "沒提到標題也注入了"
 
 # 12) 在 herdr 內 → 加上 terminal title 與分頁名
+# Windows 不執行沒有副檔名的 #!/bin/sh 假 CLI，反而會叫到 PATH 上真的 hc，只能跳過
+case "$(uname -s)" in
+MINGW*|MSYS*|CYGWIN*) echo "SKIP: 12)（Windows 不能用 shebang 假 CLI）" ;;
+*)
 FAKE="$TMP/bin"; mkdir -p "$FAKE"
 cat > "$FAKE/hc" <<'SH'
 #!/bin/sh
@@ -120,6 +124,8 @@ chmod +x "$FAKE/hc" "$FAKE/herdr-app"
 CTX="$("$PY" -c 'import json,sys; print(json.dumps({"session_id":"s1","transcript_path":sys.argv[1],"prompt":"rename 有生效嗎"}))' "$T" \
   | PATH="$FAKE:$PATH" HC_TERMINAL_ID=t1 HOME="$H" USERPROFILE="$H" "$PY" "$HOOK" | ctx_of)"
 case "$CTX" in *"終端機標題"*"分頁名稱"*) ;; *) fail "沒注入 herdr 標題與分頁名：$CTX" ;; esac
+;;
+esac
 
 # 13) 沒有任何標題紀錄 → 寫明「transcript 沒有紀錄」，不寫成「無標題」
 transcript "u:x" "a:好"

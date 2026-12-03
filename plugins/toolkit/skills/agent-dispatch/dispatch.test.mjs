@@ -177,8 +177,10 @@ test('cliEnv claude-api：key 指令輸出 "sk-test\n" → 設 ANTHROPIC_API_KEY
 
 test('cliEnv claude-api：指令 exit 1、只印空白、逾時、沒設都回 null', () => {
   const base = { PATH: process.env.PATH }
-  assert.equal(cliEnv('claude-api', { ...base, [KEY_CMD]: 'echo leaked; exit 1' }), null)
-  assert.equal(cliEnv('claude-api', { ...base, [KEY_CMD]: 'echo "   "' }), null)
+  const failing = process.platform === 'win32' ? 'echo leaked& exit 1' : 'echo leaked; exit 1'  // cmd.exe 不認 ;
+  assert.equal(cliEnv('claude-api', { ...base, [KEY_CMD]: failing }), null)
+  const blank = process.platform === 'win32' ? 'echo.' : 'echo "   "'  // cmd.exe 的 echo 會連引號一起印
+  assert.equal(cliEnv('claude-api', { ...base, [KEY_CMD]: blank }), null)
   const t0 = Date.now()
   assert.equal(cliEnv('claude-api', { ...base, [KEY_CMD]: 'sleep 30' }, { timeoutMs: 500 }), null)
   assert.ok(Date.now() - t0 < 10_000)
@@ -353,6 +355,9 @@ import { summarize, fmt } from './scripts/ask.mjs'
 
 const ASK = fileURLToPath(new URL('./scripts/ask.mjs', import.meta.url))
 
+// Windows：子程序的 PATH 只補 System32（taskkill、cmd），不接整個 PATH，免得叫到本機真的 CLI
+const withSystem = d => process.platform === 'win32' ? d + delimiter + join(process.env.SystemRoot ?? 'C:\\Windows', 'System32') : d
+
 // 假 CLI：POSIX 寫成可執行的 shebang 腳本；Windows 不能直接執行沒有副檔名的檔，改寫 npm 風格的 .cmd＋.js
 function writeShim(f, code) {
   if (process.platform === 'win32') {
@@ -391,7 +396,7 @@ function ask(args, env = {}) {
   const prompt = join(work, 'p.md'); writeFileSync(prompt, 'question')
   const state = join(work, 'state.json')
   const r = spawnSync(process.execPath, [ASK, '--state', state, '--mesh', join(work, 'none.json'), ...args, prompt], {
-    encoding: 'utf8', env: { ...process.env, PATH: shimDir(), ...env } })
+    encoding: 'utf8', env: { ...process.env, PATH: withSystem(shimDir()), ...env } })
   return { ...r, state: readState(state), work, prompt }
 }
 
@@ -402,7 +407,7 @@ function keyShimDir() {
 if (process.env.ANTHROPIC_API_KEY === 'sk-bad') { console.log('Invalid API key'); process.exit(1) }
 console.log('ok')
 `)
-  return process.platform === 'win32' ? d + delimiter + process.env.PATH : d
+  return withSystem(d)
 }
 
 test('ask：claude-api key 失效 → 封鎖 24 小時（auth）並改派 claude，claude 拿不到 key', () => {

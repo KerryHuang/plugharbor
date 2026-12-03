@@ -125,7 +125,7 @@ class DetectTest(unittest.TestCase):
             sub.mkdir()
             r = detect.inventory(sub)  # 空的子目錄也不能 init
             self.assertTrue(r["has_git"])
-            self.assertEqual(r["git_toplevel"], str(Path(d).resolve()))
+            self.assertEqual(str(Path(r["git_toplevel"]).resolve()), str(Path(d).resolve()))
             self.assertEqual(r["git_mode"], "local")
             write(sub, "AGENTS.md", "# x\n")
             git(d, "add", "sub/AGENTS.md")
@@ -144,7 +144,7 @@ class DetectTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(detect.inventory(Path(d))["git_toplevel"])
             git(d, "init")
-            self.assertEqual(detect.inventory(Path(d))["git_toplevel"], str(Path(d).resolve()))
+            self.assertEqual(str(Path(detect.inventory(Path(d))["git_toplevel"]).resolve()), str(Path(d).resolve()))
 
     def test_git_missing_means_no_repo(self):
         with tempfile.TemporaryDirectory() as d:

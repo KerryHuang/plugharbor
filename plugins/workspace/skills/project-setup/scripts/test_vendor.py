@@ -76,6 +76,19 @@ def w(p, text="x"):
     p.write_text(text, encoding="utf-8")
 
 
+def can_symlink():
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            os.symlink(d, os.path.join(d, "probe"), target_is_directory=True)
+            return True
+        except (OSError, NotImplementedError):  # 沒開開發人員模式的 Windows
+            return False
+
+
+CAN_SYMLINK = can_symlink()
+needs_symlink = unittest.skipUnless(CAN_SYMLINK, "不能建 symlink")
+
+
 class VendorTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -115,6 +128,8 @@ class VendorTest(unittest.TestCase):
     def test_executable_file_pending(self):
         p = self.skill / "references" / "a.md"
         os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+        if not os.stat(p).st_mode & stat.S_IXUSR:
+            self.skipTest("檔案系統沒有可執行位元（NTFS）")
         r = self.run_vendor()
         self.assertEqual(r["status"], "pending")
         self.assertTrue(any("executable" in s for s in r["reasons"]))
@@ -182,6 +197,7 @@ class VendorTest(unittest.TestCase):
         w(self.repo / "COPYING", GPL)
         self.assertEqual(self.run_vendor()["status"], "pending")
 
+    @needs_symlink
     def test_symlinks_pending(self):
         outside = Path(self.tmp.name) / "outside.txt"
         w(outside, "o")
@@ -196,6 +212,7 @@ class VendorTest(unittest.TestCase):
                 self.assertFalse((self.proj / ".claude").exists())
                 link.unlink()
 
+    @needs_symlink
     def test_skill_dir_symlink_pending(self):
         link = Path(self.tmp.name) / "linked"
         os.symlink(self.skill, link)
@@ -236,6 +253,7 @@ class VendorTest(unittest.TestCase):
                 self.assertEqual(r, {"status": "pending", "reasons": ["not a skill dir"]})
         self.assertFalse((self.proj / ".claude").exists())
 
+    @needs_symlink
     def test_symlinked_claude_dir_outside_pending(self):
         outside = Path(self.tmp.name) / "outside"
         outside.mkdir()
@@ -244,6 +262,7 @@ class VendorTest(unittest.TestCase):
         self.assertEqual(r, {"status": "pending", "reasons": ["destination outside project"]})
         self.assertEqual(list(outside.iterdir()), [])
 
+    @needs_symlink
     def test_symlinked_claude_skills_outside_pending(self):
         outside = Path(self.tmp.name) / "outside"
         outside.mkdir()

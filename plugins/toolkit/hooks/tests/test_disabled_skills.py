@@ -49,7 +49,7 @@ class Base(unittest.TestCase):
 
     def run_raw(self, stdin=b"", args=(), extra_env=None):
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_PROJECT_DIR", "AGENT_DISPATCH_UNATTENDED")}
-        env.update(HOME=str(self.home), **(extra_env or {}))
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), **(extra_env or {}))
         return subprocess.run([sys.executable, str(HOOK), *args], input=stdin, env=env, capture_output=True, timeout=10)
 
     def hook(self, payload):
@@ -98,7 +98,7 @@ class SessionLine(Base):
         write(self.cwd / ".claude/settings.local.json", {"skillOverrides": {"browser-docs:live-drive": "off"}})
         ctx = self.session()
         self.assertIn("browser-docs:live-drive", ctx)
-        self.assertIn(".claude/settings.local.json", self.details(ctx))
+        self.assertIn(".claude/settings.local.json", self.details(ctx).replace("\\", "/"))
 
     def test_manual_only_skill_override_is_not_listed(self):
         self.skill("toolkit", "handoff", "description: x\ndisable-model-invocation: true")
@@ -143,7 +143,10 @@ class IgnoreList(Base):
         self.disable()
         self.ignore("browser-docs", cwd=str(self.cwd) + "/")
         link = self.root / "link"
-        link.symlink_to(self.cwd)
+        try:
+            link.symlink_to(self.cwd, target_is_directory=True)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"不能建 symlink：{e}")
         self.assertEqual(self.session(cwd=link), "")
 
     def test_ignore_pruned_when_reenabled(self):
@@ -242,6 +245,7 @@ class PromptMatch(Base):
 
     # ---- 最終審查修正 ----
 
+    @unittest.skipIf(sys.platform == "win32", "Windows 的檔名不能含 \"")
     def test_ignore_command_shell_safe(self):
         evil = self.root / 'proj$(touch PWNED)"q'
         evil.mkdir()

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # herdr-tab-title hook 行為驗證：用假的 hc／herdr-app，HOME 導到暫存目錄，不碰真的 Herdr.app。
 set -euo pipefail
+# Windows 不執行沒有副檔名的 #!/bin/sh 假 CLI，反而會叫到 PATH 上真的 hc，整支跳過
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: herdr-tab-title（Windows 不能用 shebang 假 CLI）"; exit 0 ;; esac
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }

@@ -17,7 +17,7 @@ REMINDER="$PLUGIN_DIR/hooks/feedback-reminder.py"
 H="$TMP/home"; Q="$H/.claude/feedback-loop/queue.jsonl"; mkdir -p "$H"
 run() { HOME="$H" USERPROFILE="$H" "$PY" "$@"; }
 lines() { [ -f "$Q" ] && wc -l < "$Q" | tr -d ' ' || echo 0; }
-payload() { "$PY" -c 'import json,sys; print(json.dumps({"prompt": sys.argv[1], "session_id": "s1", "cwd": "/w"}, ensure_ascii=False))' "$1"; }
+payload() { MSYS_NO_PATHCONV=1 "$PY" -c 'import json,sys; print(json.dumps({"prompt": sys.argv[1], "session_id": "s1", "cwd": "/w"}, ensure_ascii=False))' "$1"; }
 
 # --- feedback-capture ---
 # 1) 命中寫入，stdout 為空
@@ -169,9 +169,10 @@ export CLAUDE_PLUGIN_ROOT="$LH/plugin"
 printf '#!/bin/sh\nexit 9009\n' > "$FB/python3"; chmod +x "$FB/python3"
 REAL="$(command -v "$PY")"; printf '#!/bin/sh\nexec "%s" "$@"\n' "$REAL" > "$FB/python"; chmod +x "$FB/python"
 payload "不是這樣" > "$TMP/in.json"   # 用檔案餵：啟動殼找不到直譯器時不讀 stdin，pipe 會讓 payload 吃 SIGPIPE
-HOME="$LH" PATH="$FB:/usr/bin:/bin" eval "$CMD" < "$TMP/in.json" || fail "啟動殼應 exit 0"
+# MSYSTEM 清空：這段驗的是「先試跑」分支；Git Bash 上 run-py.sh 刻意不試跑（那條路徑由 test_hooks_windows.py 驗）
+MSYSTEM= HOME="$LH" USERPROFILE="$LH" PATH="$FB:/usr/bin:/bin" eval "$CMD" < "$TMP/in.json" || fail "啟動殼應 exit 0"
 [ -s "$LH/.claude/feedback-loop/queue.jsonl" ] || fail "python3 是 stub 時啟動殼沒退到 python"
 rm "$FB/python"
-HOME="$LH" PATH="$FB:/usr/bin:/bin" eval "$CMD" < "$TMP/in.json" || fail "找不到直譯器時啟動殼也應 exit 0"
+MSYSTEM= HOME="$LH" USERPROFILE="$LH" PATH="$FB:/usr/bin:/bin" eval "$CMD" < "$TMP/in.json" || fail "找不到直譯器時啟動殼也應 exit 0"
 
 echo "PASS: feedback-hooks"

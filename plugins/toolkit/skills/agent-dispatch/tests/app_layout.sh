@@ -2,6 +2,8 @@
 # app_layout.py 行為測試：PATH 只含 stub 目錄與 /usr/bin:/bin，stub 的 herdr-app 模擬 app 的 pane 樹
 # （每次 split 對半），絕不碰真的 herdr-app。
 set -euo pipefail
+# Windows 不能用 shebang 假 CLI（會叫到本機真的 herdr／herdr-app），整支跳過
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: 只在 Unix 跑"; exit 0 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../scripts/app_layout.py"
 PY="$(command -v python3)"

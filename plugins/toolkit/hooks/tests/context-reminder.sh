@@ -14,6 +14,8 @@ done
 
 HOOK="$PLUGIN_DIR/hooks/context-size-reminder.py"
 H="$TMP/home"; mkdir -p "$H"; T="$TMP/t.jsonl"
+# Git Bash：路徑寫進 JSON 給原生 python 讀，要用 C:/ 寫法（MSYS 不會轉換 stdin 內容）
+TJ="$T"; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) TJ="$(cygpath -m "$T")" ;; esac
 # 寫一筆主鏈 assistant（context＝cache_read），外加一筆更晚的 sidechain 大 context 當干擾
 turn() {
   "$PY" -c 'import json,sys
@@ -21,7 +23,7 @@ n=int(sys.argv[1])
 print(json.dumps({"type":"assistant","message":{"usage":{"input_tokens":2,"cache_read_input_tokens":n,"cache_creation_input_tokens":0}}}))
 print(json.dumps({"type":"assistant","isSidechain":True,"message":{"usage":{"input_tokens":2,"cache_read_input_tokens":900000}}}))' "$1" >> "$T"
 }
-run() { printf '{"session_id":"s1","transcript_path":"%s","hook_event_name":"Stop"}' "$T" | HOME="$H" USERPROFILE="$H" "$PY" "$HOOK"; }
+run() { printf '{"session_id":"s1","transcript_path":"%s","hook_event_name":"Stop"}' "$TJ" | HOME="$H" USERPROFILE="$H" "$PY" "$HOOK"; }
 
 turn 120000; [ -z "$(run)" ] || fail "120K 不該提醒（也不該被 sidechain 900K 誤觸）"
 turn 240000; [ -z "$(run)" ] || fail "240K 未達 250K 門檻不該提醒"
@@ -31,9 +33,9 @@ turn 320000; [ -z "$(run)" ] || fail "自動壓縮（約 367K）前只提醒一�
 turn 366000; [ -z "$(run)" ] || fail "366K 仍在同一輪，不重複提醒"
 turn 150000; [ -z "$(run)" ] || fail "壓縮後掉回門檻下不提醒"
 turn 270000; [ -n "$(run)" ] || fail "壓縮後再長回 270K 應重新提醒"
-OUT="$(echo 'not json' | HOME="$H" "$PY" "$HOOK")"; RC=$?
+OUT="$(echo 'not json' | HOME="$H" USERPROFILE="$H" "$PY" "$HOOK")"; RC=$?
 [ "$RC" = 0 ] && [ -z "$OUT" ] || fail "壞輸入應靜默 exit 0"
-OUT="$(printf '{"session_id":"s2","transcript_path":"%s/none.jsonl"}' "$TMP" | HOME="$H" "$PY" "$HOOK")"
+OUT="$(printf '{"session_id":"s2","transcript_path":"%s/none.jsonl"}' "$TMP" | HOME="$H" USERPROFILE="$H" "$PY" "$HOOK")"
 [ -z "$OUT" ] || fail "transcript 不存在應靜默"
 
 echo "PASS: context-reminder（10 項）"

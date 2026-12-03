@@ -19,6 +19,19 @@ def git(*args, cwd=None):
                    capture_output=True, text=True)
 
 
+def can_symlink():
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            os.symlink(d, os.path.join(d, "probe"), target_is_directory=True)
+            return True
+        except (OSError, NotImplementedError):  # 沒開開發人員模式的 Windows
+            return False
+
+
+CAN_SYMLINK = can_symlink()
+needs_symlink = unittest.skipUnless(CAN_SYMLINK, "不能建 symlink")
+
+
 class MirrorBase(unittest.TestCase):
     dirname = "proj"
 
@@ -36,6 +49,7 @@ class MirrorBase(unittest.TestCase):
 
 
 class TestMirror(MirrorBase):
+    @needs_symlink
     def test_links_each_skill(self):
         self.skill("a", "hello")
         r = mirror.mirror(self.root)
@@ -50,7 +64,7 @@ class TestMirror(MirrorBase):
         (self.root / ".claude" / "skills" / "noskill").mkdir()
         (self.root / ".claude" / "skills" / "file.txt").write_text("x", encoding="utf-8")
         r = mirror.mirror(self.root)
-        self.assertEqual(r["linked"], ["a"])
+        self.assertEqual(r["linked" if CAN_SYMLINK else "copied"], ["a"])
 
     def test_no_skills_dir(self):
         self.assertEqual(mirror.mirror(self.root), {"linked": [], "copied": [], "skipped": []})
@@ -66,6 +80,7 @@ class TestMirror(MirrorBase):
         self.assertEqual((d / "mine.txt").read_text(encoding="utf-8"), "keep")
         self.assertFalse(d.is_symlink())
 
+    @needs_symlink
     def test_symlink_elsewhere_skipped(self):
         self.skill("a")
         other = self.root / "other"
@@ -107,6 +122,7 @@ class TestMirror(MirrorBase):
         dest = self.root / ".agents" / "skills" / "a"
         self.assertEqual((dest / "SKILL.md").read_text(encoding="utf-8"), "v1")
 
+    @needs_symlink
     def test_copy_does_not_follow_symlinks(self):
         d = self.skill("a")
         secret = self.root / "secret.txt"
@@ -142,7 +158,7 @@ class TestCjk(MirrorBase):
         self.skill("技能 一", "內容")
         git("init", "-q", str(self.root))
         r = mirror.mirror(self.root)
-        self.assertEqual(r["linked"], ["技能 一"])
+        self.assertEqual(r["linked" if CAN_SYMLINK else "copied"], ["技能 一"])
         link = self.root / ".agents" / "skills" / "技能 一"
         self.assertEqual((link / "SKILL.md").read_text(encoding="utf-8"), "內容")
         added = mirror.exclude(self.root, [".agents/skills/技能 一"])
@@ -248,6 +264,7 @@ class TestAnchorNormalize(MirrorBase):
 
 
 class TestOutsideProject(MirrorBase):
+    @needs_symlink
     def test_symlinked_agents_dir_outside_is_skipped(self):
         self.skill("a")
         outside = self.root.parent / "outside"
@@ -257,6 +274,7 @@ class TestOutsideProject(MirrorBase):
         self.assertEqual(r, {"linked": [], "copied": [], "skipped": ["a"]})
         self.assertEqual(list(outside.iterdir()), [])
 
+    @needs_symlink
     def test_symlinked_agents_skills_outside_is_skipped(self):
         self.skill("a")
         outside = self.root.parent / "outside"

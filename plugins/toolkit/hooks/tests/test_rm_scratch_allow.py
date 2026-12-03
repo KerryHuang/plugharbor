@@ -21,7 +21,15 @@ class RmScratchAllow(unittest.TestCase):
         (self.repo / "src").mkdir()
         self.scratch = root / "claude-501" / "-proj" / "sess-1" / "scratchpad"
         (self.scratch / "e2e").mkdir(parents=True)
-        os.symlink(self.repo / "src", self.repo / ".tmp" / "link")
+        try:
+            os.symlink(self.repo / "src", self.repo / ".tmp" / "link")
+            self.link_error = None
+        except (OSError, NotImplementedError) as e:  # 沒開開發人員模式的 Windows
+            self.link_error = e
+
+    def need_link(self):
+        if self.link_error:
+            self.skipTest(f"不能建 symlink：{self.link_error}")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -40,16 +48,16 @@ class RmScratchAllow(unittest.TestCase):
 
     # 放行
     def test_scratchpad_allows(self):
-        self.assertEqual(self.run_hook(f"rm -rf {self.scratch}/e2e"), "allow")
+        self.assertEqual(self.run_hook(f"rm -rf {self.scratch.as_posix()}/e2e"), "allow")
 
     def test_repo_tmp_relative_allows(self):
         self.assertEqual(self.run_hook("rm -rf .tmp/20261113-x"), "allow")
 
     def test_superpowers_allows(self):
-        self.assertEqual(self.run_hook(f"rm -r {self.repo}/.superpowers/sdd"), "allow")
+        self.assertEqual(self.run_hook(f"rm -r {self.repo.as_posix()}/.superpowers/sdd"), "allow")
 
     def test_with_harmless_chain_allows(self):
-        cmd = f"rm -rf {self.scratch}/e2e && echo cleaned; cd {self.repo} && ls"
+        cmd = f"rm -rf {self.scratch.as_posix()}/e2e && echo cleaned; cd {self.repo.as_posix()} && ls"
         self.assertEqual(self.run_hook(cmd), "allow")
 
     def test_with_readonly_chain_allows(self):
@@ -57,9 +65,10 @@ class RmScratchAllow(unittest.TestCase):
         self.assertEqual(self.run_hook(cmd), "allow")
 
     def test_cd_then_relative_allows(self):
-        self.assertEqual(self.run_hook(f"cd {self.repo} && rm -rf .tmp/20261113-x", cwd=self.scratch), "allow")
+        self.assertEqual(self.run_hook(f"cd {self.repo.as_posix()} && rm -rf .tmp/20261113-x", cwd=self.scratch), "allow")
 
     def test_symlink_itself_allows(self):
+        self.need_link()
         self.assertEqual(self.run_hook("rm -f .tmp/link"), "allow")
 
     # 不表態（照常跳確認）
@@ -67,19 +76,20 @@ class RmScratchAllow(unittest.TestCase):
         self.assertIsNone(self.run_hook("rm -rf src"))
 
     def test_one_of_many_outside(self):
-        self.assertIsNone(self.run_hook(f"rm -rf .tmp/20261113-x {self.repo}/src"))
+        self.assertIsNone(self.run_hook(f"rm -rf .tmp/20261113-x {self.repo.as_posix()}/src"))
 
     def test_dotdot_escape(self):
         self.assertIsNone(self.run_hook("rm -rf .tmp/../src"))
 
     def test_symlink_trailing_slash(self):
+        self.need_link()
         self.assertIsNone(self.run_hook("rm -rf .tmp/link/"))
 
     def test_scratch_root_itself(self):
-        self.assertIsNone(self.run_hook(f"rm -rf {self.scratch.parents[2]}"))
+        self.assertIsNone(self.run_hook(f"rm -rf {self.scratch.parents[2].as_posix()}"))
 
     def test_tmp_dir_name_only_in_middle_of_word(self):
-        self.assertIsNone(self.run_hook(f"rm -rf {self.repo}/src.tmp"))
+        self.assertIsNone(self.run_hook(f"rm -rf {self.repo.as_posix()}/src.tmp"))
 
     def test_other_command_in_chain(self):
         self.assertIsNone(self.run_hook("rm -rf .tmp/20261113-x && git push --force"))
@@ -95,12 +105,12 @@ class RmScratchAllow(unittest.TestCase):
         other.mkdir(parents=True)
         env_root = self.scratch.parents[3]
         payload = {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "cwd": str(self.repo),
-                   "tool_input": {"command": f"rm -rf {other}"}}
+                   "tool_input": {"command": f"rm -rf {other.as_posix()}"}}
         env = dict(os.environ, CLAUDE_SCRATCH_BASE=str(env_root))
         p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload).encode("utf-8"),
                            capture_output=True, timeout=10, env=env)
         self.assertEqual(p.stdout, b"")
-        payload["tool_input"]["command"] = f"rm -rf {self.scratch}/e2e"
+        payload["tool_input"]["command"] = f"rm -rf {self.scratch.as_posix()}/e2e"
         p = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload).encode("utf-8"),
                            capture_output=True, timeout=10, env=env)
         self.assertIn(b"allow", p.stdout)
@@ -111,14 +121,14 @@ class RmScratchAllow(unittest.TestCase):
                 self.assertIsNone(self.run_hook(cmd))
 
     def test_literal_variable_allows(self):
-        s = self.scratch
+        s = self.scratch.as_posix()
         for cmd in (f"S={s}; rm -rf $S/e2e", f'S="{s}" && rm -rf "${{S}}/e2e" && ls $S',
-                    f"T={self.repo}/.tmp\nrm -rf $T/20261113-x"):
+                    f"T={self.repo.as_posix()}/.tmp\nrm -rf $T/20261113-x"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.run_hook(cmd), "allow")
 
     def test_variable_not_literal_or_unsafe(self):
-        s = self.scratch
+        s = self.scratch.as_posix()
         for cmd in (f"rm -rf $S/e2e; S={s}",              # 用在賦值之前＝環境變數
                     f"S={s}; S=/etc; rm -rf $S",           # 重複賦值
                     f"S=$HOME/x; rm -rf $S",               # 值不是字面

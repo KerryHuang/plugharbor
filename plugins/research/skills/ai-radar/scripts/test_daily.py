@@ -1,5 +1,4 @@
 """daily.py 測試：假 backlog、暫存 git repo、假 claude 腳本，不呼叫模型、不讀真資料。"""
-import fcntl
 import json
 import os
 import plistlib
@@ -11,6 +10,14 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+
+if sys.platform == "win32":  # daily.py 是 macOS launchd 專用（import fcntl），整檔跳過
+    if __name__ == "__main__":
+        print("SKIP: test_daily 只在 Unix 跑")
+        sys.exit(0)
+    raise unittest.SkipTest("daily.py 只在 Unix 跑")
+
+import fcntl  # noqa: E402
 
 SCRIPT = Path(__file__).with_name("daily.py")
 sys.path.insert(0, str(SCRIPT.parent))

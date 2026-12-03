@@ -3,6 +3,11 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.3.7] - 2026-12-03
+
+起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗。根因：Windows 的 which 找不到沒有副檔名的 soffice 假檔。
+- test(pdf-converter)：Windows 改建 `soffice.bat`。產品行為不變。
+
 ## [0.3.6] - 2026-11-18
 
 - fix(references): `browser-setup.md` 的 Claude Code／Codex 標準註冊加上 `--redact-network-headers`，新增一節說明遮罩範圍（白名單，回應內文不遮）和要查 header 時的暫時做法。`browser-doctor.py` 缺這個旗標時在 OK 後面加 `WARN`，不判 FAIL；STD 提示同步更新、補測試。起因：2026-11-04 公司 workspace 跑 qa-sweep 時，`get_network_request` 把真的 `Authorization: Bearer` 原樣印進 agent 輸出；2026-11-18 用 chrome-devtools-mcp 1.13.0 實測，加這個旗標後 request／response headers 改由白名單遮罩，回應內文不遮。

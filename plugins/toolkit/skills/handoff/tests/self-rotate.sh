@@ -2,6 +2,8 @@
 # self-rotate.sh 行為測試：herdr、hc 兩種後端各跑同一組情境。
 # stub 模擬 /clear 換 session id、/clear 後第一個指令被吞掉；PATH 只含 stub 與系統目錄，不碰真的 hc／herdr。
 set -euo pipefail
+# 假的 hc core 要 AF_UNIX socket，Windows 的 python 沒有，整支跳過
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: 只在 Unix 跑"; exit 0 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../scripts/self-rotate.sh"
 TMP="$(mktemp -d)"
