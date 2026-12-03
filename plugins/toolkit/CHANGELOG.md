@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.44.5] - 2026-12-03
+
+起因：rm-scratch-allow 在 Windows 找不到 scratchpad 根目錄（實測 `scratch_roots()` 回空清單）：Windows 的配置是 `%TEMP%\claude\<hash>\<session>\scratchpad`，hook 只找 `claude-<uid>`。另外 Git Bash 的 `/tmp` 掛在 `%TEMP%`，原生 Python 卻解成 `C:\tmp`。結果 Windows 上刪 scratchpad 每次都跳權限提示。
+- fix(rm-scratch-allow)：Windows 上也把 `%TEMP%\claude` 當暫存根；`/tmp/...` 轉成 `%TEMP%/...`。
+- test：補 Windows 配置與 `/tmp` 寫法的測試；刪上層 `<hash>` 目錄仍不表態。
+
 ## [0.44.4] - 2026-12-03
 
 起因：在 Windows 跑完整測試時發現，塔台落地守衛遇到 Git Bash 寫法的路徑（`cd /c/.../repo && git commit`、`git -C /c/.../repo commit`）會放行：`os.path.join` 把 `/c/x` 解成 `C:\c\x`，找不到航班就 fail-open，超出申報範圍的改動照樣落到預設分支。已實際重現。

@@ -170,6 +170,16 @@ class RmScratchAllowMsysPath(RmScratchAllow):
     def test_msys_cd_then_relative_allows(self):
         self.assertEqual(self.run_hook(f"cd {msys(self.repo)} && rm -rf .tmp/20261113-x", cwd=self.scratch), "allow")
 
+    def test_windows_scratch_layout_allows(self):
+        # Windows 的 scratchpad 在 %TEMP%\claude\<hash>\<session>\scratchpad，不是 claude-<uid>
+        self.scratch = self.scratch.parents[3] / "claude" / "0159abcd" / "sess-1" / "scratchpad"
+        (self.scratch / "e2e").mkdir(parents=True)
+        self.assertEqual(self.run_hook(f"rm -rf {msys(self.scratch)}/e2e"), "allow")
+        self.assertIsNone(self.run_hook(f"rm -rf {msys(self.scratch.parents[1])}"))
+        # Git Bash 的 /tmp 掛在 %TEMP%
+        rel = os.path.relpath(self.scratch, os.path.realpath(tempfile.gettempdir())).replace("\\", "/")
+        self.assertEqual(self.run_hook(f"rm -rf /tmp/{rel}/e2e"), "allow")
+
 
 for _name in [n for n in vars(RmScratchAllow) if n.startswith("test_")]:
     setattr(RmScratchAllowMsysPath, _name, None)  # 不重跑父類別的 case

@@ -29,13 +29,18 @@ VAR_ASSIGN = re.compile(r"[A-Za-z_]\w*=.*")
 def scratch_roots():
     env = os.environ.get("CLAUDE_SCRATCH_BASE")  # 測試用
     bases = [env] if env else ["/tmp", tempfile.gettempdir()]
-    return sorted({os.path.realpath(p) for b in bases for p in glob.glob(os.path.join(b, "claude-*"))
-                   if re.fullmatch(r"claude-\d+", os.path.basename(p))})
+    name = r"claude-\d+|claude" if os.name == "nt" else r"claude-\d+"  # Windows：%TEMP%\claude\<hash>\…
+    return sorted({os.path.realpath(p) for b in bases for p in glob.glob(os.path.join(b, "claude*"))
+                   if re.fullmatch(name, os.path.basename(p))})
 
 
 def native(path):
-    """Windows：Git Bash 的 /c/x 轉成 C:/x，否則 os.path.join 會解成 C:\\c\\x。"""
-    m = re.match(r"/([A-Za-z])(?:/|$)", path) if os.name == "nt" else None
+    """Windows：Git Bash 的 /c/x 轉成 C:/x、/tmp/x 轉成 %TEMP%/x，否則 os.path.join 會解成 C:\\c\\x、C:\\tmp\\x。"""
+    if os.name != "nt":
+        return path
+    if re.match(r"/tmp(?:/|$)", path):
+        return tempfile.gettempdir() + path[4:]
+    m = re.match(r"/([A-Za-z])(?:/|$)", path)
     return f"{m.group(1).upper()}:/{path[3:]}" if m else path
 
 
