@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from config import ConfigMissing, load_config, require  # noqa: E402
+from config import ConfigMissing, DependencyMissing, load_config, require  # noqa: E402
 
 STAGES = ("backlog", "todo", "in-progress", "in-review", "done", "canceled")
 CLOSING = {"done": "completed", "canceled": "not planned"}
@@ -139,4 +139,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except DependencyMissing as e:  # 沒裝 PyYAML（#78）；leak 用不到設定，照常能跑
+        print(e.hint, file=sys.stderr)
+        sys.exit(6)

@@ -1,4 +1,4 @@
-import pathlib, subprocess, sys, tempfile, unittest
+import os, pathlib, subprocess, sys, tempfile, unittest
 
 HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE))
@@ -129,6 +129,18 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertNotIn("Traceback", r.stderr)
             self.assertIn("UTF-8", r.stderr)
+
+    def test_missing_pyyaml_exits_6_with_install_hint(self):
+        # 沒裝 PyYAML（Windows 常見）：給安裝指令、退出碼 6，不丟 traceback、不走「缺設定」的 2（#78）
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as fake:
+            (pathlib.Path(fake) / "yaml.py").write_text("raise ImportError('no yaml')\n", encoding="utf-8")
+            write_cfg(t, "ticket:\n  tool: github\n")
+            env = {**os.environ, "PYTHONPATH": fake, "PYTHONIOENCODING": "utf-8"}
+            r = subprocess.run([sys.executable, str(CLI), "get", "ticket.tool"],
+                               cwd=t, capture_output=True, text=True, encoding="utf-8", env=env)
+            self.assertEqual((r.returncode, r.stdout), (6, ""))
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("-m pip install pyyaml", r.stderr)
 
     def test_cli_get_ok(self):
         with tempfile.TemporaryDirectory() as t:

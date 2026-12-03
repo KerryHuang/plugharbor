@@ -3,6 +3,7 @@
 
 用法：python3 config.py get <key>   （key 用點號，例如 ticket.tool；以目前目錄為專案根）
 缺檔、缺鍵（值為空也算）或檔案格式錯誤（YAML 語法、最上層不是對應、非 UTF-8）：退出碼 2，stderr 一行說明。
+沒裝 PyYAML：退出碼 6，stderr 一行安裝指令（呼叫端停下交給使用者，不問鍵、不寫檔）。
 有預設值的鍵（DEFAULTS）缺檔或缺鍵時回預設值；只有舊檔 delivery-flow.yml 時一律退出碼 3 並提示改名（呼叫端停下請使用者改名，不問鍵、不寫檔）。
 最上層鍵含點號（如 `spec.dir: x`）算格式錯誤，提示改巢狀。
 `get scale` 為 3.0.0 移除的舊鍵：stdout 固定 lean、退出碼 0；設定檔有這個鍵時 stderr 提示。
@@ -13,7 +14,10 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
+try:
+    import yaml
+except ImportError:  # Windows 等環境常沒裝 PyYAML：用到時給安裝指令，不在載入時就崩潰（#78）
+    yaml = None
 
 CONFIG_PATH = Path(".plugharbor") / "lifecycle.yml"
 OLD_PATH = Path(".plugharbor") / "delivery-flow.yml"
@@ -31,12 +35,22 @@ class ConfigMissing(Exception):
         self.hint = hint
 
 
+class DependencyMissing(Exception):
+    """沒裝 PyYAML：退出碼 6，呼叫端停下給使用者安裝指令，不當成缺設定。"""
+
+    def __init__(self):
+        self.hint = f"缺少 PyYAML，讀不了 {CONFIG_PATH}：請執行 `{sys.executable or 'python'} -m pip install pyyaml` 後再跑"
+        super().__init__(self.hint)
+
+
 def load_config(root: Path, key: str = "ticket.tool") -> dict:
     path = Path(root) / CONFIG_PATH
     if not path.is_file():
         if (Path(root) / OLD_PATH).is_file():
             raise ConfigMissing("(rename)", RENAME_HINT)
         raise ConfigMissing("(file)", HINT.format(key=key))
+    if yaml is None:
+        raise DependencyMissing()
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except UnicodeDecodeError:
@@ -106,4 +120,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except DependencyMissing as e:
+        print(e.hint, file=sys.stderr)
+        sys.exit(6)

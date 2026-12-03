@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.3.10] - 2026-12-03
+
+起因：plugharbor #78，Windows 沒裝 PyYAML 時 `config.py` 一載入就丟 ImportError traceback（退出碼 1），呼叫端分不出是什麼問題。
+- fix：`scripts/config.py` 缺 PyYAML 不再於載入時崩潰；讀設定時 stderr 印一行安裝指令（用目前的直譯器 `-m pip install pyyaml`），退出碼 6。不用 2：2 會讓呼叫端去問使用者改設定，方向錯。`references/config.md` 補退出碼 6 的處理。
+- fix：ticket_backend.py 一載入就 import config，沒裝 PyYAML 時連 `leak` 也崩潰；現在 `stage`／`project-option` 給同樣的安裝指令並以退出碼 6 結束，`leak` 照常能跑。ticket-ops 讀設定段補退出碼 6 的處理。
+
 ## [1.3.9] - 2026-11-29
 
 起因：同 toolkit 0.43.9。

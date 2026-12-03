@@ -204,6 +204,33 @@ class Cli(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(json.loads(r.stdout), {"state": "Done"})
 
+    def run_without_pyyaml(self, cwd, *args):
+        """模擬沒裝 PyYAML（Windows 常見，#78）：PYTHONPATH 放一個 import 就失敗的 yaml。"""
+        fake = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(fake, ignore_errors=True))
+        (Path(fake) / "yaml.py").write_text("raise ImportError('no yaml')\n", encoding="utf-8")
+        env = {**os.environ, "PYTHONPATH": fake, "PYTHONIOENCODING": "utf-8"}
+        return subprocess.run([sys.executable, str(Path(tb.__file__).resolve()), *args],
+                              cwd=cwd, capture_output=True, text=True, encoding="utf-8", env=env)
+
+    def test_stage_without_pyyaml_exit_6_with_install_hint(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / ".plugharbor").mkdir()
+            (Path(d) / ".plugharbor" / "lifecycle.yml").write_text("ticket:\n  tool: github\n", encoding="utf-8")
+            r = self.run_without_pyyaml(d, "stage", "done")
+            self.assertEqual((r.returncode, r.stdout), (6, ""))
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("-m pip install pyyaml", r.stderr)
+
+    def test_leak_works_without_pyyaml(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / ".leak-denylist").write_text("SecretCorp\n", encoding="utf-8")
+            (Path(d) / "body.md").write_text("乾淨內文\n", encoding="utf-8")
+            env_clean = self.run_without_pyyaml(d, "leak", "body.md")
+            self.assertEqual(env_clean.returncode, 0, env_clean.stderr)
+            (Path(d) / "body.md").write_text("hello SecretCorp\n", encoding="utf-8")
+            self.assertEqual(self.run_without_pyyaml(d, "leak", "body.md").returncode, 4)
+
     def test_missing_config_exit_2(self):
         with tempfile.TemporaryDirectory() as d:
             r = self.run_cli(d, "stage", "done")
