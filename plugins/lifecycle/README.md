@@ -28,10 +28,11 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 
 建議搭配 superpowers（`implement` 把規劃、執行、審查、收尾交給它）。`superpowers`、`tickets`（票務）、`discovery`（會議記錄）、`browser-docs`（畫面勘察、PDF 轉檔）、`toolkit`（herdr／Herdr.app pane 派工；本 plugin 附 `scripts/mux.py` 轉接腳本）沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
 
-## Skills（5）
+## Skills（6）
 
 | Skill | 用途 |
 |-------|------|
+| `cleanup-audit` | 清理盤點：找重複實作、擴散的壞寫法、沒在用的程式、超大檔，每類附守衛建議；只盤點不改碼，可開成票 |
 | `implement` | 照設計文件實作的入口：開分支、實作前檢查，再交給 superpowers 規劃與執行（沒裝走同格式退路），計畫審查後開工，最後一步對照驗收與回填 |
 | `qa-verify` | Dev 完工後依驗收案例做實機 E2E 驗收 |
 | `release` | 分關卡發版：release branch、品質閘、merge 回 main、反合 develop；含線上急修（hotfix） |

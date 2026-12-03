@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 34／共 48（另有 2 項決定不做）；進行中 1、已規劃 2、構想 11；待確認 0 項。更新於 2026-11-26。
+總計：完成 36／共 52（另有 3 項決定不做）；進行中 1、已規劃 4、構想 11；待確認 0 項。更新於 2026-12-03。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -137,3 +137,13 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [x] codex／agy／pi 讀得到 Claude 的 auto-memory 索引（只讀注入）：toolkit `memory-context.py` SessionStart hook＋`pi/memory.ts`；寫入不做（使用者 2026-11-23 裁決；toolkit 0.36.0；Windows 實機 agy、pi 通過；Codex 於 0.36.2 修好逾時後通過） #72
 - [x] Windows 上 Codex 跑 toolkit plugin hook 一律 5 秒逾時：Codex 以會載入 profile 的 `powershell -Command` 並行跑 hook。`run-py.sh` 在 Windows 省掉 python 試跑、timeout 5→15／10→20（toolkit 0.36.2；並行 6 支 5.49→3.81 秒，2026-11-23 Codex 實機注入記憶、toolkit hook 不再逾時） #74
 - [x] `install.sh --check-projects` 在 Windows 報「找不到 plugin」：python 輸出 CRLF，最後一個 plugin 名帶 CR 字元，改為剝掉；測試假清單改用原生路徑（2026-11-23 `setup/tests/install.sh` 全過） #73
+
+## 借鏡 Harness Engineering 圖卡（2026-12-03 評估） #76
+
+完成 2／共 4。
+
+- [x] `validate.py` 錯誤訊息附修法：22 條只說哪裡不一致的訊息補上括號修法（commit dfa21f7） #77
+- [x] lifecycle `cleanup-audit`：清理盤點五類＋每類守衛建議，只盤點不改碼（起因：formwright 試跑 16 項、試修 3 項都一次過；lifecycle 4.4.0） #78
+- [ ] 📋 `cleanup-audit`「找得準」檢討：formwright 其餘 12 張清理票（#214～#226）處理完後算有效率，未達 80% 就修 skill #79
+- [ ] 📋 通用守衛做法抽進 `cleanup-audit` 的 references：formwright #226 實作驗證後再抽 #80
+- [-] 功能清單改 JSON — 不做：清單是給人讀的，`[x]` 已要求合併且驗收，沒有被 agent 改壞的事故 #81

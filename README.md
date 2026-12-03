@@ -45,7 +45,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 
 | 外掛 | 版本 | 內容 |
 |------|------|------|
-| [lifecycle](./plugins/lifecycle/README.md) | 4.3.8 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
+| [lifecycle](./plugins/lifecycle/README.md) | 4.4.0 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
 | [tickets](./plugins/tickets/README.md) | 1.3.10 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
 | [discovery](./plugins/discovery/README.md) | 1.2.6 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
 | [delivery](./plugins/delivery/README.md) | 1.3.8 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
@@ -64,7 +64,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 
 | 外掛 | skills | agents |
 |------|--------|--------|
-| lifecycle | `implement` `qa-verify` `release` `spec` `spec-check` | `architect` `developer` `domain-advisor` `qa-fixture` `qa-planner` `qa-runner-ui` `reviewer` `scout` `spec-sampler` `tester` |
+| lifecycle | `cleanup-audit` `implement` `qa-verify` `release` `spec` `spec-check` | `architect` `developer` `domain-advisor` `qa-fixture` `qa-planner` `qa-runner-ui` `reviewer` `scout` `spec-sampler` `tester` |
 | tickets | `ticket-create` `ticket-ops` `ticket-reply` `ticket-report` `triage` | `report-writer` `silent-failure-hunter` `tickets-scout` |
 | discovery | `interview-prep` `meeting-minutes` `prototype-html` `survey-existing-system` | `discovery-domain-advisor` `discovery-report-writer` `discovery-scout` `discovery-silent-failure-hunter` |
 | delivery | `demo-video` `operation-manual` | `manual-explorer` `manual-reviewer` `manual-writer` |

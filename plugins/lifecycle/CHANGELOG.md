@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [4.4.0] - 2026-12-03
+
+起因：formwright（自 11/05 起幾乎全由 AI 產碼，一個月 2780 個 commit）試跑清理盤點，找到 16 項並開成票；試修其中 3 項（blob 下載重複、只有宣告的成員與匯出）都 gate 一次通過、審查沒退件。基準測試中，沒有 skill 的 agent 漏掉語意重複、擴散的壞寫法、守衛建議、連帶孤兒，測試碼的重複佔滿報告，且用了本機落後的 HEAD。「找得準」（開出的票至少 80% 判有效）要等其餘 12 張票處理完才能定案，屆時再檢討。
+- feat：新增 `cleanup-audit` skill。在自己開的 worktree 以 origin 主線為基準，盤五類（語意重複、擴散的壞寫法、沒在用的程式、超大檔、其他技術債）；每項附證據指令與信心，刪除候選追連帶孤兒與跨層殘留；每類附守衛建議；報告寫到 `docs/cleanup-audit/`，下一輪從上一份的基準 SHA 接著看改過的檔。使用者同意才開票。
+- 常駐 context：只在專案層啟用 lifecycle 的專案多一條 description；不放 user 層的 workspace，就是為了不讓每個 session 都付這筆。
+
 ## [4.3.8] - 2026-12-03
 
 起因：plugharbor #78，Windows 沒裝 PyYAML 時 `config.py` 一載入就丟 ImportError traceback（退出碼 1），呼叫端分不出是什麼問題。
