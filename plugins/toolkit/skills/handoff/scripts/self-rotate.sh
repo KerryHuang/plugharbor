@@ -20,6 +20,10 @@ for _c in python3 python; do
   case "$_p" in *WindowsApps*) continue ;; esac
   "$_p" -c "" 2>/dev/null && { PY="$_p"; break; }
 done
+# WindowsApps 下也可能是真的（Python Install Manager 的別名）：前面沒挑到就試跑它們
+[ -n "$PY" ] || for _c in python3 python; do
+  "$_c" -c "" 2>/dev/null && { PY="$(command -v "$_c")"; break; }
+done
 [ -n "$PY" ] || fail "找不到可用的 python"
 
 SELF="$("$PY" "$MUX" env 2>/dev/null | grep -o '"self": *"[^"]*"' | head -1 | sed 's/.*: *"//; s/"$//')"

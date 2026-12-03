@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.44.3] - 2026-12-03
+
+起因：0.44.2 的修正在另一台 Windows 仍失敗：該機的 python3／python 都是 Python Install Manager 放在 WindowsApps 的別名（真 python），`command -v` 只回這一個，全被跳過，停在「找不到可用的 python」。
+- fix(self-rotate)：照 `hooks/run-py.sh` 的慣例，不在 WindowsApps 的挑不到時，再試跑 WindowsApps 底下的；兩份副本同步。
+
 ## [0.44.2] - 2026-12-03
 
 起因：Windows 上 self-rotate（換新 session）從沒驗過；腳本寫死 `python3`，Git Bash 的 python3 是 Microsoft Store 假執行檔，第一步就判成「不在 herdr 或 Herdr.app 的終端內」退出（本機跑行為測試 16 項失敗）。
