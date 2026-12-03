@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.2.5] - 2026-12-03
+
+起因：Windows 上 self-rotate（換新 session）從沒驗過；腳本寫死 `python3`，Git Bash 的 python3 是 Microsoft Store 假執行檔，第一步就判成「不在 herdr 或 Herdr.app 的終端內」退出（本機跑行為測試 16 項失敗）。
+- fix(self-rotate)：改為跳過 WindowsApps 底下的假執行檔、挑第一個跑得起來的 python3／python；兩份副本同步。Windows 的 Herdr.app 實機換 session 驗過：/clear、/reload-plugins、接回訊息都完成，session id 有換。
+- 已知：`tests/self-rotate.sh` 以 bash stub 模擬 hc、AF_UNIX 模擬 core，只能在 macOS／Linux 跑。
+
 ## [2.2.4] - 2026-11-29
 
 起因：同 toolkit 0.43.6——自動駕駛派背景 worker 後沒掛 `wait`，空轉約 7.5 小時；接手的 session 沒讀 dispatch.md。

@@ -13,15 +13,23 @@ MUX="$(dirname "$0")/mux.py"
 [ -f "$MUX" ] || MUX="$(dirname "$0")/../../agent-dispatch/scripts/mux.py"
 fail() { echo "失敗：$1" >>"$LOG"; exit 1; }
 [ -f "$MUX" ] || fail "找不到 mux.py"
+# Windows（Git Bash）的 python3 常是 Store 假執行檔：跳過 WindowsApps 底下的，挑第一個真的跑得起來的
+PY=""
+for _c in python3 python; do
+  _p="$(command -v "$_c" 2>/dev/null)" || continue
+  case "$_p" in *WindowsApps*) continue ;; esac
+  "$_p" -c "" 2>/dev/null && { PY="$_p"; break; }
+done
+[ -n "$PY" ] || fail "找不到可用的 python"
 
-SELF="$(python3 "$MUX" env 2>/dev/null | grep -o '"self": *"[^"]*"' | head -1 | sed 's/.*: *"//; s/"$//')"
+SELF="$("$PY" "$MUX" env 2>/dev/null | grep -o '"self": *"[^"]*"' | head -1 | sed 's/.*: *"//; s/"$//')"
 [ -n "$SELF" ] || { echo "不在 herdr 或 Herdr.app 的終端內" >&2; exit 1; }
 
-sid() { python3 "$MUX" session "$SELF" 2>/dev/null | grep -o '"session": *"[^"]*"' | head -1; }
-screen() { python3 "$MUX" read "$SELF" 2>/dev/null; }
+sid() { "$PY" "$MUX" session "$SELF" 2>/dev/null | grep -o '"session": *"[^"]*"' | head -1; }
+screen() { "$PY" "$MUX" read "$SELF" 2>/dev/null; }
 # 等閒置 $1 秒；status 不是 idle／done（含逾時、core 沒跑）就算失敗
 wait_idle() {
-  _o="$(python3 "$MUX" wait "$SELF" --timeout "$1" 2>>"$LOG")"; echo "$_o" >>"$LOG"
+  _o="$("$PY" "$MUX" wait "$SELF" --timeout "$1" 2>>"$LOG")"; echo "$_o" >>"$LOG"
   case "$_o" in '{"status": "idle"'*|'{"status": "done"'*) return 0 ;; esac
   return 1
 }
@@ -29,7 +37,7 @@ wait_idle() {
 # 送出 $1，直到 $2（檢查指令）成立
 send() {
   for _ in 1 2 3; do
-    sleep "$D"; python3 "$MUX" send "$SELF" --text "$1" >>"$LOG" 2>&1
+    sleep "$D"; "$PY" "$MUX" send "$SELF" --text "$1" >>"$LOG" 2>&1
     sleep "$D"; eval "$2" && return 0
   done
   fail "$1"

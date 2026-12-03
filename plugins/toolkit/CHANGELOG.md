@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.44.2] - 2026-12-03
+
+起因：Windows 上 self-rotate（換新 session）從沒驗過；腳本寫死 `python3`，Git Bash 的 python3 是 Microsoft Store 假執行檔，第一步就判成「不在 herdr 或 Herdr.app 的終端內」退出（本機跑行為測試 16 項失敗）。
+- fix(self-rotate)：改為跳過 WindowsApps 底下的假執行檔、挑第一個跑得起來的 python3／python；兩份副本同步。Windows 的 Herdr.app 實機換 session 驗過：/clear、/reload-plugins、接回訊息都完成，session id 有換。
+- 已知：`tests/self-rotate.sh` 以 bash stub 模擬 hc、AF_UNIX 模擬 core，只能在 macOS／Linux 跑。
+
 ## [0.44.1] - 2026-12-02
 
 起因：Windows 上照 scratch-ledger 開場提示跑全區暫存掃描，`python3` 是 Microsoft Store 假執行檔（exit 49）；改用 `python` 後輸出含 ⚠️ 又在 cp950 console 丟 UnicodeEncodeError。
