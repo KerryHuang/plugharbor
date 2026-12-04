@@ -10,6 +10,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 if sys.platform == "win32":  # daily.py 是 macOS launchd 專用（import fcntl），整檔跳過
     if __name__ == "__main__":
@@ -273,7 +274,16 @@ class Fixture(unittest.TestCase):
         fake.write_text(FAKE_CLAUDE, encoding="utf-8")
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
         self.wt = self.tmp / "wt"
-        self.env = {**GIT_ENV, "AI_RADAR_OUT": str(self.out), "RADAR_REPO": str(self.repo),
+        env_patch = mock.patch.dict(os.environ)  # 行程內呼叫 daily 函式用的環境，結束自動還原
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        self.home = self.tmp / "home"  # 假家目錄：測試不讀本機真正的 ~/.config/plugharbor/leak-denylist
+        self.home.mkdir()
+        os.environ.update(HOME=str(self.home), USERPROFILE=str(self.home))
+        os.environ.pop("LEAK_DENYLIST", None)
+        self.env = {**{k: v for k, v in GIT_ENV.items() if k != "LEAK_DENYLIST"},
+                    "HOME": str(self.home), "USERPROFILE": str(self.home),
+                    "AI_RADAR_OUT": str(self.out), "RADAR_REPO": str(self.repo),
                     "RADAR_WORKTREE": str(self.wt), "RADAR_BLOG": str(self.tmp / "no-blog"),
                     "RADAR_CLAUDE": str(fake), "FAKE_OUT": str(self.out)}
 
@@ -419,8 +429,31 @@ class RunTest(Fixture):
         (self.repo / ".leak-denylist").unlink()
         r = self.run_daily("draft")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("沒有 .leak-denylist", r.stdout + r.stderr + self.report())
+        out = r.stdout + r.stderr + self.report()
+        for place in ("LEAK_DENYLIST", "~/.config/plugharbor/leak-denylist", ".leak-denylist"):
+            self.assertIn(place, out)
         self.assertEqual(git(self.repo, "branch", "--list", "radar/*"), "")
+
+    def test_home_denylist_used_when_main_checkout_has_none(self):
+        (self.repo / ".leak-denylist").unlink()
+        f = self.home / ".config" / "plugharbor" / "leak-denylist"
+        f.parent.mkdir(parents=True)
+        f.write_text("homeword\n", encoding="utf-8")
+        deny = daily.load_denylist(self.repo)
+        self.assertTrue(daily.leaks("has HomeWord", deny))
+        self.assertFalse(daily.leaks("has secretco", deny))
+
+    def test_home_wins_over_main_checkout_and_env_wins_over_home(self):
+        f = self.home / ".config" / "plugharbor" / "leak-denylist"
+        f.parent.mkdir(parents=True)
+        f.write_text("homeword\n", encoding="utf-8")
+        self.assertFalse(daily.leaks("has secretco", daily.load_denylist(self.repo)))  # repo 內那份是 secretco
+        env_file = self.tmp / "env-deny.txt"
+        env_file.write_text("envword\n", encoding="utf-8")
+        os.environ["LEAK_DENYLIST"] = str(env_file)
+        deny = daily.load_denylist(self.repo)
+        self.assertTrue(daily.leaks("has EnvWord", deny))
+        self.assertFalse(daily.leaks("has HomeWord", deny))
 
     def test_leaks_catches_cgnat_ip(self):
         self.assertTrue(daily.leaks("修 " + ".".join(["100", "64", "12", "34"]) + " 的連線", []))

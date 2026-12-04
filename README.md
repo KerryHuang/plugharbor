@@ -37,7 +37,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 6. **herdr 設定**：`setup/herdr/config.toml` 不會自動覆蓋，對照後手動改 `~/.config/herdr/config.toml`（`new_cwd` 等各機器不同）。有用 pi 的話，把 `setup/herdr/pi/herdr-tree.ts` 加進 `~/.pi/agent/settings.json` 的 `extensions`。
 7. **pi 的 user 層規則**（有用 pi 才需要）：adapter 只產生 `APPEND_SYSTEM.md`，`~/.claude/rules` 要靠外部的 pi-code 套件（其 `claude-rules.ts`）載入。依該套件文件，把 pi-code 加進 `~/.pi/agent/settings.json` 的 `packages`，否則 pi 讀不到 rules。
 8. **Codex**：第一次跑完 install 後，在 Codex 執行 `/hooks` 信任新註冊的 hook，否則不會執行。
-8. **開發機**（要改 plugin 才需要）：`git config core.hooksPath scripts/hooks`；`.leak-denylist` 從自己的備份放回 repo 根目錄，否則 pre-commit 的外洩掃描少一層。
+8. **開發機**（要改 plugin 才需要）：`git config core.hooksPath scripts/hooks`；外洩黑名單從自己的備份放到 `~/.config/plugharbor/leak-denylist`（換機器、重新 clone 都不用再放；repo 根目錄的 `.leak-denylist` 仍可用），否則 pre-commit 的外洩掃描少一層。
 
 之後升級：`bash ~/plugharbor/setup/bootstrap.sh`（pull 後重跑 install；版號變了才重裝）。
 
@@ -46,9 +46,9 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | 外掛 | 版本 | 內容 |
 |------|------|------|
 | [lifecycle](./plugins/lifecycle/README.md) | 4.5.0 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
-| [tickets](./plugins/tickets/README.md) | 1.4.0 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
+| [tickets](./plugins/tickets/README.md) | 1.5.0 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
 | [discovery](./plugins/discovery/README.md) | 1.3.0 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
-| [delivery](./plugins/delivery/README.md) | 1.4.0 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
+| [delivery](./plugins/delivery/README.md) | 1.5.0 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
 | [workspace](./plugins/workspace/README.md) | 2.3.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、context 治理、品質檢查、跨平台、無人值守 |
 | [backend](./plugins/backend/README.md) | 1.0.4 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
 | [frontend](./plugins/frontend/README.md) | 1.0.2 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
@@ -56,7 +56,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [ui-ux](./plugins/ui-ux/README.md) | 1.0.2 | UI/UX 設計知識庫與畫面規範——風格系統、版面、互動慣例、設計新畫面、唯讀審查；受眾（如兒童）規範以附錄載入 |
 | [desktop](./plugins/desktop/README.md) | 1.0.1 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
 | [toolkit](./plugins/toolkit/README.md) | 0.45.0 | 通用 hooks 與分層 guard、設定健檢與 agent 派工 skills（派工路由與額度改派）、reviewer agents——桌面通知、session 自動命名、AskUserQuestion 品質檢查、糾正回饋收集、context 提醒、失敗迴圈提醒、git 紅線攔截 |
-| [research](./plugins/research/README.md) | 0.6.2 | 探索與研究——graphify 知識圖譜、ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
+| [research](./plugins/research/README.md) | 0.7.0 | 探索與研究——graphify 知識圖譜、ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.1 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
 | [browser-docs](./plugins/browser-docs/README.md) | 0.3.7 | 瀏覽器實機操作與文件轉檔——Chrome 實機驅動與畫面勘察、截圖標註與脫敏、PDF 轉檔與擬真度驗證 |
 
@@ -115,8 +115,9 @@ GitHub Actions 在每次 push 與 PR 時執行它與各 plugin 的腳本測試�
 git config core.hooksPath scripts/hooks
 ```
 
-pre-commit 另會讀 repo 根目錄的 `.leak-denylist`（已 gitignore、只存在本機），一行一個不得出現的字串，
-`regex:` 開頭為正規式；命中即擋下 commit。
+pre-commit 另會讀本機外洩黑名單（只存在本機、不進版控），一行一個不得出現的字串，
+`regex:` 開頭為正規式；命中即擋下 commit。依序取第一個存在的：環境變數 `LEAK_DENYLIST` 指的檔、
+`~/.config/plugharbor/leak-denylist`（建議）、repo 根目錄 `.leak-denylist`（已 gitignore）、主 checkout 根目錄（linked worktree 時）。
 
 ## 授權
 

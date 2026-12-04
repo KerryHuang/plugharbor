@@ -20,7 +20,7 @@
       "name": "tickets",
       "source": "./plugins/tickets",
       "description": "票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -38,7 +38,7 @@
       "name": "delivery",
       "source": "./plugins/delivery",
       "description": "交付文件——操作手冊（Word／PDF／簡報）與示範影片",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -110,7 +110,7 @@
       "name": "research",
       "source": "./plugins/research",
       "description": "探索與研究——graphify 知識圖譜、ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法（逐條核准、鎖定檔追蹤上游）",
-      "version": "0.6.2",
+      "version": "0.7.0",
       "author": {
         "name": "KerryHuang"
       }
