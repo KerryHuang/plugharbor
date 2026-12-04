@@ -20,7 +20,7 @@ model: sonnet
 
 ## 0. 選模式
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py meeting-minutes`，照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py meeting-minutes`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 用 `AskUserQuestion` 問本次用哪種：
 

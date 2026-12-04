@@ -1,5 +1,5 @@
 # skill 相依檢查與自動安裝（deps preflight）設計
-> 實作前檢查：✅ 2026-12-04（內容 d3a86384）
+> 實作前檢查：✅ 2026-12-04（內容 38f1e1f3）
 
 - 日期：2026-12-04
 - 狀態：已核准（2026-12-04）
@@ -121,7 +121,7 @@
 
 有 `deps.json` 的 skill，在流程第一步加一行固定句型：
 
-> 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。
+> 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 處置表放進 `references/deps-preflight.md`，同樣各 plugin 一份，掛進 shared-copies。description 不改。
 

@@ -341,7 +341,8 @@ def check_shared_copies() -> None:
 # ---------- 7. 相依宣告 ----------
 
 PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，"
-             "照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。")
+             "單獨一次呼叫：不串接其他指令、不與其他工具並行，"
+             "看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。")
 CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl"}
 CLI_CALL = re.compile(
     r"""shutil\.which\(\s*["']([^"'\s]+)["']

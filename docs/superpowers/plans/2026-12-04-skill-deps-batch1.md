@@ -20,7 +20,7 @@
 - `tier: auto` 只准 `kind` 為 `python` 或 `node`（設計 §1：系統級一律 ask）；其他 kind 配 auto 是 schema 錯誤。node 類 auto 的 `install` 只能裝進工作目錄：任一平台指令含 `-g`、`--global`、`sudo`、`brew`、`winget`、`apt` 即 schema 錯誤。
 - `mcp`、`plugin` 兩類列在「待 agent 確認」，不影響 exit code。
 - SKILL.md 固定句型（逐字，`<skill>` 換成 skill 目錄名）：
-  `` 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。 ``
+  `` 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。 ``
 - skill description 不改；SKILL.md ≤ 300 行。
 - 不把套件裝進系統 Python；不為共用讓 plugin 互相依賴。
 - 文件不寫 `setup/home/...` 這種字面路徑（validate.py 會誤判成個人路徑），寫「setup 的 home 目錄」。計畫與文件也不寫個人絕對路徑。
