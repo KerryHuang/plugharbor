@@ -5,6 +5,8 @@ description: 清理盤點：全庫或某段時間以來的改動，找重複實�
 
 # cleanup-audit — 清理盤點
 
+> 非 Claude Code（如 Pi）執行時，先讀 `../../references/harness-terms.md`（相對本檔實體路徑：symlink 先 `realpath`，同目錄有 `.plugharbor-root` 就以其內容為 plugin 根；Claude Code 為 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`，照字面執行可略過），把 Claude 專屬工具與路徑換成對應項。
+
 產出一份盤點報告（使用者同意後可開成票）。**不改程式碼、不 commit**。
 清理靠盤點抓存量，預防靠守衛：每類發現都要回答「能不能寫成守衛」，守衛越多，下一輪要看的類別越少。
 

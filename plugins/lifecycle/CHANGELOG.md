@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [4.4.1] - 2026-12-04
+
+起因：4.4.0 推上 main 後 CI 的「Plugin 腳本測試」連續三次失敗（run 47118931865 起），本機補跑同樣失敗。
+- fix：`cleanup-audit` 補上非 Claude Code 讀 `harness-terms.md` 的指向行，契約測試的主線 skill 清單加入 `cleanup-audit`。
+
 ## [4.4.0] - 2026-12-03
 
 起因：formwright（自 11/05 起幾乎全由 AI 產碼，一個月 2780 個 commit）試跑清理盤點，找到 16 項並開成票；試修其中 3 項（blob 下載重複、只有宣告的成員與匯出）都 gate 一次通過、審查沒退件。基準測試中，沒有 skill 的 agent 漏掉語意重複、擴散的壞寫法、守衛建議、連帶孤兒，測試碼的重複佔滿報告，且用了本機落後的 HEAD。「找得準」（開出的票至少 80% 判有效）要等其餘 12 張票處理完才能定案，屆時再檢討。
