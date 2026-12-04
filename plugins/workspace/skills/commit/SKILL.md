@@ -1,21 +1,35 @@
 ---
 name: commit
-description: 建立符合 Conventional Commits 規範的提交訊息，支援 Git Flow＋Semantic Release。Use when 你自己要下 git commit（含自動流程中）、使用者說「commit」「幫我提交」。
+description: 同步基底分支、更新文件、檢查 diff 安全性後，以 Conventional Commits 提交。Use when 你自己要下 git commit（含自動流程中）、使用者說「commit」「幫我提交」。
 ---
 
 # 建立語義化提交
 
-產生並建立遵循 Conventional Commits 規範的提交訊息。
+先同步、再檢查文件與安全性、最後提交；文件與安全要對**同步後**的結果檢查，所以同步放最前面。
+專案有 `.claude/commit-checklist.md` 就先讀：它補充文件對照、安全項目、測試指令與訊息語言，與本 skill 衝突時照它。
 
 ## 工作流程
 
-1. **檢查狀態** - `git status && git branch`（確認在正確分支，非 main/develop 直接提交）
-2. **檢視變更** - `git diff --staged`（未 stage 則先逐檔 `git status --short` 指名 add，禁止 `git add -A`）
-3. **複驗暫存區（獨立一步）** - 單獨跑 `git diff --cached --name-only`，多出非本次的檔就 `git restore --staged <檔>` 移出（見「多 agent 並行安全」）
-4. **commit 前驗證** - 走 `quality-check` 的「commit 前驗證原則」，沒讀到 exit code 不提交
-5. **分析並產生訊息** - 依變更內容判定 type / scope，寫成 Conventional Commits 格式
-6. **使用者批准** - 提交前先出示訊息供確認
-7. **建立提交** - `git commit -m "..."`
+1. **檢查狀態** - `git branch --show-current`、`git status --short`：在 main／develop 上就先開工作分支；記下哪些檔是自己的
+2. **同步基底分支** - 見下節「同步」。同步前不 `git add`，已暫存的先 `git restore --staged`
+3. **文件更新** - 照 `references/pre-commit-checks.md`「文件更新」逐列寫結論
+4. **逐檔暫存、複驗（獨立一步）** - 從 `git status --short` 逐檔指名 add，禁止 `git add -A`；再單獨跑 `git diff --cached --name-only`，多出非本次的檔就 `git restore --staged <檔>` 移出（見「多 agent 並行安全」）
+5. **安全性檢查** - 照同一份 references「安全性」跑篩選指令、讀 `git diff --cached`，逐項寫結果
+6. **commit 前驗證** - 走 `quality-check` 的「commit 前驗證原則」，沒讀到 exit code 不提交；改了檔就回第 3 步
+7. **分析並產生訊息** - 依變更內容判定 type / scope，寫成 Conventional Commits 格式
+8. **使用者批准** - 提交前先出示訊息供確認
+9. **建立提交** - `git commit -F -`（heredoc 傳訊息）
+
+回報時同步方式、文件逐列結論、安全逐項結果、測試數字、commit hash 各寫一行。
+
+## 同步
+
+1. 有遠端就 `git fetch`；同步目標是 `origin/<基底分支>`（main，Git Flow 的 feature 是 develop），沒有遠端就用本機基底分支。
+2. 工作區有**不是自己的**改動時不在這個 checkout 同步（`--autostash` 會連別人的改動一起 stash），停下來問，或照 `worktree` 另開一份。
+3. 依分支有沒有推過選方式：
+   - 從沒推過（`git rev-parse --abbrev-ref @{u}` 失敗）：`git rebase --autostash <同步目標>`
+   - 推過（含已開 PR）：`git merge --autostash <同步目標>`。推過再 rebase 就只能 force push
+4. 有衝突就停下來問使用者，不自己挑一邊。
 
 > repo 是 submodule 容器、或要提交的是子模組時，commit 後的 push 與上層 pointer bump 走 `submodule-relay`。
 
@@ -94,7 +108,7 @@ git flow release finish -n auto  # -n 跳過自動 tag
 
 ## 重要規則
 
-- ✅ 使用英文撰寫提交訊息主體
+- ✅ 訊息語言照專案規定（`.claude/commit-checklist.md`、專案規則）；沒規定就照 `git log` 近期訊息的語言。type、scope 一律英文小寫
 - ✅ 使用 `-n` 跳過 Git Flow 自動 tag（版本號交給 Semantic Release / CI）
 - ❌ 不要手動建立 Git tag
 - ❌ 不要直接在 main/develop 提交

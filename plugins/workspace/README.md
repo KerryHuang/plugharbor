@@ -30,7 +30,7 @@ claude plugin install workspace@plugharbor
 ### git 與工作區
 | Skill | 用途 |
 |-------|------|
-| `commit` | Conventional Commits 語義化提交 |
+| `commit` | 同步基底分支、更新文件、檢查 diff 安全性後，以 Conventional Commits 提交 |
 | `worktree` | git worktree 建立／切換／移除，含結束狀態驗證 |
 | `triage-branch-cleanup` | 跨 branch／worktree／PR／ticket 盤點清理 |
 | `submodule-relay` | 子模組 commit→push→上層 pointer bump 接力 |

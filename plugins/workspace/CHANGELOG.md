@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.3.0] - 2026-12-04
+
+起因：一個專案另寫了同名的專案層 `commit` skill（先同步、更新文件、檢查 diff 安全性），與本 skill 同名並存，使用者要求整合回來。該專案的基準測試中，agent 沒有這套流程時能抓到安全問題，但完全沒更新進度清單、計畫勾選框與環境設定文件，同步時機也不一致（有的 commit 後才同步，有的判斷不必同步）。
+- feat(commit)：流程改為先同步基底分支（沒推過 rebase、推過 merge，避免 force push；工作區有別人改動時不原地同步），再逐列檢查文件更新、逐項檢查 diff 安全性；對照表放 `skills/commit/references/pre-commit-checks.md`。
+- feat(commit)：專案可放 `.claude/commit-checklist.md` 補充文件對照、安全項目、測試指令與訊息語言。
+- fix(commit)：訊息語言改照專案規定或 `git log` 近期語言，不再一律英文；type、scope 維持英文小寫。
+
 ## [2.2.8] - 2026-12-03
 
 起因：Windows 開了開發人員模式（能建 symlink）後重跑完整測試，原本因不能建 symlink 而跳過的 case 照跑，冒出被 skip 蓋住的失敗。
