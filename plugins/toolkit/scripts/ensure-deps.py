@@ -5,13 +5,16 @@
 exit：0 就緒、10 缺 ask、11 缺 manual、12 只缺 optional、1 自動安裝失敗、2 宣告檔錯或找不到 skill。
 """
 import argparse
+import contextlib
 import importlib.util
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 KINDS = ("python", "node", "cli", "mcp", "plugin", "credential", "model")
@@ -27,6 +30,32 @@ NOT_LOCAL = re.compile(
         -[A-Za-z]*g[A-Za-z]* | --global | --location(?:=|\s+)['"]?global
         | (?:/\S*/)?(?:sudo|brew|winget|apt|apt-get)(?:\.exe)?
     )(?![^\s;&|()'"`=])""", re.VERBOSE)
+# 串接、重導向、命令替換：有任何一個就看不出指令會寫到哪
+SHELL_CHAIN = re.compile(r"[;&|<>`\r\n]|\$\(")
+LOCK_TIMEOUT = 300  # 秒；PLUGHARBOR_DEPS_LOCK_TIMEOUT 覆寫
+LOCK_STALE = 600
+
+
+def _installs_locally(command: str) -> bool:
+    """node auto 的指令是否只裝進工作目錄：--prefix 指向相對路徑、沒有串接。"""
+    if SHELL_CHAIN.search(command) or NOT_LOCAL.search(command):
+        return False
+    try:
+        # posix=False：保留 Windows 路徑的反斜線
+        words = shlex.split(command, posix=False)
+    except ValueError:
+        return False
+    prefixes = []
+    for i, word in enumerate(words):
+        if word == "--prefix":
+            prefixes.append(words[i + 1] if i + 1 < len(words) else "")
+        elif word.startswith("--prefix="):
+            prefixes.append(word[len("--prefix="):])
+    paths = [re.sub("['\"]", "", p) for p in prefixes]
+    return bool(paths) and all(
+        p and not re.match(r"[-~/\\]|[A-Za-z]:", p) and "$" not in p and "%" not in p
+        and ".." not in re.split(r"[/\\]", p)
+        for p in paths)
 
 
 def _load_bootstrap(path: Path):
@@ -77,8 +106,9 @@ def _item_errors(item) -> list:
             errs.append(f"{label}: tier auto 只准 kind 為 python 或 node")
         elif not any(c.strip() for c in commands):
             errs.append(f"{label}: tier auto 必須有 install")
-        elif kind == "node" and any(NOT_LOCAL.search(c) for c in commands):
-            errs.append(f"{label}: node auto 的 install 不得全域或系統級安裝")
+        elif kind == "node" and not all(_installs_locally(c) for c in commands):
+            errs.append(f"{label}: node auto 的 install 只能裝進工作目錄（不得全域、系統級或串接指令）；"
+                        "改成 tier ask，或用 --prefix 指向工作目錄內的相對路徑")
     return errs
 
 
@@ -164,12 +194,50 @@ def platform_install(item: dict) -> str:
     return install or ""
 
 
+@contextlib.contextmanager
+def venv_lock(plugin: str):
+    """跨程序鎖：mkdir 是原子操作，Windows 也適用。逾時丟 TimeoutError。"""
+    lock = Path(f"{bootstrap.venv_dir(plugin)}.lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + float(os.environ.get("PLUGHARBOR_DEPS_LOCK_TIMEOUT", LOCK_TIMEOUT))
+    while True:
+        try:
+            os.mkdir(lock)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > LOCK_STALE:
+                    os.rmdir(lock)
+                    continue
+            except FileNotFoundError:
+                continue  # 剛被持有者釋放
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"等不到 venv 鎖：{lock}")
+            time.sleep(0.2)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(FileNotFoundError):  # 超過期限被別人搶走
+            os.rmdir(lock)
+
+
 def install(item: dict, plugin: str):
     command = platform_install(item)
     if not command.strip():
         return False, f"沒有本平台（{sys.platform}）的安裝指令"
     if item["kind"] == "node":
         return _run(command, shell=True)
+    try:
+        with venv_lock(plugin):
+            # 等鎖期間別的程序可能已經裝好
+            if check(item, plugin)[0]:
+                return True, ""
+            return _install_python(command, plugin)
+    except (OSError, ValueError) as e:  # TimeoutError 是 OSError
+        return False, str(e)
+
+
+def _install_python(command: str, plugin: str):
     uv = shutil.which("uv")
     vp = bootstrap.venv_python(plugin)
     if not vp.exists():
@@ -226,7 +294,8 @@ def print_text(results: list) -> None:
         print(f"[{r['status']}] {r['name']}（{r['kind']}/{r['tier']}）")
         if r["status"] in ("missing", "failed"):
             if r["install"]:
-                print(f"  安裝：{r['install']}")
+                is_url = r["install"].startswith(("http://", "https://"))
+                print(f"  {'安裝說明' if is_url else '安裝'}：{r['install']}")
             if r["fallback"]:
                 print(f"  fallback：{r['fallback']}")
         if r["status"] == "failed":

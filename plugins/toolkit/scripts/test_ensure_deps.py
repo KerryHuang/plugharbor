@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -27,7 +29,7 @@ INSTALL_X = {"darwin": "install-x", "win32": "install-x", "linux": "install-x"}
 def item(name="x", kind="python", tier="auto", check="import json", **extra):
     d = {"name": name, "kind": kind, "tier": tier, "check": check}
     if kind in ("python", "node") and tier == "auto":
-        d["install"] = name
+        d["install"] = name if kind == "python" else f"npm install --prefix work {name}"
     d.update(extra)
     return d
 
@@ -56,9 +58,10 @@ class EnsureDepsCli(unittest.TestCase):
     def decl(self, *deps, **top):
         self.write("skills/s/deps.json", dict(top, deps=list(deps)))
 
-    def run_cli(self, *args, skill="s"):
+    def run_cli(self, *args, skill="s", extra_env=None):
         data = str(self.tmp / "data")
         env = dict(os.environ, XDG_DATA_HOME=data, PYTHONIOENCODING="utf-8", LOCALAPPDATA=data, PIP_NO_INDEX="1", UV_OFFLINE="1")
+        env.update(extra_env or {})
         script = str(self.plugin / "scripts" / "ensure-deps.py")
         return subprocess.run([sys.executable, script, skill, *args], env=env, cwd=str(self.tmp),
                               capture_output=True, text=True)
@@ -97,7 +100,8 @@ class EnsureDepsCli(unittest.TestCase):
         # 安裝指令成功且 check 轉為通過 → installed（node 類以 shell 執行 install）
         check = " ".join(shlex.quote(a) for a in (
             sys.executable, "-c", "import os,sys; sys.exit(not os.path.exists('marker'))"))
-        make = " ".join(shlex.quote(a) for a in (sys.executable, "-c", "open('marker','w').close()"))
+        make = " ".join(shlex.quote(a) for a in (
+            sys.executable, "-c", "open('marker','w').close()", "--prefix", "work"))
         self.decl(item("m", "node", check=check, install=make))
         rc, out = self.report()
         self.assertEqual((rc, out["items"][0]["status"]), (0, "installed"))
@@ -110,6 +114,70 @@ class EnsureDepsCli(unittest.TestCase):
         self.assertTrue(out["items"][0]["detail"])
         self.assertTrue(out["venv_python"])
         self.assertIn("venv python: " + out["venv_python"], self.run_cli().stdout.splitlines()[-1])
+
+    def make_lock(self):
+        lock = self.tmp / "data" / "plugharbor" / "venv" / "demo.lock"
+        lock.mkdir(parents=True)
+        return lock
+
+    def locked_run(self, timeout):
+        r = self.run_cli("--json", extra_env={"PLUGHARBOR_DEPS_LOCK_TIMEOUT": timeout})
+        return r.returncode, json.loads(r.stdout)["items"][0]
+
+    def test_lock_timeout_exit1(self):
+        self.decl(BROKEN_PKG)
+        lock = self.make_lock()
+        rc, got = self.locked_run("1")
+        self.assertEqual((rc, got["status"]), (1, "failed"))
+        self.assertIn("等不到 venv 鎖：", got["detail"])
+        self.assertIn("demo.lock", got["detail"])
+        self.assertTrue(lock.is_dir(), "別人的鎖不能刪")
+        self.assertFalse((lock.parent / "demo").exists())
+
+    def test_lock_released_by_other_then_proceeds(self):
+        self.decl(BROKEN_PKG)
+        lock = self.make_lock()
+        timer = threading.Timer(0.5, lock.rmdir)
+        timer.start()
+        self.addCleanup(timer.join)
+        rc, got = self.locked_run("5")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("venv 鎖", got["detail"])
+        self.assertFalse(lock.exists(), "安裝失敗也要釋放鎖")
+
+    def test_lock_recheck_skips_install(self):
+        # 等鎖期間別的程序裝好了 → 取得鎖後重新檢查，不再建 venv
+        check = "import os,sys; sys.exit(not os.path.exists('marker'))"
+        self.decl(item("m", check=check))
+        lock = self.make_lock()
+
+        def other_process_finishes():
+            (self.tmp / "marker").touch()
+            lock.rmdir()
+
+        timer = threading.Timer(1.0, other_process_finishes)
+        timer.start()
+        self.addCleanup(timer.join)
+        rc, _ = self.locked_run("10")
+        self.assertEqual(rc, 0)
+        self.assertFalse((lock.parent / "demo").exists())
+
+    def test_stale_lock_stolen(self):
+        self.decl(BROKEN_PKG)
+        lock = self.make_lock()
+        old = time.time() - 1000
+        os.utime(lock, (old, old))
+        rc, got = self.locked_run("1")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("venv 鎖", got["detail"])
+        self.assertFalse(lock.exists())
+
+    def test_url_install_is_described_not_command(self):
+        url = "https://example.com/install"
+        self.decl(dict(ASK, install={"darwin": url, "win32": url, "linux": url}))
+        out = self.run_cli().stdout
+        self.assertIn("安裝說明：" + url, out)
+        self.assertNotIn("安裝：" + url, out)
 
     def test_optional_install_fail_is_1(self):
         self.decl(dict(BROKEN_PKG, optional=True, fallback="改走 Y"), MANUAL)
@@ -236,15 +304,37 @@ class SchemaErrors(unittest.TestCase):
     def test_node_auto_global_forms(self):
         blocked = ("npm i -g x", "npm i -gD x", "npm i -ug x", "npm i --global x",
                    "npm i --location=global x", "npm i --location global x",
-                   "sudo npm i x", "/usr/bin/sudo npm i x", "cd w&&brew install x", "apt-get install x")
-        allowed = ("npm i @a/sudo-x", "npm install --prefix work x", "npm i x-g @g/apt",
+                   "sudo npm i x", "/usr/bin/sudo npm i x", "brew install x", "apt-get install x")
+        blocked = tuple(c + " --prefix work" for c in blocked)
+        allowed = ("npm i @a/sudo-x", "npm i x-g @g/apt",
                    "npm i --legacy-peer-deps x", "npm i --location=project x")
+        allowed = tuple(c + " --prefix work" for c in allowed) \
+            + ("npm install --prefix work x", "npm i --prefix=work/sub x", 'npm i --prefix "my work" x')
         for command in blocked:
             with self.subTest(command):
                 self.assertEqual(len(self.errors(item(kind="node", install=command))), 1)
         for command in allowed:
             with self.subTest(command):
                 self.assertEqual(self.errors(item(kind="node", install=command)), [])
+
+    def test_node_auto_requires_local_prefix(self):
+        bad = ("npm install x", "npm install --prefix /usr/local x", "npm install --prefix ../x y",
+               "npm install --prefix a/../../x y", "npm install --prefix ~/x y",
+               "npm install --prefix=/opt y", r"npm install --prefix \\srv\x y",
+               r"npm install --prefix C:\x y", "npm install --prefix $HOME/x y",
+               "npm install --prefix %TEMP% y", "npm install --prefix '/usr' y",
+               "npm install x --prefix", "npm install --prefix work --prefix /usr y",
+               "npm install --prefix work x && rm -rf /", "npm install --prefix work x; ls",
+               "npm install --prefix work x | sh", "npm install --prefix work x > /etc/f",
+               "npm install --prefix work x < f", "npm install --prefix work `id`",
+               "npm install --prefix work $(id)", "npm install --prefix work x\nrm -rf y")
+        for command in bad:
+            with self.subTest(command):
+                errs = self.errors(item(kind="node", install=command))
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn("改成 tier ask，或用 --prefix 指向工作目錄內的相對路徑", errs[0])
+        mixed = dict.fromkeys(("darwin", "win32"), "npm i --prefix work x")
+        self.assertEqual(len(self.errors(item(kind="node", install=dict(mixed, linux="npm i x")))), 1)
 
 
 if __name__ == "__main__":
