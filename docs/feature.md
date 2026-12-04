@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 36／共 52（另有 3 項決定不做）；進行中 1、已規劃 4、構想 11；待確認 0 項。更新於 2026-12-03。
+總計：完成 36／共 56（另有 3 項決定不做）；進行中 1、已規劃 8、構想 11；待確認 0 項。更新於 2026-12-04。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -147,3 +147,12 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [ ] 📋 `cleanup-audit`「找得準」檢討：formwright 其餘 12 張清理票（#214～#226）處理完後算有效率，未達 80% 就修 skill #79
 - [ ] 📋 通用守衛做法抽進 `cleanup-audit` 的 references：formwright #226 實作驗證後再抽 #80
 - [-] 功能清單改 JSON — 不做：清單是給人讀的，`[x]` 已要求合併且驗收，沒有被 agent 改壞的事故 #81
+
+## skill 相依檢查與自動安裝（2026-12-04 規劃） #82
+
+完成 0／共 4。設計：`docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`；盤點：同目錄 `-inventory.md`。起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點 17 筆沒檢查或只寫在文件。
+
+- [ ] 📋 第 1 批：`deps.json`＋共用 `ensure-deps.py`＋validate.py 守衛，先接 PyYAML（4 份 config.py、11 個 skill） #83
+- [ ] 📋 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow、pandoc、whisper 模型；ui-ux-pro-max 缺腳本待使用者裁決） #84
+- [ ] 📋 第 3 批：收編 delivery `ensure-tools.sh`、transcribe `doctor`、pdf-converter 安裝與 graphify，改 transcribe／meeting-minutes「問過才裝」 #85
+- [ ] 📋 第 4 批：漏宣告守衛對全部 skill 開啟 #86

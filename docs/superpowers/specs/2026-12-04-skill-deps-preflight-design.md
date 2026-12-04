@@ -1,0 +1,163 @@
+# skill 相依檢查與自動安裝（deps preflight）設計
+
+- 日期：2026-12-04
+- 狀態：草稿，待使用者核准
+
+## 意圖與起因
+
+使用者 2026-12-04 指示：plugharbor 的 skill 用到工具或套件前，都要先檢查有沒有裝，沒裝就裝。
+
+**事故（使用者 2026-12-04 回報）**：今天沒裝 pandoc，agent 沒有安裝，也沒有問人，自己改用其他方式解決。產出的檔案不是 skill 設計的那條路做出來的，使用者事後才知道。這說明問題不只是「沒檢查」，還有「缺件時 agent 自行繞路」。（本機 session 紀錄沒找到這段，可能發生在別台機器或別的 CLI，以使用者描述為準。）
+
+盤點另外找到的缺陷：
+
+- 39 個 skill 有外部相依，共 103 筆「skill × 相依」。各等級分布：
+  - A（檢查並自動裝）：13 筆
+  - B（檢查後給指令或退路）：73 筆
+  - C（沒檢查，執行時直接失敗）：13 筆
+  - D（只有文件寫要裝）：4 筆
+- 實際缺陷，舉例：
+  - `browser-docs:pdf-converter` 的 `verify_roundtrip.py:28` import numpy，但 SKILL.md 的安裝清單漏列了它。
+  - `ui-ux:ui-ux-pro-max` 叫用的 `scripts/search.py` 在 repo 裡根本不存在。
+  - `lifecycle:release` 用 gh／glab、`workspace:quality-check` 與 backend、database、desktop 用 dotnet，都完全沒檢查。
+- 沒有跨 plugin 的共用機制：delivery 的 `ensure-tools.sh`、transcribe 的 `doctor`、4 份 `config.py` 的 PyYAML 提示各做各的。macOS／Linux 也沒有套件清單，只有 Windows 有 `setup/windows/install-packages.ps1`。
+
+## 已定案（使用者裁決）
+
+1. **安裝分級**：
+   - 輕量的自動裝：venv 內的 Python 套件、npx 即時拉的工具、裝在工作目錄的 npm 套件。
+   - 系統級的先問：brew／winget／apt、sudo、驅動、大檔（如 whisper 模型）。
+   - 只有本人能做的，列步驟請本人處理：登入、API key、macOS 系統權限。
+2. **做法**：宣告檔＋共用 preflight 腳本＋CI 守衛（另兩案見下方「做法比較」）。
+3. `toolkit:transcribe` 與 `discovery:meeting-minutes` 原本的「缺件問過才裝」改照第 1 點分級：輕量的不再問，系統級的照舊要問。
+
+## 目標
+
+- 有外部相依的 skill，第一步都跑同一支 preflight。輕量的缺件自動補上；其他缺件用固定格式交給 agent 去問人，或請本人處理。
+- 相依都要宣告，漏宣告由 CI 擋下。新 skill 漏列，例如 numpy 那種，進不了 main。
+- 在 macOS、Windows、Linux 都能用；Claude Code、Codex、pi、agy 用同一套。
+
+## 非目標
+
+- 新機器一次裝齊全部工具（例如由所有 `deps.json` 產生 Brewfile）。宣告檔已經為這件事打好底，另案處理。
+- 驗證登入、憑證是否有效。只列步驟，不檢查 token。
+- 改 `setup/install.sh` 或 Windows 的套件清單。
+
+## 反目標（做到了也算失敗）
+
+- 缺件時 agent 自行改用替代工具或替代做法繞過（pandoc 事故）。替代路只能是 `deps.json` 寫好的 `fallback`，而且只在使用者拒絕安裝或無人值守時才走，回報要寫明「因缺 X 改走 Y」。
+- 沒問就裝系統級工具、要 sudo 的東西、驅動或大檔。
+- 把套件裝進系統 Python。違反 user 層規則 `python.md`（在 setup 的 home 目錄），而且 Homebrew Python 會被 PEP 668 擋下。
+- 為了共用而讓 plugin 互相依賴。每個 plugin 仍然要能單獨安裝。
+- skill description 變長。常駐 context 不能變胖。
+
+## 做法比較
+
+| 做法 | 取捨 | 結論 |
+|---|---|---|
+| 規範＋各 SKILL.md 自補「相依」一節 | 最快，但靠 agent 自律，正是 C／D 缺陷的成因 | 不採用 |
+| **宣告檔＋共用 preflight＋CI 守衛** | 要寫腳本、14 份複本、守衛與 39 份宣告；漏列會被 CI 擋 | **採用** |
+| 只補 17 筆 C／D | 改動最小，但沒有統一分級，新 skill 會再漏 | 不採用 |
+
+## 設計
+
+### 1. 宣告檔 `deps.json`
+
+- 位置有兩層：
+  - `plugins/<p>/skills/<s>/deps.json`：skill 自己的相依。
+  - `plugins/<p>/deps.json`：plugin 層共用腳本的相依，例如 `config.py` 用的 PyYAML、`mux.py` 用的 herdr。skill 用到共用腳本時，在自己的宣告檔用 `"include": ["plugin"]` 併入。（我的決定：避免 11 份 PyYAML 宣告重複。）
+- 每筆相依的欄位：
+
+  ```json
+  {
+    "name": "numpy",
+    "kind": "python | node | cli | mcp | plugin | credential | model",
+    "tier": "auto | ask | manual",
+    "optional": false,
+    "check": "import numpy",
+    "install": { "darwin": "...", "win32": "...", "linux": "..." },
+    "fallback": "沒裝時改走哪條路（optional 時必填）"
+  }
+  ```
+
+- `tier` 的判定：
+  - `auto`：`python` 與 `node` 兩類，前提是裝得進工作目錄或 venv。
+  - `ask`：`cli` 與 `model` 兩類，也包含任何要 brew、winget、apt、sudo 或全域安裝的項目。
+  - `manual`：`credential` 與系統權限。
+  - `mcp` 與 `plugin` 腳本查不到，由 agent 照 `check` 寫的方法確認（例如用 ToolSearch）。這兩類缺了一律當 `ask`。
+
+### 2. 共用腳本 `ensure-deps.py`
+
+- 只用標準庫，相容 Python 3.9（本機系統 Python 是 3.9）。canonical 放在 `plugins/toolkit/scripts/ensure-deps.py`，其他 13 個 plugin 各複製一份，登記進 `scripts/ci/shared-copies.json`，沿用既有的副本同步檢查。
+- 用法：`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill> [--check] [--json]`
+  - `--check`：只檢查，不安裝。
+  - 沒加 `--check` 時，`auto` 類缺件直接安裝，裝完再檢查一次。
+- **Python 套件裝在哪**：每個 plugin 共用一個 venv，位置是 `${XDG_DATA_HOME:-~/.local/share}/plugharbor/venv/<plugin>`；Windows 是 `%LOCALAPPDATA%\plugharbor\venv\<plugin>`。有 uv 就用 uv 建 venv、裝套件，沒有就用 `python3 -m venv` 加 pip。腳本最後印出該 venv 的 python 路徑，skill 之後一律用這支 python 跑腳本。（我的決定：不污染系統 Python，也繞過 PEP 668。pdf-converter 現行已經在用 venv，這是把同一種做法統一起來。）
+- **現有呼叫怎麼接上 venv**（我的決定）：系統 Python 已經有該套件就算就緒，不強迫改走 venv；`check` 先在系統 Python 跑。缺的時候，才把套件裝進 plugin venv。
+  - 有第三方 import 的腳本，開頭加一段小 bootstrap：import 失敗且 plugin venv 存在時，用 venv 的 python `os.execv` 重新執行自己。
+  - 所以 SKILL.md 與 shell 腳本裡的 `python3 …/x.py` 呼叫都不用改，`test_skill_contracts.py` 這類寫死字串的測試也不受影響。
+  - bootstrap 也是共用片段，掛進 shared-copies。
+  - pdf-converter 舊的 `~/.venvs/pdf-converter` 由實作者決定怎麼搬。
+- **Node 套件**：用 npx 即時拉的不必裝。要 import 的套件裝進 skill 指定的工作目錄，沿用 demo-video 的做法。
+- exit code（呼叫端照碼處置）：
+
+  | 碼 | 意思 | agent 該做的事 |
+  |---|---|---|
+  | 0 | 全部就緒（含剛自動裝好的） | 繼續 |
+  | 10 | 有 `ask` 類缺件 | 照輸出的安裝指令用 AskUserQuestion 問；同意就跑，不同意就走 `fallback`，沒有 fallback 就停 |
+  | 11 | 有 `manual` 類缺件 | 把步驟轉述給本人，等本人處理完再跑一次 |
+  | 12 | 只缺 optional 相依 | 照 `fallback` 降級，回報裡寫一行 |
+  | 1 | 自動安裝失敗 | 附錯誤訊息回報，不重試 |
+  | 2 | 宣告檔格式錯，或找不到 skill | 回報，是 plugin 的 bug |
+
+  多種缺件同時存在時，取最嚴重的碼：1／2 ＞ 11 ＞ 10 ＞ 12。輸出一律逐項列出狀態；加 `--json` 改輸出機器可讀格式。
+- `mcp`、`plugin` 兩類腳本查不到（我的決定）：輸出列在「待 agent 確認」一區，不影響 exit code。agent 照 `check` 確認，缺了就照 10 處置；optional 的照 12 處置。
+- 無人值守時（`AGENT_DISPATCH_UNATTENDED=1`）：
+  - 碰到 10 不問，改走 `fallback`；沒有 fallback 就停下來，把缺件寫進結果檔。
+  - 碰到 11：optional 的走 fallback，其餘照樣停下來寫進結果檔（我的決定：登入與權限沒人能代辦）。
+
+### 3. SKILL.md 的寫法
+
+有 `deps.json` 的 skill，在流程第一步加一行固定句型：
+
+> 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。
+
+處置表放進 `references/deps-preflight.md`，同樣各 plugin 一份，掛進 shared-copies。description 不改。
+
+`deps-preflight.md` 要明寫禁止事項：preflight 不是 0 時，不准自己找替代工具，例如沒有 pandoc 就改用 python-docx 或 LibreOffice 硬轉。只能照碼處置。執行到一半才撞到沒宣告的缺件時，也要停下來問人，事後補進 `deps.json`。
+
+### 4. CI 守衛（加在 `scripts/ci/validate.py`）
+
+1. 有 `deps.json` 的 skill，SKILL.md 必須含上面那行固定句型；反過來，有那行句型就必須有 `deps.json`。
+2. `deps.json` 結構驗證：必填欄位齊全、`tier` 和 `kind` 是合法值、`optional: true` 必須有 `fallback`、`include` 指向的 plugin 層宣告檔確實存在。
+3. **漏宣告偵測**：
+   - Python：掃 skill 自己的 `scripts/`，以及 plugin 層被它呼叫的 `scripts/` 裡的 `.py`，用 `ast` 取出頂層與函式內的 import，扣掉標準庫和相對 import，剩下的都必須有宣告。標準庫清單：CI 是 3.12，可以用 `sys.stdlib_module_names`；本機 3.9 改用一份內建清單當退路。
+   - Node：`.mjs`／`.js` 裡非 `node:`、非相對路徑的 import／require 都必須有宣告。
+   - CLI：只抓明確的呼叫形式，包括 `shutil.which("x")`、`command -v x`、`subprocess` 第一個參數是字面字串的 `["x", ...]`，再扣掉基本環境白名單（python3、node、git、bash、sh、curl）。
+   - 命中但沒宣告時報錯，錯誤訊息附修法：「在 `<skill>/deps.json` 加上 `<name>`（kind、tier 見 references/deps-preflight.md）」。
+4. 守衛本身要有測試，放進 `scripts/ci/tests/`：一份漏宣告的範例必須被擋下，一份完整宣告的範例必須通過。
+
+### 5. 遷移（分批，每批一個 PR，各自 bump）
+
+逐筆盤點清單見附件 `2026-12-04-skill-deps-inventory.md`。實作計畫只把第 1 批寫細，第 2 到 4 批留大綱，等第 1 批的機制落地後再各寫各的計畫（我的決定）。
+
+1. **機制**：`ensure-deps.py`、`deps-preflight.md`、守衛與測試，再拿 PyYAML（4 份 `config.py`、11 個 skill）當第一批宣告。守衛先只對有 `deps.json` 的 skill 生效。
+2. **補 C／D 缺陷**，涵蓋 17 筆：
+   - pdf-converter 補 numpy。
+   - gh、glab 用於 release、ticket-ops、cleanup-audit。
+   - dotnet 與 dotnet-ef／efcpt 用於 backend、database、desktop、quality-check。
+   - annotate 的 Pillow。
+   - `make-docx-reference.py` 的 pandoc。
+   - whisper 模型標成 `ask`。
+   - Windows 的 soundcard 路徑目前沒開放，不處理。
+   - ui-ux-pro-max 那支不存在的 `search.py`，這批只回報給使用者裁決，不自行補寫或刪除。
+3. **收編既有機制**：delivery 兩支 `ensure-tools.sh`、transcribe／advisor 的 `doctor`、pdf-converter 的 import 驗證、graphify 的安裝，全部改走 `ensure-deps.py`。同時改 transcribe 與 meeting-minutes 的「問過才裝」條文。
+4. **守衛全面開啟**：所有 skill 都要接受漏宣告偵測。沒有外部相依的 30 個 skill 不需要 `deps.json`；偵測沒命中就算通過。
+
+驗收：每批跑 `python3 scripts/ci/validate.py` 與 CI 全套測試；`ensure-deps.py` 的 exit code 用暫存 venv 實測 0、10、12、1 各一次；挑一個 skill 用 `claude -p --plugin-dir` 端對端跑一次。
+
+## 留給實作者
+
+- `deps.json` 個別項目的 check 字串與各平台安裝指令。
+- 守衛 CLI 偵測的白名單細節，以及內建標準庫清單怎麼產生。
+- 各批的版號級距：每批都是 feat，所以 minor。
