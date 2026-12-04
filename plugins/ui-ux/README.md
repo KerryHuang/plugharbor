@@ -24,10 +24,6 @@ UI/UX plugin — 設計知識庫加上「設計新畫面」與「審查畫面」
 | `designing-ui` | 設計或修改畫面的通用規範與自查流程（一步一件事、回饋、狀態、對比、響應式、失敗處理） |
 | `auditing-ui` | 依通用清單（加受眾附錄加項）唯讀審查既有畫面，回報嚴重度與依據 |
 
-## 備註
-
-`ui-ux-pro-max` 的核心資料庫（styles/palettes 等 CSV）與 `scripts/search.py` CLI 目前**未一併納入**此 plugin。SKILL.md 內含 fallback 說明：即使沒有 `scripts/`、`data/`，文件的速查／規則／檢查表仍可獨立參照。若要啟用 CLI，需從來源複製 `scripts/` 與 `data/` 進 `skills/ui-ux-pro-max/`。
-
 ## License
 
 MIT

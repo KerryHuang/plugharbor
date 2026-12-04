@@ -85,21 +85,6 @@ Web 與 mobile 應用的完整設計指南。內含 67 種 styles、96 組 color
 - `color-guidance` — 使用符合 accessibility 的色盤
 - `data-table` — 提供 table 替代方案以利 accessibility
 
-## 如何使用
-
-透過下方 CLI 工具搜尋特定 domain。
-
----
-
-## CLI 工作流程（選配）
-
-本 skill 內附 CLI（`scripts/search.py`）與設計資料庫（`data/`）時，可產生完整 Design System 並做細部搜尋：
-前置需求、四步使用流程、可用 domain／stack、範例、輸出格式與訣竅見 `references/cli-workflow.md`。
-
-CLI 不在時直接使用本文件的速查、專業 UI 通用規則與交付前檢查表即可。
-
----
-
 ## 專業 UI 通用規則
 
 以下是常被忽略、卻會讓 UI 顯得不專業的問題：
