@@ -38,3 +38,7 @@
 2. 外部：WebFetch `skills.sh/api/search?q=<關鍵字>` 列候選；要裝就提問提議 `/research:plugin-harvest <關鍵字>`，同意後讀上述目錄的 `research/skills/plugin-harvest/SKILL.md` 照做（不能用 Skill 工具）。
 
 外部的都經它核准才裝；使用者不同意就用現有能力繼續。
+
+# 檔案落點
+
+要建新專案、POC，或不屬於目前 repo 的文件（含聊天途中第一次要寫檔）前，先往上找專案群根目錄（例如 `projects/`）的 `AGENTS.md`／`README.md` 有沒有分類規則，有就照它決定落點與 session 接力；沒有就問我放哪，不在目前目錄隨手建。
