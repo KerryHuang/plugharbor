@@ -47,7 +47,7 @@
       "name": "workspace",
       "source": "./plugins/workspace",
       "description": "git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、context 治理、品質檢查",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -56,7 +56,7 @@
       "name": "backend",
       "source": "./plugins/backend",
       "description": "後端開發職責 plugin——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；通用方法加技術棧附錄（目前有 .NET）。",
-      "version": "1.0.4",
+      "version": "1.1.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -74,7 +74,7 @@
       "name": "database",
       "source": "./plugins/database",
       "description": "資料庫能力——schema 撰寫慣例（table／view）、migration 流程與疑難排解、DB schema 與 ORM entity 同步、資料表說明文件；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄。",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -92,7 +92,7 @@
       "name": "desktop",
       "source": "./plugins/desktop",
       "description": "桌面應用開發——MVVM 分層原則與建置發佈流程，附 Avalonia 技術棧附錄。",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "author": {
         "name": "KerryHuang"
       }

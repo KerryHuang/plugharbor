@@ -8,6 +8,8 @@ triggers: ["同步 Entity", "re-scaffold", "efcpt", "重新產生 Entity"]
 
 **核心原則**：Entity 是資料庫 schema 的鏡射。修 precision／nullable／長度偏差，不手改自動產生的檔（下次 scaffold 會覆蓋），一律回到產生工具重新產生。
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py orm-sync`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 ## 0. 偵測技術棧與附錄
 
 先看專案的 `*.csproj`／`package.json`／`pyproject.toml`、產生工具設定檔（`efcpt-config.json`、`efpt.config.json`、`prisma/schema.prisma`、`sqlacodegen` 設定）、DB 連線字串，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。

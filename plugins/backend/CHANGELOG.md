@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.1.0] - 2026-12-04
+
+起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
+- feat(unit-testing)：接上相依 preflight（dotnet；`deps.json`、`scripts/ensure-deps.py`、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`）。皆為選配、經同意才安裝；非 .NET 專案照常繼續。
+
 ## [1.0.4] - 2026-11-23
 
 起因：docs/retrospective/20261123-implement-bypass/report.md（R3）——`workspace 的 debugging` 移除。

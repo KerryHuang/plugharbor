@@ -1,0 +1,17 @@
+{
+  "deps": [
+    {
+      "name": "efcpt",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "python3 -c \"import shutil,sys; sys.exit(shutil.which('efcpt') is None)\"",
+      "install": {
+        "darwin": "dotnet tool install --global ErikEJ.EFCorePowerTools.Cli --version <專案 EF Core 主版號>.*",
+        "win32": "dotnet tool install --global ErikEJ.EFCorePowerTools.Cli --version <專案 EF Core 主版號>.*",
+        "linux": "dotnet tool install --global ErikEJ.EFCorePowerTools.Cli --version <專案 EF Core 主版號>.*"
+      },
+      "fallback": ".NET 專案才需要且要跑 EF Core migration／EF Core Power Tools 時；版本對照 `references/orm/ef-core.md`。其他情況直接繼續。缺 efcpt：先依專案解析出版本號，把佔位符換成實際版本，給使用者看完整指令後才執行；互動時用 AskUserQuestion 問要不要照 install 安裝；無人值守（AGENT_DISPATCH_UNATTENDED=1）時停下，把缺 efcpt 寫進結果檔。不改用其他工具繞過。已用 dotnet tool 裝過仍判缺件：把 `~/.dotnet/tools`（Windows 為 `%USERPROFILE%\\.dotnet\\tools`）加進 PATH。"
+    }
+  ]
+}

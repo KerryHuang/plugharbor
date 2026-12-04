@@ -39,6 +39,8 @@ commit 前的驗證只回答一件事：**這個 repo 自己定義的檢查有�
 
 ## 工作流程
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py quality-check`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 0. **找專案自帶指令** — 依上節原則從 README／CI 設定找；有就以它取代下列步驟
 1. **還原依賴** — `dotnet restore`
 2. **建置檢查** — `dotnet build -c Release --no-restore`（Release 組態）
