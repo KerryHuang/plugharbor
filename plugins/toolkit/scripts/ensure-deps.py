@@ -181,6 +181,9 @@ def check(item: dict, plugin: str):
         cmd = shlex.split(item["check"])
     except ValueError as e:
         return False, f"check 無法解析：{e}"
+    # Windows 可能沒有 python3 這個執行檔：用目前的直譯器
+    if cmd[0] in ("python3", "python"):
+        cmd[0] = sys.executable
     # Windows 的 npm 等是 .cmd，要先解析出完整路徑
     cmd[0] = shutil.which(cmd[0]) or cmd[0]
     return _run(cmd)

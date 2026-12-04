@@ -20,6 +20,7 @@ commit 前的驗證只回答一件事：**這個 repo 自己定義的檢查有�
    (cd <repo 絕對路徑> && <指令>) > <scratch>/verify-<repo>.log 2>&1; echo "EXIT=$?"
    ```
    多步用 `&&` 串在同一個子 shell，第一步失敗就停，`EXIT` 是那一步的碼。
+   這個落檔＋echo 範本只用於專案 gate，不適用「工作流程」開頭的相依 preflight：它照固定句型單獨呼叫，exit code 直接看工具結果。
 3. **禁 `| grep`／`| tail` 直接接檢查指令**：工具崩潰（OOM、找不到設定）和「檢查通過」在管線後都是空輸出，
    而管線的 exit code 是最後一個指令的。要篩就篩落檔後的 log。
 4. **只認 exit code**：`EXIT=0` 才算通過；非 0 就停下不 commit，從 log 取失敗段落（測試名＋錯誤訊息）交給使用者。
@@ -38,6 +39,8 @@ commit 前的驗證只回答一件事：**這個 repo 自己定義的檢查有�
 | 「測試太久，跳過」 | 跳過就明說「未驗證」 |
 
 ## 工作流程
+
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py quality-check`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 0. **找專案自帶指令** — 依上節原則從 README／CI 設定找；有就以它取代下列步驟
 1. **還原依賴** — `dotnet restore`

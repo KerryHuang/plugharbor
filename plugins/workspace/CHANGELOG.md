@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.4.0] - 2026-12-04
+
+起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
+- feat(quality-check)：接上相依 preflight（dotnet；`deps.json`、`scripts/ensure-deps.py`、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`）。皆為選配、經同意才安裝；非 .NET 專案照常繼續。
+- fix(quality-check)：註明落檔＋echo 範本只用於專案 gate，相依 preflight 不串接（第 2 批總審）。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
 ## [2.3.0] - 2026-12-04
 
 起因：一個專案另寫了同名的專案層 `commit` skill（先同步、更新文件、檢查 diff 安全性），與本 skill 同名並存，使用者要求整合回來。該專案的基準測試中，agent 沒有這套流程時能抓到安全問題，但完全沒更新進度清單、計畫勾選框與環境設定文件，同步時機也不一致（有的 commit 後才同步，有的判斷不必同步）。

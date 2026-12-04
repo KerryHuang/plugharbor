@@ -38,7 +38,7 @@ REF_EXEMPT_DIRS = ("docs",)
 PLACEHOLDER_STEM = re.compile(r"^(x+|foo|bar|example|sample)$", re.I)
 # 已知且已在文件中說明的缺檔：{plugin 目錄: {檔名}}，每筆要附理由
 KNOWN_MISSING = {
-    # ui-ux-pro-max 的 CLI 與資料庫刻意未納入，README 與 SKILL.md 已註明 fallback
+    # ui-ux-pro-max 的 CLI 引用已刪，只剩 CHANGELOG 的歷史提及
     "ui-ux": {"search.py"},
     # reviewer agent 內文的 YAML 範例路徑（示意用，不是真檔）
     "toolkit": {"checklist.md", "my-agent.md"},

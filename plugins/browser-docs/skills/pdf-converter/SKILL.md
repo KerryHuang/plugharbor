@@ -41,20 +41,20 @@ $ARGUMENTS → <PDF路徑> [--to word|excel] [--template] [--output <路徑>]
 
 - `<PY>` = 本機 python 直譯器。**不要寫死 `python`**：macOS 只有 `python3`；Windows Git Bash 的 `python` 可能命中微軟商店 stub（非 0 退出），
   所以 python3 優先。用 `command -v python3 || command -v python` 取存在的那個。
-- 依賴套件：`pymupdf`（`import fitz`）、`python-docx`（`import docx`）、`openpyxl`、`pillow`（`import PIL`）。
+- 依賴套件：`pymupdf`（`import fitz`）、`python-docx`（`import docx`）、`openpyxl`、`pillow`（`import PIL`）、`numpy`。
   **開跑前先驗**，缺哪個就先備妥，不要跑到一半才炸：
   ```bash
-  <PY> -c "import fitz, docx, openpyxl, PIL"    # 無輸出＝齊全，可直接開跑
+  <PY> -c "import fitz, docx, openpyxl, PIL, numpy"    # 無輸出＝齊全，可直接開跑
   ```
   缺套件時**優先用 `uv` 開專用環境**，並把後續的 `<PY>` 改指該環境：
   ```bash
   uv venv ~/.venvs/pdf-converter
-  uv pip install --python ~/.venvs/pdf-converter/bin/python pymupdf python-docx openpyxl pillow
+  uv pip install --python ~/.venvs/pdf-converter/bin/python pymupdf python-docx openpyxl pillow numpy
   # 之後 <PY> = ~/.venvs/pdf-converter/bin/python
   ```
   ⚠ **不要往 macOS 的 `/usr/bin/python3` 裝**——那是 Apple 隨 Command Line Tools 附的
   Python 3.9（pip 21.x），是系統元件不該污染，版本也偏舊。`command -v python3` 在 mac 上
-  預設就命中它，所以這一步不能省。無 `uv` 時退而求其次用 `<PY> -m pip install --user`。
+  預設就命中它，所以這一步不能省。無 `uv` 時退而求其次用 `<PY> -m pip install --user pymupdf python-docx openpyxl pillow numpy`。
 
 ## 執行流程（六步）
 

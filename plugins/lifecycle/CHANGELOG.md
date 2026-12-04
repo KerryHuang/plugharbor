@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [4.6.0] - 2026-12-04
+
+起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
+- feat：`release`、`cleanup-audit` 接上 deps preflight：`release` 宣告 `gh`、`glab`，`cleanup-audit` 宣告 `gh`，都是選配；`release` 本機模式缺件照常繼續，`cleanup-audit` 不裝就跳過既有票比對。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
 ## [4.5.0] - 2026-12-04
 
 起因：使用者 2026-12-04 回報沒裝 pandoc 時 agent 沒安裝也沒問人、自行改走別的做法；盤點另找到 17 筆「沒檢查或只有文件寫要裝」（C／D）缺陷。設計見 `docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`。

@@ -1,0 +1,12 @@
+{
+  "deps": [
+    {
+      "name": "Pillow",
+      "kind": "python",
+      "tier": "auto",
+      "optional": false,
+      "check": "import PIL",
+      "install": "pillow"
+    }
+  ]
+}

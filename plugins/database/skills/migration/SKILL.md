@@ -8,6 +8,8 @@ triggers: ["建 migration", "套用 migration", "回滾 migration", "dotnet ef"]
 
 通用流程寫在本文；指令與語法在附錄。本 skill 涵蓋「一般流程」與「特殊診斷」兩部分。
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py migration`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 ## 0. 偵測技術棧與附錄
 
 先看專案的 `*.csproj`／`package.json`／`pyproject.toml`／`go.mod`、migration 目錄（`Migrations/`、`db/migrate/`、`alembic/`、`prisma/migrations/`）、DB 連線字串，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。需同時載入「方言」與「ORM／工具」兩份。

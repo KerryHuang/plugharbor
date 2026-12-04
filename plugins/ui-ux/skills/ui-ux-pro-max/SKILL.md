@@ -1,11 +1,11 @@
 ---
 name: ui-ux-pro-max
-description: "UI/UX 設計知識庫與智能建議。涵蓋 67 種 styles、96 組 color palettes、56 組 font pairings、98 條 UX guidelines、25 種 charts，橫跨 13 種技術棧（React、Next.js、Vue、Svelte、SwiftUI、React Native、Flutter、Tailwind、shadcn/ui）。觸發詞：UI 設計、UI/UX、版面、配置、配色、色彩、typography、字體搭配、排版、可及性、accessibility、動畫、互動、hover、陰影、漸層、風格選擇、design system；plan／build／create／design／implement／review／fix／improve／optimize／refactor UI code。適用專案：website、landing page、dashboard、admin panel、e-commerce、SaaS、portfolio、blog、mobile app、.html／.tsx／.vue／.svelte。元件：button、modal、navbar、sidebar、card、table、form、chart。風格：glassmorphism、claymorphism、minimalism、brutalism、neumorphism、bento grid、dark mode、responsive、skeuomorphism、flat design。整合 shadcn/ui MCP 進行元件搜尋與範例查詢。"
+description: "UI/UX 設計速查規則與交付前檢查表。適用技術棧：React、Next.js、Vue、Svelte、SwiftUI、React Native、Flutter、Tailwind、shadcn/ui。觸發詞：UI 設計、UI/UX、版面、配置、配色、色彩、typography、字體搭配、排版、可及性、accessibility、動畫、互動、hover、陰影、漸層、風格選擇、design system；plan／build／create／design／implement／review／fix／improve／optimize／refactor UI code。適用專案：website、landing page、dashboard、admin panel、e-commerce、SaaS、portfolio、blog、mobile app、.html／.tsx／.vue／.svelte。元件：button、modal、navbar、sidebar、card、table、form、chart。風格：glassmorphism、claymorphism、minimalism、brutalism、neumorphism、bento grid、dark mode、responsive、skeuomorphism、flat design。"
 triggers: ["配色建議", "字體搭配", "UI/UX", "accessibility"]
 ---
 # UI/UX Pro Max — 設計知識庫
 
-Web 與 mobile 應用的完整設計指南。內含 67 種 styles、96 組 color palettes、56 組 font pairings、98 條 UX guidelines、25 種 chart types，橫跨 13 種技術棧。以可搜尋的資料庫搭配優先級導向的建議規則。
+Web 與 mobile 應用的設計指南：依優先級排列的速查規則、通用 UI 規則與交付前檢查表。
 
 ## 何時套用
 
@@ -18,16 +18,16 @@ Web 與 mobile 應用的完整設計指南。內含 67 種 styles、96 組 color
 
 ## 規則類別（依優先級）
 
-| 優先級 | 類別 | 影響 | Domain |
-|----------|----------|--------|--------|
-| 1 | Accessibility | CRITICAL | `ux` |
-| 2 | Touch & Interaction | CRITICAL | `ux` |
-| 3 | Performance | HIGH | `ux` |
-| 4 | Layout & Responsive | HIGH | `ux` |
-| 5 | Typography & Color | MEDIUM | `typography`、`color` |
-| 6 | Animation | MEDIUM | `ux` |
-| 7 | Style Selection | MEDIUM | `style`、`product` |
-| 8 | Charts & Data | LOW | `chart` |
+| 優先級 | 類別 | 影響 |
+|----------|----------|--------|
+| 1 | Accessibility | CRITICAL |
+| 2 | Touch & Interaction | CRITICAL |
+| 3 | Performance | HIGH |
+| 4 | Layout & Responsive | HIGH |
+| 5 | Typography & Color | MEDIUM |
+| 6 | Animation | MEDIUM |
+| 7 | Style Selection | MEDIUM |
+| 8 | Charts & Data | LOW |
 
 ## 速查（Quick Reference）
 
@@ -84,21 +84,6 @@ Web 與 mobile 應用的完整設計指南。內含 67 種 styles、96 組 color
 - `chart-type` — chart 類型要匹配資料類型
 - `color-guidance` — 使用符合 accessibility 的色盤
 - `data-table` — 提供 table 替代方案以利 accessibility
-
-## 如何使用
-
-透過下方 CLI 工具搜尋特定 domain。
-
----
-
-## CLI 工作流程（選配）
-
-本 skill 內附 CLI（`scripts/search.py`）與設計資料庫（`data/`）時，可產生完整 Design System 並做細部搜尋：
-前置需求、四步使用流程、可用 domain／stack、範例、輸出格式與訣竅見 `references/cli-workflow.md`。
-
-CLI 不在時直接使用本文件的速查、專業 UI 通用規則與交付前檢查表即可。
-
----
 
 ## 專業 UI 通用規則
 

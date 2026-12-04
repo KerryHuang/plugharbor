@@ -1,0 +1,30 @@
+{
+  "deps": [
+    {
+      "name": "dotnet",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "dotnet --version",
+      "install": {
+        "darwin": "https://dotnet.microsoft.com/download",
+        "win32": "https://dotnet.microsoft.com/download",
+        "linux": "https://dotnet.microsoft.com/download"
+      },
+      "fallback": ".NET 專案才需要 dotnet：其他技術棧直接繼續。.NET 專案缺 dotnet：依專案 TargetFramework 或 global.json 選 SDK 版本；互動時用 AskUserQuestion 問要不要照 install 安裝；無人值守（AGENT_DISPATCH_UNATTENDED=1）時停下，把缺 dotnet 寫進結果檔。不改用其他工具繞過。"
+    },
+    {
+      "name": "dotnet-ef",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "dotnet ef --version",
+      "install": {
+        "darwin": "dotnet tool install --global dotnet-ef --version <專案 EF Core 主版號>.*",
+        "win32": "dotnet tool install --global dotnet-ef --version <專案 EF Core 主版號>.*",
+        "linux": "dotnet tool install --global dotnet-ef --version <專案 EF Core 主版號>.*"
+      },
+      "fallback": ".NET 專案才需要且要跑 EF Core migration／EF Core Power Tools 時；版本對照 `references/orm/ef-core.md`。其他情況直接繼續。缺 dotnet-ef：先依專案解析出版本號，把佔位符換成實際版本，給使用者看完整指令後才執行；互動時用 AskUserQuestion 問要不要照 install 安裝；無人值守（AGENT_DISPATCH_UNATTENDED=1）時停下，把缺 dotnet-ef 寫進結果檔。不改用其他工具繞過。"
+    }
+  ]
+}
