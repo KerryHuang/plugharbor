@@ -36,6 +36,8 @@ $ARGUMENTS → <截圖路徑> [標註意圖 | spec.json 路徑]
 
 ## 流程
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py annotate-screenshot`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 ### 1. 前置：個資
 
 底圖若來自含真實資料的環境，**截圖前**先換假資料，不要事後遮罩：流程與工具見 [anonymize-before-capture.md](../../references/anonymize-before-capture.md)（`${CLAUDE_PLUGIN_ROOT}/scripts/anonymize-page.js`）。只有 canvas／圖片型內容、瀏覽器外框等 JS 改不到的地方，才用 `mask` op。
@@ -57,7 +59,6 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/annotate.py" <spec.json>
 - spec 格式、op 清單（`rect`／`cross`／`badge`／`mask`／`label`）、色彩慣例（紅=問題／移除、藍=參照不變、綠=調整後、橘虛線=被遮蔽）、composite 與完整範例見 [annotate-spec.md](../../references/annotate-spec.md)。
 - 每張圖都要有編號圓點＋底部圖例帶；合成圖的圖例必須註明「本圖為真實畫面合成示意」。
 - `mask` 的 `color` 省略時自動取樣，只適用「框周圍與框內同色」；跨分隔線、大範圍、整批底色不一致時明確指定 `color`。
-- 需要 Pillow：`pip install pillow`。
 
 ### 4. 驗收
 

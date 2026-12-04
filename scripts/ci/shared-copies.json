@@ -15,20 +15,23 @@
       "plugins/toolkit/scripts/ensure-deps.py",
       "plugins/lifecycle/scripts/ensure-deps.py",
       "plugins/tickets/scripts/ensure-deps.py",
-      "plugins/discovery/scripts/ensure-deps.py"
+      "plugins/discovery/scripts/ensure-deps.py",
+      "plugins/browser-docs/scripts/ensure-deps.py"
     ],
     [
       "plugins/toolkit/scripts/deps_bootstrap.py",
       "plugins/lifecycle/scripts/deps_bootstrap.py",
       "plugins/tickets/scripts/deps_bootstrap.py",
       "plugins/discovery/scripts/deps_bootstrap.py",
+      "plugins/browser-docs/scripts/deps_bootstrap.py",
       "plugins/delivery/scripts/deps_bootstrap.py"
     ],
     [
       "plugins/toolkit/references/deps-preflight.md",
       "plugins/lifecycle/references/deps-preflight.md",
       "plugins/tickets/references/deps-preflight.md",
-      "plugins/discovery/references/deps-preflight.md"
+      "plugins/discovery/references/deps-preflight.md",
+      "plugins/browser-docs/references/deps-preflight.md"
     ],
     [
       "plugins/lifecycle/scripts/gen-pi-roles.py",

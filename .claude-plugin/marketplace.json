@@ -38,7 +38,7 @@
       "name": "delivery",
       "source": "./plugins/delivery",
       "description": "交付文件——操作手冊（Word／PDF／簡報）與示範影片",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "author": {
         "name": "KerryHuang"
       }
@@ -128,7 +128,7 @@
       "name": "browser-docs",
       "source": "./plugins/browser-docs",
       "description": "瀏覽器實機操作與文件轉檔——Chrome 實機驅動與畫面勘察、截圖標註與脫敏、PDF 轉檔與擬真度驗證",
-      "version": "0.3.7",
+      "version": "0.4.0",
       "author": {
         "name": "KerryHuang"
       }
