@@ -19,29 +19,40 @@ TIERS = ("auto", "ask", "manual")
 AUTO_KINDS = ("python", "node")
 AGENT_KINDS = ("mcp", "plugin")
 PLATFORMS = ("darwin", "win32", "linux")
-NOT_LOCAL = re.compile(r"(?<![\w-])(-g|--global|sudo|brew|winget|apt)(?!\w)")
+ITEM_KEYS = ("name", "kind", "tier", "check", "optional", "install", "fallback")
+LEVEL_KEYS = {"skill": ("include", "deps"), "plugin": ("deps",)}
+# 全域或系統級安裝：只比對獨立的字（@a/sudo-x 這類套件名不算）
+NOT_LOCAL = re.compile(
+    r"""(?<![^\s;&|()'"`])(?:
+        -[A-Za-z]*g[A-Za-z]* | --global | --location(?:=|\s+)['"]?global
+        | (?:/\S*/)?(?:sudo|brew|winget|apt|apt-get)(?:\.exe)?
+    )(?![^\s;&|()'"`=])""", re.VERBOSE)
 
 
-def _load_bootstrap():
+def _load_bootstrap(path: Path):
     # 依路徑載入：不靠 sys.path，也不借用別處載入的同名模組
-    path = Path(__file__).with_name("deps_bootstrap.py")
     spec = importlib.util.spec_from_file_location("_ensure_deps_bootstrap", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-bootstrap = _load_bootstrap()
+bootstrap = None  # main() 載入；schema_errors 用不到
+
+
+def _unknown_keys(obj: dict, legal: tuple, label: str) -> list:
+    return [f"{label}未知的鍵 {key!r}（合法：{' '.join(legal)}）" for key in obj if key not in legal]
 
 
 def _item_errors(item) -> list:
     if not isinstance(item, dict):
         return ["deps 的項目必須是物件"]
     label = item.get("name") or "(未命名)"
-    errs = [f"{label}: 缺必填欄位 {key}" for key in ("name", "kind", "tier", "check")
-            if not (isinstance(item.get(key), str) and item[key].strip())]
-    if errs:
-        return errs
+    errs = _unknown_keys(item, ITEM_KEYS, f"{label}: ")
+    missing = [f"{label}: 缺必填欄位 {key}" for key in ("name", "kind", "tier", "check")
+               if not (isinstance(item.get(key), str) and item[key].strip())]
+    if missing:
+        return errs + missing
     kind, tier, install = item["kind"], item["tier"], item.get("install")
     optional = item.get("optional", False)
     if kind not in KINDS:
@@ -71,12 +82,15 @@ def _item_errors(item) -> list:
     return errs
 
 
-def schema_errors(decl: dict, plugin_root: Path) -> list:
-    """宣告檔的結構錯誤清單；空清單代表合格。validate.py 共用。"""
+def schema_errors(decl: dict, plugin_root: Path, *, level: str = "skill") -> list:
+    """宣告檔的結構錯誤清單；空清單代表合格。validate.py 共用。
+
+    level 傳 "plugin" 表示 plugin 層宣告檔（不准有 include）。
+    """
     if not isinstance(decl, dict) or not isinstance(decl.get("deps"), list):
         return ["宣告檔必須是含 deps 陣列的物件"]
-    errs = []
-    if "include" in decl:
+    errs = _unknown_keys(decl, LEVEL_KEYS[level], "plugin 層：" if level == "plugin" else "")
+    if "include" in decl and level == "skill":
         if decl["include"] != ["plugin"]:
             errs.append('include 只能是 ["plugin"]')
         elif not (Path(plugin_root) / "deps.json").is_file():
@@ -90,12 +104,12 @@ class DeclError(Exception):
     pass
 
 
-def _read_decl(path: Path, root: Path) -> dict:
+def _read_decl(path: Path, root: Path, level: str = "skill") -> dict:
     try:
         decl = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise DeclError(f"讀不到宣告檔 {path}：{e}")
-    errs = schema_errors(decl, root)
+    errs = schema_errors(decl, root, level=level)
     if errs:
         raise DeclError(f"{path}：" + "；".join(errs))
     return decl
@@ -108,9 +122,7 @@ def load_items(root: Path, skill: str) -> list:
     decl = _read_decl(path, root)
     items = list(decl["deps"])
     if "include" in decl:
-        shared = _read_decl(root / "deps.json", root)
-        if "include" in shared:
-            raise DeclError(f"{root / 'deps.json'}：plugin 層只能有 deps")
+        shared = _read_decl(root / "deps.json", root, level="plugin")
         items = shared["deps"] + items
     return items
 
@@ -234,6 +246,15 @@ def main(argv=None) -> int:
     # Windows 重導向時 stdout 預設 cp950
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
+
+    global bootstrap
+    path = Path(__file__).with_name("deps_bootstrap.py")
+    try:
+        bootstrap = _load_bootstrap(path)
+    except Exception as e:  # 任何載入失敗都不能回 1（1 專指自動安裝失敗）
+        reason = " ".join(f"{type(e).__name__}: {e}".split())
+        print(f"ensure-deps: 載入 {path} 失敗：{reason}", file=sys.stderr)
+        return 2
 
     root = Path(__file__).resolve().parent.parent
     try:

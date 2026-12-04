@@ -163,6 +163,20 @@ class EnsureDepsCli(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stdout)
                 self.assertNotIn("Traceback", r.stderr)
 
+    def test_broken_bootstrap_exit2(self):
+        self.decl(item())
+        path = self.plugin / "scripts" / "deps_bootstrap.py"
+        for label, content in (("語法錯", "def (:\n"), ("檔案不在", None)):
+            with self.subTest(label):
+                if content is None:
+                    path.unlink()
+                else:
+                    path.write_text(content, encoding="utf-8")
+                r = self.run_cli()
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
+                self.assertIn("deps_bootstrap.py", r.stderr)
+
 
 class SchemaErrors(unittest.TestCase):
     def setUp(self):
@@ -199,6 +213,38 @@ class SchemaErrors(unittest.TestCase):
     def test_include_existing_plugin_decl(self):
         (self.root / "deps.json").write_text('{"deps": []}', encoding="utf-8")
         self.assertEqual(self.errors(include=["plugin"]), [])
+
+    def test_unknown_keys(self):
+        errs = self.errors(item(), includes=["plugin"])
+        self.assertEqual(len(errs), 1, errs)
+        for word in ("includes", "include", "deps"):
+            self.assertIn(word, errs[0])
+        errs = self.errors(item(optonal=True))
+        self.assertEqual(len(errs), 1, errs)
+        for word in ("optonal", "name", "kind", "tier", "check", "optional", "install", "fallback"):
+            self.assertIn(word, errs[0])
+
+    def test_plugin_level_forbids_include(self):
+        (self.root / "deps.json").write_text('{"deps": []}', encoding="utf-8")
+        decl = {"include": ["plugin"], "deps": []}
+        self.assertEqual(self.mod.schema_errors(decl, self.root, level="skill"), [])
+        errs = self.mod.schema_errors(decl, self.root, level="plugin")
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("include", errs[0])
+        self.assertEqual(self.mod.schema_errors({"deps": []}, self.root, level="plugin"), [])
+
+    def test_node_auto_global_forms(self):
+        blocked = ("npm i -g x", "npm i -gD x", "npm i -ug x", "npm i --global x",
+                   "npm i --location=global x", "npm i --location global x",
+                   "sudo npm i x", "/usr/bin/sudo npm i x", "cd w&&brew install x", "apt-get install x")
+        allowed = ("npm i @a/sudo-x", "npm install --prefix work x", "npm i x-g @g/apt",
+                   "npm i --legacy-peer-deps x", "npm i --location=project x")
+        for command in blocked:
+            with self.subTest(command):
+                self.assertEqual(len(self.errors(item(kind="node", install=command))), 1)
+        for command in allowed:
+            with self.subTest(command):
+                self.assertEqual(self.errors(item(kind="node", install=command)), [])
 
 
 if __name__ == "__main__":
