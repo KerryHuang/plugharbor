@@ -6,6 +6,7 @@
 
 起因：SKILL.md 引用的 `scripts/search.py` 與 `data/` 從未進 repo，使用者裁決刪除（2026-12-04）。
 - docs(ui-ux-pro-max)：刪除「CLI 工作流程（選配）」一節、只指向它的「如何使用」一節與它的參考檔 `cli-workflow.md`；README 的對應備註一併刪除。
+- docs(ui-ux-pro-max)：description、本文與 README 拿掉「可搜尋的資料庫」與資料集數量宣稱，也拿掉本文沒有對應內容的 shadcn/ui MCP 整合宣稱；規則類別表刪掉只對應已刪 CLI `--domain` 的 Domain 欄（第 2 批總審）。
 
 ## [1.0.2] - 2026-11-10
 

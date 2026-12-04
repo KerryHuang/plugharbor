@@ -20,7 +20,7 @@ UI/UX plugin — 設計知識庫加上「設計新畫面」與「審查畫面」
 
 | Skill | 用途 |
 |-------|------|
-| `ui-ux-pro-max` | 設計知識庫：67 styles / 96 palettes / 56 font pairings / 98 UX guidelines / 25 charts 的框架、優先級、速查規則與交付前檢查表 |
+| `ui-ux-pro-max` | 設計知識庫：依優先級排列的速查規則與交付前檢查表 |
 | `designing-ui` | 設計或修改畫面的通用規範與自查流程（一步一件事、回饋、狀態、對比、響應式、失敗處理） |
 | `auditing-ui` | 依通用清單（加受眾附錄加項）唯讀審查既有畫面，回報嚴重度與依據 |
 
