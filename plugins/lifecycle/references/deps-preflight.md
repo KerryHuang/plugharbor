@@ -2,6 +2,8 @@
 
 skill 流程開始時跑 `ensure-deps.py <skill>`，照 exit code 處置。`auto` 類缺件腳本已自動裝好（Python 套件裝進 plugin venv，不碰系統 Python）。
 
+preflight 單獨一次 Bash 呼叫：不用 `;`、`&&` 串其他指令，也不和其他工具同一輪平行呼叫；讀到 exit code 並照表處置後才做下一步。
+
 | 碼 | 意思 | agent 該做的事 |
 |---|---|---|
 | 0 | 全部就緒（含剛自動裝好的） | 繼續 |
@@ -15,6 +17,8 @@ skill 流程開始時跑 `ensure-deps.py <skill>`，照 exit code 處置。`auto
 
 ask 類經同意安裝後，重跑一次 preflight，照新的碼處置。
 
+`install` 值是 http(s) 網址時（輸出標「安裝說明：」），那是給使用者看的安裝說明，不是可執行指令：附給使用者，請本人照著裝。
+
 ## 待 agent 確認
 
 `mcp`、`plugin` 兩類腳本查不到，輸出列在「待 agent 確認」，不影響 exit code。照該項 `check` 寫的方法確認（例如用 ToolSearch）；缺了照 10 處置，optional 的照 12 處置。
@@ -23,6 +27,7 @@ ask 類經同意安裝後，重跑一次 preflight，照新的碼處置。
 
 - 碰到 10 不問，改走 `fallback`；沒有 fallback 就停下來，把缺件寫進結果檔。
 - 碰到 11：optional 的走 fallback，其餘照樣停下來寫進結果檔。
+- 碰到 12：照 `fallback` 走；fallback 若要問人，改為停下來寫進結果檔。
 
 ## 禁止事項
 

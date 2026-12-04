@@ -8,6 +8,7 @@
 - feat：`ticket-create`、`ticket-ops`、`ticket-reply`、`ticket-report`、`triage` 接上 deps preflight：第一步跑 `scripts/ensure-deps.py`，缺 PyYAML 自動裝進 plugin venv；處置表與禁止自行繞路的規則在 `references/deps-preflight.md`。
 - feat：`scripts/config.py` 缺 PyYAML 時，若 plugin venv 存在就用它重跑自己（`scripts/deps_bootstrap.py`）；沒有 venv 照舊退出碼 6。
 - feat：`ticket-ops` 宣告 `gh` 為選配：只有 GitHub 後端需要，缺了才問要不要裝；Linear、Jira 後端不受影響。
+- fix（發布前總審）：`ticket-ops` 缺 `gh` 時無人值守改為停下寫進結果檔；網址型安裝欄位標「安裝說明：」；preflight 須單獨執行；venv 安裝加跨程序鎖。
 
 ## [1.3.10] - 2026-12-03
 

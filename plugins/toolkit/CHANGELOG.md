@@ -6,6 +6,7 @@
 
 起因：使用者 2026-12-04 回報沒裝 pandoc 時 agent 沒安裝也沒問人、自行改走別的做法；盤點另找到 17 筆「沒檢查或只有文件寫要裝」（C／D）缺陷。設計見 `docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`。
 - feat：新增 skill 相依檢查共用元件 `scripts/ensure-deps.py`（依 `deps.json` 檢查，`auto` 類裝進 plugin venv）、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`（canonical）。
+- fix（發布前總審）：node `auto` 的安裝指令必須用 `--prefix` 指向工作目錄內的相對路徑且不得串接；plugin venv 建立與安裝加跨程序鎖；網址型 `install` 標「安裝說明：」；preflight 須單獨執行、無人值守的 fallback 不提問。
 
 ## [0.44.6] - 2026-12-03
 
