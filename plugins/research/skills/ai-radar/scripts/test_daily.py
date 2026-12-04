@@ -277,10 +277,10 @@ class Fixture(unittest.TestCase):
         env_patch = mock.patch.dict(os.environ)  # 行程內呼叫 daily 函式用的環境，結束自動還原
         env_patch.start()
         self.addCleanup(env_patch.stop)
-        os.environ.update(HOME=str(self.home), USERPROFILE=str(self.home))
-        os.environ.pop("LEAK_DENYLIST", None)
         self.home = self.tmp / "home"  # 假家目錄：測試不讀本機真正的 ~/.config/plugharbor/leak-denylist
         self.home.mkdir()
+        os.environ.update(HOME=str(self.home), USERPROFILE=str(self.home))
+        os.environ.pop("LEAK_DENYLIST", None)
         self.env = {**{k: v for k, v in GIT_ENV.items() if k != "LEAK_DENYLIST"},
                     "HOME": str(self.home), "USERPROFILE": str(self.home),
                     "AI_RADAR_OUT": str(self.out), "RADAR_REPO": str(self.repo),
