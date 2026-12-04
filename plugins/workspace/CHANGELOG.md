@@ -6,6 +6,8 @@
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
 - feat(quality-check)：接上相依 preflight（dotnet；`deps.json`、`scripts/ensure-deps.py`、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`）。皆為選配、經同意才安裝；非 .NET 專案照常繼續。
+- fix(quality-check)：註明落檔＋echo 範本只用於專案 gate，相依 preflight 不串接（第 2 批總審）。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
 
 ## [2.3.0] - 2026-12-04
 

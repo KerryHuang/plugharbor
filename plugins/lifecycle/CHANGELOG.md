@@ -6,6 +6,7 @@
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
 - feat：`release`、`cleanup-audit` 接上 deps preflight：`release` 宣告 `gh`、`glab`，`cleanup-audit` 宣告 `gh`，都是選配；`release` 本機模式缺件照常繼續，`cleanup-audit` 不裝就跳過既有票比對。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
 
 ## [4.5.0] - 2026-12-04
 
