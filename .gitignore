@@ -28,3 +28,6 @@ __pycache__/
 plugins/delivery/skills/demo-video/examples/.data/
 plugins/delivery/skills/demo-video/examples/.tts-cache/
 plugins/delivery/skills/demo-video/examples/**/out/
+
+# Codex Desktop 自動匯入的 skill 副本；本機改為指向 .claude/skills 的 symlink
+.agents/
