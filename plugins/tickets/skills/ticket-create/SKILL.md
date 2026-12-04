@@ -38,6 +38,8 @@ model: sonnet
 
 ### 1. 前置
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py ticket-create`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 本 skill 不直接呼叫任何票務工具；缺 `ticket.*` 設定時由 `tickets:ticket-ops` 的設定流程問使用者並寫入設定，補完後繼續。只有 ticket-ops 回報工具不可用，或使用者拒絕補設定時，才原樣轉告後終止。
 
 ### 2. 判類型

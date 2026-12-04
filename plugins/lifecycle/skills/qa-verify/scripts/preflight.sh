@@ -8,8 +8,9 @@ say() { printf "%-26s %s\n" "$1" "$2"; }
 PY=$(command -v python3 || command -v python)
 if [ -n "$PY" ]; then say "python" "OK ($PY)"; else say "python" "缺：請安裝 Python 3"; MISSING=1; fi
 
-if [ -n "$PY" ] && "$PY" -c "import yaml" 2>/dev/null; then say "PyYAML" "OK"
-else say "PyYAML" "缺：${PY:-python} -m pip install pyyaml"; MISSING=1; fi
+DEPS="$(cd "$(dirname "$0")" && pwd)/../../../scripts/ensure-deps.py"
+if [ -n "$PY" ] && "$PY" "$DEPS" qa-verify --check >/dev/null 2>&1; then say "PyYAML" "OK"
+else say "PyYAML" "缺：跑 ensure-deps.py qa-verify 安裝"; MISSING=1; fi
 
 CFG="$(cd "$(dirname "$0")" && pwd)/../../../scripts/config.py"
 if [ -f "$WS/.plugharbor/delivery-flow.yml" ] && [ ! -f "$WS/.plugharbor/lifecycle.yml" ]; then

@@ -18,6 +18,8 @@ argument-hint: "[--sample] [規格路徑] [原始碼範圍]"
 
 ## Step 0：找設計文件
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py spec-check`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 設計文件是 `<spec.dir>/<feature>.md` 或 `<spec.dir>/*<feature>*-design.md`（`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get spec.dir`，預設 `docs/superpowers/specs`；檔名可能有日期前綴，給短名找不到時用 `*<feature>*` 找）。舊範本的規格（§ 編號章節、表頭表格）照舊檢查，不強制轉檔。
 未給路徑時，從對話推斷最近處理的文件並告知「偵測到：<path>」；推不出才提示用法並終止。
 

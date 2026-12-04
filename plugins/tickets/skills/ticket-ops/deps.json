@@ -1,0 +1,20 @@
+{
+  "include": [
+    "plugin"
+  ],
+  "deps": [
+    {
+      "name": "gh",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "gh --version",
+      "install": {
+        "darwin": "brew install gh",
+        "win32": "winget install --id GitHub.cli",
+        "linux": "https://github.com/cli/cli#installation"
+      },
+      "fallback": "只有 ticket.tool 為 github 時才需要 gh：其他後端直接繼續。github 後端缺 gh：互動時用 AskUserQuestion 問要不要照 install 安裝；無人值守（AGENT_DISPATCH_UNATTENDED=1）時停下，把缺 gh 寫進結果檔。不改用 API 或網頁繞過。"
+    }
+  ]
+}

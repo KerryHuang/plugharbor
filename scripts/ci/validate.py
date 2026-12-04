@@ -11,16 +11,21 @@
      另讀本機黑名單逐行比對（$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、
      repo 根目錄 `.leak-denylist`、主 checkout 依序取第一個存在的；皆不進版控），
      commit 作者與提交者身分（name／email）也比對同一份黑名單
+  7. 相依宣告：SKILL.md 固定句型 ⇔ deps.json；腳本用到的套件／CLI 都有宣告
 
 用法：python3 scripts/ci/validate.py
 """
 from __future__ import annotations
 
+import ast
+import importlib.util
+import itertools
 import json
 import os
 import re
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -342,6 +347,189 @@ def check_shared_copies() -> None:
         errors.append(msg)
 
 
+# ---------- 7. 相依宣告 ----------
+
+PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，"
+             "單獨一次呼叫：不串接其他指令、不與其他工具並行，"
+             "看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。")
+CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl"}
+CLI_CALL = re.compile(
+    r"""shutil\.which\(\s*["']([^"'\s]+)["']
+    | \bcommand\s+-v\s+["']?([A-Za-z0-9_][\w.+-]*)
+    | \bsubprocess\.(?:run|call|check_call|check_output|Popen)\(\s*\[\s*["']([^"']+)["']""", re.VERBOSE)
+NODE_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"'\s]+)["']""")
+PLUGIN_SCRIPT = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/scripts/([\w./-]*\w)")
+SCAN_EXT = (".py", ".sh", ".js", ".mjs")
+# 固定句型引用的檢查器本身：它可選用的工具（uv）有自己的退路，不算 skill 相依
+CHECKER = "ensure-deps.py"
+_module_serial = itertools.count()
+DEPS_HINT = {
+    "python": '（kind python、tier auto，check 必須是 "import <name>"；kind、tier 見 references/deps-preflight.md）',
+    "cli": '（kind cli、tier ask，check 例如 "<name> --version"；見 references/deps-preflight.md）',
+    "node": '（kind node；Node 內建模組改寫成 "node:<name>" 即可，不必宣告；見 references/deps-preflight.md）',
+}
+
+
+def load_ensure_deps(root: Path):
+    path = root / "plugins" / "toolkit" / "scripts" / "ensure-deps.py"
+    spec = importlib.util.spec_from_file_location(f"_validate_ensure_deps_{next(_module_serial)}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def preflight_line(skill: str) -> str:
+    return PREFLIGHT.replace("<skill>", skill)
+
+
+def _stdlib_fallback() -> set[str]:
+    names = set(sys.builtin_module_names)
+    lib = Path(sysconfig.get_paths()["stdlib"])
+    for p in lib.iterdir():
+        if p.suffix == ".py":
+            names.add(p.stem)
+        elif p.name != "site-packages" and (p / "__init__.py").is_file():
+            names.add(p.name)
+    for p in (lib / "lib-dynload").glob("*"):
+        if p.suffix in (".so", ".pyd"):
+            names.add(p.name.split(".")[0])
+    return names
+
+
+def stdlib_names() -> set[str]:
+    names = getattr(sys, "stdlib_module_names", None)  # 3.10+
+    return set(names) if names else _stdlib_fallback()
+
+
+def _imported_modules(code: str) -> set[str]:
+    out = set()
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, ast.Import):
+            out.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            out.add(node.module.split(".")[0])
+    return out
+
+
+def py_imports(f: Path) -> set[str]:
+    return _imported_modules(f.read_text(encoding="utf-8"))
+
+
+def cli_calls(f: Path) -> set[str]:
+    text = f.read_text(encoding="utf-8", errors="ignore")
+    return {next(filter(None, m.groups())) for m in CLI_CALL.finditer(text)}
+
+
+def node_imports(f: Path) -> set[str]:
+    out = set()
+    for spec in NODE_IMPORT.findall(f.read_text(encoding="utf-8", errors="ignore")):
+        if spec.startswith(("node:", ".", "/")):
+            continue
+        parts = spec.split("/")
+        out.add("/".join(parts[:2]) if spec.startswith("@") else parts[0])
+    return out
+
+
+def _scanned_files(pdir: Path, skill_dir: Path) -> list[Path]:
+    scripts = skill_dir / "scripts"
+    files = []
+    for f in sorted(scripts.rglob("*")):
+        rel = f.relative_to(scripts)
+        if not (f.name.startswith("test_") and f.suffix == ".py") and not f.name.endswith(".test.mjs") \
+                and "tests" not in rel.parts[:-1]:
+            files.append(f)
+    for doc in [skill_dir / "SKILL.md", *sorted((skill_dir / "references").rglob("*"))]:
+        if doc.is_file():
+            for rel in PLUGIN_SCRIPT.findall(doc.read_text(encoding="utf-8", errors="ignore")):
+                if rel != CHECKER:
+                    files.append(pdir / "scripts" / rel)
+    return [f for f in dict.fromkeys(files) if f.is_file() and f.suffix in SCAN_EXT]
+
+
+def _is_utf8(f: Path) -> bool:
+    try:
+        f.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return True
+
+
+def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
+    root = pdir.parents[1]
+    where = skill_dir.relative_to(root).as_posix()
+    skill_md = skill_dir / "SKILL.md"
+    if skill_md.is_file() and not _is_utf8(skill_md):
+        return [f"{where}: {skill_md.relative_to(root).as_posix()} 不是 UTF-8，無法檢查相依"]
+    has_line = skill_md.is_file() and preflight_line(skill_dir.name) in skill_md.read_text(encoding="utf-8")
+    decl_file = skill_dir / "deps.json"
+    has_decl = decl_file.is_file()
+    if not has_line and not has_decl:
+        return []
+    out = []
+    if not has_decl:
+        out.append(f"{where}: SKILL.md 有相依檢查句型但缺 {where}/deps.json（補宣告檔，或拿掉句型）")
+    elif not has_line:
+        out.append(f"{where}: 有 deps.json 但 SKILL.md 缺固定句型，加上這一行：{preflight_line(skill_dir.name)}")
+
+    items = []
+    if has_decl:
+        schema_errors = load_ensure_deps(root).schema_errors
+        try:
+            decl = json.loads(decl_file.read_text(encoding="utf-8"))
+            bad = schema_errors(decl, pdir)
+            if not bad and "include" in decl:
+                shared = json.loads((pdir / "deps.json").read_text(encoding="utf-8"))
+                bad = [f"plugin 層 deps.json：{m}" for m in schema_errors(shared, pdir, level="plugin")]
+                if not bad:
+                    items += shared["deps"]
+        except ValueError as e:
+            bad = [f"JSON 讀取失敗：{e}"]
+        if bad:
+            return out + [f"{where}/deps.json: {m}" for m in bad]
+        items += decl["deps"]
+
+    declared_py, declared_cli, declared_node = set(), set(), set()
+    for item in items:
+        if item["kind"] == "python":
+            try:
+                declared_py |= _imported_modules(item["check"])
+            except SyntaxError as e:
+                out.append(f"{where}/deps.json: {item['name']} 的 check 不是合法的 Python：{e.msg}")
+        elif item["kind"] == "cli":
+            declared_cli.add(item["name"])
+        elif item["kind"] == "node":
+            declared_node.add(item["name"])
+
+    files = _scanned_files(pdir, skill_dir)
+    local_dirs = {f.parent for f in files} | {skill_dir / "scripts", pdir / "scripts"}
+    stdlib = stdlib_names()
+    for f in files:
+        rel = f.relative_to(root).as_posix()
+        if not _is_utf8(f):
+            out.append(f"{where}: {rel} 不是 UTF-8，無法檢查相依")
+            continue
+        used = set()  # (name, kind)
+        if f.suffix == ".py":
+            try:
+                imports = py_imports(f)
+            except SyntaxError as e:
+                out.append(f"{where}: {rel} 解析失敗（第 {e.lineno} 行：{e.msg}），無法檢查相依")
+                imports = set()
+            used |= {(m, "python") for m in imports - stdlib - declared_py
+                     if not any((d / f"{m}.py").is_file() or (d / m).is_dir() for d in local_dirs)}
+        elif f.suffix in (".js", ".mjs"):
+            used |= {(m, "node") for m in node_imports(f) - declared_node}
+        used |= {(c, "cli") for c in cli_calls(f) - CLI_WHITELIST - declared_cli}
+        out += [f"{where}: {rel} 用到 {name} 未宣告：在 {skill_dir.name}/deps.json 加上 {name}"
+                + DEPS_HINT[kind].replace("<name>", name) for name, kind in sorted(used)]
+    return out
+
+
+def check_deps(pdir: Path) -> None:
+    for skill_dir in sorted(p for p in pdir.glob("skills/*") if p.is_dir()):
+        errors.extend(skill_dep_errors(pdir, skill_dir))
+
+
 def main() -> int:
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -357,6 +545,7 @@ def main() -> int:
         pdir = ROOT / entry["source"]
         check_frontmatter(pdir)
         check_refs(pdir, all_plugins)
+        check_deps(pdir)
     check_name_collisions([ROOT / e["source"] for e in market["plugins"]])
     check_leaks()
     check_shared_copies()

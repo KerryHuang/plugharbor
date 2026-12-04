@@ -1,7 +1,8 @@
 # skill 相依檢查與自動安裝（deps preflight）設計
+> 實作前檢查：✅ 2026-12-04（內容 38f1e1f3）
 
 - 日期：2026-12-04
-- 狀態：草稿，待使用者核准
+- 狀態：已核准（2026-12-04）
 
 ## 意圖與起因
 
@@ -120,7 +121,7 @@
 
 有 `deps.json` 的 skill，在流程第一步加一行固定句型：
 
-> 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。
+> 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 處置表放進 `references/deps-preflight.md`，同樣各 plugin 一份，掛進 shared-copies。description 不改。
 
@@ -135,13 +136,18 @@
    - Node：`.mjs`／`.js` 裡非 `node:`、非相對路徑的 import／require 都必須有宣告。
    - CLI：只抓明確的呼叫形式，包括 `shutil.which("x")`、`command -v x`、`subprocess` 第一個參數是字面字串的 `["x", ...]`，再扣掉基本環境白名單（python3、node、git、bash、sh、curl）。
    - 命中但沒宣告時報錯，錯誤訊息附修法：「在 `<skill>/deps.json` 加上 `<name>`（kind、tier 見 references/deps-preflight.md）」。
-4. 守衛本身要有測試，放進 `scripts/ci/tests/`：一份漏宣告的範例必須被擋下，一份完整宣告的範例必須通過。
+4. 守衛本身要有測試，加進既有的 `scripts/ci/test_validate.py`（CI 已在跑）：一份漏宣告的範例必須被擋下，一份完整宣告的範例必須通過。
 
 ### 5. 遷移（分批，每批一個 PR，各自 bump）
 
 逐筆盤點清單見附件 `2026-12-04-skill-deps-inventory.md`。實作計畫只把第 1 批寫細，第 2 到 4 批留大綱，等第 1 批的機制落地後再各寫各的計畫（我的決定）。
 
-1. **機制**：`ensure-deps.py`、`deps-preflight.md`、守衛與測試，再拿 PyYAML（4 份 `config.py`、11 個 skill）當第一批宣告。守衛先只對有 `deps.json` 的 skill 生效。
+1. **機制**：`ensure-deps.py`、`deps-preflight.md`、守衛與測試，再拿 PyYAML（4 份 `config.py`、10 個 skill）當第一批宣告。守衛先只對有 `deps.json` 的 skill 生效。
+   - 10 個 skill（以 SKILL.md 或其 references 呼叫 `scripts/config.py` 為準）：discovery `meeting-minutes`；lifecycle `implement`、`spec`、`spec-check`、`qa-verify`；tickets `ticket-create`、`ticket-ops`、`ticket-reply`、`ticket-report`、`triage`。
+   - toolkit `retrospective` 的選配 PyYAML 不走 `config.py`，留到第 2 批。
+   - delivery `operation-manual` 也呼叫 `config.py`，但它另用 annotate、build-manual-pdf 等腳本，一接上守衛就得宣告 PyMuPDF、Pillow、pandoc 等十幾項，和 `ensure-tools.sh` 重疊，所以移到第 3 批一起收編（實作者決定，2026-12-04）。delivery 的 `config.py` 是 4 份副本之一，第 1 批照樣加 bootstrap。
+   - tickets `ticket-ops` 的 `reconcile.py` 以 `subprocess.run(["gh", ...])` 呼叫 gh，守衛會抓到，第 1 批就宣告 gh（tier ask、optional，fallback 寫明只有 github 後端需要；使用者 2026-12-04 裁決，避免 Linear／Jira 專案被要求裝用不到的工具）。
+   - 共用檔（`ensure-deps.py`、bootstrap、`deps-preflight.md`）第 1 批只複製到用得到的 plugin；其他 plugin 在接上第一份 `deps.json` 的那一批再複製（實作者決定，避免沒用到的 plugin 也要 bump）。
 2. **補 C／D 缺陷**，涵蓋 17 筆：
    - pdf-converter 補 numpy。
    - gh、glab 用於 release、ticket-ops、cleanup-audit。
@@ -161,3 +167,71 @@
 - `deps.json` 個別項目的 check 字串與各平台安裝指令。
 - 守衛 CLI 偵測的白名單細節，以及內建標準庫清單怎麼產生。
 - 各批的版號級距：每批都是 feat，所以 minor。
+
+## 驗收
+
+第 1 批的驗收案例。第 2～4 批各自的計畫再補。
+
+### AC-01 validate.py 與 CI 全套通過 [cli]
+#### 步驟
+1. 在 repo 根目錄跑 `python3 scripts/ci/validate.py`
+2. push 分支後看 GitHub Actions 的 validate workflow
+#### 預期
+- validate.py exit 0
+- CI 的 validate workflow 全部步驟綠燈
+
+### AC-02 全部就緒時 exit 0 [cli]
+#### 步驟
+1. 在已裝 PyYAML 的 Python 環境跑 `python3 plugins/lifecycle/scripts/ensure-deps.py spec --check`
+#### 預期
+- exit code 是 0
+- 輸出逐項列出 PyYAML 為就緒
+
+### AC-03 auto 類缺件自動裝進 plugin venv [cli]
+#### 步驟
+1. 設 `XDG_DATA_HOME` 指向暫存目錄，用沒有 PyYAML 的暫存 venv 的 python 跑 `ensure-deps.py spec`
+2. 再用同一支 python 跑 `plugins/lifecycle/scripts/config.py get spec.dir`
+#### 預期
+- 第 1 步 exit 0，PyYAML 裝在暫存目錄下的 `plugharbor/venv/lifecycle`，系統 Python 沒被安裝任何套件
+- 第 2 步經 bootstrap re-exec 到 plugin venv，印出 `docs/superpowers/specs`
+
+### AC-04 ask 類缺件回 10 [cli]
+#### 步驟
+1. 用一份含不存在 CLI（tier ask）的測試宣告檔跑 `ensure-deps.py`
+#### 預期
+- exit code 是 10
+- 輸出含該項的安裝指令
+
+### AC-05 只缺 optional 回 12 [cli]
+#### 步驟
+1. 用一份只含 optional 且缺件項目（附 fallback）的測試宣告檔跑 `ensure-deps.py`
+#### 預期
+- exit code 是 12
+- 輸出含該項的 fallback
+
+### AC-06 自動安裝失敗回 1 [cli]
+#### 步驟
+1. 用一份含不存在的 Python 套件（tier auto）的測試宣告檔跑 `ensure-deps.py`
+#### 預期
+- exit code 是 1
+- 輸出含安裝失敗的錯誤訊息
+
+### AC-07 漏宣告被守衛擋下 [cli]
+#### 步驟
+1. 跑 `python3 scripts/ci/test_validate.py`，其中一份範例 skill 的腳本 import 了未宣告的第三方套件，另一份宣告完整
+#### 預期
+- 漏宣告的範例被判錯，錯誤訊息含「在 `<skill>/deps.json` 加上 `<name>`」
+- 宣告完整的範例通過
+
+### AC-08 端對端：skill 第一步跑 preflight [cli]
+#### 步驟
+1. 用 `claude -p --plugin-dir plugins/lifecycle` 叫用一個接上 preflight 的 skill（例如 spec-check）
+#### 預期
+- transcript 裡第一個工具呼叫是 `ensure-deps.py`，exit 0 後才繼續原流程
+
+### AC-09 版號與 CHANGELOG 同步 [cli]
+#### 步驟
+1. 檢查本批改到的每個 plugin 的 `plugin.json`、`marketplace.json`、根 README、CHANGELOG
+#### 預期
+- 各 plugin 版號都是 minor bump，三處一致
+- CHANGELOG 最上方新條目含「起因」

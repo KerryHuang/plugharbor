@@ -2,6 +2,14 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [4.5.0] - 2026-12-04
+
+起因：使用者 2026-12-04 回報沒裝 pandoc 時 agent 沒安裝也沒問人、自行改走別的做法；盤點另找到 17 筆「沒檢查或只有文件寫要裝」（C／D）缺陷。設計見 `docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`。
+- feat：`implement`、`spec`、`spec-check`、`qa-verify` 接上 deps preflight：第一步跑 `scripts/ensure-deps.py`，缺 PyYAML 自動裝進 plugin venv；處置表與禁止自行繞路的規則在 `references/deps-preflight.md`。
+- feat：`scripts/config.py` 缺 PyYAML 時，若 plugin venv 存在就用它重跑自己（`scripts/deps_bootstrap.py`）；沒有 venv 照舊退出碼 6。
+- feat：qa-verify 的 `report.py`、`strip_plan.py`、`validate.py` 同樣接上 venv；`preflight.sh` 的 PyYAML 檢查改用 `ensure-deps.py --check`。
+- fix（發布前總審）：plugin venv 安裝加跨程序鎖、node `auto` 限裝進工作目錄；preflight 須單獨執行並等結果，無人值守的 fallback 不提問。
+
 ## [4.4.1] - 2026-12-04
 
 起因：4.4.0 推上 main 後 CI 的「Plugin 腳本測試」連續三次失敗（run 47118931865 起），本機補跑同樣失敗。

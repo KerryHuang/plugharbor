@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
 """從 plan.yml 抽出 runner 能看的部分：id／欄位（實機名）／步驟／寫入／畫面斷言目標。**不含 預期**——預期是答案，會錨定；
 畫面斷言只給 目標（要讀什麼），不給 期望／比對。"""
-import sys, yaml
+import sys
+try:
+    import yaml
+except ImportError:
+    try:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照原本的缺件處理
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+    except Exception:
+        pass
+    raise
 from validate import STALE_NOTE_RE
 
 # Windows 預設 cp950：印中文會亂碼、印 emoji 直接炸 UnicodeEncodeError。

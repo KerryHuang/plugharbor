@@ -128,7 +128,18 @@ def render_comment(plan, verdict, report_ref=None):
 
 
 def main(argv):
-    import argparse, yaml
+    import argparse
+    try:
+        import yaml
+    except ImportError:
+        try:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照原本的缺件處理
+            from pathlib import Path
+            sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+            from deps_bootstrap import reexec_in_venv
+            reexec_in_venv(__file__)
+        except Exception:
+            pass
+        raise
     p = argparse.ArgumentParser()
     p.add_argument("plan"); p.add_argument("fixtures"); p.add_argument("verdict_json")
     p.add_argument("--out", required=True); p.add_argument("--comment", action="store_true")

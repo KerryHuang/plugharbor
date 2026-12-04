@@ -490,6 +490,13 @@ def main(argv):
     try:
         import yaml
     except ImportError:
+        try:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照原本的缺件處理
+            from pathlib import Path
+            sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+            from deps_bootstrap import reexec_in_venv
+            reexec_in_venv(__file__)
+        except Exception:
+            pass
         print("缺 PyYAML：<PY> -m pip install pyyaml", file=sys.stderr)
         return 2
     with open(argv[2], encoding="utf-8-sig") as f:

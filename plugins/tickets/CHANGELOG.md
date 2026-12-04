@@ -2,10 +2,18 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [1.4.0] - 2026-12-04
+## [1.5.0] - 2026-12-04
 
 起因：外洩黑名單 `.leak-denylist` 只能放 repo 根目錄；換機器或重新 clone 時漏放，該機的外洩掃描靜默失效（曾發生在一台機器上）。
 - feat(ticket-ops)：`ticket_backend.py leak` 的黑名單查找順序改為 `$LEAK_DENYLIST`、家目錄 `~/.config/plugharbor/leak-denylist`、repo 根目錄 `.leak-denylist`、主 checkout 根目錄（linked worktree 時），取第一個存在的檔；建議放家目錄。都找不到仍退出碼 5，stderr 列出上述位置。附測試；SKILL.md 退出碼 5 的說明同步。
+
+## [1.4.0] - 2026-12-04
+
+起因：使用者 2026-12-04 回報沒裝 pandoc 時 agent 沒安裝也沒問人、自行改走別的做法；盤點另找到 17 筆「沒檢查或只有文件寫要裝」（C／D）缺陷。設計見 `docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`。
+- feat：`ticket-create`、`ticket-ops`、`ticket-reply`、`ticket-report`、`triage` 接上 deps preflight：第一步跑 `scripts/ensure-deps.py`，缺 PyYAML 自動裝進 plugin venv；處置表與禁止自行繞路的規則在 `references/deps-preflight.md`。
+- feat：`scripts/config.py` 缺 PyYAML 時，若 plugin venv 存在就用它重跑自己（`scripts/deps_bootstrap.py`）；沒有 venv 照舊退出碼 6。
+- feat：`ticket-ops` 宣告 `gh` 為選配：只有 GitHub 後端需要，缺了才問要不要裝；Linear、Jira 後端不受影響。
+- fix（發布前總審）：`ticket-ops` 缺 `gh` 時無人值守改為停下寫進結果檔；網址型安裝欄位標「安裝說明：」；preflight 須單獨執行；venv 安裝加跨程序鎖。
 
 ## [1.3.10] - 2026-12-03
 
