@@ -1,5 +1,5 @@
 # skill 相依檢查與自動安裝（deps preflight）設計
-> 實作前檢查：✅ 2026-12-04（內容 5a481fb5）
+> 實作前檢查：✅ 2026-12-04（內容 ec6b4213）
 
 - 日期：2026-12-04
 - 狀態：已核准（2026-12-04）
@@ -142,9 +142,12 @@
 
 逐筆盤點清單見附件 `2026-12-04-skill-deps-inventory.md`。實作計畫只把第 1 批寫細，第 2 到 4 批留大綱，等第 1 批的機制落地後再各寫各的計畫（我的決定）。
 
-1. **機制**：`ensure-deps.py`、`deps-preflight.md`、守衛與測試，再拿 PyYAML（4 份 `config.py`、11 個 skill）當第一批宣告。守衛先只對有 `deps.json` 的 skill 生效。
-   - 11 個 skill（以 SKILL.md 或其 references 呼叫 `scripts/config.py` 為準）：delivery `operation-manual`；discovery `meeting-minutes`；lifecycle `implement`、`spec`、`spec-check`、`qa-verify`；tickets `ticket-create`、`ticket-ops`、`ticket-reply`、`ticket-report`、`triage`。
+1. **機制**：`ensure-deps.py`、`deps-preflight.md`、守衛與測試，再拿 PyYAML（4 份 `config.py`、10 個 skill）當第一批宣告。守衛先只對有 `deps.json` 的 skill 生效。
+   - 10 個 skill（以 SKILL.md 或其 references 呼叫 `scripts/config.py` 為準）：discovery `meeting-minutes`；lifecycle `implement`、`spec`、`spec-check`、`qa-verify`；tickets `ticket-create`、`ticket-ops`、`ticket-reply`、`ticket-report`、`triage`。
    - toolkit `retrospective` 的選配 PyYAML 不走 `config.py`，留到第 2 批。
+   - delivery `operation-manual` 也呼叫 `config.py`，但它另用 annotate、build-manual-pdf 等腳本，一接上守衛就得宣告 PyMuPDF、Pillow、pandoc 等十幾項，和 `ensure-tools.sh` 重疊，所以移到第 3 批一起收編（實作者決定，2026-12-04）。delivery 的 `config.py` 是 4 份副本之一，第 1 批照樣加 bootstrap。
+   - tickets `ticket-ops` 的 `reconcile.py` 以 `subprocess.run(["gh", ...])` 呼叫 gh，守衛會抓到，第 1 批就宣告 gh（tier ask）。
+   - 共用檔（`ensure-deps.py`、bootstrap、`deps-preflight.md`）第 1 批只複製到用得到的 plugin；其他 plugin 在接上第一份 `deps.json` 的那一批再複製（實作者決定，避免沒用到的 plugin 也要 bump）。
 2. **補 C／D 缺陷**，涵蓋 17 筆：
    - pdf-converter 補 numpy。
    - gh、glab 用於 release、ticket-ops、cleanup-audit。

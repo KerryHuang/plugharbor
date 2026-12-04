@@ -152,7 +152,7 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 完成 0／共 4。設計：`docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`；盤點：同目錄 `-inventory.md`。起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點 17 筆沒檢查或只寫在文件。
 
-- [ ] 📋 第 1 批：`deps.json`＋共用 `ensure-deps.py`＋validate.py 守衛，先接 PyYAML（4 份 config.py、11 個 skill） #83
+- [ ] 📋 第 1 批：`deps.json`＋共用 `ensure-deps.py`＋validate.py 守衛，先接 PyYAML（4 份 config.py、10 個 skill） #83
 - [ ] 📋 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow、pandoc、whisper 模型；ui-ux-pro-max 缺腳本待使用者裁決） #84
 - [ ] 📋 第 3 批：收編 delivery `ensure-tools.sh`、transcribe `doctor`、pdf-converter 安裝與 graphify，改 transcribe／meeting-minutes「問過才裝」 #85
 - [ ] 📋 第 4 批：漏宣告守衛對全部 skill 開啟 #86
