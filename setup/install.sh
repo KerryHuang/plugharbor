@@ -6,14 +6,15 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$REPO_DIR/setup/lib.sh"
 TARGET="$HOME/.claude"
 
-FORCE=0; CHECK=0; YES=0; PROJECTS=0
+FORCE=0; CHECK=0; YES=0; PROJECTS=0; WITH_HOME=0
 for a in "$@"; do
   case "$a" in
     --force) FORCE=1 ;;
     --check) CHECK=1 ;;
     --yes) YES=1 ;;
     --check-projects) PROJECTS=1 ;;
-    *) echo "用法：install.sh [--check] [--force] [--yes] | --check-projects"; exit 2 ;;
+    --with-home) WITH_HOME=1 ;;
+    *) echo "用法：install.sh [--check] [--force] [--yes] [--with-home] | --check-projects"; exit 2 ;;
   esac
 done
 
@@ -122,10 +123,25 @@ install_dir() {   # $1=來源目錄  $2=目標相對目錄
 [ "$CHECK" -eq 1 ] && echo "比對 plugharbor ↔ 本機（只報不改）" || echo "安裝 plugharbor → $HOME"
 
 # ---------- 1) user 層檔案 ----------
+# 作者的個人規則（setup/home）是選配：--with-home 才裝，並留標記檔讓之後重跑（含 Codex 的 session-start 同步）沿用。
+# 舊機器沒標記檔但 ~/.claude/CLAUDE.md 與 repo 一致，視為先前已採用，補上標記。
+HOME_SRC="$REPO_DIR/setup/home"
+if [ "$WITH_HOME" -eq 0 ] && [ ! -f "$PH_HOME_MARKER" ] && cmp -s "$HOME_SRC/CLAUDE.md" "$TARGET/CLAUDE.md"; then
+  WITH_HOME=1; [ "$CHECK" -eq 1 ] || echo "NOTE: ~/.claude/CLAUDE.md 與 setup/home 一致，視為已採用作者規則，補上標記"
+fi
+[ -f "$PH_HOME_MARKER" ] && WITH_HOME=1
+if [ "$WITH_HOME" -eq 1 ]; then
+  if [ "$CHECK" -eq 0 ] && [ ! -f "$PH_HOME_MARKER" ]; then mkdir -p "$(dirname "$PH_HOME_MARKER")"; : > "$PH_HOME_MARKER"; fi
+  ENTRIES="$PH_HOME_ENTRIES
+$PH_ENTRIES"
+else
+  echo "SKIP: setup/home（作者的個人規則，預設不裝；要裝加 --with-home）"
+  ENTRIES="$PH_ENTRIES"
+fi
 while IFS='|' read -r from to kind; do
   [ -n "$from" ] || continue
   if [ "$kind" = "dir" ]; then install_dir "$REPO_DIR/$from" "$to"; else install_file "$REPO_DIR/$from" "$to"; fi
-done <<< "$PH_ENTRIES"
+done <<< "$ENTRIES"
 
 # ---------- 2) settings 合併；3) 的舊 hook 清理等 claude 裝好 toolkit 之後才做 ----------
 # 模式：check（只報）、merge（範本合併）、clean（備份後移除舊 hook）、stale（只印舊 hook）

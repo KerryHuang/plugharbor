@@ -86,6 +86,8 @@ const MANIFEST = '.codex/plugharbor-manifest.json'
 const LEGACY_MANIFEST = '.codex/claude-home-manifest.json'
 const AGY = '.gemini/config/plugins/plugharbor-home'
 const SUPPORT = '.codex/support/plugharbor'
+// install.sh --with-home 留下的標記：有才同步 setup/home（作者的個人規則）。
+export const homeOptedIn = home => existsSync(join(home, '.config/plugharbor/with-home'))
 
 function ownership(home) {
   const path = join(home, MANIFEST)
@@ -128,9 +130,9 @@ function ownership(home) {
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, JSON.stringify(state, null, 2) + '\n')
     },
-    prune() {
+    prune(prefixes = [`${AGY}/rules/`, '.codex/agents/']) {
       for (const [rel, hash] of Object.entries(state.files)) {
-        if (!rel.startsWith(`${AGY}/rules/`) && !rel.startsWith('.codex/agents/')) continue
+        if (!prefixes.some(x => rel.startsWith(x))) continue
         if (desired.has(rel)) continue
         const target = join(home, rel)
         if (existsSync(target)) {
@@ -148,9 +150,9 @@ function ownership(home) {
   }
 }
 
-// 來源：repo/setup/home（CLAUDE.md、shared、rules）與 repo/plugins/toolkit/agents。
+// 來源：repo/setup/home（CLAUDE.md、shared、rules；withHome 為 false 時不碰）與 repo/plugins/toolkit/agents。
 // skill 由各 CLI 的 plugin 機制提供，這裡不鏡像。
-export function syncUser({ home = homedir(), repo = resolve(here, '../..'), mcpNames } = {}) {
+export function syncUser({ home = homedir(), repo = resolve(here, '../..'), mcpNames, withHome = true } = {}) {
   const owned = ownership(home)
   if (mcpNames) owned.state.mcpNames = mcpNames
   const runtime = join(home, SUPPORT, 'runtime.md')
@@ -168,6 +170,17 @@ export function syncUser({ home = homedir(), repo = resolve(here, '../..'), mcpN
       ...(owned.state.mcpNames ?? []).map(n => `\n[mcp_servers.${JSON.stringify(n)}]\ncommand = "disabled-by-reviewer-policy"\nenabled = false`), '',
     ].join('\n')
     owned.put(join(home, '.codex/agents', `${name}.toml`), toml)
+  }
+  // agy 的 hooks.json（installSupport）也掛在這個 plugin 下，manifest 不論 withHome 都要有。
+  owned.put(join(home, AGY, 'plugin.json'), JSON.stringify({
+    name: 'plugharbor-home',
+    description: 'User-level rules generated from plugharbor',
+    version: '1.0.0',
+  }, null, 2))
+  if (!withHome) {
+    owned.prune(['.codex/agents/'])
+    owned.save()
+    return { changed: owned.changed, kept: owned.kept }
   }
   let root = read(join(src, 'CLAUDE.md')).replace(/\r\n/g, '\n')
   root = root.replace(/^@(\S+\.md)\s*$/gm, (_, path) => {
@@ -195,11 +208,6 @@ export function syncUser({ home = homedir(), repo = resolve(here, '../..'), mcpN
   owned.put(join(home, '.pi/agent/APPEND_SYSTEM.md'), `<!-- plugharbor:generated -->\n${root}\n`)
   // agy 不讀 ~/.claude/CLAUDE.md，user root 改以 always_on rule 進 plugharbor-home plugin。
   owned.put(join(home, AGY, 'rules/plugharbor-root.md'), `---\ntrigger: always_on\n---\n${root}\n`)
-  owned.put(join(home, AGY, 'plugin.json'), JSON.stringify({
-    name: 'plugharbor-home',
-    description: 'User-level rules generated from plugharbor',
-    version: '1.0.0',
-  }, null, 2))
   owned.prune()
   owned.save()
   return { changed: owned.changed, kept: owned.kept }
@@ -279,7 +287,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       // codex 未安裝或失敗時沿用 manifest 內記錄的清單。
       try { mcpNames = JSON.parse(execFileSync('codex', ['mcp', 'list', '--json'], { encoding: 'utf8' })).map(x => x.name) } catch {}
     }
-    const result = syncUser({ repo, home, mcpNames })
+    const result = syncUser({ repo, home, mcpNames, withHome: homeOptedIn(home) })
     const changed = result.changed
     kept.push(...result.kept)
     if (!args.includes('--quiet')) console.log(`user 副本已同步：${changed.length} 個檔案。`)

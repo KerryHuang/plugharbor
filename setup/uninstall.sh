@@ -68,7 +68,9 @@ fi
 while IFS='|' read -r from to kind; do
   [ -n "$from" ] || continue
   if [ "$kind" = "dir" ]; then remove_dir_items "$REPO_DIR/$from" "$to"; else remove_if_same "$REPO_DIR/$from" "$to"; fi
-done <<< "$PH_ENTRIES"
+done <<< "$PH_HOME_ENTRIES
+$PH_ENTRIES"
+if [ -f "$PH_HOME_MARKER" ]; then rm "$PH_HOME_MARKER"; echo "移除: ${PH_HOME_MARKER}"; rmdir "$(dirname "$PH_HOME_MARKER")" 2>/dev/null || true; fi
 rmdir "$TARGET/hooks" 2>/dev/null || true
 
 if [ -z "$PY" ]; then

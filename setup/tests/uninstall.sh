@@ -11,9 +11,9 @@ mkdir -p "$STUB_STATE"
 H="$TMP/home"; C="$H/.claude"
 mkdir -p "$H/.pi/agent"
 printf '{"packages": ["npm:keep-me"]}\n' > "$H/.pi/agent/settings.json"
-run() { HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_PLUGINS="toolkit research" bash "$REPO_DIR/setup/$1"; }
+run() { HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_PLUGINS="toolkit research" bash "$REPO_DIR/setup/$1" "${@:2}"; }
 
-run install.sh >/dev/null || fail "install exit 非 0"
+run install.sh --with-home >/dev/null || fail "install exit 非 0"
 [ -f "$H/.codex/AGENTS.md" ] || fail "前置：adapter 未產生 AGENTS.md"
 echo "使用者自改" > "$C/rules/dotnet.md"
 python3 - "$C/settings.json" <<'PY'
@@ -49,6 +49,7 @@ OUT="$(run uninstall.sh)" || fail "uninstall exit 非 0：$OUT"
 grep -qx "cygpath -m $REPO_DIR/plugins/toolkit" "$STUB_LOG" || fail "pi package 路徑應先經 cygpath -m 轉換"
 
 [ ! -e "$C/CLAUDE.md" ]               || fail "未移除與 repo 一致的 CLAUDE.md"
+[ ! -e "$H/.config/plugharbor/with-home" ] || fail "未移除 --with-home 標記"
 [ ! -e "$C/rules/git-safety.md" ]     || fail "未移除與 repo 一致的 rule"
 [ ! -e "$C/statusline.sh" ]           || fail "未移除 statusline.sh"
 [ ! -e "$C/subagent-statusline.sh" ]  || fail "未移除 subagent-statusline.sh"

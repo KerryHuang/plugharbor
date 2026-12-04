@@ -156,3 +156,7 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [ ] 📋 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow、pandoc、whisper 模型；ui-ux-pro-max 缺腳本待使用者裁決） #84
 - [ ] 📋 第 3 批：收編 delivery `ensure-tools.sh`（delivery `operation-manual` 一併接上）、transcribe `doctor`、pdf-converter 安裝與 graphify，改 transcribe／meeting-minutes「問過才裝」 #85
 - [ ] 📋 第 4 批：漏宣告守衛對全部 skill 開啟；開啟前先修守衛誤報（註解與 URL 被當 import、Node 內建無 `node:` 前綴、Python 3.9／3.12 標準庫差異、rglob 掃進 node_modules） #86
+
+## setup/home 改為選配（2026-12-04）
+
+- [x] `install.sh` 預設不裝作者個人規則（`setup/home`），`--with-home` 才裝並留標記；Codex／agy／pi 副本同；`CLAUDE.md` 與 repo 一致的舊機器自動補標記
