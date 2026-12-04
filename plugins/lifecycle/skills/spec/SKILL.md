@@ -25,7 +25,7 @@ $ARGUMENTS → [--change {ticket}] {功能描述}
 
 ## Step 0：讀設定
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py spec`，照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py spec`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get spec.dir   # 預設 docs/superpowers/specs
