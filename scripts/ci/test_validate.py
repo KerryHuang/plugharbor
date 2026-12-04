@@ -205,6 +205,43 @@ class DepsGuard(unittest.TestCase):
         validate.check_deps(self.pdir)
         self.assertEqual(len(validate.errors), len(before) + 1)
 
+    def test_python_hint(self):
+        self.write(f"{self.SKILL}/scripts/x.py", "import yaml\n")
+        self.decl()
+        self.assertIn('（kind python、tier auto，check 必須是 "import yaml"；kind、tier 見 references/deps-preflight.md）',
+                      self.errs()[0])
+
+    def test_cli_hint(self):
+        self.write(f"{self.SKILL}/scripts/x.sh", "command -v gh\n")
+        self.decl()
+        self.assertIn('（kind cli、tier ask，check 例如 "gh --version"；見 references/deps-preflight.md）', self.errs()[0])
+
+    def test_node_hint(self):
+        self.write(f"{self.SKILL}/scripts/x.mjs", 'import fs from "fs";\n')
+        self.decl()
+        self.assertIn('（kind node；Node 內建模組改寫成 "node:fs" 即可，不必宣告；見 references/deps-preflight.md）',
+                      self.errs()[0])
+
+    def test_missing_decl_message_has_path(self):
+        self.assertIn(f"{self.SKILL}/deps.json", self.errs()[0])
+
+    def test_non_utf8_script_reported(self):
+        for name in ("x.py", "y.sh"):
+            self.write(f"{self.SKILL}/scripts/{name}", "")
+            (self.root / self.SKILL / "scripts" / name).write_bytes(b"# \xa4\xa4\n")
+        self.decl()
+        errs = self.errs()
+        self.assertEqual(len(errs), 2, errs)
+        self.assertIn("x.py 不是 UTF-8，無法檢查相依", errs[0])
+        self.assertIn("y.sh 不是 UTF-8，無法檢查相依", errs[1])
+
+    def test_non_utf8_skill_md_reported(self):
+        (self.root / self.SKILL / "SKILL.md").write_bytes(b"\xa4\xa4\n")
+        self.decl()
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("SKILL.md 不是 UTF-8，無法檢查相依", errs[0])
+
     def test_stdlib_fallback(self):
         names = validate._stdlib_fallback()
         for name in ("json", "math", "os"):
