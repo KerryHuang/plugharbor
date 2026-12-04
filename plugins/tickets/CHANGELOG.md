@@ -7,7 +7,7 @@
 起因：使用者 2026-12-04 回報沒裝 pandoc 時 agent 沒安裝也沒問人、自行改走別的做法；盤點另找到 17 筆「沒檢查或只有文件寫要裝」（C／D）缺陷。設計見 `docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`。
 - feat：`ticket-create`、`ticket-ops`、`ticket-reply`、`ticket-report`、`triage` 接上 deps preflight：第一步跑 `scripts/ensure-deps.py`，缺 PyYAML 自動裝進 plugin venv；處置表與禁止自行繞路的規則在 `references/deps-preflight.md`。
 - feat：`scripts/config.py` 缺 PyYAML 時，若 plugin venv 存在就用它重跑自己（`scripts/deps_bootstrap.py`）；沒有 venv 照舊退出碼 6。
-- feat：`ticket-ops` 宣告 `gh`（缺了先問才裝）。
+- feat：`ticket-ops` 宣告 `gh` 為選配：只有 GitHub 後端需要，缺了才問要不要裝；Linear、Jira 後端不受影響。
 
 ## [1.3.10] - 2026-12-03
 

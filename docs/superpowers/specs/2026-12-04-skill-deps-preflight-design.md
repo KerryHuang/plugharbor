@@ -1,5 +1,5 @@
 # skill 相依檢查與自動安裝（deps preflight）設計
-> 實作前檢查：✅ 2026-12-04（內容 ec6b4213）
+> 實作前檢查：✅ 2026-12-04（內容 d3a86384）
 
 - 日期：2026-12-04
 - 狀態：已核准（2026-12-04）
@@ -146,7 +146,7 @@
    - 10 個 skill（以 SKILL.md 或其 references 呼叫 `scripts/config.py` 為準）：discovery `meeting-minutes`；lifecycle `implement`、`spec`、`spec-check`、`qa-verify`；tickets `ticket-create`、`ticket-ops`、`ticket-reply`、`ticket-report`、`triage`。
    - toolkit `retrospective` 的選配 PyYAML 不走 `config.py`，留到第 2 批。
    - delivery `operation-manual` 也呼叫 `config.py`，但它另用 annotate、build-manual-pdf 等腳本，一接上守衛就得宣告 PyMuPDF、Pillow、pandoc 等十幾項，和 `ensure-tools.sh` 重疊，所以移到第 3 批一起收編（實作者決定，2026-12-04）。delivery 的 `config.py` 是 4 份副本之一，第 1 批照樣加 bootstrap。
-   - tickets `ticket-ops` 的 `reconcile.py` 以 `subprocess.run(["gh", ...])` 呼叫 gh，守衛會抓到，第 1 批就宣告 gh（tier ask）。
+   - tickets `ticket-ops` 的 `reconcile.py` 以 `subprocess.run(["gh", ...])` 呼叫 gh，守衛會抓到，第 1 批就宣告 gh（tier ask、optional，fallback 寫明只有 github 後端需要；使用者 2026-12-04 裁決，避免 Linear／Jira 專案被要求裝用不到的工具）。
    - 共用檔（`ensure-deps.py`、bootstrap、`deps-preflight.md`）第 1 批只複製到用得到的 plugin；其他 plugin 在接上第一份 `deps.json` 的那一批再複製（實作者決定，避免沒用到的 plugin 也要 bump）。
 2. **補 C／D 缺陷**，涵蓋 17 筆：
    - pdf-converter 補 numpy。
