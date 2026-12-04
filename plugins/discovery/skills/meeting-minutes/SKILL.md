@@ -20,6 +20,8 @@ model: sonnet
 
 ## 0. 選模式
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py meeting-minutes`，照 exit code 處置（見 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md`）。
+
 用 `AskUserQuestion` 問本次用哪種：
 
 | 模式 | 情境 |

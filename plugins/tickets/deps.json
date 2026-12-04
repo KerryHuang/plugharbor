@@ -1,0 +1,12 @@
+{
+  "deps": [
+    {
+      "name": "PyYAML",
+      "kind": "python",
+      "tier": "auto",
+      "optional": false,
+      "check": "import yaml",
+      "install": "pyyaml"
+    }
+  ]
+}

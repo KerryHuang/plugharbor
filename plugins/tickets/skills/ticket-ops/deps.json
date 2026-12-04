@@ -1,0 +1,19 @@
+{
+  "include": [
+    "plugin"
+  ],
+  "deps": [
+    {
+      "name": "gh",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "gh --version",
+      "install": {
+        "darwin": "brew install gh",
+        "win32": "winget install --id GitHub.cli",
+        "linux": "https://github.com/cli/cli#installation"
+      }
+    }
+  ]
+}

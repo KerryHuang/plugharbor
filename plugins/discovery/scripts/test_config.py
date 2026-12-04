@@ -135,12 +135,27 @@ class ConfigTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as fake:
             (pathlib.Path(fake) / "yaml.py").write_text("raise ImportError('no yaml')\n", encoding="utf-8")
             write_cfg(t, "ticket:\n  tool: github\n")
-            env = {**os.environ, "PYTHONPATH": fake, "PYTHONIOENCODING": "utf-8"}
+            env = {**os.environ, "PYTHONPATH": fake, "PYTHONIOENCODING": "utf-8",
+                   "PLUGHARBOR_DEPS_REEXEC": "1"}  # 本機有 plugin venv 時仍測原行為
             r = subprocess.run([sys.executable, str(CLI), "get", "ticket.tool"],
                                cwd=t, capture_output=True, text=True, encoding="utf-8", env=env)
             self.assertEqual((r.returncode, r.stdout), (6, ""))
             self.assertNotIn("Traceback", r.stderr)
             self.assertIn("-m pip install pyyaml", r.stderr)
+
+    def test_missing_pyyaml_without_venv_exits_6(self):
+        # 找不到 plugin venv：bootstrap 不 re-exec，照原缺件處理
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as fake, \
+                tempfile.TemporaryDirectory() as data:
+            (pathlib.Path(fake) / "yaml.py").write_text("raise ImportError('no yaml')\n", encoding="utf-8")
+            write_cfg(t, "ticket:\n  tool: github\n")
+            env = {**os.environ, "PYTHONPATH": fake, "PYTHONIOENCODING": "utf-8",
+                   "XDG_DATA_HOME": data, "LOCALAPPDATA": data}
+            env.pop("PLUGHARBOR_DEPS_REEXEC", None)
+            r = subprocess.run([sys.executable, str(CLI), "get", "ticket.tool"],
+                               cwd=t, capture_output=True, text=True, encoding="utf-8", env=env)
+            self.assertEqual((r.returncode, r.stdout), (6, ""))
+            self.assertNotIn("Traceback", r.stderr)
 
     def test_cli_get_ok(self):
         with tempfile.TemporaryDirectory() as t:

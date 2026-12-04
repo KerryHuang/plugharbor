@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.45.0] - 2026-12-04
+
+起因：使用者 2026-12-04 回報沒裝 pandoc 時 agent 沒安裝也沒問人、自行改走別的做法；盤點另找到 17 筆「沒檢查或只有文件寫要裝」（C／D）缺陷。設計見 `docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`。
+- feat：新增 skill 相依檢查共用元件 `scripts/ensure-deps.py`（依 `deps.json` 檢查，`auto` 類裝進 plugin venv）、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`（canonical）。
+
 ## [0.44.6] - 2026-12-03
 
 起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗；其中 dispatch.test.mjs、hooks 與版型的假 CLI 在 Windows 隔離失效，會叫到本機真的 agy、hc、herdr。

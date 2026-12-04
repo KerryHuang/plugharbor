@@ -17,6 +17,12 @@ from pathlib import Path
 try:
     import yaml
 except ImportError:  # Windows 等環境常沒裝 PyYAML：用到時給安裝指令，不在載入時就崩潰（#78）
+    try:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照缺件處理
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+    except Exception:
+        pass
     yaml = None
 
 CONFIG_PATH = Path(".plugharbor") / "lifecycle.yml"
