@@ -6,6 +6,7 @@
 - manual-reference.docx 的 metadata 與內容不得有作者、公司資訊
 """
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
@@ -194,9 +196,26 @@ class MissingDependencyHint(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
 
+def main_checkout():
+    """在 linked worktree 裡回傳主 checkout 的根（.git 是檔案：gitdir: <主>/.git/worktrees/<名>）。"""
+    git = ROOT / ".git"
+    if not git.is_file():
+        return None
+    m = re.match(r"gitdir:\s*(.+)", git.read_text(encoding="utf-8").strip())
+    return Path(m.group(1)).resolve().parents[2] if m else None
+
+
+DENYLIST_PLACES = "$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、repo 根目錄或主 checkout 的 .leak-denylist"
+
+
 def load_denylist():
-    f = ROOT / ".leak-denylist"
-    if not f.is_file():
+    """依序取第一個存在的檔：$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、repo 根目錄、主 checkout 根目錄。"""
+    cands = [Path(os.environ["LEAK_DENYLIST"])] if os.environ.get("LEAK_DENYLIST") else []
+    cands += [Path.home() / ".config" / "plugharbor" / "leak-denylist", ROOT / ".leak-denylist"]
+    if main := main_checkout():
+        cands.append(main / ".leak-denylist")
+    f = next((c for c in cands if c.is_file()), None)
+    if f is None:
         return None
     pats = []
     for line in f.read_text(encoding="utf-8").splitlines():
@@ -222,11 +241,59 @@ def texts_of(path):
     return [path.read_text(encoding="utf-8", errors="replace")]
 
 
+class DenylistLookupOrder(unittest.TestCase):
+    """查找順序：LEAK_DENYLIST > 家目錄 ~/.config/plugharbor/leak-denylist > repo 根目錄。用假字串與暫存目錄。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.repo = self.base / "repo"
+        self.home = self.base / "home"
+        self.repo.mkdir()
+        self.home.mkdir()
+        env = {k: v for k, v in os.environ.items() if k != "LEAK_DENYLIST"}
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home))  # Windows 的 Path.home() 讀 USERPROFILE
+        for p in (mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys.modules[__name__], "ROOT", self.repo)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def put(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def words(self):
+        return [p.pattern for p in load_denylist()]
+
+    def test_none_found_returns_none(self):
+        self.assertIsNone(load_denylist())
+
+    def test_home_location_is_read(self):
+        self.put(self.home / ".config" / "plugharbor" / "leak-denylist", "HomeCorp\n")
+        self.assertEqual(self.words(), ["HomeCorp"])
+
+    def test_home_wins_over_repo_root(self):
+        self.put(self.home / ".config" / "plugharbor" / "leak-denylist", "HomeCorp\n")
+        self.put(self.repo / ".leak-denylist", "RepoCorp\n")
+        self.assertEqual(self.words(), ["HomeCorp"])
+
+    def test_env_wins_over_home(self):
+        self.put(self.home / ".config" / "plugharbor" / "leak-denylist", "HomeCorp\n")
+        f = self.put(self.base / "elsewhere.txt", "EnvCorp\n")
+        with mock.patch.dict(os.environ, {"LEAK_DENYLIST": str(f)}):
+            self.assertEqual(self.words(), ["EnvCorp"])
+
+    def test_repo_root_still_works(self):
+        self.put(self.repo / ".leak-denylist", "RepoCorp\n")
+        self.assertEqual(self.words(), ["RepoCorp"])
+
+
 class Leaks(unittest.TestCase):
     def test_denylist_has_no_hit_in_shipped_files(self):
         pats = load_denylist()
         if pats is None:
-            self.skipTest("沒有 .leak-denylist（CI 環境），略過本項；其餘斷言照跑")
+            self.skipTest(f"找不到 .leak-denylist（{DENYLIST_PLACES}；CI 環境正常），略過本項；其餘斷言照跑")
         hits = {}
         for path in shipped_files():
             n = sum(len(p.findall(t)) for t in texts_of(path) for p in pats)

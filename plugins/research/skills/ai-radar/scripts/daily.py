@@ -155,11 +155,17 @@ def mark_backlog(path: Path, num: int, mark: str):
     os.replace(tmp, path)
 
 
-# ---------- 外洩黑名單（讀主 checkout 那份 .leak-denylist，格式同 validate.py） ----------
+# ---------- 外洩黑名單（格式同 validate.py；repo 刻意是主 checkout，不讀 worktree 裡的檔） ----------
+
+DENYLIST_PLACES = "$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、主 checkout 根目錄的 .leak-denylist"
+
 
 def load_denylist(repo: Path):
-    f = repo / ".leak-denylist"
-    if not f.exists():
+    """依序取第一個存在的檔：$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、repo/.leak-denylist；都沒有回 None。"""
+    cands = [Path(os.environ["LEAK_DENYLIST"])] if os.environ.get("LEAK_DENYLIST") else []
+    cands += [Path.home() / ".config" / "plugharbor" / "leak-denylist", repo / ".leak-denylist"]
+    f = next((c for c in cands if c.is_file()), None)
+    if f is None:
         return None
     pats = []
     for line in f.read_text(encoding="utf-8").splitlines():
@@ -431,7 +437,7 @@ def digest(cfg: Config, wt: Path, cands, today: str, logs: Path, rep: dict, log)
     backlog = cfg.out / "adoption-backlog.md"
     deny = load_denylist(cfg.repo)
     if deny is None:  # 外洩掃描缺一層就不產生要進公開 repo 的東西（fail closed）
-        raise Fail("主 checkout 沒有 .leak-denylist，不做草稿")
+        raise Fail(f"找不到 .leak-denylist（{DENYLIST_PLACES}），不做草稿")
     _, baseline = status_entries(wt)
     for c in cands[:MAX_TRIES]:
         ctx = {"date": today, "item": asdict(c)}

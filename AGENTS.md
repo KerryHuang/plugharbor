@@ -45,7 +45,7 @@ CI（`.github/workflows/validate.yml`）另跑 plugin 腳本測試、`node --tes
 
 本 repo 是公開的：不得出現個人絕對路徑、非範例 email、內網 IP、公司名稱、小孩姓名、部落格網域。
 
-- `.leak-denylist`（gitignore、只存在本機）一行一個不得出現的字串，`regex:` 開頭為正規式；validate.py 與 pre-commit 會讀。
+- 黑名單只存在本機，一行一個不得出現的字串，`regex:` 開頭為正規式；validate.py 與 pre-commit 會讀。查找順序（取第一個存在的）：環境變數 `LEAK_DENYLIST`、`~/.config/plugharbor/leak-denylist`（建議放這，換機器或重新 clone 不會漏）、repo 根目錄 `.leak-denylist`（gitignore）、主 checkout 根目錄（linked worktree 時）。
 - 命中時改內容，**絕不**用白名單放行。
 - `.private/` 與 `.superpowers/` 絕不提交（已在 `.gitignore`）。
 

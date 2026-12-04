@@ -8,7 +8,8 @@
   4. README 清單：根 README「skills 與 agents」表與實際目錄一致
   5. 名稱衝突：skill、agent 名稱跨 plugin 不得重複（pi／Codex 是扁平命名）
   6. 外洩掃描：個人路徑、非範例 email、CGNAT（Tailscale）IP；
-     另讀 repo 根目錄 `.leak-denylist`（gitignored，只存在本機）逐行比對，
+     另讀本機黑名單逐行比對（$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、
+     repo 根目錄 `.leak-denylist`、主 checkout 依序取第一個存在的；皆不進版控），
      commit 作者與提交者身分（name／email）也比對同一份黑名單
 
 用法：python3 scripts/ci/validate.py
@@ -16,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -241,11 +243,18 @@ def main_checkout() -> Path | None:
     return Path(m.group(1)).resolve().parents[2] if m else None
 
 
+def denylist_candidates() -> list[Path]:
+    """黑名單查找順序（取第一個存在的檔）：$LEAK_DENYLIST、家目錄、repo 根目錄、主 checkout 根目錄。"""
+    cands = [Path(os.environ["LEAK_DENYLIST"])] if os.environ.get("LEAK_DENYLIST") else []
+    cands += [Path.home() / ".config" / "plugharbor" / "leak-denylist", ROOT / ".leak-denylist"]
+    if main := main_checkout():
+        cands.append(main / ".leak-denylist")  # gitignore 的檔不會跟著開 worktree，最後退回主 checkout 那份
+    return cands
+
+
 def load_denylist() -> list[re.Pattern]:
-    f = ROOT / ".leak-denylist"
-    if not f.exists() and (main := main_checkout()):
-        f = main / ".leak-denylist"  # gitignore 的檔不會跟著開 worktree，改讀主 checkout 那份
-    if not f.exists():
+    f = next((c for c in denylist_candidates() if c.is_file()), None)
+    if f is None:
         return []
     pats = []
     for line in f.read_text(encoding="utf-8").splitlines():

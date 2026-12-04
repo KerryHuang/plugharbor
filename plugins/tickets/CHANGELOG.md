@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.4.0] - 2026-12-04
+
+起因：外洩黑名單 `.leak-denylist` 只能放 repo 根目錄；換機器或重新 clone 時漏放，該機的外洩掃描靜默失效（曾發生在一台機器上）。
+- feat(ticket-ops)：`ticket_backend.py leak` 的黑名單查找順序改為 `$LEAK_DENYLIST`、家目錄 `~/.config/plugharbor/leak-denylist`、repo 根目錄 `.leak-denylist`、主 checkout 根目錄（linked worktree 時），取第一個存在的檔；建議放家目錄。都找不到仍退出碼 5，stderr 列出上述位置。附測試；SKILL.md 退出碼 5 的說明同步。
+
 ## [1.3.10] - 2026-12-03
 
 起因：plugharbor #78，Windows 沒裝 PyYAML 時 `config.py` 一載入就丟 ImportError traceback（退出碼 1），呼叫端分不出是什麼問題。

@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.7.0] - 2026-12-04
+
+起因：外洩黑名單 `.leak-denylist` 只能放 repo 根目錄；換機器或重新 clone 時漏放，該機的外洩掃描靜默失效（曾發生在一台機器上）。
+- feat(ai-radar)：每日版 runner 的黑名單查找順序改為 `$LEAK_DENYLIST`、`~/.config/plugharbor/leak-denylist`、主 checkout 根目錄 `.leak-denylist`，取第一個存在的檔（仍不讀 worktree 內的檔）。都找不到照舊停止、不做草稿，錯誤訊息列出上述位置。ai-radar 的每日版參考文件同步；test_daily 補家目錄與環境變數的案例，並把測試的家目錄隔離到暫存目錄。
+
 ## [0.6.2] - 2026-12-03
 
 起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗。根因：daily.py 是 macOS 專用（import fcntl）。

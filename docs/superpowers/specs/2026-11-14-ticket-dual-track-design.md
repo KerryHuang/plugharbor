@@ -72,7 +72,7 @@ todo.md 沒有勾選標記，一行就是一張開著的 `stage:todo` 票；照 
 python3 ticket_backend.py leak <檔案>
 ```
 
-- 讀 repo 根目錄的 `.leak-denylist`（在 worktree 裡找不到就讀主 checkout 那份，同 `scripts/ci/validate.py` 的 `load_denylist`）。格式同 validate.py：一行一個字串、`regex:` 開頭為正規式、`#` 開頭為註解、不分大小寫。
+- 依序讀 `$LEAK_DENYLIST`、`~/.config/plugharbor/leak-denylist`、repo 根目錄的 `.leak-denylist`（在 worktree 裡找不到就讀主 checkout 那份），取第一個存在的，同 `scripts/ci/validate.py` 的 `load_denylist`。格式同 validate.py：一行一個字串、`regex:` 開頭為正規式、`#` 開頭為註解、不分大小寫。
 - 沒命中：退出碼 0。命中：退出碼 4，stdout 每個命中一行 `L<行號> <命中字串>`。找不到 denylist：退出碼 5，stderr 一行說明。
 - `ticket-ops` 在 `create`、`comment`、改描述（`create` 回填父票、`link_blocked_by`）與 `attach` 的 caption 送出前，把要送的內文寫成檔案跑一次。退出碼 4 → 停下，把命中列給叫用端，不送出、不自動改寫。退出碼 5 → 查 `gh repo view --json visibility`，公開 repo 停下請使用者建 denylist，私有 repo 警告後繼續。
 - parser 是從 validate.py 複製的一小段（plugin 要能單獨安裝，不能 import repo 腳本）；`scripts/ci/validate.py` 加一條檢查，確認兩份解析規則一致（同一組樣本輸入，結果相同）。

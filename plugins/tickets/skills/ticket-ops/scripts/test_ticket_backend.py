@@ -78,10 +78,63 @@ class AttachPlan(unittest.TestCase):
         self.assertNotIn("#", url)
         self.assertNotIn("(", url)
 
+def isolate_denylist_env(case):
+    """家目錄指到暫存目錄、清掉 LEAK_DENYLIST，測試才不會讀到本機真正的黑名單。回傳假家目錄。"""
+    tmp = tempfile.TemporaryDirectory()
+    case.addCleanup(tmp.cleanup)
+    env = {k: v for k, v in os.environ.items() if k != "LEAK_DENYLIST"}
+    env.update(HOME=tmp.name, USERPROFILE=tmp.name)  # Windows 的 Path.home() 讀 USERPROFILE
+    patch = mock.patch.dict(os.environ, env, clear=True)
+    patch.start()
+    case.addCleanup(patch.stop)
+    return Path(tmp.name)
+
+
 DENY = "# 註解\n\nSecretCorp\nregex:10\\.0\\.\\d+\\.\\d+\n"
 
 
 class Leak(unittest.TestCase):
+    def setUp(self):
+        self.home = isolate_denylist_env(self)
+
+    def home_file(self, text):
+        f = self.home / ".config" / "plugharbor" / "leak-denylist"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+        return f
+
+    def test_home_location_is_read(self):
+        self.home_file(DENY)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(tb.scan_leaks("SecretCorp", tb.load_denylist(Path(d))), [(1, "SecretCorp")])
+
+    def test_home_wins_over_repo_file(self):
+        self.home_file("HomeWord\n")
+        with tempfile.TemporaryDirectory() as d:
+            self.pats(d)  # repo 內那份只有 SecretCorp
+            pats = tb.load_denylist(Path(d))
+        self.assertEqual(tb.scan_leaks("SecretCorp HomeWord", pats), [(1, "HomeWord")])
+
+    def test_env_var_wins_over_home(self):
+        self.home_file("HomeWord\n")
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "deny.txt"
+            f.write_text("EnvWord\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"LEAK_DENYLIST": str(f)}):
+                pats = tb.load_denylist(Path(d))
+        self.assertEqual(tb.scan_leaks("HomeWord EnvWord", pats), [(1, "EnvWord")])
+
+    def test_cli_home_location_and_missing_message_lists_locations(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "body.md"
+            f.write_text("hello SecretCorp", encoding="utf-8")
+            r = Cli.run_cli(self, d, "leak", str(f))
+            self.assertEqual(r.returncode, 5)
+            for place in ("LEAK_DENYLIST", "leak-denylist", ".leak-denylist"):
+                self.assertIn(place, r.stderr)
+            self.home_file(DENY)
+            self.assertEqual(Cli.run_cli(self, d, "leak", str(f)).returncode, 4)
+
     def pats(self, d):
         (Path(d) / ".leak-denylist").write_text(DENY, encoding="utf-8")
         return tb.load_denylist(Path(d))
@@ -191,6 +244,9 @@ class ProjectOption(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
+    def setUp(self):
+        isolate_denylist_env(self)
+
     def run_cli(self, cwd, *args):
         return subprocess.run([sys.executable, str(Path(tb.__file__).resolve()), *args],
                               cwd=cwd, capture_output=True, text=True)
