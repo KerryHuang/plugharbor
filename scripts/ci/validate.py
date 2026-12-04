@@ -353,6 +353,11 @@ SCAN_EXT = (".py", ".sh", ".js", ".mjs")
 # 固定句型引用的檢查器本身：它可選用的工具（uv）有自己的退路，不算 skill 相依
 CHECKER = "ensure-deps.py"
 _module_serial = itertools.count()
+DEPS_HINT = {
+    "python": '（kind python、tier auto，check 必須是 "import <name>"；kind、tier 見 references/deps-preflight.md）',
+    "cli": '（kind cli、tier ask，check 例如 "<name> --version"；見 references/deps-preflight.md）',
+    "node": '（kind node；Node 內建模組改寫成 "node:<name>" 即可，不必宣告；見 references/deps-preflight.md）',
+}
 
 
 def load_ensure_deps(root: Path):
@@ -431,10 +436,20 @@ def _scanned_files(pdir: Path, skill_dir: Path) -> list[Path]:
     return [f for f in dict.fromkeys(files) if f.is_file() and f.suffix in SCAN_EXT]
 
 
+def _is_utf8(f: Path) -> bool:
+    try:
+        f.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return True
+
+
 def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
     root = pdir.parents[1]
     where = skill_dir.relative_to(root).as_posix()
     skill_md = skill_dir / "SKILL.md"
+    if skill_md.is_file() and not _is_utf8(skill_md):
+        return [f"{where}: {skill_md.relative_to(root).as_posix()} 不是 UTF-8，無法檢查相依"]
     has_line = skill_md.is_file() and preflight_line(skill_dir.name) in skill_md.read_text(encoding="utf-8")
     decl_file = skill_dir / "deps.json"
     has_decl = decl_file.is_file()
@@ -442,7 +457,7 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
         return []
     out = []
     if not has_decl:
-        out.append(f"{where}: SKILL.md 有相依檢查句型但缺 deps.json（補宣告檔，或拿掉句型）")
+        out.append(f"{where}: SKILL.md 有相依檢查句型但缺 {where}/deps.json（補宣告檔，或拿掉句型）")
     elif not has_line:
         out.append(f"{where}: 有 deps.json 但 SKILL.md 缺固定句型，加上這一行：{preflight_line(skill_dir.name)}")
 
@@ -480,20 +495,23 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
     stdlib = stdlib_names()
     for f in files:
         rel = f.relative_to(root).as_posix()
-        used = set()
+        if not _is_utf8(f):
+            out.append(f"{where}: {rel} 不是 UTF-8，無法檢查相依")
+            continue
+        used = set()  # (name, kind)
         if f.suffix == ".py":
             try:
                 imports = py_imports(f)
             except SyntaxError as e:
                 out.append(f"{where}: {rel} 解析失敗（第 {e.lineno} 行：{e.msg}），無法檢查相依")
                 imports = set()
-            used |= {m for m in imports - stdlib - declared_py
+            used |= {(m, "python") for m in imports - stdlib - declared_py
                      if not any((d / f"{m}.py").is_file() or (d / m).is_dir() for d in local_dirs)}
         elif f.suffix in (".js", ".mjs"):
-            used |= node_imports(f) - declared_node
-        used |= cli_calls(f) - CLI_WHITELIST - declared_cli
+            used |= {(m, "node") for m in node_imports(f) - declared_node}
+        used |= {(c, "cli") for c in cli_calls(f) - CLI_WHITELIST - declared_cli}
         out += [f"{where}: {rel} 用到 {name} 未宣告：在 {skill_dir.name}/deps.json 加上 {name}"
-                "（kind、tier 見 references/deps-preflight.md）" for name in sorted(used)]
+                + DEPS_HINT[kind].replace("<name>", name) for name, kind in sorted(used)]
     return out
 
 
