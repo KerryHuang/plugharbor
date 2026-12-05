@@ -20,7 +20,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
   - 可改：本 repo 的哪些 worktree／分支；可不可以合併、push（專案）。
   - **授權 repo 清單**：只能動專案設定「授權 repo」明列的 repo 與操作（改、push、發版）；沒列的一律不動：看到該修，只寫進回來報告的「處置結果」，不 commit、不 push、不發版。細則見 `references/speed-rules.md` 的「工具 repo」。
   - 範圍：路線上的哪幾個工作單元、做到哪算哪。
-  - 電源（專案）：使用者離開前確認接電源、別蓋螢幕；人已經走了就記進報告，並預期長測試可能因睡眠逾時。
+  - 電源（專案）：使用者離開前確認接電源、別蓋螢幕；人已經走了就記進報告，並預期長測試可能因睡眠逾時。要開 `caffeinate` 就在一般（前景）Bash 呼叫裡跑 `nohup caffeinate -ims -t <秒> >/dev/null 2>&1 &`，不用 `run_in_background`：長駐的背景工作會讓終端一直被回報成 `working`，換新 session 會誤判。收工時 `pkill -f 'caffeinate -ims -t <秒>'`。
 
 ## 1. 裁決帳本
 

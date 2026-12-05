@@ -69,6 +69,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/bg.mjs" wait --ws <工作目錄> [--timeout <�
   - 其他 → `failed`，並附輸出最後 2000 字元；監督程序本身出錯也寫 `failed` 與 `error`。
   - 最終狀態先寫，再改共用狀態檔（封鎖、降並行）；後者失敗只在 `status.json` 加 `stateError`，不改變最終狀態。
 - CLI 參數用 `worker` 模式：claude `--permission-mode acceptEdits --allowedTools Bash`、pi `--tools read,bash,edit,write`，codex／agy 同 driver。
+- **worker 內不用背景工作**：claude／claude-api 的 worker 帶 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`（Bash 沒有 `run_in_background`，逾時的指令直接被砍、不轉背景），`BASH_DEFAULT_TIMEOUT_MS` 至少 600000、`BASH_MAX_TIMEOUT_MS` 至少整輪 `--timeout`。原因：無頭 session 裡前景指令逾時會自動轉背景，背景約 10 分鐘就被停掉，worker 反覆空等到整輪逾時。各家的 prompt 尾段另寫明測試與建置前景跑；要常駐的服務用 `nohup … &` 起、自己關。`--timeout` 要含長測試的時間。
 - **信任模型、不是沙箱**：上面的權限讓 worker 能跑任意 shell，「只改 worktree、不 push、不動主線」主要靠 prompt。腳本另有兩道防線，都只對 worker 程序生效、不寫進 repo 設定：
   - 不傳推送用 token：`GH_TOKEN`、`GITHUB_TOKEN`、`GH_ENTERPRISE_TOKEN`、`GITHUB_ENTERPRISE_TOKEN`、`GITLAB_TOKEN`、`GLAB_TOKEN`。確定要傳就設 `AGENT_DISPATCH_KEEP_ENV=名1,名2`。
   - 用 `GIT_CONFIG_COUNT`／`KEY`／`VALUE` 設 `protocol.allow=never`（含 file、git、ssh、http、https、ext 各自的 `protocol.<名>.allow`）：git 的 push 與 fetch 都會失敗，remote 明設 `pushurl` 也一樣。worker 需要 fetch 的工作不要用背景 worker。

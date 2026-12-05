@@ -142,6 +142,7 @@ ${body}
 ---
 你是背景 worker，沒有人能即時回答你的問題。
 - 只在目前目錄（git worktree）改檔；不要切分支、不要 push、不要動主線（git 的 push／fetch 在這裡已被關閉）。
+- 測試與建置一律前景執行、等它跑完（單一指令要超過 10 分鐘就把它的逾時設大，整輪上限 ${timeout} 秒）；不要丟背景（含 Monitor）後結束回合等通知，也不要另開指令輪詢背景工作。要常駐的服務（如本機 server）用 \`nohup <指令> > <log> 2>&1 &\` 起，收工前自己關掉。
 - 完成或遇到需要使用者決策時，把結果寫到 ${resultFile}（完成／失敗／待決、做了什麼、要清的路徑），寫完就停。寫完結果檔才算完成。`
     const line = routeLine(list[0], reason)
     writeJson(join(ws, 'job.json'), { name, to: cli ?? null, type: cli ? null : type, candidates: list, reason, timeout, worktree, resultFile, statusFile, stateFile, prompt, resumeSession, resumeAgentApplied, agent: agent ?? null })
@@ -153,10 +154,18 @@ ${body}
 // worker 程序的環境：清巢狀標記與推送用 token、依 cli 處理 API key（cliEnv；claude-api 取 key 失敗回 null），並用 GIT_CONFIG_* 只對 worker 關掉 git 的所有遠端傳輸，
 // push 一律失敗（fetch 也會失敗）。protocol.<名>.allow 優先於 protocol.allow，常見的幾種都蓋掉。不寫進 repo 設定，主 repo 不受影響。
 const GIT_PROTOCOLS = ['', 'file.', 'git.', 'ssh.', 'http.', 'https.', 'ext.']
-export function workerEnv(env, resultFile, cli = 'claude') {
+// 無頭 session 的背景工作會讓 worker 空等到逾時：前景指令逾時被自動轉背景、背景約 10 分鐘就被砍，反覆等不出結果。
+// 所以 claude 系停用背景工作，前景 Bash 逾時放寬到整輪上限（timeout 秒）；使用者自己設得更大就沿用。
+export function workerEnv(env, resultFile, cli = 'claude', timeout = 3600) {
   const base = cliEnv(cli, env)
   if (!base) return null
   const out = { ...base, AGENT_DISPATCH_RESULT: resultFile }
+  if (CLAUDE_FAMILY.includes(cli)) {
+    out.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = '1'
+    const atLeast = (k, ms) => { out[k] = String(Math.max(Number(out[k]) || 0, ms)) }
+    atLeast('BASH_DEFAULT_TIMEOUT_MS', Math.min(timeout, 600) * 1000)
+    atLeast('BASH_MAX_TIMEOUT_MS', timeout * 1000)
+  }
   let n = Number(out.GIT_CONFIG_COUNT) || 0
   for (const p of GIT_PROTOCOLS) { out[`GIT_CONFIG_KEY_${n}`] = `protocol.${p}allow`; out[`GIT_CONFIG_VALUE_${n}`] = 'never'; n++ }
   out.GIT_CONFIG_COUNT = String(n)
@@ -190,7 +199,7 @@ export async function supervise(ws) {
   try {
     for (let i = 0; i < list.length; i++) {
       const c = list[i]
-      const env = workerEnv(process.env, job.resultFile, c.cli)
+      const env = workerEnv(process.env, job.resultFile, c.cli, job.timeout)
       if (!env) {  // key 只在這裡的記憶體；失敗訊息不含 key 指令的輸出
         attempts.push({ cli: c.cli, outcome: 'key' })
         last = { state: 'failed', tail: `${c.cli} 取 key 失敗（檢查 AGENT_DISPATCH_CLAUDE_API_KEY_CMD）` }

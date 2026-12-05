@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.3.1] - 2026-12-05
+
+起因：2026-12-04 一次自動駕駛整晚停擺 9 小時：主控用 `run_in_background` 開 `caffeinate` 防睡眠，換新 session 時終端一直被回報 `working`，`self-rotate.sh` 30 分鐘後只寫 log 就結束。
+- fix(unattended)：`self-rotate.sh` 在後端回 `working` 但畫面停在輸入框時照樣換新；失敗跳系統通知並送訊息叫醒本終端（與 toolkit 副本一致）。
+- fix(unattended)：`caffeinate` 改用前景呼叫裡的 `nohup … &` 開，不佔 Claude 背景工作。
+- docs(autopilot)：「失敗時」改成收到腳本訊息後的處理步驟（推播、context 已低於門檻就不換、最多重試一次、同 session 接著做）；派工說明註明背景 worker 內測試前景跑。
+
 ## [2.3.0] - 2026-12-04
 
 起因：一個專案另寫了同名的專案層 `commit` skill（先同步、更新文件、檢查 diff 安全性），與本 skill 同名並存，使用者要求整合回來。該專案的基準測試中，agent 沒有這套流程時能抓到安全問題，但完全沒更新進度清單、計畫勾選框與環境設定文件，同步時機也不一致（有的 commit 後才同步，有的判斷不必同步）。

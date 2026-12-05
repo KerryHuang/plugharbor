@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.45.1] - 2026-12-05
+
+起因：2026-12-04 一次自動駕駛整晚停擺 9 小時：換新 session 時有背景 `caffeinate` 在跑，後端一直回 `working`，`self-rotate.sh` 等 30 分鐘後只寫 log 就結束。重現確認：Claude Code 2.1.337 有背景 shell 時，回合結束後仍可能回報 `working`（`1 shell still running`）。同日背景 worker 跑滿 4 小時逾時：前景指令逾時被自動轉背景、背景約 10 分鐘被停掉，反覆空等。
+- fix(handoff)：閒置判斷加備援，後端回 `working` 但畫面停在輸入框（底列沒有 `esc to interrupt`、連讀三次不變）也算閒置；對話框不算。
+- fix(handoff)：換新失敗跳系統通知（macOS／Linux；Windows 只靠終端訊息），並往本終端送 `[self-rotate …]` 訊息叫醒 session；不在 herdr 內、core 沒跑也會通知。
+- fix(agent-dispatch)：claude 系背景 worker 停用背景工作（`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`），前景 Bash 逾時放寬到整輪上限；各家 prompt 尾段寫明測試與建置前景跑。
+
 ## [0.45.0] - 2026-12-04
 
 起因：使用者 2026-12-04 回報沒裝 pandoc 時 agent 沒安裝也沒問人、自行改走別的做法；盤點另找到 17 筆「沒檢查或只有文件寫要裝」（C／D）缺陷。設計見 `docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`。

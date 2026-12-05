@@ -547,6 +547,11 @@ if (process.env.SHIM_RESULT === 'push') {
   fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, JSON.stringify({ push: r.status, gh: process.env.GH_TOKEN ?? null }))
   process.exit(0)
 }
+if (process.env.SHIM_RESULT === 'env') {
+  const keys = ['CLAUDE_CODE_DISABLE_BACKGROUND_TASKS', 'BASH_DEFAULT_TIMEOUT_MS', 'BASH_MAX_TIMEOUT_MS']
+  fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, JSON.stringify(Object.fromEntries(keys.map(k => [k, process.env[k] ?? null]))))
+  process.exit(0)
+}
 if (process.env.SHIM_RESULT === '0') { console.log('crashed before writing result'); process.exit(1) }
 if (process.env.SHIM_RESULT === 'quota') { console.log('Error: usage limit reached'); process.exit(1) }
 if (process.env.SHIM_RESULT === '429') { fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, '完成'); console.log('handler returns 429 on rate limit'); process.exit(1) }
@@ -663,6 +668,28 @@ test('workerEnv：設了 key 來源時 claude 的環境沒有 ANTHROPIC_API_KEY�
 test('workerEnv：claude-api 取得 key；取 key 失敗回 null', () => {
   assert.equal(workerEnv({ PATH: '/b', AGENT_DISPATCH_CLAUDE_API_KEY_CMD: 'echo sk-x' }, '/r.md', 'claude-api').ANTHROPIC_API_KEY, 'sk-x')
   assert.equal(workerEnv({ PATH: '/b', AGENT_DISPATCH_CLAUDE_API_KEY_CMD: 'exit 1' }, '/r.md', 'claude-api'), null)
+})
+
+test('workerEnv：claude 系停用背景工作、前景 Bash 逾時放寬到整輪上限；使用者設得更大就沿用', () => {
+  for (const cli of ['claude', 'claude-api']) {
+    const e = workerEnv({ PATH: '/b', AGENT_DISPATCH_CLAUDE_API_KEY_CMD: 'echo sk-x' }, '/r.md', cli, 14400)
+    assert.equal(e.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, '1')
+    assert.equal(e.BASH_DEFAULT_TIMEOUT_MS, '600000')
+    assert.equal(e.BASH_MAX_TIMEOUT_MS, '14400000')
+  }
+  const short = workerEnv({ PATH: '/b' }, '/r.md', 'claude', 300)
+  assert.equal(short.BASH_DEFAULT_TIMEOUT_MS, '300000')
+  const kept = workerEnv({ PATH: '/b', BASH_DEFAULT_TIMEOUT_MS: '900000', BASH_MAX_TIMEOUT_MS: '99000000' }, '/r.md', 'claude', 3600)
+  assert.equal(kept.BASH_DEFAULT_TIMEOUT_MS, '900000')
+  assert.equal(kept.BASH_MAX_TIMEOUT_MS, '99000000')
+  assert.equal(workerEnv({ PATH: '/b' }, '/r.md', 'codex', 3600).CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, undefined)
+})
+
+test('背景 worker：claude 實際拿到停用背景工作與整輪逾時，prompt 寫明測試前景跑', async () => {
+  const { job, status } = await runJob({ SHIM_RESULT: 'env' })
+  assert.equal(status.state, 'done')
+  assert.deepEqual(JSON.parse(readFileSync(job.resultFile, 'utf8')), { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '3600000' })
+  assert.match(JSON.parse(readFileSync(join(job.ws, 'job.json'), 'utf8')).prompt, /測試與建置一律前景執行.*3600 秒/)
 })
 
 test('prepare：claude-api 沒設 key 來源 → 錯誤訊息點名 AGENT_DISPATCH_CLAUDE_API_KEY_CMD', () => {
