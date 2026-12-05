@@ -62,7 +62,7 @@ claude plugin install workspace@plugharbor
 
 ## Hooks
 
-`hooks/autopilot.py` 只在自動駕駛中的 session 作用、不攔截任何操作：commit 邊界超過 context 門檻時提醒換手，主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md`。
+`hooks/autopilot.py` 只在自動駕駛中的 session 作用：commit 邊界超過 context 門檻時提醒換手；有 worker 在跑、帳本沒有空檔紀錄時擋下結束回合（只有這項會攔截，判斷不了就放行）；主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md`。
 
 ## License
 

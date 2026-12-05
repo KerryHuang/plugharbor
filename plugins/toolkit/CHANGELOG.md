@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.47.1] - 2026-12-05
+
+起因：Windows 上 `feedback_queue.py` 的 stderr 是 cp950，agent 讀到的拒收理由是亂碼；測試只看 exit code 沒發現。
+- fix(feedback-review)：stderr 固定輸出 UTF-8，測試斷言拒收訊息內容。
+
 ## [0.47.0] - 2026-12-05
 
 起因：一次回顧把「審查必修自查表」轉交回饋佇列，feedback-review 以「已由 retrospective 接手」封存，兩邊都以為對方會做，自查表從沒建；佇列裡 3 筆已被 commit 修掉的項目仍標待處理。

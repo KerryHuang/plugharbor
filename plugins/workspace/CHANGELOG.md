@@ -2,6 +2,14 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.5.0] - 2026-12-05
+
+起因：11-21～12-05 的自動駕駛裡，主控丟背景工作後直接結束回合等通知 256 次、約 107 小時（空檔挑選規則只有文字）；插單、審查建議、票各自走一套流程，gate CI 416 次對 177 張票（每張 2.35 次），同一批 7 張票開了 7 個工作目錄。
+- feat(unattended)：`hooks/autopilot.py` 加不閒置檢查：有背景 worker、pane worker 或 Agent subagent 在跑，帳本最後一行不是合格空檔紀錄就擋下結束回合（Stop exit 2）；空檔紀錄格式改為固定三種。
+- feat(unattended)：新項目標 `area:<範圍>` 依 area 歸併併批，只有安全、資料破壞、卡住交付單獨走流程；新增 `skills/unattended/scripts/area_queue.py` 與專案設定「影響範圍標籤」。
+- feat(unattended)：空檔來源加「派設計 worker」（占工具線）。
+- fix(tests)：`hooks/tests/autopilot.sh` 在 Git Bash 改用 Windows 路徑（a08be67 在 Windows 有 7 項失敗）。
+
 ## [2.4.0] - 2026-12-05
 
 起因：2026-11-26～12-05 的自動駕駛裡，超過 200K 的 77 個 session 只有 9 個照規則跑過門檻檢查（平均 217K、單一 session 最多自動壓縮 8 次）；漏接 worker 完成或換新失敗停擺 3 次、約 18.5 小時。檢查點靠 agent 自己記得做。

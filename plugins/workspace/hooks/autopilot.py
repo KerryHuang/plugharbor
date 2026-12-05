@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""自動駕駛的 hook：換手門檻提醒＋主控閒置看門狗。只對「自動駕駛中」的 session 作用，永遠不攔截。
+"""自動駕駛的 hook：換手門檻提醒、不閒置檢查、主控閒置看門狗。只對「自動駕駛中」的 session 作用。
+只有不閒置檢查會攔截（Stop exit 2）；判斷不了或腳本出錯一律放行。
 
 同一支腳本掛 UserPromptSubmit／PostToolUse／PreCompact／Stop／SessionEnd；`watchdog <state> <token>` 是 Stop 開的背景程序。
 
@@ -8,6 +9,7 @@
 設定：同目錄 autopilot.json，專案的 .plugharbor/autopilot.json 覆寫（ctx_limit、idle_minutes、max_wakes）。
 環境變數（測試用）：AUTOPILOT_STATE_DIR、AUTOPILOT_MUX、AUTOPILOT_NOTIFY、AUTOPILOT_CHECK（秒）。
 """
+import calendar
 import contextlib
 import json
 import os
@@ -32,6 +34,17 @@ GIT_RE = re.compile(r"\bgit\b(?:\s+(?:(?:-[Cc]|--git-dir|--work-tree)\s+\S+|--?[
 LEDGER_PATH_RE = re.compile(r"[^\s\"'<>|;&=]*plan\.md")
 LEDGER_WRITE_RE = re.compile(r">|\btee\b|\bsed\s+-i|\.write")
 TAIL_BYTES = 512 * 1024
+BUDGET = 9  # 秒：慢查詢的總額；hooks.json 的 timeout 是 15，留給取鎖（至多 5）與輸出
+PANE_QUIET = ("idle", "done", "gone", "blocked")
+# 帳本空檔紀錄（格式定在 skills/unattended/references/speed-rules.md「空檔來源與重排」）：行首可有清單符號與時間
+IDLE_TAG = "等待工作"
+IDLE_RE = re.compile(r"(?:^|[\s-])等待工作｜[^｜]+｜(?:(?:阻塞|問使用者)｜\s*(?P<why>[^\s｜][^｜]*)|選定｜[^｜]+｜[^｜]+｜產出=(?P<out>[^｜]+))$")
+AGENT_TASKS = ("subagent", "workflow", "teammate")  # Stop 輸入 background_tasks 的 type；shell（等 CI、閘門）不算
+PANE_BUSY = ("working", "timeout")
+BLOCK_MSG = ("[autopilot hook] 還有 {who} 在跑，不能就這樣結束回合：先挑空檔工作（skills/unattended/references/speed-rules.md「空檔來源與重排」），"
+             "做到產出檔有變動；選不到就寫具體阻塞。帳本 {ledger} 最後一行要是下列之一："
+             "`等待工作｜<SHA>｜選定｜<任務>｜<資源>｜產出=<檔案>`（該檔本回合有寫過）、"
+             "`等待工作｜<SHA>｜阻塞｜<缺哪個前置或衝突>`、`等待工作｜<SHA>｜問使用者｜<問題>`。")
 
 
 def git_boundary(command):
@@ -114,6 +127,13 @@ def mux(*args, timeout=30):
         return 1, str(e)
 
 
+DEADLINE = [float("inf")]  # main 設定；看門狗不受限
+
+
+def remaining():
+    return DEADLINE[0] - time.monotonic()
+
+
 PANE = []  # 本次 hook 的 pane；探測可能很慢，main 在拿鎖前先做
 
 
@@ -121,7 +141,7 @@ def my_pane():
     if PANE:
         return PANE[0]
     try:
-        pane = json.loads(mux("env", timeout=8)[1]).get("self")
+        pane = json.loads(mux("env", timeout=max(1, min(8, remaining())))[1]).get("self")
         PANE.append(pane if isinstance(pane, str) else None)
     except (ValueError, AttributeError):
         PANE.append(None)
@@ -176,15 +196,167 @@ def is_ledger(path):
 
 
 def writes_ledger(data):
+    return ledger_written(data) is not None
+
+
+def native(path):
+    """Git Bash 指令裡的 /c/… 路徑，Windows 原生 python 讀不到：轉成 c:/…。"""
+    path = os.path.expanduser(path)
+    return re.sub(r"^/([A-Za-z])/", r"\1:/", path) if os.name == "nt" else path
+
+
+def ledger_written(data):
+    """這次工具呼叫寫到的帳本路徑；沒寫帳本回 None。"""
     tool, inp = data.get("tool_name"), data.get("tool_input") or {}
     if tool in ("Write", "Edit", "MultiEdit"):
         names = [inp.get("file_path") or ""]
     elif tool == "Bash" and LEDGER_WRITE_RE.search(inp.get("command") or ""):
         names = LEDGER_PATH_RE.findall(inp.get("command") or "")
     else:
-        return False
+        return None
     base = Path(data.get("cwd") or ".")
-    return any(n.endswith("plan.md") and is_ledger(base / os.path.expanduser(n)) for n in names)
+    for n in names:
+        if n.endswith("plan.md") and is_ledger(base / native(n)):
+            return str(base / native(n))
+    return None
+
+
+def spawned_pane(data):
+    """mux.py spawn 的輸出 {"id":…,"visible":…} → pane worker id。"""
+    if data.get("tool_name") != "Bash" or "spawn" not in ((data.get("tool_input") or {}).get("command") or ""):
+        return None
+    out = (data.get("tool_response") or {})
+    for line in str(out.get("stdout") if isinstance(out, dict) else out).splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and isinstance(rec.get("id"), str) and "visible" in rec:
+            return rec["id"]
+    return None
+
+
+def find_ledger(st, cwd):
+    """state 記得的帳本；沒記過就在 cwd 往上的 .tmp/*/plan.md 找最新的一份。"""
+    if st.get("ledger"):
+        p = Path(st["ledger"])
+        return p if is_ledger(p) else None
+    for d in [Path(cwd), *Path(cwd).parents] if cwd else []:
+        found = [p for p in d.glob(".tmp/*/plan.md") if is_ledger(p)]
+        if found:
+            return max(found, key=lambda p: p.stat().st_mtime)
+    return None
+
+
+def pid_alive(pid):
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":  # Windows 的 os.kill(pid, 0) 會送 Ctrl+C，不能用來探測
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return code.value == 259
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, OverflowError):
+        return False
+    return True
+
+
+def bg_running(ledger):
+    """帳本資料夾 bg/ 底下還在跑的背景 worker（判法同 bg.mjs statusOf）。回 (名稱清單, 問題清單)。"""
+    names, problems = [], []
+    for f in sorted(ledger.parent.glob("bg/*/status.json")):
+        try:
+            s = json.loads(f.read_text(encoding="utf-8"))
+            if s.get("state") != "running":
+                continue
+            if not isinstance(s.get("pid"), int):
+                problems.append(f"{f} 是 running 卻沒有 pid")
+                continue
+            if not pid_alive(s["pid"]):
+                continue
+            job = load(f.with_name("job.json")) or {}
+            started = s.get("startedAt")
+            if started and job.get("timeout"):
+                began = calendar.timegm(time.strptime(started[:19], "%Y-%m-%dT%H:%M:%S"))
+                if time.time() > began + float(job["timeout"]) + 60:
+                    continue
+            names.append(f.parent.name)
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            problems.append(f"{f} 讀不了（{type(e).__name__}）")
+    return names, problems
+
+
+def pane_running(panes):
+    problems = []
+    for ident in reversed(panes):
+        if remaining() < 1:
+            problems.append("pane worker 太多或後端太慢，沒查完")
+            break
+        out = mux("wait", ident, "--timeout", "1", timeout=min(5, remaining()))[1]
+        try:
+            status = json.loads(out)["status"]
+        except (ValueError, KeyError, TypeError):
+            status = None
+        if status in PANE_BUSY:
+            return ident, problems
+        if status not in PANE_QUIET:
+            problems.append(f"查不到 pane {ident} 的狀態")
+    return None, problems
+
+
+def idle_verdict(line, ledger, cwd, since):
+    """帳本最後一行：ok／idle（要擋）／drift（格式認不得，放行並提示）。"""
+    if IDLE_TAG not in line:
+        return "idle"
+    m = IDLE_RE.search(line.strip().rstrip("`"))
+    if not m:
+        return "drift"
+    if m.group("why"):
+        return "ok"
+    out = Path(native(m.group("out").strip().strip("`")))
+    for p in [out] if out.is_absolute() else [ledger.parent / out, Path(cwd or ".") / out]:
+        if p.is_file() and p.resolve() != ledger.resolve() and p.stat().st_mtime >= since - 0.05:  # 容許檔案系統時間粒度
+            return "ok"
+    return "idle"
+
+
+def idle_check(data, st):
+    """回傳 (擋下訊息, 提示訊息)。st 是唯讀快照；在鎖外呼叫（查 pane 可能很慢）。"""
+    if data.get("stop_hook_active"):
+        return None, None
+    tasks = data.get("background_tasks") or []
+    who = [f"subagent {t.get('id', '')}".strip() for t in tasks
+           if isinstance(t, dict) and t.get("type") in AGENT_TASKS and t.get("status", "running") == "running"]
+    ledger = find_ledger(st, data.get("cwd"))
+    problems = []
+    if ledger:
+        names, problems = bg_running(ledger)
+        who += [f"背景 worker {n}" for n in names]
+    pane, more = pane_running(st.get("panes", []))
+    problems += more
+    if pane:
+        who.append(f"pane worker {pane}")
+    note = "；".join(problems)
+    if not ledger:
+        note = "；".join(filter(None, ["找不到帳本（.tmp/*/plan.md，第一行要是「模式＝自動駕駛」）", note]))
+    elif who:
+        lines = [x for x in ledger.read_text(encoding="utf-8-sig", errors="replace").splitlines() if x.strip()]
+        line = lines[-1] if lines else ""
+        verdict = idle_verdict(line, ledger, data.get("cwd"), st.get("turn_at") or st.get("bound_at", 0))
+        if verdict == "idle":
+            return BLOCK_MSG.format(who="、".join(who), ledger=ledger), None
+        if verdict == "drift":
+            note = "；".join(filter(None, [f"帳本最後一行的空檔紀錄格式認不得：{line.strip()[:80]}", note]))
+    return None, f"autopilot 不閒置檢查放行，但這次沒查完整：{note}" if note else None
 
 
 def context_tokens(transcript):
@@ -221,6 +393,7 @@ def on_prompt(data, path):
         st = bind(path) if START_RE.match(prompt) else active(path)
     if st:
         st["token"] = None  # 有動靜就解除看門狗，回合結束（Stop）再上
+        st["turn_at"] = time.time()  # 背景工作回報也會觸發本事件，一樣算新回合
         if not from_script:
             st["wakes"] = 0
         save(path, st)
@@ -241,6 +414,11 @@ def on_tool(data, path):
         st = bind(path)
     st["token"] = None
     tool = data.get("tool_name")
+    if writes_ledger(data):
+        st["ledger"] = ledger_written(data)
+    pane = spawned_pane(data)
+    if pane and pane not in st.get("panes", []):
+        st["panes"] = st.get("panes", []) + [pane]
     command = (data.get("tool_input") or {}).get("command") if tool == "Bash" else None
     boundary, progress = (True, True) if tool == "Agent" else git_boundary(command)
     msg = None
@@ -354,6 +532,7 @@ def main():
     if sys.argv[1:2] == ["watchdog"]:
         watchdog(Path(sys.argv[2]), sys.argv[3])
         return
+    DEADLINE[0] = time.monotonic() + BUDGET
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     sid, event = data.get("session_id"), data.get("hook_event_name")
     if not sid:
@@ -361,6 +540,24 @@ def main():
     path = state_path(sid)
     if needs_pane(event, data, path):
         my_pane()
+    block = note = None
+    st = active(path) if event == "Stop" else None
+    if st is not None:
+        try:
+            block, note = idle_check(data, st)
+        except Exception as e:  # 檢查壞了就放行，看門狗照開
+            log(f"不閒置檢查例外：{type(e).__name__}: {e}")
+            note = f"autopilot 不閒置檢查失敗（{type(e).__name__}），這次放行"
+        with locked():  # 查詢期間被暫停或有新回合：這次判斷作廢，也不替新回合開看門狗
+            now = active(path)
+            if now is None or now.get("turn_at") != st.get("turn_at"):
+                return
+    if block:
+        print(block, file=sys.stderr)
+        sys.exit(2)
+    if note:
+        log(note)
+        print(json.dumps({"systemMessage": note}, ensure_ascii=False))
     with locked():
         handle(event, data, path)
 
@@ -385,6 +582,7 @@ def handle(event, data, path):
 if __name__ == "__main__":
     try:
         sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
         main()
     except Exception as e:  # hook 不得擋住 session；失敗記在 log 並讓使用者看得到
         log(f"例外：{type(e).__name__}: {e}")

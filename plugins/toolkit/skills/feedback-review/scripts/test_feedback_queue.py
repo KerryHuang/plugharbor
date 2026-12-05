@@ -60,6 +60,14 @@ class FeedbackQueueTest(unittest.TestCase):
         self.assertEqual(self.lines(), 3)
         self.assertFalse((self.fb / "archive.jsonl").exists())
 
+    def test_rejection_reason_is_utf8_even_on_cp950_console(self):
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), PYTHONIOENCODING="cp950")
+        for args, reason in ((("archive", "id0", "--disposition", "轉交佇列"), "拒收：轉交類處置要附票號"),
+                             (("archive", "nope", "--disposition", "雜訊"), "佇列裡沒有這些 id")):
+            p = subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn(reason, p.stderr.decode("utf-8", "replace"))
+
     def test_handoff_with_artifact_is_accepted(self):
         for i, text in enumerate(("轉交，票 #246", "由 pane 接手，已修 2fb6aa1", "併入 docs/retrospective/x/report.md")):
             self.run_q("archive", f"id{i}", "--disposition", text)
