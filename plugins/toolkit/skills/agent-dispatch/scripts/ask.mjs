@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { CLIS, resolveBin, buildArgs, cliEnv, run, quotaInfo, blockInfo } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { loadRouting, statePath, readState, blockCli, readMesh, candidates } from './route.mjs'
+import { diffWarning } from './diff-size.mjs'
 
 const usage = `用法：node ask.mjs (--to <${CLIS.join('|')}> | --type <類型> | --tier <top|standard|cheap>)
   [--model <模型>] [--effort <low|medium|high|xhigh|max>] [--timeout <秒，預設 600>] [--idle-timeout <秒，預設 480，0 關閉>] [--cwd <目錄>]
@@ -51,6 +52,8 @@ async function main(argv) {
   if (o.to && !resolveBin(o.to)) { console.error(missing(o.to)); return 127 }
   let prompt
   try { prompt = readFileSync(file, 'utf8') } catch (e) { console.error(`讀不到 prompt 檔：${e.message}`); return 2 }
+  const warning = diffWarning(prompt, o.cwd)
+  if (warning) console.error(warning)
 
   const stateFile = o.state ?? statePath()
   const routing = loadRouting()

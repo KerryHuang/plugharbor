@@ -64,7 +64,7 @@ argument-hint: "[對象] <任務>"
 - 退回同家時 `reviewer` 預設回 standard 等級（sonnet）並把 effort 拉到 high；整支分支的最終審查，或改動碰 `crossReview` 路徑樣式、超過 `maxLines` 行，才加 `--final` 維持 top 等級（opus）。
 - 湊不到別家（都沒裝、沒登入或封鎖中）就退回同家審查，回報寫「湊不到別家，退回同家審查」，不問使用者。同家審查用新的 context：同家 CLI 的短問答，或 Agent subagent。
 - 只有 `reviewer` 正常回傳 JSON 且 `crossFamily` 是 `false` 才算湊不到別家。腳本報錯、印出用法或輸出不是 JSON 是**工具故障**：用 Base directory 的腳本重試一次；仍失敗才同家審查，回報寫「工具故障，退回同家審查」並附錯誤訊息，不能寫成湊不到別家。
-- 審查用短問答（`--to <查到的審查者> --model … --effort high`），把 diff 寫進 prompt 檔。prompt 從 `references/review-prompt.md` 的範本開始寫。
+- 審查用短問答（`--to <查到的審查者> --model … --effort high`），diff 先落檔、prompt 給路徑。prompt 從 `references/review-prompt.md` 的範本開始寫，大檔照它的「大檔先排除」處理。
 - 審查 prompt 要給明確範圍（要讀的檔）與時限。逾時（124）不要原樣重送：先縮範圍或降一級 effort 再試一次，卡住（無輸出逾時）同樣適用；仍逾時就退回同家審查，回報寫「codex 逾時，退回同家審查」（codex 以外照實寫 CLI 名）。
 - 封鎖到期後同一家又因沒額度失敗：用 `route.mjs block <cli> <到期時間>` 手動延長封鎖，並在回報裡寫明。
 

@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.46.0] - 2026-12-05
+
+起因：一次自動駕駛的最終審查把整份 `git diff BASE..HEAD` 交給 codex，其中語系檔是單行 JSON，改 1 個鍵就帶進整份（約 500 KB×4），兩份審查各跑約 3 小時；排除後附鍵差異表，核心 diff 由 2 MB 降到 85 KB。
+- feat(agent-dispatch)：新增 `scripts/diff-size.mjs` 檢查 diff 大檔（單檔超過 100 KB 或任一行超過 5,000 bytes）；`ask.mjs`、`bg.mjs start` 看到 prompt 或它引用的 `.diff`／`.patch` 超標時在 stderr 提醒（不擋）。
+- fix(agent-dispatch)：審查範本新增「大檔先排除」節與「排除」行；定點核對改給 diff 檔路徑、SKILL.md 改成「diff 先落檔、prompt 給路徑」，與範本規則一致。
+
 ## [0.45.1] - 2026-12-05
 
 起因：2026-12-04 一次自動駕駛整晚停擺 9 小時：換新 session 時有背景 `caffeinate` 在跑，後端一直回 `working`，`self-rotate.sh` 等 30 分鐘後只寫 log 就結束。重現確認：Claude Code 2.1.337 有背景 shell 時，回合結束後仍可能回報 `working`（`1 shell still running`）。同日背景 worker 跑滿 4 小時逾時：前景指令逾時被自動轉背景、背景約 10 分鐘被停掉，反覆空等。

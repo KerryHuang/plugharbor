@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.3.2] - 2026-12-05
+
+起因：一次自動駕駛的最終審查把整份 `git diff BASE..HEAD` 交給 codex，其中語系檔是單行 JSON，改 1 個鍵就帶進整份（約 500 KB×4），兩份審查各跑約 3 小時；排除後附鍵差異表，核心 diff 由 2 MB 降到 85 KB。
+- fix(unattended)：審查材料落檔後先排除機器產生或單行的大檔（pathspec `':(top,exclude)…'`），改附指令產生的摘要。
+
 ## [2.3.1] - 2026-12-05
 
 起因：2026-12-04 一次自動駕駛整晚停擺 9 小時：主控用 `run_in_background` 開 `caffeinate` 防睡眠，換新 session 時終端一直被回報 `working`，`self-rotate.sh` 30 分鐘後只寫 log 就結束。

@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { resolveBin, buildArgs, cliEnv, run, blockInfo, quotaInfo } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { loadRouting, statePath, readState, writeState, blockCli, parallelLimit, sleepSync, candidates, readMesh } from './route.mjs'
+import { diffWarning } from './diff-size.mjs'
 
 const self = fileURLToPath(import.meta.url)
 const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
@@ -311,6 +312,8 @@ function cli(argv) {
   if (cmd === 'start' && o.name && o.ws && file && (o.continueFrom || ((o.repo || o.worktree) && (o.cli || o.type)))) {
     try {
       const j = start({ ...o, timeout: o.timeout ? Number(o.timeout) : undefined, promptFile: file })
+      // worker 已經啟動：提醒出任何錯都不能讓 start 看起來失敗（主控會重派）
+      try { const warning = diffWarning(readFileSync(file, 'utf8'), j.worktree); if (warning) console.error(warning) } catch { /* 只是提醒 */ }
       console.log(j.line)  // 第一行固定「交給 <cli>（<模型>／<等級>），理由：…」；改派後的實際對象看 status 的 line
       console.log(`已啟動背景 worker ${o.name}：worktree ${j.worktree}；狀態 ${j.statusFile}；結果 ${j.resultFile}`)
       // 最後一行固定是下一步：agent 主控只會被自己背景指令的結束叫醒，只 start 不 wait 就沒人接結果
