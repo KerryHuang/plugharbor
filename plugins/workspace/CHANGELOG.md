@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.4.0] - 2026-12-05
+
+起因：2026-11-26～12-05 的自動駕駛裡，超過 200K 的 77 個 session 只有 9 個照規則跑過門檻檢查（平均 217K、單一 session 最多自動壓縮 8 次）；漏接 worker 完成或換新失敗停擺 3 次、約 18.5 小時。檢查點靠 agent 自己記得做。
+- feat(unattended)：新增 hook `hooks/autopilot.py`：自動駕駛中，commit／merge／push 或 subagent 交回後超過 context 門檻（或發生過自動壓縮）就注入換手提醒；回合結束後閒置超過 `idle_minutes` 喚醒本 pane 並發系統通知。設定 `hooks/autopilot.json`，專案可覆寫。
+- docs(autopilot)：拿掉「每次 commit 後自己跑 worker_ctx.py」，改指向 hook。
+
 ## [2.3.2] - 2026-12-05
 
 起因：一次自動駕駛的最終審查把整份 `git diff BASE..HEAD` 交給 codex，其中語系檔是單行 JSON，改 1 個鍵就帶進整份（約 500 KB×4），兩份審查各跑約 3 小時；排除後附鍵差異表，核心 diff 由 2 MB 降到 85 KB。

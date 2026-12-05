@@ -60,6 +60,10 @@ claude plugin install workspace@plugharbor
 
 **`dual-tool-mirror`**：同一個專案要同時給 Claude Code 和 Codex 用時用。`.claude/` 是唯一的來源，Codex 讀到的 `.agents/skills/`、`.codex/agents/` 都是腳本產生的副本，不手改。rules 不落檔，改在 Codex SessionStart 時注入。安裝時把兩支腳本複製進專案並掛 SessionStart hook，步驟和驗收方式見 skill 本文。
 
+## Hooks
+
+`hooks/autopilot.py` 只在自動駕駛中的 session 作用、不攔截任何操作：commit 邊界超過 context 門檻時提醒換手，主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md`。
+
 ## License
 
 MIT

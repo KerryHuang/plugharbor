@@ -69,7 +69,7 @@
 兩個時機任一成立就換新 session，接手的拿到乾淨的 context 與已安裝的最新版 plugin：
 
 - **段收尾**：收尾 commit 進了主線、累積報告與下一步排線寫好後。
-- **context 超過 200K**（門檻只寫在這裡）：每次自己 commit 或實作者交回 commit 後，跑 `python3 <本 skill 的 Base directory>/scripts/worker_ctx.py "${CLAUDE_CODE_SESSION_ID:?}"`，印出的數字超過門檻，就在這個 commit 邊界換，段沒做完也換；任務推理中途不切。指令失敗（例如不是 Claude Code）就只看段收尾。不用 `/compact` 代替：更耗額度，壓完仍停在高水位。
+- **context 超過門檻或發生過自動壓縮**：由本 plugin 的 hook（`hooks/autopilot.py`）在 `git commit`／`merge`／`push` 與 Agent subagent 交回後檢查，注入 `[autopilot hook]` 提醒；收到就在這個 commit 邊界換，段沒做完也換，任務推理中途不切。不用 `/compact` 代替：更耗額度，壓完仍停在高水位。
 
 換新要在 herdr 或 Herdr.app 內（`python3 ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 toolkit 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 toolkit 就不換，照 `toolkit:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
 
@@ -79,9 +79,12 @@
 - 有裝 `toolkit:tower`：新 session 沿用原航班（以 worktree 找到），不重新 takeoff；沒裝照舊。
 - **失敗時**：腳本跳系統通知（macOS／Linux；Windows 沒有），並往本 pane 送一則 `[self-rotate …]` 開頭的訊息；`rotate.log` 最後一行是「失敗：<步驟>」。那則訊息是腳本送的：不算插手，也不算使用者回來。收到後：
   1. 有推播工具就推播失敗步驟。
-  2. 重跑 `worker_ctx.py`：已低於門檻（例如閒置時被自動壓縮）就不換，照帳本接著做。
-  3. 仍超過門檻，或是為了段收尾換新：看 `rotate.log` 排除原因後最多重試一次；再失敗就帳本記 `換新：失敗 — <原因>`，同一個 session 接著做下一段，不停下來等。
+  2. 看 `rotate.log` 排除原因後最多重試一次；再失敗就帳本記 `換新：失敗 — <原因>`，同一個 session 接著做下一段，不停下來等。
   - 訊息送不進來（後端掛了、停在對話框）時只剩系統通知（Windows 連通知都沒有），session 停在原地；使用者送「繼續自動駕駛」照帳本接回。
+
+## 閒置看門狗
+
+回合結束後主控閒置超過 `idle_minutes`，hook 發系統通知並往本 pane 送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
 
 ## 累積報告
 

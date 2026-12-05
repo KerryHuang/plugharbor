@@ -12,6 +12,10 @@
   },
   "groups": [
     [
+      "plugins/toolkit/hooks/run-py.sh",
+      "plugins/workspace/hooks/run-py.sh"
+    ],
+    [
       "plugins/toolkit/scripts/ensure-deps.py",
       "plugins/lifecycle/scripts/ensure-deps.py",
       "plugins/tickets/scripts/ensure-deps.py",

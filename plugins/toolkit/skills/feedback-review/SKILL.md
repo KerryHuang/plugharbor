@@ -31,7 +31,7 @@ agent 自記的摩擦（`feedback_queue.py friction`）也進同一個佇列；
 <PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py pending [--since <日期>]
 <PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py archived [--since <日期>]
 <PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py context <id> --turns 3   # 糾正前 3 輪對話
-<PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py archive <id>... --disposition <處置>
+<PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py archive <id>... --disposition <處置>   # 必填；轉交類須附產物
 <PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py stamp                    # 只更新 last-review
 <PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py ledger --user | --cwd <目錄>
 ```
@@ -110,7 +110,11 @@ agent 發現自己被規則／文件／記憶帶偏、或該有規則卻沒寫�
 
 ## Task 6：歸檔
 
-1. 已處理的群（核准、雜訊、交給 plugin）：`archive <id>... --disposition <處置>`，
-   腳本會同時更新 last-review。
-2. **延後**的群留在佇列，不歸檔；全部延後時跑 `stamp`。
-3. 回報：本輪 Check 結果（✅／❌／⏳ 各幾條）、處理幾群、改了哪些檔與帳本、佇列剩幾筆。
+1. 已處理的群（核准、雜訊、已有產物的轉交）：`archive <id>... --disposition <處置>`，
+   腳本會同時更新 last-review。轉交類（交給 plugin、別的 skill 或別人）的處置要附票號、commit 或產物路徑，
+   只寫「由 X 接手」腳本會拒收。
+2. **延後**與**轉交了但還沒有產物**的群留在佇列，不歸檔；全部留下時跑 `stamp`。
+3. **派 worker 修佇列項目**：派工方（不是 worker）收到回報的 commit 後，當下就
+   `archive <id>... --disposition "已修 <sha>"`；prompt 要附佇列 id，要求 worker 回報各 id 對應的 commit。
+   開工前先看 `pending` 裡有沒有已被 commit 修掉的，有就同樣關掉。
+4. 回報：本輪 Check 結果（✅／❌／⏳ 各幾條）、處理幾群、改了哪些檔與帳本、佇列剩幾筆。

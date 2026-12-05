@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.47.0] - 2026-12-05
+
+起因：一次回顧把「審查必修自查表」轉交回饋佇列，feedback-review 以「已由 retrospective 接手」封存，兩邊都以為對方會做，自查表從沒建；佇列裡 3 筆已被 commit 修掉的項目仍標待處理。
+- feat(feedback-review)!：`archive` 的 `--disposition` 改為必填；轉交類處置沒附票號、commit 或產物路徑就拒收。
+- docs(feedback-review)：寫明派 worker 修的項目由派工方收到 commit 當下關閉。
+- docs(retrospective)：報告「轉交」段的狀態欄必須是產物編號。
+
 ## [0.46.0] - 2026-12-05
 
 起因：一次自動駕駛的最終審查把整份 `git diff BASE..HEAD` 交給 codex，其中語系檔是單行 JSON，改 1 個鍵就帶進整份（約 500 KB×4），兩份審查各跑約 3 小時；排除後附鍵差異表，核心 diff 由 2 MB 降到 85 KB。
