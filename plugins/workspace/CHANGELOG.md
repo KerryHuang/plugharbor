@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.5.2] - 2026-12-05
+
+起因：2026-12-05 同批（domain-advisor 依據查證）發現 `unattended` 沒寫決定題先交顧問分流，只有使用者層規則有寫。
+- docs：`unattended` 第 0 步補一句：有裝 lifecycle 時決定題先交 `lifecycle:domain-advisor` 分流，沒裝照舊。
+
 ## [2.5.1] - 2026-12-05
 
 起因：Windows 11（Git Bash）驗 2.5.0 時 `python3` 是 Microsoft Store 空殼，autopilot.sh 55 項只過 50、area-queue.sh 大半失敗。

@@ -38,6 +38,8 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
    - **技術類**：只有程式內部不同（存哪、格式、命名、檢查放哪一步），主控裁決記帳，不問。
 
    行為類照推薦做、記成主控裁決待確認、列進回來報告的「待決」；題目帶具體例子，讓人不看設計也能答。推翻的先改設計再續審。理由：方向翻盤要整段重審。
+
+   有裝 lifecycle：決定題（本節的行為類、停下條件要列進「待決」的）先交 `lifecycle:domain-advisor` 分流（`mode: triage`），它判 decided 的照做記帳，escalate 的才照本檔處置；沒裝照上述。
 1. 開工登記：有裝 `toolkit:tower` 就在單元 worktree（沒有先開）裡跑 `tower.py takeoff --mode unattended --goal "<單元目標>" --segment <段號>`（帶預計 `--paths`），航班 ID 記帳本；起飛回 `kind: work` 重疊就跳過此段，`kind: path` 當共用檔照順序；沒裝照舊。
 2. 派實作，prompt 自足並含第 0 節的授權範圍。實作、QA／走查、文件、機械類照 `references/dispatch.md` 經 `toolkit:agent-dispatch` 的背景 worker 依路由派（訂閱優先，額度用完自動改派、可溢流到 API）；條件不成立就用 Agent subagent，帳本記 `退回訂閱：<原因>`。派背景 worker 前必讀 `references/dispatch.md`，`start` 後立刻背景掛 `wait`，不靠桌面通知。**設計夠細（介面、權限、錯誤行為、驗收案例都有）就不另寫實作計畫、不審計畫**，整段交一個實作者做到底；缺哪項先補哪項。本機只跑新增或修改的測試類別、直接受影響的既有類別，加前端 typecheck／build；安全網與完整套件交閘門（第 5 步）。
 3. 審查：整段完成後**讀整份 diff 審一次**，新 context；有 `toolkit:agent-dispatch` 就先試跨家族：每段審查前都實際跑 `route.mjs reviewer <作者 CLI>`（作者是實際跑完的那家：背景 worker 看 `status.json` 的 `cli`，Agent subagent 是 `claude`），不得沿用帳本或上一段的結論。`reviewer` 是 `route.mjs` 的子命令、不是任務類型：拿它回傳的 `cli`／`model`／`effort` 用 `--to` 派（`bg.mjs`、`ask.mjs` 都沒有 `--type reviewer`）。整段審查是最終審查，加 `--final`；修正輪只看修正 diff 的複審不加（退回同家時是 sonnet）。審查材料（`git diff BASE..HEAD` 存成檔、上一輪裁決）先寫進單元 worktree 內被 gitignore 的暫存目錄（如 `.tmp/`）再派：審查者可能沒有 Bash（如 `lifecycle:reviewer`）、讀不到 worktree 外的檔。落檔後看每檔 diff 大小（`--stat` 看不出單行大檔）：單檔超過 100 KB 或任一行超過 5,000 bytes，且是機器產生或單行資料（minified、語系檔、lock、快照）的，用 pathspec `':(top,exclude)<路徑>'` 排除，改附指令產生的摘要（如 JSON 鍵差異表），prompt 寫明排除清單、叫審查者不要讀原檔；有 `toolkit:agent-dispatch` 照它審查範本的「大檔先排除」。沒裝或湊不到別家，就同家、新 context 審，回報寫「退回同家審查」。審查者從 diff 出發，可讀必要上下文（呼叫端、權限守衛、既有測試），**不跑測試**。派工腳本報錯而退回同家的是**工具故障**：照常往下做，但在回來報告最前面標 🔴、附錯誤訊息，有推播工具就推播；不能寫成湊不到別家。

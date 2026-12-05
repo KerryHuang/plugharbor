@@ -217,6 +217,17 @@ class SkillContracts(unittest.TestCase):
             self.assertIn("分流", read(rel), rel)
         self.assertIn("mode: triage", read("templates/agents-md-section.md"))
 
+    def test_advisor_external_fact_contract(self):
+        # 起因：顧問只讀 repo，卻拿沒查證的法規、他系統做法直接定案，還出現兩次互相矛盾的說法
+        a = read("agents/domain-advisor.md")
+        for want in ("`repo`", "`外部未查證`", "`外部已查證`", "⚠️ 待查證", "建議查證後再問", "待查證清單"):
+            self.assertIn(want, a, want)
+        self.assertIn("tools: Read, Glob, Grep, Bash\n", a)
+        desk = read("references/consultant-desk.md")
+        dsec = desk[desk.index("## 設計提問分流"):desk.index("## 編制")]
+        for want in ("⚠️ 待查證", "建議查證後再問", "待查證清單", "WebSearch", "重送"):
+            self.assertIn(want, dsec, want)
+
     def test_shared_preludes_not_fatter(self):
         # 每個 skill 都載的常駐卡：加分流時不得變胖（4.2.4 為 9334 bytes）；要變長須在 CHANGELOG 寫明拿什麼換並調這個上限
         self.assertLessEqual(len(read("references/shared-preludes.md").encode("utf-8")), 9334)
