@@ -1,6 +1,6 @@
 # herdr／Herdr.app 長任務：指令細節
 
-SKILL.md 第 6 節的補充。派工一律走 `scripts/mux.py`，同一組動作對 herdr TUI 與 Herdr.app（hc）都成立；下面的 `mux.py` 指 `python3 "${CLAUDE_SKILL_DIR}/scripts/mux.py"`。
+SKILL.md 第 6 節的補充。派工一律走 `scripts/mux.py`，同一組動作對 herdr TUI 與 Herdr.app（hc）都成立；下面的 `mux.py` 指 `"$(command -v python || command -v python3)" "${CLAUDE_SKILL_DIR}/scripts/mux.py"`。
 
 ## mux.py 動作速查
 
@@ -31,7 +31,7 @@ SKILL.md 第 6 節的補充。派工一律走 `scripts/mux.py`，同一組動作
 - `herdr status` 確認 server 在跑。
 - 第 7 個 worker 起：`spawn` 先用 `herdr pane layout` 數主 tab 的 worker，已滿 6 個就自己 `herdr tab create --cwd … --label <名稱> --no-focus` 開新 tab、在其 `root_pane` 起 CLI，不切主 session、不跑 `herdr_layout.py`。
 - 替別的專案開不回報的長駐獨立 session（不占 6 個 worker 名額）：`herdr tab create --cwd "<cwd>" --label <短名>`，取 `result.root_pane.pane_id`，再 `herdr agent start <名稱> --kind <claude|codex|agy|pi> --pane <pane_id> -- <模型參數>`；不用 `workspace create`（使用者看不到），不用 `pane run` 起 CLI（guard 會擋）。
-- 收工重排：`mux.py close` 之後跑 `python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_layout.py" --main "$HERDR_PANE_ID"`（`spawn` 開 worker 時已自動重排，關閉時沒有）。
+- 收工重排：`mux.py close` 之後跑 `"$(command -v python || command -v python3)" "${CLAUDE_SKILL_DIR}/scripts/herdr_layout.py" --main "$HERDR_PANE_ID"`（`spawn` 開 worker 時已自動重排，關閉時沒有）。
 
 升級 herdr 後所有指令回 `protocol_mismatch`（`mux.py` 的 `status` 為 `error`、`raw` 含該字樣）：`brew upgrade herdr` 只換 binary，跑中的舊 server 留在記憶體。新 CLI 的私有協定比舊 server 新時，所有 socket API 指令直接回 `protocol_mismatch`，不降級相容；已 attach 的 UI 照常，看不出異狀。Homebrew／mise／Nix 安裝不支援 `herdr update --handoff`，唯一修法是重啟 server，而重啟會終止所有 pane 程序。
 
@@ -58,7 +58,7 @@ SKILL.md 第 6 節的補充。派工一律走 `scripts/mux.py`，同一組動作
 Claude Code 的信任會沿用上層目錄：cwd 或任一上層標了 `hasTrustDialogAccepted: true` 就不會跳對話框。
 
 ```bash
-python3 - "<cwd 絕對路徑>" <<'PY'
+"$(command -v python || command -v python3)" - "<cwd 絕對路徑>" <<'PY'
 import json, os, sys
 p = os.path.realpath(sys.argv[1])
 projects = json.load(open(os.path.expanduser("~/.claude.json"))).get("projects", {})
@@ -82,11 +82,11 @@ PY
 
 ```bash
 H=<結果檔絕對路徑>; Q='<當前題目的 header 或題號>'
-MUX='python3 <scripts/mux.py 絕對路徑>'  # 即上面的 mux.py
+mux() { "$(command -v python || command -v python3)" "<scripts/mux.py 絕對路徑>" "$@"; }  # 即上面的 mux.py
 while true; do
   [ -f "$H" ] && { echo RESULT; exit 0; }
-  $MUX read <id> | tail -24 | grep -q "$Q" || { echo CHANGED; exit 0; }
-  $MUX alive <id> | grep -q '"alive": true' || { echo WORKER_GONE; exit 0; }
+  mux read <id> | tail -24 | grep -q "$Q" || { echo CHANGED; exit 0; }
+  mux alive <id> | grep -q '"alive": true' || { echo WORKER_GONE; exit 0; }
   sleep 10
 done
 ```
@@ -96,7 +96,7 @@ done
 worker 每一輪都整份重送 context，沒人盯就會一路長大。`<session>` 取自 `mux.py session <id>` 的 `session` 值（只有 claude worker 有；`null` 就無法量）。量法（印出 token 數）：
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/worker_ctx.py" <session>
+"$(command -v python || command -v python3)" "${CLAUDE_SKILL_DIR}/scripts/worker_ctx.py" <session>
 ```
 
 超過 250,000 且 worker 是 idle、結果檔還沒到，依序送三段 prompt（一律寫成檔，各自 `mux.py send <id> --file 檔 --wait --timeout 540`）：

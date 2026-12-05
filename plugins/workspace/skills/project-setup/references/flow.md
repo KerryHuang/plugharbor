@@ -1,6 +1,6 @@
 # 流程細節
 
-腳本都在 `${CLAUDE_PLUGIN_ROOT}/skills/project-setup/scripts/`，輸出 JSON（用 `python3`）。`<root>` 是專案根絕對路徑。
+腳本都在 `${CLAUDE_PLUGIN_ROOT}/skills/project-setup/scripts/`，輸出 JSON（`<PY>` 與下文直譯器都是 `"$(command -v python || command -v python3)"`，Windows 的 `python3` 是 Store 空殼）。`<root>` 是專案根絕對路徑。
 `install-project.sh` 在 plugharbor clone 的 `setup/`（一般是 `~/plugharbor/setup/install-project.sh`）；找不到就請使用者給 clone 位置，不自己猜。
 
 ## 1. 確認 Claude Code
@@ -9,7 +9,7 @@
 
 ## 2. 盤點
 
-`python3 detect.py <root>`。欄位：
+`"$(command -v python || command -v python3)" detect.py <root>`。欄位：
 
 | 欄位 | 用途 |
 |---|---|
@@ -44,7 +44,7 @@
 | `git_mode` | 指令 |
 |---|---|
 | `local` | `install-project.sh <root> <plugins>` |
-| `shared`、`init` | 1. `install-project.sh --shared <root> <plugins>`<br>2. `install-project.sh --no-claude <root> <plugins>`<br>3. `python3 mirror.py <root> --exclude .agents/plugharbor .pi/settings.json` |
+| `shared`、`init` | 1. `install-project.sh --shared <root> <plugins>`<br>2. `install-project.sh --no-claude <root> <plugins>`<br>3. `<PY> mirror.py <root> --exclude .agents/plugharbor .pi/settings.json` |
 
 為什麼 shared 要跑兩次：`--shared` 只替 Claude 裝 project scope（進 git、團隊共用），pi、Codex、agy 會被略過（packages 與 symlink 都是本機絕對路徑）；`--no-claude` 補裝這三者（local 規則）並略過 Claude，兩者互斥不能併用。
 `--no-claude` 本身已把 `.pi/settings.json`、`.agents/plugharbor/`、`.agents/skills/<skill>` 寫進 `.git/info/exclude`（無錨定寫法）；第 3 步的 `mirror.py --exclude` 只是保險：已有同路徑的行（無錨定寫法也算）就不重複寫，沒有才補錨定專案根的一行。
@@ -64,8 +64,8 @@
 
 ## 7. 鏡像與 exclude
 
-`python3 mirror.py <root>`：`.claude/skills/*` 鏡像到 `.agents/skills/*`（相對 symlink，建不了就複製；不覆寫既有同名，列入 `skipped`）。
-`git_mode` 是 `local`：`python3 mirror.py <root> --exclude <新增的檔案與目錄…>`，把這次新增的 `AGENTS.md`、`CLAUDE.md`、`.claude/skills/<名稱>`、`.agents/skills/<名稱>`、`.claude/settings.local.json`（`claude plugin install --scope local` 會寫它；Claude Code 是否自動 ignore 未驗證，所以照加）等加進 `.git/info/exclude`（錨定 repo 頂層、冪等；`./x`、結尾 `/` 會正規化，與既有 `x/` 視為同一行），讓 `git status` 乾淨。
+`"$(command -v python || command -v python3)" mirror.py <root>`：`.claude/skills/*` 鏡像到 `.agents/skills/*`（相對 symlink，建不了就複製；不覆寫既有同名，列入 `skipped`）。
+`git_mode` 是 `local`：`"$(command -v python || command -v python3)" mirror.py <root> --exclude <新增的檔案與目錄…>`，把這次新增的 `AGENTS.md`、`CLAUDE.md`、`.claude/skills/<名稱>`、`.agents/skills/<名稱>`、`.claude/settings.local.json`（`claude plugin install --scope local` 會寫它；Claude Code 是否自動 ignore 未驗證，所以照加）等加進 `.git/info/exclude`（錨定 repo 頂層、冪等；`./x`、結尾 `/` 會正規化，與既有 `x/` 視為同一行），讓 `git status` 乾淨。
 `init`、`shared`：不 exclude，什麼時候 commit 由使用者決定。
 
 ## 8. 驗證

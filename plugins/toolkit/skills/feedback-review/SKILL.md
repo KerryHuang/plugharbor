@@ -25,7 +25,7 @@ agent 自記的摩擦（`feedback_queue.py friction`）也進同一個佇列；
 佇列是全域的（所有專案共用），每筆帶 `cwd`。**帳本跟著改動目標走**，不跟著執行位置走：
 改 user 層記 user 帳本，改某專案記那個專案的帳本。
 
-佇列操作一律走腳本，不手改 jsonl（`<PY>` 用 `"$(command -v python3 || command -v python)"`）：
+佇列操作一律走腳本，不手改 jsonl（`<PY>` 用 `"$(command -v python || command -v python3)"`）：
 
 ```bash
 <PY> ${CLAUDE_SKILL_DIR}/scripts/feedback_queue.py pending [--since <日期>]

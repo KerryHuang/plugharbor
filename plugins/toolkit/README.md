@@ -85,6 +85,7 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 
 - **短問答**（`scripts/ask.mjs`）：額度用盡自動改派下一家，輸出超過 16000 字元只回摘要、全文落檔。審查材料裡有單行或過大的 diff 檔會先提醒（`scripts/diff-size.mjs`）。
 - **長任務**：依序用 herdr／Herdr.app 的 pane（一律經 `skills/agent-dispatch/scripts/mux.py`：`env`、`spawn`、`send`、`wait`、`read`、`alive`、`session`、`close`、`attach-hint`，後端自動判斷）、Ghostty 分割（macOS）、背景 worker（`scripts/bg.mjs`，在獨立或指定的 git worktree 執行；`--type` 查表並在額度用盡時改派，`--continue` 續派修正輪，`--agent` 套 Agent 定義）。
+- **跨專案收件**（`skills/agent-dispatch/scripts/xdispatch.py`）：依 `~/.claude/shared/dispatch-registry.md` 查授權，找目標專案活著的 session（併入，或給 spawn 指令），並擋並行上限與鏈深。
 - **claude-api**：設 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD`（印 key 的指令）後，非互動派工可走 API 額度（同一支 claude、API key 計費）；沒設則與以前相同。
 - **其他**：
   - 改動碰到安全、資料、DB 結構、公開介面，或超過 300 行時，挑不同家族的模型審查。
@@ -94,8 +95,8 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 
 ```bash
 node --test plugins/toolkit/skills/agent-dispatch/dispatch.test.mjs plugins/toolkit/skills/agent-mesh-check/agent-mesh.test.mjs
-python3 -m pytest plugins/toolkit/hooks/tests -v
-python3 plugins/toolkit/skills/retrospective/scripts/test_chain_cost.py
-python3 -m pytest plugins/toolkit/skills/transcribe/tests -v   # 需 opencc-python-reimplemented
+"$(command -v python || command -v python3)" -m pytest plugins/toolkit/hooks/tests -v
+"$(command -v python || command -v python3)" plugins/toolkit/skills/retrospective/scripts/test_chain_cost.py
+"$(command -v python || command -v python3)" -m pytest plugins/toolkit/skills/transcribe/tests -v   # 需 opencc-python-reimplemented
 for t in plugins/toolkit/hooks/tests/*.sh plugins/toolkit/skills/agent-dispatch/tests/*.sh; do bash "$t" || exit 1; done
 ```

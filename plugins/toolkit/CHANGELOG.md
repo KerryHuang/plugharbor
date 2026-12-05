@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.48.0] - 2026-12-05
+
+起因：2026-12-05 一批派工裡，worker 只能從派工 prompt 判斷跨 repo 授權，prompt 前後不一致就停下來問使用者；使用者要求本機專案之間直接派工、不等不問。同日 Windows 驗證發現 `python3` 是 Microsoft Store 空殼。
+- feat(agent-dispatch)：新增 `skills/agent-dispatch/scripts/xdispatch.py`（跨專案收件）：讀 `~/.claude/shared/dispatch-registry.md` 的授權層級，找目標專案活著的 session 供併入，否則給 spawn 指令；擋並行上限與鏈深。SKILL.md 新增「跨專案收件」節。
+- fix：SKILL.md／references 要 agent 執行的指令、hook 印出的指令與 shell 測試不再寫死 `python3`。
+
 ## [0.47.1] - 2026-12-05
 
 起因：Windows 上 `feedback_queue.py` 的 stderr 是 cp950，agent 讀到的拒收理由是亂碼；測試只看 exit code 沒發現。

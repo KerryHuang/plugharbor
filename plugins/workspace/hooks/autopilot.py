@@ -26,6 +26,8 @@ LEDGER_LINE = "模式＝自動駕駛"
 WAKE_TAG = "[autopilot 看門狗"
 # 腳本自己打進輸入框的訊息：不算使用者插手，不重設喚醒次數
 SCRIPT_TAGS = (WAKE_TAG, "[self-rotate")
+# 背景回報與別的 session 傳來的訊息（開頭字樣取自 Claude Code 2.1.337 實際的 UserPromptSubmit 輸入）：同樣不是使用者
+REPORT_TAGS = ("<task-notification>", "<cross-session-message")
 START_RE = re.compile(r"^(繼續|開始|啟動)?自動駕駛[。！!]?$|^照 ?roadmap ?跑[。！!]?$")
 PAUSE_RE = re.compile(r"停止自動駕駛|^暫停(自動駕駛)?[。！!]?$")
 # git 的全域選項（-C 路徑、-c k=v、--git-dir 路徑）可夾在 git 與子命令之間；比對前引號內容先換成 Q
@@ -44,7 +46,7 @@ PANE_BUSY = ("working", "timeout")
 BLOCK_MSG = ("[autopilot hook] 還有 {who} 在跑，不能就這樣結束回合：先挑空檔工作（skills/unattended/references/speed-rules.md「空檔來源與重排」），"
              "做到產出檔有變動；選不到就寫具體阻塞。帳本 {ledger} 最後一行要是下列之一："
              "`等待工作｜<SHA>｜選定｜<任務>｜<資源>｜產出=<檔案>`（該檔本回合有寫過）、"
-             "`等待工作｜<SHA>｜阻塞｜<缺哪個前置或衝突>`、`等待工作｜<SHA>｜問使用者｜<問題>`。")
+             "`等待工作｜<SHA>｜阻塞｜<缺哪個前置或衝突>`、`等待工作｜<SHA>｜問使用者｜<問題>`（這兩種也要本回合寫的）。")
 
 
 def git_boundary(command):
@@ -314,14 +316,14 @@ def pane_running(panes):
 
 
 def idle_verdict(line, ledger, cwd, since):
-    """帳本最後一行：ok／idle（要擋）／drift（格式認不得，放行並提示）。"""
+    """帳本最後一行：ok／idle／drift（格式認不得）；後兩者都要擋。阻塞、問使用者行要本回合寫的（看帳本修改時間）。"""
     if IDLE_TAG not in line:
         return "idle"
     m = IDLE_RE.search(line.strip().rstrip("`"))
     if not m:
         return "drift"
     if m.group("why"):
-        return "ok"
+        return "ok" if ledger.stat().st_mtime >= since - 0.05 else "idle"
     out = Path(native(m.group("out").strip().strip("`")))
     for p in [out] if out.is_absolute() else [ledger.parent / out, Path(cwd or ".") / out]:
         if p.is_file() and p.resolve() != ledger.resolve() and p.stat().st_mtime >= since - 0.05:  # 容許檔案系統時間粒度
@@ -352,10 +354,11 @@ def idle_check(data, st):
         lines = [x for x in ledger.read_text(encoding="utf-8-sig", errors="replace").splitlines() if x.strip()]
         line = lines[-1] if lines else ""
         verdict = idle_verdict(line, ledger, data.get("cwd"), st.get("turn_at") or st.get("bound_at", 0))
-        if verdict == "idle":
-            return BLOCK_MSG.format(who="、".join(who), ledger=ledger), None
-        if verdict == "drift":
-            note = "；".join(filter(None, [f"帳本最後一行的空檔紀錄格式認不得：{line.strip()[:80]}", note]))
+        if verdict != "ok":
+            msg = BLOCK_MSG.format(who="、".join(who), ledger=ledger)
+            if verdict == "drift":
+                msg += f" 目前最後一行格式認不得：{line.strip()[:80]}"
+            return msg, None
     return None, f"autopilot 不閒置檢查放行，但這次沒查完整：{note}" if note else None
 
 
@@ -383,7 +386,10 @@ def context_tokens(transcript):
 def on_prompt(data, path):
     prompt = (data.get("prompt") or "").strip()
     from_script = prompt.startswith(SCRIPT_TAGS)
-    if from_script:
+    from_report = prompt.startswith(REPORT_TAGS)  # 內文的「暫停」「自動駕駛」不當成使用者指令
+    if from_report:
+        st = active(path)
+    elif from_script:
         st = bind(path) if "自動駕駛" in prompt and not (load(path) or {}).get("paused") else active(path)
     elif PAUSE_RE.search(prompt) and len(prompt) <= 30:
         if load(path) is not None or any(STATE_DIR.glob("*.json")):  # 沒用過自動駕駛就不留狀態
@@ -394,7 +400,7 @@ def on_prompt(data, path):
     if st:
         st["token"] = None  # 有動靜就解除看門狗，回合結束（Stop）再上
         st["turn_at"] = time.time()  # 背景工作回報也會觸發本事件，一樣算新回合
-        if not from_script:
+        if not (from_script or from_report):
             st["wakes"] = 0
         save(path, st)
 

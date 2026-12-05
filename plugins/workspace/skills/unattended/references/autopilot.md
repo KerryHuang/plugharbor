@@ -43,7 +43,7 @@
 - 共用閘門：已各自審查過、疊在同一條分支上的段，可以共用一次閘門與合併，不受 800 行上限（上限管的是一次實作加審查的大小）；排線表照樣寫明。
 - 一段卡住（閘門或審查修兩次還過不了）：在分支上 revert 那段的 commit，其餘重跑閘門後合併；卡住的段放回排程、寫進報告「待決」並推播。
 - 排線表寫明每條線這批含哪幾段與項目、為什麼合。派工 prompt 附上本批所有項目。
-- 帳本批次行：`批次｜<批次名>｜area:<範圍>｜未送審|審查中|已合併｜#1 #2`，狀態或內容一變就追加一行（同名以最後一行為準）。重排時跑 `python3 ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/area_queue.py --ledger <帳本> [--repo <owner/name>]`，列出各 area 的未完成項目、進行中批次與歸併建議；不用 GitHub 票的專案用 `--items <JSON>`。
+- 帳本批次行：`批次｜<批次名>｜area:<範圍>｜未送審|審查中|已合併｜#1 #2`，狀態或內容一變就追加一行（同名以最後一行為準）。重排時跑 `"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/area_queue.py --ledger <帳本> [--repo <owner/name>]`，列出各 area 的未完成項目、進行中批次與歸併建議；不用 GitHub 票的專案用 `--items <JSON>`。
 
 ## 插手、暫停與接回
 
@@ -72,7 +72,7 @@
 - **段收尾**：收尾 commit 進了主線、累積報告與下一步排線寫好後。
 - **context 超過門檻或發生過自動壓縮**：由本 plugin 的 hook（`hooks/autopilot.py`）在 `git commit`／`merge`／`push` 與 Agent subagent 交回後檢查，注入 `[autopilot hook]` 提醒；收到就在這個 commit 邊界換，段沒做完也換，任務推理中途不切。不用 `/compact` 代替：更耗額度，壓完仍停在高水位。
 
-換新要在 herdr 或 Herdr.app 內（`python3 ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 toolkit 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 toolkit 就不換，照 `toolkit:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
+換新要在 herdr 或 Herdr.app 內（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 toolkit 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 toolkit 就不換，照 `toolkit:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
 
 - **前提**：沒有還在跑的 subagent、背景工作（含 agent-dispatch 背景 worker，`bg.mjs status` 不是 running）或 pane worker；`/clear` 會讓它們變成孤兒。防睡眠的 `caffeinate` 不該佔背景工作（SKILL.md 第 0 節「電源」）；已經這樣開了，先停掉、改用 nohup 重開。平行線還在做就這次不換，帳本記 `換新：略過 — <理由>`，下一個時機再試。
 - **先記帳**：帳本寫 `換新：<段> 收尾後`；段中途換則寫 `換新：<段> 中途`，附 worktree／分支、已完成的 Task 與 commit。兩種都加上這段試過但排除的方向、下一步的第一個動作（具體到檔案或指令，且不得與本檔規則衝突，例如佔位段寫成「直接實作」；接回時發現衝突以本檔為準並記帳）、目前載入的各 plugin 版本；接回只靠帳本、roadmap、`git log`，沒寫進去的都會丟。帳本就是交接檔，不另跑 `/handoff`。
@@ -85,11 +85,13 @@
 
 ## 不閒置
 
-自動駕駛中有 worker 在跑而帳本最後一行不是合格的空檔紀錄時，同一支 hook 擋下結束回合（Stop exit 2），格式與 worker 的判定見 `speed-rules.md`「空檔來源與重排」。擋過一次後（`stop_hook_active`）放行；帳本找不到、格式認不得、狀態查不到時放行並顯示提示。用 `mux.py spawn` 以外的方式開的 pane 偵測不到。
+自動駕駛中有 worker 在跑而帳本最後一行不是合格的空檔紀錄時，同一支 hook 擋下結束回合（Stop exit 2），格式與 worker 的判定見 `speed-rules.md`「空檔來源與重排」。「阻塞」「問使用者」行要本回合寫的；格式認不得也擋，訊息附正確格式。擋過一次後（`stop_hook_active`）放行；帳本找不到、狀態查不到時放行並顯示提示。用 `mux.py spawn` 以外的方式開的 pane 偵測不到。
 
 ## 閒置看門狗
 
-回合結束後主控閒置超過 `idle_minutes`，hook 發系統通知並往本 pane 送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
+回合結束後主控閒置超過 `idle_minutes`，hook 發系統通知並往本 pane 送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知；背景回報與跨 session 訊息不歸零次數，使用者打字才歸零。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
+
+已知限制：喚醒是直接打字進 pane，使用者正在打字時，喚醒訊息可能混進輸入框。
 
 ## 累積報告
 

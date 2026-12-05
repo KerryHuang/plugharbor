@@ -58,7 +58,7 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 
 | 目錄 | 內容 | 裝到 |
 |---|---|---|
-| `home/` | `CLAUDE.md`、`shared/`、`rules/`（作者的工作原則與語言規則，`--with-home` 才裝） | `~/.claude/` |
+| `home/` | `CLAUDE.md`、`shared/`、`rules/`（作者的工作原則、語言規則與跨專案派工登記，`--with-home` 才裝） | `~/.claude/` |
 | `config/claude-settings.template.json` | settings 範本，深度合併進 `~/.claude/settings.json` | `~/.claude/settings.json` |
 | `config/statusline.sh` | 狀態列 | `~/.claude/statusline.sh` |
 | `config/subagent-statusline.sh` | agent 面板每列（類型、模型／effort、進度、token） | `~/.claude/subagent-statusline.sh` |

@@ -10,13 +10,13 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 
 ## 執行
 
-1. **先檢查環境**：`python3 ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py doctor`
+1. **先檢查環境**：`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py doctor`
    - exit 0：繼續。
    - exit 1：把輸出中標 `NG` 的項目和安裝指令轉述給使用者，**問過才裝**，不自行安裝。
 2. **轉錄**：
 
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
+   "$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
    ```
 
    - 輸出檔預設放在音檔旁、同名 `.md`；已存在時腳本會拒絕，要覆寫先問使用者再加 `--force`。
@@ -52,7 +52,7 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 
 ## 會議 AI 顧問「小小」
 
-在線上會議錄音（`--source both`）上加一個只在被點名時開口的顧問：有人說「嘿，小小，……」，它把最近 5 分鐘逐字稿和問題交給 `claude -p`，再用 `say` 把兩三句口語回答送進會議。運作方式要先跟使用者講明：**小小不加入會議**，它借使用者的麥克風說話。腳本是 `${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/advisor.py`（以下簡寫 `advisor.py`，用跑 `record` 的同一個 python3 執行），只支援 Mac。
+在線上會議錄音（`--source both`）上加一個只在被點名時開口的顧問：有人說「嘿，小小，……」，它把最近 5 分鐘逐字稿和問題交給 `claude -p`，再用 `say` 把兩三句口語回答送進會議。運作方式要先跟使用者講明：**小小不加入會議**，它借使用者的麥克風說話。腳本是 `${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/advisor.py`（以下簡寫 `advisor.py`，用跑 `record` 的同一個直譯器執行），只支援 Mac。
 
 1. **一次性設定**（`advisor.py doctor` 缺什麼會印步驟）：
    - 安裝 BlackHole 2ch（`brew install --cask blackhole-2ch`，裝完 `sudo killall coreaudiod` 重啟音訊服務，不必重開機）。

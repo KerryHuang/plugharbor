@@ -2,6 +2,15 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.5.1] - 2026-12-05
+
+起因：Windows 11（Git Bash）驗 2.5.0 時 `python3` 是 Microsoft Store 空殼，autopilot.sh 55 項只過 50、area-queue.sh 大半失敗。
+- fix：SKILL.md／references 要主控執行的指令改用 `"$(command -v python || command -v python3)"`；shell 測試改成實跑挑出能用的直譯器。
+- fix(autopilot)：「阻塞」「問使用者」行只認本回合寫的，舊行留在最後不再放行（起因：2.5.0 審後分流確認的漏洞）。
+- fix(autopilot)：空檔紀錄格式認不得改為擋一次並附正確格式。
+- fix(autopilot)：背景回報與跨 session 訊息只算新回合，不再把看門狗喚醒次數歸零。
+- docs(autopilot)：寫明喚醒訊息可能混進使用者正在打的輸入框。
+
 ## [2.5.0] - 2026-12-05
 
 起因：11-21～12-05 的自動駕駛裡，主控丟背景工作後直接結束回合等通知 256 次、約 107 小時（空檔挑選規則只有文字）；插單、審查建議、票各自走一套流程，gate CI 416 次對 177 張票（每張 2.35 次），同一批 7 張票開了 7 個工作目錄。

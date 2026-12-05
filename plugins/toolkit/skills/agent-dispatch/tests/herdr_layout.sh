@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # herdr_layout.py 行為測試：PATH 前面放 stub herdr，檢查它收到的指令序列
 set -euo pipefail
+PY=; for c in python3 python; do "$c" -c "" 2>/dev/null && { PY="$(command -v "$c")"; break; }; done  # Windows 的 python3 可能是 Store 空殼，要實跑
 # Windows 不能用 shebang 假 CLI（會叫到本機真的 herdr／herdr-app），整支跳過
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: 只在 Unix 跑"; exit 0 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -34,7 +35,7 @@ check() { # 說明 條件結果(0=成立)
 run() { # worker 數 -> 輸出到 $LOG，回傳腳本 exit code
   export STUB_LOG="$TMP/log.$1" STUB_WORKERS="$1"
   : > "$STUB_LOG"
-  PATH="$TMP:$PATH" python3 "$SCRIPT" --main M --label demo > "$TMP/out.$1" 2>&1
+  PATH="$TMP:$PATH" "$PY" "$SCRIPT" --main M --label demo > "$TMP/out.$1" 2>&1
 }
 
 # 1 worker：一次 split，主 pane 比例 0.5
@@ -62,7 +63,7 @@ grep -q '請開新 tab' "$TMP/out.7"; check "7 workers：提示第 7 個起開�
 export STUB_LOG="$TMP/log.u" STUB_WORKERS=1 STUB_LABEL="派工 🚀"
 : > "$STUB_LOG"
 set +e
-PATH="$TMP:$PATH" python3 - "$SCRIPT" > "$TMP/out.u" 2>&1 <<'PY'
+PATH="$TMP:$PATH" "$PY" - "$SCRIPT" > "$TMP/out.u" 2>&1 <<'PY'
 import runpy, subprocess, sys
 _run = subprocess.run
 def run(*a, **k):

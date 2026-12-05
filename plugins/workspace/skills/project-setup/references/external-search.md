@@ -11,7 +11,7 @@
 
 ## 安裝
 
-`python3 ${CLAUDE_PLUGIN_ROOT}/skills/project-setup/scripts/vendor.py <skill_dir> <root> --repo <owner/name> --commit <sha> --path <repo 內 skill 目錄路徑>`
+`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/project-setup/scripts/vendor.py <skill_dir> <root> --repo <owner/name> --commit <sha> --path <repo 內 skill 目錄路徑>`
 
 - `installed`：已複製到 `.claude/skills/<名>/`，並寫 `.source.json`（repo、commit、path、license）。記進清單。
 - `pending`：帶 `scripts/`、可執行檔、hook、MCP，或授權不明、非寬鬆（只放行 MIT、Apache-2.0、BSD、ISC 等）。**不裝**，原因照抄列進「待你決定」。

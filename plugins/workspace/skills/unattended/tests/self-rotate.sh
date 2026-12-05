@@ -2,6 +2,7 @@
 # self-rotate.sh 行為測試：herdr、hc 兩種後端各跑同一組情境。
 # stub 模擬 /clear 換 session id、/clear 後第一個指令被吞掉；PATH 只含 stub 與系統目錄，不碰真的 hc／herdr。
 set -euo pipefail
+PY=; for c in python3 python; do "$c" -c "" 2>/dev/null && { PY="$(command -v "$c")"; break; }; done  # Windows 的 python3 可能是 Store 空殼，要實跑
 # 假的 hc core 要 AF_UNIX socket，Windows 的 python 沒有，整支跳過
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: 只在 Unix 跑"; exit 0 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -80,7 +81,7 @@ done
 chmod +x "$TMP/bin/herdr" "$TMP/bin/hc" "$TMP/bin/osascript" "$TMP/bin/notify-send"
 
 # core 在跑：真的 listening socket（mux.py 以 connect 成功判斷）
-python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.bind(sys.argv[1]);s.listen(8)
+"$PY" -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.bind(sys.argv[1]);s.listen(8)
 while True: s.accept()[0].close()' "$TMP/core.sock" &
 CPID=$!; disown
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$TMP/core.sock" ] && break; sleep 0.2; done

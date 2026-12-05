@@ -204,7 +204,7 @@ def disabled_items(home, cwd):
 
 
 def ignore_command(cwd, key):
-    args = ["python3", str(Path(__file__).resolve()), "ignore", key, "--cwd", project_key(cwd)]
+    args = [sys.executable or "python3", str(Path(__file__).resolve()), "ignore", key, "--cwd", project_key(cwd)]
     return " ".join(shlex.quote(a) for a in args)
 
 

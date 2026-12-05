@@ -10,7 +10,7 @@ description: 多 session 塔台：動工前登記目標與範圍、看別的 ses
 登記表在 git common dir 的 `tower/`，同 repo 所有 worktree 共用，不進版控。以下 `tower.py` 一律指：
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/tower.py
+"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/tower.py
 ```
 
 ## 流程

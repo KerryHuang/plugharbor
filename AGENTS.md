@@ -31,7 +31,7 @@
 1. 該 plugin 的 `CHANGELOG.md` 最上方新增 `## [x.y.z] - yyyy-mm-dd`
 2. bump `plugin.json`、`.claude-plugin/marketplace.json`、根 `README.md` 版本欄（`release-plugin` skill 會同步三處）
 
-級距：fix → patch；feat → minor；BREAKING → major；docs／chore／refactor → patch。
+級距：fix → patch；feat → minor；BREAKING → major（0.x 版升 minor）；docs／chore／refactor → patch。
 新增、改名、刪除 skill 或 agent 時，同步根 `README.md` 的「skills 與 agents」表與該 plugin 的 README。
 
 ## 驗證

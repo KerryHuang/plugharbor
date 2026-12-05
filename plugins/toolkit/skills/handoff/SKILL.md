@@ -44,7 +44,7 @@ argument-hint: "[slug，例如 pr-123-triage]"
 
 接續句固定是：`讀 <交接檔絕對路徑>，從「下一步」接著做；完工或我說收工時，照檔末「收工清理」刪掉它。`
 
-**在 herdr 或 Herdr.app 內自己換新**（`python3 ${CLAUDE_PLUGIN_ROOT}/skills/agent-dispatch/scripts/mux.py env` 的 `backend` 不是 `none`）：使用者打了 `/handoff`、在 AskUserQuestion 同意換新，或是無人值守（沒人在場）時。先確認沒有還在跑的 subagent、背景工作、CI 等待（`/clear` 會讓它們變孤兒），有就等它們收完。然後執行：
+**在 herdr 或 Herdr.app 內自己換新**（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/agent-dispatch/scripts/mux.py env` 的 `backend` 不是 `none`）：使用者打了 `/handoff`、在 AskUserQuestion 同意換新，或是無人值守（沒人在場）時。先確認沒有還在跑的 subagent、背景工作、CI 等待（`/clear` 會讓它們變孤兒），有就等它們收完。然後執行：
 
 ```
 nohup sh <本 skill 的 Base directory>/scripts/self-rotate.sh '<接續句>' <交接檔路徑>.rotate.log >/dev/null 2>&1 &

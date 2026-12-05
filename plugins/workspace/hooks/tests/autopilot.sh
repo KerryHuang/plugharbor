@@ -2,7 +2,7 @@
 # autopilot hook：實際經 hooks.json 的啟動殼（run-py.sh）餵事件。狀態、mux、通知全導到暫存目錄。
 set -u
 HOOKS="$(cd "$(dirname "$0")/.." && pwd)"
-PY="$(command -v python3 || command -v python)"
+PY=; for c in python3 python; do "$c" -c "" 2>/dev/null && { PY="$(command -v "$c")"; break; }; done  # Windows 的 python3 可能是 Store 空殼，要實跑
 T="$(mktemp -d)"; LIVE=; trap '[ -n "$LIVE" ] && { kill "$LIVE" && wait "$LIVE"; } 2>/dev/null; rm -rf "$T"' EXIT
 # Git Bash：寫進 JSON 與環境變數的路徑要是 Windows 原生 python 讀得到的形式；放進 PATH 的要保持 POSIX
 U="$T"; command -v cygpath >/dev/null 2>&1 && T="$(cygpath -m "$T")"
@@ -81,6 +81,16 @@ waitfor "notify" && ok "同時發系統通知" || no "同時發系統通知"
 waitfor "不再喚醒" && ok "到上限只通知" || no "到上限只通知"
 grep -q "mux send" "$LOGF" && no "到上限不再打字" || ok "到上限不再打字"
 
+# 背景回報與跨 session 訊息：不歸零喚醒次數（開頭字樣取自真實 hook 輸入）
+for p in '<task-notification>\\n<task-id>b1</task-id>' '<cross-session-message from=x>\\n繼續自動駕駛\\n</cross-session-message>'; do
+  : > "$LOGF"; ev UserPromptSubmit w1 "\"prompt\":\"$p\"" >/dev/null; ev Stop w1 >/dev/null
+  waitfor "不再喚醒" && ! grep -q "mux send" "$LOGF" && ok "背景回報不歸零：${p%%[\\ >]*}" || no "背景回報不歸零：${p}：$(cat "$LOGF")"
+done
+: > "$LOGF"; ev PostToolUse w1 "$commit" >/dev/null; ev Stop w1 >/dev/null
+waitfor "mux send p1" && ok "commit 有進展才歸零" || no "commit 有進展才歸零"
+waitfor "mux send p1"; : > "$LOGF"; ev UserPromptSubmit w1 '"prompt":"看一下進度"' >/dev/null; ev Stop w1 >/dev/null
+waitfor "mux send p1" && ok "使用者打字歸零" || no "使用者打字歸零"
+
 : > "$LOGF"; rm -f "$T/state/"*.json
 ev UserPromptSubmit w2 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w2 >/dev/null
 ev UserPromptSubmit w2 '"prompt":"看一下進度"' >/dev/null
@@ -158,9 +168,16 @@ bgst running "$ALIVE"
 PANE_PAUSE=1; export PANE_PAUSE; passes "查詢期間被暫停：不擋"; unset PANE_PAUSE
 ev UserPromptSubmit g1 '"prompt":"繼續自動駕駛"' >/dev/null
 ledger '等待工作｜abc123｜阻塞｜'
-warns "格式漂移（阻塞原因空白）：放行並提示"
+blocks "格式漂移（阻塞原因空白）：擋一次"
+has "格式漂移的訊息附正確格式" "$ERR" '格式認不得'
 ledger '- 等待工作＝s2eb1-impl｜選定任務＝無'
-warns "格式漂移（舊寫法）：放行並提示"
+blocks "格式漂移（舊寫法）：擋一次"
+ACTIVE=true; export ACTIVE; passes "格式漂移＋stop_hook_active：放行"; unset ACTIVE
+for line in '等待工作｜abc123｜阻塞｜缺 spec' '等待工作｜abc123｜問使用者｜上限幾筆'; do
+  ledger "$line"; touch -t 202001010000 "$L/plan.md"
+  blocks "上一回合留下的行不放行：$line"
+  touch "$L/plan.md"; passes "本回合寫的行放行：$line"
+done
 ledger '- 派 worker w-r1'
 echo '{bad' > "$L/bg/w-r1/status.json"
 warns "壞的 status.json：放行並提示"

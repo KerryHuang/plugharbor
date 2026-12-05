@@ -215,7 +215,7 @@ def judge(me, res, default, sync, via_target):
     if code == 0:
         return {"hookEventName": "PreToolUse", "additionalContext": f"塔台：{warn}"} if warn else None
     if code == 10:
-        cli = f'python3 "{PLUGIN / "skills" / "tower" / "scripts" / "tower.py"}"'
+        cli = f'"{sys.executable or "python3"}" "{PLUGIN / "skills" / "tower" / "scripts" / "tower.py"}"'
         return decision("deny", (
             f"塔台：航班 {fid} 的改動超出申報範圍：{', '.join(res['scope_extra'])}。"
             f"確定要一併落地：先執行 {cli} override --kind scope --reason <原因>{f' --id {fid}' if via_target else ''} 再重試；"

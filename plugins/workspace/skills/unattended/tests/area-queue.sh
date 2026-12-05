@@ -2,7 +2,7 @@
 # area_queue.py：依 area 列未完成項目與進行中批次。gh 用 AREA_QUEUE_GH 指到假腳本。
 set -u
 S="$(cd "$(dirname "$0")/.." && pwd)/scripts/area_queue.py"
-PY="$(command -v python3 || command -v python)"
+PY=; for c in python3 python; do "$c" -c "" 2>/dev/null && { PY="$(command -v "$c")"; break; }; done  # Windows 的 python3 可能是 Store 空殼，要實跑
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 FAIL=0
 ok() { echo "ok - $1"; }

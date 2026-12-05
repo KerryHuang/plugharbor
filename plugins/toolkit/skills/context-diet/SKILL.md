@@ -25,7 +25,7 @@ MEMORY.md 索引壓行、agent description 壓字）與 Task 3-4 的提案／套
 ## Task 1：量測
 
 ```bash
-"$(command -v python3 || command -v python)" "${CLAUDE_SKILL_DIR}/scripts/measure.py" --project <專案根> --days 28
+"$(command -v python || command -v python3)" "${CLAUDE_SKILL_DIR}/scripts/measure.py" --project <專案根> --days 28
 ```
 
 輸出兩張表：**載入量**（每項的字元與估 tokens，scoped rules 附 `paths:`）與**使用證據**
