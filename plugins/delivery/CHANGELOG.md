@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.6.3] - 2026-12-06
+
+起因：1.6.2 的 manual_brand 讀 config.py 的 stderr，Windows 上子程序以 cp950 輸出、父程序以 UTF-8 解碼失敗（stderr 為 None），沒設品牌時整個手冊產線改成報錯（msi 實測抓到）。
+- fix(manual_brand)：子程序指定 `PYTHONIOENCODING=utf-8`，解碼加 `errors="replace"`。
+
 ## [1.6.2] - 2026-12-06
 
 起因：plugharbor#84，msi（Windows）上 `test_brand_read_from_config` 失敗，追出沒裝 PyYAML 時手冊品牌被靜默丟掉。
