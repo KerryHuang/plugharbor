@@ -12,7 +12,10 @@ def resolve_brand(cli_brand):
         return cli_brand.strip()
     r = subprocess.run([sys.executable, str(CONFIG), "get", "manual-brand"],
                        capture_output=True, text=True, encoding="utf-8")
-    if r.returncode != 0:
-        return ""  # 退出碼 2：沒設定，不是錯誤
+    # 退出碼 2 含缺檔、缺鍵（沒設定，不是錯誤）與格式錯誤（config.py 訊息含「格式錯誤」，要中止）
+    if r.returncode == 2 and "格式錯誤" not in r.stderr:
+        return ""
+    if r.returncode != 0:  # 6 沒裝 PyYAML、3 舊檔名等：不能當成沒設定而靜默寫出沒有品牌的手冊
+        sys.exit(r.stderr.strip() or "讀取 manual-brand 失敗（config.py 退出碼 %d）" % r.returncode)
     value = r.stdout.strip()
     return "" if value[:1] in "{[" else value  # manual-brand 只收字串

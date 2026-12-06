@@ -336,7 +336,7 @@ class SkillContracts(unittest.TestCase):
         script = ROOT / "skills" / "qa-verify" / "scripts" / "spec_to_cases.py"
         d = Path(tempfile.mkdtemp())
         (d / "s.md").write_text("# x\n\n" + doc + "\n", encoding="utf-8")
-        p = subprocess.run(["python3", str(script), str(d / "s.md"), str(d / "o.md")],
+        p = subprocess.run([sys.executable, str(script), str(d / "s.md"), str(d / "o.md")],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 

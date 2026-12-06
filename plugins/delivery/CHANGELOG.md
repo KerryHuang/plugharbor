@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.6.2] - 2026-12-06
+
+起因：plugharbor#84，msi（Windows）上 `test_brand_read_from_config` 失敗，追出沒裝 PyYAML 時手冊品牌被靜默丟掉。
+- fix(manual_brand)：`config.py` 退出碼 6（沒裝 PyYAML）、3（舊檔名）等不再當成「沒設定品牌」；只有退出碼 2 且非格式錯誤（缺檔、缺鍵）才回空字串，其餘一行說明後中止，避免寫出沒有品牌的手冊。
+- fix(tests)：`bash -n` 在 Windows 改用 Git for Windows 的 bash.exe（裸 bash 會叫到 WSL；git 在 cmd 或 mingw64\bin 都找得到，找到 git 卻無 bash 直接失敗）；需要 PyYAML 的品牌讀設定測試在沒裝時 skip；`load_module` 補 sys.path，從 repo 根目錄跑也不會在裝了 markdown 時 import 失敗。
+- test：新增退出碼 6 與格式錯誤要大聲失敗、缺設定仍回空字串三項。
+
 ## [1.6.1] - 2026-12-06
 
 起因：同 plugharbor#83，審查發現 Windows 的 x bit 檢查讀 git index，安裝快取不是 git repo 會失敗。
