@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.6.1] - 2026-12-06
+
+起因：同 plugharbor#83，`test_parser_matches_validate` 以目標檔不存在判斷 skip，repo 內誤刪也會跳過。
+- fix(tests)：改看 repo 根的 marketplace.json；在 repo 內缺檔會失敗。
+
 ## [1.6.0] - 2026-12-05
 
 起因：2026-12-05 使用者追問顧問分流的判斷依據，發現顧問只讀 repo，法規、其他系統做法、雲端限制等外部事實出自模型記憶、沒查證，卻能直接定案而不問使用者；formwright 已出現同一系統做法前後互相矛盾的兩次說法。以派工 prompt 補要求後效果良好，改寫進規則。

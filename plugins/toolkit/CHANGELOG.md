@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.48.1] - 2026-12-06
+
+起因：在安裝快取（只有 plugin 目錄）跑測試必定失敗，別台機器驗版本會看到假失敗（plugharbor#83）。
+- fix(tests)：讀 plugin 目錄以外 repo 檔的測試，不在 plugharbor repo 內時 skip 並寫明原因（`test_hooks_windows`、`test_xdispatch`、`diff-size.test.mjs`）；在 repo 內缺檔照樣失敗。
+- fix(tests)：`handoff` 的 `self-rotate.sh` 副本比對同樣在 repo 外印 SKIP 原因、repo 內缺副本會失敗。
+
 ## [0.48.0] - 2026-12-05
 
 起因：2026-12-05 一批派工裡，worker 只能從派工 prompt 判斷跨 repo 授權，prompt 前後不一致就停下來問使用者；使用者要求本機專案之間直接派工、不等不問。同日 Windows 驗證發現 `python3` 是 Microsoft Store 空殼。

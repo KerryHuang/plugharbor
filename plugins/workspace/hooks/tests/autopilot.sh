@@ -73,11 +73,13 @@ has "直譯器起不來：exit 0" "$(echo '{}' | PATH="$U/bad:/usr/bin:/bin" MSY
 # 看門狗
 echo '{"idle_minutes":0.01,"max_wakes":1}' > "$T/proj/.plugharbor/autopilot.json"
 waitfor() { i=0; while [ $i -lt 50 ]; do grep -q "$1" "$LOGF" 2>/dev/null && return 0; sleep 0.2; i=$((i+1)); done; return 1; }
+# 清 LOGF 前先等前一案的看門狗發完最後通知（到上限那則）並結束；Windows 起程序慢，那則會落進下一案的紀錄（#82）
+drain() { waitfor "不再喚醒" || no "前一案的看門狗沒結束"; }
 rm -f "$T/state/"*.json "$LOGF"
 ev UserPromptSubmit w1 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w1 >/dev/null
 waitfor "mux send p1" && ok "閒置超過 N 分鐘會喚醒 pane" || no "閒置超過 N 分鐘會喚醒 pane"
 waitfor "notify" && ok "同時發系統通知" || no "同時發系統通知"
-: > "$LOGF"; ev UserPromptSubmit w1 '"prompt":"[autopilot 看門狗訊息，不是使用者] 繼續自動駕駛"' >/dev/null; ev Stop w1 >/dev/null
+drain; : > "$LOGF"; ev UserPromptSubmit w1 '"prompt":"[autopilot 看門狗訊息，不是使用者] 繼續自動駕駛"' >/dev/null; ev Stop w1 >/dev/null
 waitfor "不再喚醒" && ok "到上限只通知" || no "到上限只通知"
 grep -q "mux send" "$LOGF" && no "到上限不再打字" || ok "到上限不再打字"
 
@@ -88,29 +90,33 @@ for p in '<task-notification>\\n<task-id>b1</task-id>' '<cross-session-message f
 done
 : > "$LOGF"; ev PostToolUse w1 "$commit" >/dev/null; ev Stop w1 >/dev/null
 waitfor "mux send p1" && ok "commit 有進展才歸零" || no "commit 有進展才歸零"
-waitfor "mux send p1"; : > "$LOGF"; ev UserPromptSubmit w1 '"prompt":"看一下進度"' >/dev/null; ev Stop w1 >/dev/null
+drain; : > "$LOGF"; ev UserPromptSubmit w1 '"prompt":"看一下進度"' >/dev/null; ev Stop w1 >/dev/null
 waitfor "mux send p1" && ok "使用者打字歸零" || no "使用者打字歸零"
+drain
 
+# 以下要在看門狗到期前送完取消事件：Windows 每個事件起程序要數百毫秒，idle 放寬到 3 秒
+echo '{"idle_minutes":0.05,"max_wakes":1}' > "$T/proj/.plugharbor/autopilot.json"
 : > "$LOGF"; rm -f "$T/state/"*.json
 ev UserPromptSubmit w2 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w2 >/dev/null
 ev UserPromptSubmit w2 '"prompt":"看一下進度"' >/dev/null
-sleep 2; [ ! -s "$LOGF" ] && ok "有動靜就解除" || no "有動靜就解除：$(cat "$LOGF")"
+sleep 5; [ ! -s "$LOGF" ] && ok "有動靜就解除" || no "有動靜就解除：$(cat "$LOGF")"
 
 ev Stop w2 >/dev/null; ev SessionEnd w2 '"reason":"clear"' >/dev/null
 sleep 0.1; ev UserPromptSubmit w3 '"prompt":"繼續自動駕駛"' >/dev/null
-sleep 2; [ ! -s "$LOGF" ] && [ ! -e "$T/state/w2.json" ] && ok "換新成功：舊看門狗收掉" || no "換新成功：舊看門狗收掉：$(cat "$LOGF")"
+sleep 5; [ ! -s "$LOGF" ] && [ ! -e "$T/state/w2.json" ] && ok "換新成功：舊看門狗收掉" || no "換新成功：舊看門狗收掉：$(cat "$LOGF")"
 
 rm -f "$T/state/"*.json; : > "$LOGF"
 ev UserPromptSubmit w4 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w4 >/dev/null; ev SessionEnd w4 '"reason":"clear"' >/dev/null
 waitfor "mux send p1" && ok "換新沒接上：喚醒" || no "換新沒接上：喚醒"
+drain
 
 rm -f "$T/state/"*.json; : > "$LOGF"
 ev UserPromptSubmit w5 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w5 >/dev/null; ev SessionEnd w5 '"reason":"prompt_input_exit"' >/dev/null
-sleep 2; [ ! -s "$LOGF" ] && ok "結束 session 不喚醒" || no "結束 session 不喚醒"
+sleep 5; [ ! -s "$LOGF" ] && ok "結束 session 不喚醒" || no "結束 session 不喚醒：$(cat "$LOGF")"
 rm -f "$T/state/"*.json; : > "$LOGF"
 ev UserPromptSubmit w6 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w6 >/dev/null; ev SessionEnd w6 '"reason":"clear"' >/dev/null
 ev UserPromptSubmit w7 '"prompt":"暫停"' >/dev/null
-sleep 2; [ ! -s "$LOGF" ] && ok "/clear 後暫停：前代看門狗撤掉" || no "/clear 後暫停：前代看門狗撤掉：$(cat "$LOGF")"
+sleep 5; [ ! -s "$LOGF" ] && ok "/clear 後暫停：前代看門狗撤掉" || no "/clear 後暫停：前代看門狗撤掉：$(cat "$LOGF")"
 rm -f "$T/state/"*.json
 mkdir -p "$T/state/lock"; touch -t 202001010000 "$T/state/lock"
 ev UserPromptSubmit l1 '"prompt":"繼續自動駕駛"' >/dev/null; [ -e "$T/state/l1.json" ] && ok "殘留的舊鎖會清掉" || no "殘留的舊鎖會清掉"

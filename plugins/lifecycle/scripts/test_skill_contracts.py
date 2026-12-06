@@ -9,6 +9,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# 安裝快取只有本 plugin；在 repo 內缺檔仍要失敗
+IN_REPO = (ROOT.parents[1] / ".claude-plugin" / "marketplace.json").is_file()
+needs_repo = unittest.skipUnless(IN_REPO, "不在 plugharbor repo 內（安裝快取讀不到其他 plugin）")
 
 
 def read(rel):
@@ -64,6 +67,7 @@ class SkillContracts(unittest.TestCase):
                           ("references/consultant-desk.md", "該階段正式文件")]:
             self.assertNotIn(word, read(rel), rel)
 
+    @needs_repo
     def test_pointer_survives_symlink_and_copy_install(self):
         # .agents/skills/<skill> 是 symlink 或複製：../../ 要從實體路徑算，否則解到 .agents/references（試用 pi 實測 ENOENT）
         files = []
@@ -133,6 +137,7 @@ class SkillContracts(unittest.TestCase):
             self.assertIn("來源｜舊系統移植", t, rel)
         self.assertIn("來源：舊系統移植", read("skills/spec/references/lean-template.md"))
 
+    @needs_repo
     def test_shared_refs_use_new_sections(self):
         # 只有舊名的章節寫法會指向新範本不存在的章節；舊名只能以「（舊範本 §n）」括號別名出現
         import re

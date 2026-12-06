@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.5.3] - 2026-12-06
+
+起因：Windows 上 `hooks/tests/autopilot.sh` 失敗（plugharbor#82）。前一案的看門狗到喚醒上限後本來就會發最後一則通知；Windows 起程序慢，那則在測試清空紀錄後才寫入。hook 本身沒有漏收看門狗。
+- fix(tests)：清通知紀錄前先等前一案的看門狗發完並結束。hook 未改。
+- fix(tests)：取消／換新類案例的 idle 放寬到 3 秒（Windows 起程序慢）；`worker-ctx.sh` 的副本比對在 repo 外印 SKIP 原因、repo 內缺副本會失敗。
+
 ## [2.5.2] - 2026-12-05
 
 起因：2026-12-05 同批（domain-advisor 依據查證）發現 `unattended` 沒寫決定題先交顧問分流，只有使用者層規則有寫。

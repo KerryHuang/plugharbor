@@ -192,9 +192,10 @@ class Leak(unittest.TestCase):
             self.assertTrue(r.stderr.strip())
 
     def test_parser_matches_validate(self):
-        v = Path(__file__).resolve().parents[5] / "scripts" / "ci" / "validate.py"
-        if not v.exists():
+        repo = Path(__file__).resolve().parents[5]
+        if not (repo / ".claude-plugin" / "marketplace.json").is_file():
             self.skipTest("不在 plugharbor repo 內")
+        v = repo / "scripts" / "ci" / "validate.py"
         import importlib.util
         spec = importlib.util.spec_from_file_location("validate_ci", v)
         mod = importlib.util.module_from_spec(spec)

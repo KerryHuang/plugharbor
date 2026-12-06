@@ -163,6 +163,7 @@ check "core 沒跑時仍發系統通知" "$([ -s "$TMP/notified" ]; echo $?)"
 
 # 副本同步：在本 repo 內與 workspace 的同名腳本必須一致
 OTHER="$HERE/../../../../workspace/skills/unattended/scripts/self-rotate.sh"
-if [ -f "$OTHER" ]; then check "與 workspace 副本一致" "$(cmp -s "$SCRIPT" "$OTHER"; echo $?)"; fi
+if [ -f "$HERE/../../../../../.claude-plugin/marketplace.json" ]; then check "與 workspace 副本一致" "$(cmp -s "$SCRIPT" "$OTHER"; echo $?)"
+else echo "SKIP 與 workspace 副本一致：不在 plugharbor repo 內（安裝快取讀不到 workspace plugin）"; fi
 
 exit $fail

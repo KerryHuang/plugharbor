@@ -22,6 +22,7 @@ check "找不到 session 回 1" "$([ "$rc" -eq 1 ]; echo $?)"
 
 # 副本同步：在本 repo 內與 toolkit 的同名腳本必須一致
 OTHER="$HERE/../../../../toolkit/skills/agent-dispatch/scripts/worker_ctx.py"
-if [ -f "$OTHER" ]; then check "與 toolkit 副本一致" "$(cmp -s "$SCRIPT" "$OTHER"; echo $?)"; fi
+if [ -f "$HERE/../../../../../.claude-plugin/marketplace.json" ]; then check "與 toolkit 副本一致" "$(cmp -s "$SCRIPT" "$OTHER"; echo $?)"
+else echo "SKIP 與 toolkit 副本一致：不在 plugharbor repo 內（安裝快取讀不到 toolkit plugin）"; fi
 
 exit $fail

@@ -117,11 +117,19 @@ class PdfCoverBrand(unittest.TestCase):
             self.assertIn("A&lt;b&gt;&amp;Co", html)
 
 
+# 安裝快取只有本 plugin；在 repo 內缺檔仍要失敗
+IN_REPO = (PLUGIN.parents[1] / ".claude-plugin" / "marketplace.json").is_file()
+
+
 class ScriptsSanity(unittest.TestCase):
-    def test_shell_scripts_pass_bash_n_and_are_executable(self):
+    def test_shell_scripts_pass_bash_n(self):
         for sh in HERE.glob("*.sh"):
             r = subprocess.run(["bash", "-n", str(sh)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, "%s: %s" % (sh.name, r.stderr))
+
+    @unittest.skipIf(sys.platform == "win32" and not IN_REPO, "不在 plugharbor repo 內（Windows 要讀 git index 的 x bit）")
+    def test_shell_scripts_are_executable(self):
+        for sh in HERE.glob("*.sh"):
             if sys.platform == "win32":  # NTFS 沒有 x bit，看 git index 記的 mode
                 ls = subprocess.run(["git", "ls-files", "-s", "--", sh.name], cwd=HERE, capture_output=True, text=True)
                 self.assertTrue(ls.stdout.startswith("100755 "), "%s 不可執行：%r" % (sh.name, ls.stdout))

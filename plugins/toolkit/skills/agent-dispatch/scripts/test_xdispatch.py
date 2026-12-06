@@ -7,6 +7,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import xdispatch as x  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[5]
+# 安裝快取只有 plugin 目錄；在 repo 內缺檔仍要失敗
+IN_REPO = (REPO / ".claude-plugin" / "marketplace.json").is_file()
 
 
 class Base(unittest.TestCase):
@@ -65,6 +67,7 @@ class RegistryTest(Base):
         with self.assertRaises(x.XError):
             x.load_registry(self.tmp / "none.md")
 
+    @unittest.skipUnless(IN_REPO, "不在 plugharbor repo 內（安裝快取沒有 setup/）")
     def test_shipped_registry(self):
         r = x.load_registry(REPO.joinpath("setup", "home", "shared", "dispatch-registry.md"))
         full = {Path(k).name for k, v in r["projects"].items() if v["level"] == "完整"}
