@@ -13,7 +13,7 @@ import { join, dirname, resolve } from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { resolveBin, buildArgs, cliEnv, run, blockInfo, quotaInfo } from '../../agent-mesh-check/scripts/clis.mjs'
+import { resolveBin, buildArgs, cliEnv, run, blockInfo, quotaInfo, launchError } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { loadRouting, statePath, readState, writeState, blockCli, parallelLimit, sleepSync, candidates, readMesh } from './route.mjs'
 import { diffWarning } from './diff-size.mjs'
@@ -187,7 +187,7 @@ const AGENT_MISSING = /--agent '[^']*' not found/  // 該 plugin 在這個 workt
 const NO_SESSION = /no conversation found/i
 
 // 監督者：依序跑候選 CLI、等它結束、依結果檔寫最終狀態、發通知。start 以 detached 方式起這個模式。
-// 結果檔存在就是 done（輸出裡碰巧談到 429 不算額度錯誤）；額度用盡或 key 失效就封鎖那一家、改派下一個候選（--to 指定的不改派）。
+// 結果檔存在就是 done（輸出裡碰巧談到 429 不算額度錯誤）；額度用盡、key 失效、啟動參數錯誤（launchError）就封鎖那一家、改派下一個候選（--to 指定的不改派）。
 // 續派（job.resumeSession）：claude 系接續上一輪的 session；session 不見了就同一家開新 session 重跑一次。
 // 監督程序自己出錯也寫 failed，不留 running。
 export async function supervise(ws) {
@@ -214,7 +214,8 @@ export async function supervise(ws) {
       const agent = job.agent ?? null
       const agentNative = !!agent && claude && agentOffCli !== c.cli && !resume
       const agentApplied = resume ? !!(agent && job.resumeAgentApplied) : agentNative
-      const prompt = (attempts.length ? job.prompt + RETRY_NOTE(attempts.at(-1).cli) : job.prompt) + (agent && !agentApplied && !resume ? AGENT_NOTE(agent) : '')
+      const started = attempts.findLast(a => a.outcome !== 'launch')  // 啟動參數錯誤的那家沒開工，worktree 沒有它的殘留
+      const prompt = (started ? job.prompt + RETRY_NOTE(started.cli) : job.prompt) + (agent && !agentApplied && !resume ? AGENT_NOTE(agent) : '')
       const line = attempts.length ? `${routeLine(c, job.reason)}；改派自 ${attempts.map(a => `${a.cli}（${a.outcome}）`).join('、')}` : status.line
       status = { ...status, cli: c.cli, model: c.model, effort: c.effort, line, sessionId: resume ?? sessionId, resumed: !!resume, attempts, agent, agentApplied, agentNote: !agent || agentApplied ? undefined : resume ? '接續上一輪 session，上一輪未套上定義' : `${c.cli} ${claude ? '找不到該 Agent 定義（plugin 未啟用？）' : '不支援 --agent'}，已改在 prompt 叫它讀定義檔`, startedAt: new Date().toISOString() }
       writeJson(job.statusFile, status)
@@ -228,11 +229,13 @@ export async function supervise(ws) {
       const q = !done && r.code !== 0 && !r.timedOut ? blockInfo(c.cli, r.out) : null
       last = { state: done ? 'done' : q ? 'quota' : 'failed', code: r.code, timedOut: r.timedOut, ...(!done && { tail: r.out.slice(-2000) }) }
       if (r.timedOut) contention = true
-      if (!q) break
-      contention = true
-      attempts.push({ cli: c.cli, outcome: quotaInfo(r.out) ? 'quota' : 'auth' })
-      try { blockCli(job.stateFile, c.cli, q.resetAt, attempts.at(-1).outcome) } catch (e) { last.stateError = String(e?.message ?? e) }
-      if (job.to) break  // 指定對象：不改派，照實回 quota
+      const launch = !done && !q && r.code !== 0 && !r.timedOut && launchError(r.out)
+      if (!q && !launch) break
+      if (q) contention = true  // 啟動參數錯誤不是爭用，不降並行
+      attempts.push({ cli: c.cli, outcome: q ? (quotaInfo(r.out) ? 'quota' : 'auth') : 'launch' })
+      // launch：路由表與該 CLI 版本對不上（模型改名、參數不支援）。封 1 小時，之後的派工直接跳過它、不再每次先白跑一輪；表修好或 CLI 降版後自動恢復
+      try { blockCli(job.stateFile, c.cli, q ? q.resetAt : Date.now() + 3_600_000, attempts.at(-1).outcome, { keepLonger: !q }) } catch (e) { last.stateError = String(e?.message ?? e) }
+      if (job.to) break  // 指定對象：不改派，照實回 quota／failed
     }
     // 先寫最終狀態：之後改共用狀態檔（降並行）失敗也不能把 done 翻成 failed
     const final = { ...status, ...last, attempts, endedAt: new Date().toISOString() }

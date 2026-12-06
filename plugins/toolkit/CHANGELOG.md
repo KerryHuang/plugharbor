@@ -2,6 +2,14 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.48.2] - 2026-12-06
+
+起因：formwright 自動駕駛用 `bg.mjs start --type docs` 派工，路由表選到 agy 的 `gemini-3.8-flash-low`，3 秒就報 `--effort is not supported for model`，`status.json` 的 `attempts` 為空、沒有改派，主控只好手動改派。實測 agy 1.5.25 已把 `gemini-3.8-flash-*` 改名為 `gemini-4-hydrogen-*`（舊 ID 報 `not recognized as a known model`），所以只拿掉 `--effort` 也救不了。
+- fix(agent-dispatch)：`routing.json` 的 agy 三項改為 `gemini-4-hydrogen-high／medium／low`（三組以真的 agy 實測回 OK）。
+- fix(agent-mesh-check)：`buildArgs` 的 agy 在模型 ID 已含等級（結尾 low／medium／high／xhigh）時不帶 `--effort`。
+- fix(agent-dispatch)：啟動參數錯誤（`invalid model selection`、`not recognized as a known model`、unknown option 等，且輸出短於 2000 字元）視同可改派：`bg.mjs` 與 `ask.mjs` 封鎖該 CLI 1 小時（`launch`）並改派下一個候選；`--to` 指定時不改派、回 `failed`／原 exit code。只認行首的 CLI 錯誤字樣、輸出短於 2000 字元；做了一大段才失敗、回顯 prompt 提到同樣字樣、`ask` 已有答案的都不算；封鎖不會縮短既有更長的封鎖（`blockCli` 新增 `keepLonger`）。改派時不再對下一位提示「前一位留有未完成改動」（沒開工）。
+- docs：`background-worker.md`、`SKILL.md`、`cli-notes.md` 補 `launch` 與 agy `--effort` 規則。
+
 ## [0.48.1] - 2026-12-06
 
 起因：在安裝快取（只有 plugin 目錄）跑測試必定失敗，別台機器驗版本會看到假失敗（plugharbor#83）。

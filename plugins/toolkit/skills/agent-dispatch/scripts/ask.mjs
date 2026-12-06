@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CLIS, resolveBin, buildArgs, cliEnv, run, quotaInfo, blockInfo } from '../../agent-mesh-check/scripts/clis.mjs'
+import { CLIS, resolveBin, buildArgs, cliEnv, run, quotaInfo, blockInfo, launchError } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { loadRouting, statePath, readState, blockCli, readMesh, candidates } from './route.mjs'
 import { diffWarning } from './diff-size.mjs'
@@ -98,6 +98,13 @@ async function main(argv) {
       blockCli(stateFile, c.cli, q.resetAt, why)
       const next = list.slice(i + 1).find(n => resolveBin(n.cli))
       console.error(`[ask] ${c.cli} ${why === 'auth' ? 'API key 認證失敗' : '額度用盡'}，封鎖到 ${fmt(q.resetAt)}${next && !o.to ? `，改派 ${next.cli}` : ''}`)
+      if (o.to) { process.stdout.write(r.out); return r.code ?? 1 }
+      continue
+    }
+    if (r.code !== 0 && !r.timedOut && !last && launchError(r.out)) {  // 啟動參數錯誤：同 bg.mjs，封 1 小時、改派下一家
+      blockCli(stateFile, c.cli, Date.now() + 3_600_000, 'launch', { keepLonger: true })
+      const next = list.slice(i + 1).find(n => resolveBin(n.cli))
+      console.error(`[ask] ${c.cli} 啟動參數錯誤（${r.out.trim().split('\n')[0].slice(0, 200)}），封鎖 1 小時${next && !o.to ? `，改派 ${next.cli}` : ''}`)
       if (o.to) { process.stdout.write(r.out); return r.code ?? 1 }
       continue
     }

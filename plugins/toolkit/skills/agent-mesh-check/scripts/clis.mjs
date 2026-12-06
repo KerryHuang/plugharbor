@@ -34,6 +34,7 @@ export function resolveBin(name, env = process.env, platform = process.platform)
 // worker：背景 worker 要能改檔（claude 自動接受編輯、pi 開讀寫工具，codex／agy 同 driver）。
 // opts.model／opts.effort：派工指定模型與思考等級（參數名見 ../references/cli-notes.md）；不給就和以前完全相同。
 // opts.sessionId／opts.resume：只給 claude 系（背景 worker 續派用）——新 session 指定 id，或接續既有 session。
+const AGY_LEVEL_IN_ID = /-(low|medium|high|xhigh)$/
 export function buildArgs(name, mode, prompt, { model, effort, resultFile, lastFile, sessionId, resume, agent } = {}) {
   const m = (flag, v) => (v ? [flag, v] : [])
   // prompt 以 - 開頭（如 --- frontmatter）會被當成選項（claude 報 unknown option）；前面補一個半形空格，四家都當位置參數
@@ -58,7 +59,8 @@ export function buildArgs(name, mode, prompt, { model, effort, resultFile, lastF
     case 'agy': {
       // agy 沒有真正的唯讀：--mode plan 在 -p 只產計畫不回答，--sandbox 只限 shell、不限它的寫檔工具。
       const base = mode === 'driver' || mode === 'worker' ? ['-p', prompt, '--dangerously-skip-permissions'] : ['-p', prompt, '--sandbox', '--disable-slash-commands']
-      return [...base, ...m('--model', model), ...m('--effort', effort)]
+      // 模型 ID 已含等級（gemini-4-hydrogen-low）時，agy 拒收 --effort（"--effort is not supported for model"）；ID 不含等級才另帶
+      return [...base, ...m('--model', model), ...m('--effort', model && AGY_LEVEL_IN_ID.test(model) ? undefined : effort)]
     }
     case 'pi': {
       const base = mode === 'worker' ? ['-p', prompt, '--tools', 'read,bash,edit,write', '--no-session']
@@ -105,6 +107,12 @@ export function blockInfo(cli, out, now = Date.now()) {
   const tail = out.slice(-2000).split(/\r?\n/).slice(-20).join('\n')
   return KEY_BAD.test(tail) ? { resetAt: now + 24 * 3_600_000 } : null
 }
+
+// 啟動參數錯誤（模型名不存在、參數不支援）：CLI 一啟動就印錯誤退出，輸出很短；改派下一個候選才有用，重試同一組必定再錯。
+// 只認短輸出：做了一大段才失敗的輸出（引用任務文字）不算。呼叫端只在非零 exit、非逾時、沒有結果檔時呼叫。
+// 只認行首（可帶 error: 前綴）：CLI 回顯的 prompt 或答案中提到同樣字樣，不會剛好從行首開始
+const LAUNCH_ERR = /^\s*(error:\s*)?(invalid model selection|flags? provided but not defined|unknown (option|flag)|unrecognized (option|arguments?)|model \S+ is not recognized as a known model)/im
+export const launchError = out => out.length < 2000 && LAUNCH_ERR.test(out)
 
 // 從某個 CLI 裡再叫 CLI 時，留著外層的標記會被當成巢狀 session 擋下或誤判。
 // 推送用 token 一律不傳（被派的 CLI 不該 push）；真的要傳就列在 AGENT_DISPATCH_KEEP_ENV（逗號分隔）。

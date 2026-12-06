@@ -45,8 +45,8 @@ node "${CLAUDE_SKILL_DIR}/scripts/bg.mjs" status --ws <工作目錄>   # 只讀�
 node "${CLAUDE_SKILL_DIR}/scripts/bg.mjs" wait --ws <工作目錄> [--timeout <秒>]   # 阻塞到結束；done→0、逾時→124、其他→1
 ```
 
-- 對象：`--to` 指定一家，額度用盡照實回 `quota`、不改派；`--type` 查路由表（濾掉沒裝、未通過 agent-mesh-check、封鎖中的），監督程序遇到額度用盡或 key 失效就封鎖那一家、在**同一個 worktree** 改派下一個候選（prompt 加一句「worktree 可能有前一位沒做完的改動」）。候選全被濾掉時 `start` exit 75。
-- `start` 第一行固定是 `[bg] 交給 <cli>（<模型>／<等級>），理由：…`；改派後的實際對象看 `status.json` 的 `cli` 與 `line`（`…；改派自 claude-api（quota）`），`attempts` 記被跳過的各家與原因（`quota`／`auth`／`key`）。
+- 對象：`--to` 指定一家，額度用盡照實回 `quota`、不改派；`--type` 查路由表（濾掉沒裝、未通過 agent-mesh-check、封鎖中的），監督程序遇到額度用盡、key 失效或啟動參數錯誤（模型名不存在、參數不支援，輸出很短）就封鎖那一家、在**同一個 worktree** 改派下一個候選（prompt 加一句「worktree 可能有前一位沒做完的改動」）。候選全被濾掉時 `start` exit 75。
+- `start` 第一行固定是 `[bg] 交給 <cli>（<模型>／<等級>），理由：…`；改派後的實際對象看 `status.json` 的 `cli` 與 `line`（`…；改派自 claude-api（quota）`），`attempts` 記被跳過的各家與原因（`quota`／`auth`／`key`／`launch`）；`launch` 封 1 小時，多半是路由表的模型名與該 CLI 版本對不上，要修 `routing.json`。
 - `--worktree`：在既有 worktree 跑（如無人值守的單元 worktree），不新建 `dispatch/<短名>` 分支；不是 git worktree 就報錯。
 - `--continue`（修正輪）：沿用上一輪的 worktree 與派工方式（`--to`／`--type`，可覆寫）；沒覆寫派工方式時也沿用上一輪實際跑的模型與等級（`status.json` 的 `model`／`effort`，只套在同一家），`--model`／`--effort` 逐項覆寫。上一輪由 claude 或 claude-api 跑完的，用 `--resume` 接續它的 session（同一份 session 檔，換計費方式也接得上，`status.json` 記 `resumed: true`）；session 不見了就同一家開新 session 重跑。改派到別家時是新 session，所以修正 prompt 仍要自足（錯誤情境、通過條件、目前 SHA、上一輪結果檔路徑）。上一輪還在跑時不能續派。
 
@@ -66,6 +66,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/bg.mjs" wait --ws <工作目錄> [--timeout <�
 - 結束時：
   - 結果檔在 → `done`（不論輸出內容）。
   - 沒寫結果檔、輸出尾段是額度錯誤（claude-api 含 key 失效）→ 封鎖該家；`--type` 改派下一個候選，`--to` 或候選用完就是 `quota`。
+  - 沒寫結果檔、短輸出裡是啟動參數錯誤（`invalid model selection` 等）→ 封鎖該家 1 小時（`launch`）；`--type` 改派下一個候選，`--to` 或候選用完就是 `failed`，`tail` 有原文。
   - 其他 → `failed`，並附輸出最後 2000 字元；監督程序本身出錯也寫 `failed` 與 `error`。
   - 最終狀態先寫，再改共用狀態檔（封鎖、降並行）；後者失敗只在 `status.json` 加 `stateError`，不改變最終狀態。
 - CLI 參數用 `worker` 模式：claude `--permission-mode acceptEdits --allowedTools Bash`、pi `--tools read,bash,edit,write`，codex／agy 同 driver。
