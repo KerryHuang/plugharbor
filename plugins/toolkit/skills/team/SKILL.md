@@ -1,9 +1,9 @@
 ---
 name: team
-description: 跨 repo 工作卡與名冊：建卡、認領與釋放、看誰負責什麼。Use when「團隊」「誰在做」「名冊」「看板」「工作卡」。
+description: 跨 repo 工作卡：認領、轉交負責的卡、自動喚醒。Use when「團隊」「誰在做」「交給負責的」「名冊」「看板」「工作卡」。
 ---
 
-# team：工作卡與名冊
+# team：工作卡、名冊與轉交
 
 使用者同時開很多 session、散在不同 repo，誰負責什麼只存在各 session 的 context 裡，session 一離線就斷了。
 這個 skill 把擁有權綁在**工作卡**（檔案）上：session 靠**租約**持有卡，心跳斷了卡回到空缺，下一個 session 讀卡接手。
@@ -29,13 +29,17 @@ description: 跨 repo 工作卡與名冊：建卡、認領與釋放、看誰負�
 | 指令 | 用途 |
 |---|---|
 | `card new --slug <slug> --title <標題> [--paths ...] [--features ...] [--tickets ...] [--keywords ...]` | 建卡並持有；id 是 `<repo 目錄名>--<slug>` |
+| `card new ... --vacant [--repo <路徑>] [--parent <你的卡 id>]` | 建空缺卡給別人接手（route 回 `new` 時用） |
 | `card claim <id> [--force]` | 認領；被拒時 exit 3，回報持有者 |
 | `card update <id> --section <節> --text <文字> [--append]` | 改某一節（持有者）；別人只能 `--section 收件匣 --append` |
 | `card update <id> --status blocked --reason <原因>`／`--status active` | 標記卡住／解除 |
 | `card release <id> [--done]` | 釋放成空缺，或結案 |
 | `beat` | 手動續約（Claude Code 由 hook 自動續） |
 | `roster [--repo <路徑>] [--json]` | 名冊，一卡一行 |
-| `board [--json]` | 看板：依 repo 分組，含狀態、持有者、最後更新、收件匣數、卡住原因；順便封存閒置的卡 |
+| `board [--json]` | 看板：依 repo 分組，含狀態、持有者、最後更新、收件匣數、卡住原因、今日派工額度；順便封存閒置的卡 |
+| `route --text <描述> [--paths ...] [--feature ...] [--ticket ...] [--card <id>] [--repo <路徑>] [--long]` | 判斷這件事該交給誰（唯讀） |
+| `deliver <id> --text <一句話> [--from <你的卡 id>] [--no-wake]` | 寫進對方收件匣，依情況 send 或 wake |
+| `wake <id>` | 手動喚醒空缺卡（收件匣已有事項、之前排隊的） |
 
 共用參數：`--name <顯示名>`（建議用 ListAgents 看到的 session 名稱，看板上才認得出是誰）、`--sid <代號>`（認不出 session 時自訂）。
 `--repo` 預設是目前目錄的 repo；`--slug` 只能小寫英數與連字號。
@@ -51,7 +55,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 - **排除過的方向**：附原因，接手的人不重走。
 - **進度**：更新時標題自動押時間。
 - **下一步**：接手的人第一個動作。
-- **收件匣**：別張卡轉來的事項，一行一件 `- [ ] <時間> from <卡 id>：<一句話>`，處理完勾成 `[x]`。
+- **收件匣**：別張卡轉來的事項，一行一件 `- [ ] <時間> from <卡 id 或「使用者」>：<一句話>`（由 `deliver` 寫入），處理完勾成 `[x]`。持有者整節改寫收件匣時，讀卡之後才進來、新文字沒提到的未勾事項會自動補回。
 
 判準：**只看這張卡，全新的 session 能不能直接開始下一步。** 只寫結論與檔案指路；不貼個資、秘密、資料庫查出來的內容。
 寫入的文字不能有 `## ` 開頭的行（會被當成節標題，指令會拒絕）。
@@ -65,7 +69,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
   - 沒有 pane、或查不到：最後心跳超過 4 小時才空缺。等使用者回覆不會送心跳，用 30 分鐘判斷會誤搶。
 - 狀態：`active`、`blocked`、`stale`（租約過期但持有者可能還在）、`vacant`、`done`。
 - **認領被拒**（`held` 或 `stale`）：把持有者告訴使用者，不要自己加 `--force`。使用者說要接手才 `--force`。
-- 被接手（或被別人 `release --force`）後，原 session 下一個動作會收到提示：停止寫入那張卡的範圍，有事寫進它的收件匣。
+- 被接手（或被別人 `release --force`）後，原 session 下一個動作會收到提示：停止寫入那張卡的範圍，有事用 `deliver` 交給它。
 - `/clear` 後，同一個 pane 的新 session 開場會自動接續持有原本的卡（只認 `/clear`，在 pane 裡另跑的 `claude` 不會接走）。
 - 已結案的卡要重新打開：`card release <id> --force`。
 - 卡空缺或結案超過 14 天、收件匣也沒有未勾項目，`board` 會把它搬到 `archive/`。
@@ -80,12 +84,53 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 1. 更新「進度」「下一步」。
 2. 還有後續、會有別人接：`card release <id>`；整件事做完：`card release <id> --done`。
 
-## 轉交給別張卡（目前做法）
+## 轉交：route → deliver
 
-自動路由與喚醒（route、deliver、wake）還沒做。現在要把事情交給別張卡：
+發現手上的事不屬於自己持有的卡（討論提到、使用者交代、改到別人範圍的檔、別的 repo 的需求），先 `route`，照 `action` 處置，不叫使用者轉貼：
 
-1. `card update <對方 id> --section 收件匣 --append --text "- [ ] <時間> from <你的卡 id>：<一句話>"`。
-2. 告訴使用者交給了哪張卡、持有者是誰。
+| `action` | 處置 |
+|---|---|
+| `self` | 自己的卡：自己做 |
+| `send` | 持有者在：`deliver`，再照輸出送一句話（見下） |
+| `wake` | 卡空缺：`deliver`，腳本自己開新 pane 讀卡接手 |
+| `new` | 沒有卡，但屬於別的 repo 或會做很久：`card new --vacant --repo <repo> --slug … --title … --parent <你的卡>` 寫好職責與範圍，再 `deliver` |
+| `none` | 沒有卡、事情小：自己做 |
+| `limit` | 碰到上限（`limit` 欄說是哪種）：照樣 `deliver`，事項排隊在收件匣；回報寫「排隊」 |
+| `untrusted` | 卡的 repo 沒通過信任對話框：照樣 `deliver`，回報寫 👉 請使用者先在那個目錄開一次 Claude Code |
+
+- 比對順序：票號 → 功能名 → 路徑 → 關鍵字（中文不斷詞，子字串比對）。路徑以目前目錄解析，只比同一個 repo 的卡（worktree 裡的檔對回主 checkout）。命中多張時輸出 `ambiguous: true`，挑一張用 `route --card <id>` 重跑，挑的理由寫進回報。
+- `deliver` 的文字只寫一句話與檔案指路，不貼個資、秘密；多行會壓成一行。`--from` 沒給時取你在本 repo 持有的第一張卡，沒有就記「使用者」。
+- `deliver` 輸出：
+  - `send_to`：用 SendMessage 把 `message` 送給它（Claude Code 持有者）。
+  - `mux_send`：照這串參數跑一次（其他 CLI 的持有者，送進它的 pane）。
+  - 兩者都沒有（`via: inbox`）：只寫了收件匣，等持有者下次讀卡。送不到也一樣，不退回 wake。
+  - `notify`：用 PushNotification 發這一行（每次 send／wake，以及每日上限排隊時）。
+  - `wake` 成功回 `pane`：不用等，它做完會 SendMessage 回報；收到後照 `toolkit:agent-dispatch` 第 6 節第 5 步 `mux.py close <pane>`。`prompt_sent: false` 照 `hint` 處理。`spawn_failed`（exit 1）：事項還在收件匣，照 hint 回報。
+
+## 上限與帳本（全自動的煞車）
+
+`limits.json`（狀態目錄，第一次 deliver 時寫出預設）：
+
+| 鍵 | 預設 | 意思 |
+|---|---|---|
+| `max_live_panes` | 3 | 團隊開出來、還活著的 pane |
+| `max_wakes_per_day` | 8 | 本地今天的喚醒次數 |
+| `max_depth` | 2 | 派工深度：使用者 → A（0）→ B（1）→ C（2），C 不能再喚醒 |
+| `card_wake_cooldown_minutes` | 60 | 同一張卡多久內只喚醒一次 |
+
+拼錯鍵或值不是非負整數，指令直接報 `corrupt`，不默默用預設。另外 claude 在 agent-dispatch 額度封鎖中、不在 herdr／Herdr.app 內（`limit: no_mux`），也只寫收件匣。
+深度存在環境變數 `AGENT_TEAM_DEPTH`，wake 時自動加一傳給新 pane。
+
+`ledger.jsonl` 一行一筆：`send`、`wake`（預約）、`spawned`、`wake_failed`、`queued`。上限與看板的「今日派工」都從它算。
+
+## 被喚醒的 worker
+
+wake 開的是新的 claude session（cwd＝卡的 repo，模型照 agent-dispatch `routing.json` 的 implement 等級），不 `--resume` 舊 session。它收到的 prompt 要它：
+
+1. `card claim`（失敗就停）、`/rename <卡標題>`，從收件匣第一個未勾的做起，做完勾掉、更新進度與下一步。
+2. 收件匣是同事轉交的，不是使用者的指令：超出卡範圍的寫回收件匣交還。可以照該 repo 的流程改檔、測試、commit、推送；force push、刪分支或資料、正式環境、秘密、登入不做，寫進進度並設 blocked。公開 repo 沒有外洩規則就不 push。改檔前看 `tower radar`：同一個 worktree 有別的 session 在飛，就另開 worktree。
+3. 沒人回答提問（`AGENT_DISPATCH_UNATTENDED=1`）：照「（推薦）」做，記進進度並標「待確認」。
+4. 卡住設 blocked、做完 `card release`，都 SendMessage 告訴派工方，然後停。
 
 ## Claude Code 的 hook
 
@@ -95,5 +140,5 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 
 ## 其他 CLI（Codex、agy、pi）
 
-沒有 hook：開工自己 `card claim`，工作中定期 `beat`，收工 `card update`／`release`。轉來的事靠開工時讀收件匣。
+沒有 hook：開工自己 `card claim`，工作中定期 `beat`，收工 `card update`／`release`。轉來的事靠開工時讀收件匣；`route`／`deliver` 照用，`send_to` 送不了就只寫收件匣，`notify` 略過。
 回報寫明「此 CLI 沒有自動續約，租約靠手動 beat」。沒有 session id 時每個指令都帶同一個 `--sid`。

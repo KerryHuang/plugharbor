@@ -76,7 +76,7 @@ def team_part(payload):
     notify = payload.get("hook_event_name") != "Stop"  # Stop 不能輸出，被接手的提示留給下一個事件
     res = teamlib.beat(state, teamlib.me(payload=payload), teamlib.now_utc(), notify=notify)
     return "；".join(
-        f"卡 {x['id']} 已由 {x['by']} 接手，停止寫入此卡的範圍，有事寫進它的收件匣" if x["by"] else
+        f"卡 {x['id']} 已由 {x['by']} 接手，停止寫入此卡的範圍，有事用 team deliver 交給它" if x["by"] else
         f"卡 {x['id']} 已被別人釋放或結案，停止寫入此卡的範圍；要繼續先 team card claim"
         for x in res["lost"]) or None
 

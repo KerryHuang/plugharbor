@@ -294,6 +294,16 @@ class CliTest(CliBase):
         self.assertEqual(out["id"], "web--x")
         self.assertEqual(Path(self.card("web--x")["repo"]), self.repo)
 
+    def test_other_sessions_flight_not_amended(self):
+        # wake 開的 worker 與派工方同一個 worktree：不能把卡掛到派工方的航班上
+        self.new("A", "leave", "--paths", "src/**")
+        out = self.new("B", "other")
+        self.assertIsNone(out["tower"])
+        flights = list((self.repo / ".git" / "tower" / "flights").glob("*.json"))
+        self.assertEqual(json.loads(flights[0].read_text(encoding="utf-8"))["card"], "web--leave")
+        self.set_card("web--leave", lease_until=self.ago(hours=5))
+        self.assertIsNone(self.j("B", "card", "claim", "web--leave")["tower"])
+
     def test_new_outside_repo_no_tower(self):
         out = self.j("A", "card", "new", "--slug", "x", "--title", "t", "--repo", str(self.repo),
                      cwd=self.base)
@@ -472,6 +482,506 @@ class BoardTest(CliBase):
 
     def test_board_empty(self):
         self.assertIn("沒有工作卡", self.team("A", "board"))
+
+
+# ---- M2：上限、帳本、比對、信任、額度 ----
+
+def scoped(state, cid, repo="/r/web", status="active", **scope):
+    card = make_card(state, cid=cid, repo=repo, status=status)
+    card["scope"] = {"paths": [], "features": [], "tickets": [], "keywords": []} | scope
+    teamlib.save_card(state, card)
+    return card
+
+
+class RouteLibTest(TmpState):
+    def test_limits_default_and_file(self):
+        self.assertEqual(teamlib.load_limits(self.state), teamlib.DEFAULT_LIMITS)
+        self.state.mkdir(parents=True)
+        p = self.state / "limits.json"
+        p.write_text('{"max_depth": 1}', encoding="utf-8")
+        got = teamlib.load_limits(self.state)
+        self.assertEqual(got["max_depth"], 1)
+        self.assertEqual(got["max_live_panes"], 3)
+        for bad in ('{"max_live_panes": "3"}', '{"max_live_pane": 3}', '{"max_depth": -1}',
+                    'not json', '[1]', '{"max_depth": true}'):
+            with self.subTest(bad=bad):
+                p.write_text(bad, encoding="utf-8")
+                with self.assertRaises(teamlib.TeamError) as cm:
+                    teamlib.load_limits(self.state)
+                self.assertEqual(cm.exception.kind, "corrupt")
+        p.unlink()
+        teamlib.ensure_limits_file(self.state)
+        self.assertEqual(json.loads(p.read_text(encoding="utf-8")), teamlib.DEFAULT_LIMITS)
+        p.write_text('{"max_depth": 1}', encoding="utf-8")
+        teamlib.ensure_limits_file(self.state)  # 已存在不覆寫
+        self.assertEqual(json.loads(p.read_text(encoding="utf-8")), {"max_depth": 1})
+
+    def test_ledger_roundtrip_and_corrupt_line(self):
+        teamlib.ledger_append(self.state, {"action": "send", "to": "a--b"}, now=NOW - timedelta(days=2))
+        teamlib.ledger_append(self.state, {"action": "send", "to": "a--c"}, now=NOW)
+        with open(self.state / "ledger.jsonl", "a", encoding="utf-8") as fh:
+            fh.write("not json\n")
+        e = teamlib.ledger_append(self.state, {"action": "wake", "to": "a--d"}, now=NOW)
+        self.assertEqual(e["ts"], iso(NOW))
+        from io import StringIO
+        from unittest import mock
+        err = StringIO()
+        with mock.patch("sys.stderr", err):
+            rows = teamlib.ledger_read(self.state, NOW - timedelta(days=1))
+        self.assertEqual([r["to"] for r in rows], ["a--c", "a--d"])
+        self.assertIn("ledger", err.getvalue())
+        self.assertEqual(teamlib.ledger_read(self.base / "none", NOW), [])
+
+    def test_wake_stats(self):
+        local_noon = NOW.astimezone().replace(hour=12, minute=0, second=0, microsecond=0)
+        now = local_noon
+        rows = [
+            {"ts": iso(now - timedelta(hours=1)), "action": "wake", "wid": "w1", "to": "x--a"},
+            {"ts": iso(now - timedelta(hours=1)), "action": "spawned", "wid": "w1", "pane": "p1", "mux": "hc"},
+            {"ts": iso(now - timedelta(minutes=50)), "action": "wake", "wid": "w2", "to": "x--b"},
+            {"ts": iso(now - timedelta(minutes=50)), "action": "wake_failed", "wid": "w2", "error": "x"},
+            {"ts": iso(now - timedelta(days=1)), "action": "wake", "wid": "w3", "to": "x--c"},
+            {"ts": iso(now - timedelta(days=1)), "action": "spawned", "wid": "w3", "pane": "p3", "mux": "hc"},
+            {"ts": iso(now - timedelta(minutes=2)), "action": "wake", "wid": "w4", "to": "x--d"},
+            {"ts": iso(now - timedelta(minutes=10)), "action": "wake", "wid": "w5", "to": "x--e"},
+            {"ts": iso(now - timedelta(minutes=30)), "action": "send", "to": "x--f"},
+        ]
+        alive = {"p1": True, "p3": False}
+        st = teamlib.wake_stats(rows, now, lambda r: alive.get(r["pane"]))
+        self.assertEqual(st["today"], 3)  # w1、w4、w5（w2 失敗、w3 昨天）
+        self.assertEqual(sorted(r["wid"] for r in st["live"]), ["w1", "w4"])
+        self.assertEqual(st["last_wake"]["x--a"], now - timedelta(hours=1))
+        self.assertNotIn("x--b", st["last_wake"])
+        self.assertEqual(st["sends"], 1)
+        alive["p1"] = None  # 查不到存活：保守算活
+        self.assertIn("w1", [r["wid"] for r in teamlib.wake_stats(rows, now, lambda r: alive.get(r["pane"]))["live"]])
+
+    def test_match_order(self):
+        cards = [
+            scoped(self.state, "web--a", tickets=["#12"]),
+            scoped(self.state, "web--b", features=["請假申請"]),
+            scoped(self.state, "web--c", paths=["src/Leave/**"]),
+            scoped(self.state, "web--d", keywords=["加班"]),
+        ]
+        m = teamlib.match_cards
+        self.assertEqual(m(cards, ticket="#12"), [{"id": "web--a", "by": "ticket"}])
+        self.assertEqual(m(cards, text="處理 #12 的事"), [{"id": "web--a", "by": "ticket"}])
+        self.assertEqual(m(cards, text="處理 #123 的事"), [])
+        self.assertEqual(m(cards, text="請假申請要加欄位，順便看加班"), [{"id": "web--b", "by": "feature"}])
+        self.assertEqual(m(cards, feature="請假申請"), [{"id": "web--b", "by": "feature"}])
+        self.assertEqual(m(cards, paths=["src/Leave/x.cs"]), [{"id": "web--c", "by": "path"}])
+        self.assertEqual(m(cards, paths=["/r/web/src/Leave/x.cs"]), [{"id": "web--c", "by": "path"}])
+        self.assertEqual(m(cards, paths=["src\\Leave\\x.cs"]), [{"id": "web--c", "by": "path"}])
+        self.assertEqual(m(cards, paths=["/r/other/src/Leave/x.cs"]), [])
+        self.assertEqual(m(cards, text="加班單"), [{"id": "web--d", "by": "keyword"}])
+        cards.append(scoped(self.state, "web--e", keywords=["加班"]))
+        self.assertEqual([x["id"] for x in m(cards, text="加班單")], ["web--d", "web--e"])
+        cards[3]["status"] = "done"
+        self.assertEqual(m(cards, text="加班單"), [{"id": "web--e", "by": "keyword"}])
+        self.assertEqual(m(cards), [])
+
+    def test_trusted(self):
+        home = self.base / "home"
+        proj = self.base / "work" / "web"
+        proj.mkdir(parents=True)
+        home.mkdir()
+        env = {"HOME": str(home), "USERPROFILE": str(home)}
+        self.assertFalse(teamlib.trusted(proj, env))
+        (home / ".claude.json").write_text(json.dumps({"projects": {
+            (self.base / "work").as_posix(): {"hasTrustDialogAccepted": True}}}), encoding="utf-8")
+        self.assertTrue(teamlib.trusted(proj, env))
+        (home / ".claude.json").write_text("{bad", encoding="utf-8")
+        self.assertFalse(teamlib.trusted(proj, env))
+
+    def test_quota_blocked(self):
+        env = {"XDG_STATE_HOME": str(self.base / "xdg")}
+        self.assertIsNone(teamlib.quota_blocked("claude", NOW, env))
+        f = self.base / "xdg" / "agent-dispatch" / "state.json"
+        f.parent.mkdir(parents=True)
+        until = NOW + timedelta(hours=1)
+        f.write_text(json.dumps({"blocks": {"claude": {"until": int(until.timestamp() * 1000)}}}),
+                     encoding="utf-8")
+        self.assertEqual(teamlib.quota_blocked("claude", NOW, env), iso(until))
+        self.assertIsNone(teamlib.quota_blocked("claude", NOW + timedelta(hours=2), env))
+        self.assertIsNone(teamlib.quota_blocked("codex", NOW, env))
+
+    def test_wake_model(self):
+        routing = HERE.parents[1] / "agent-dispatch" / "references" / "routing.json"
+        self.assertEqual(teamlib.wake_model(routing), ("sonnet", "medium"))
+        fake = self.base / "routing.json"
+        fake.write_text(json.dumps({"types": {"implement": "standard"},
+                                    "tiers": {"standard": [{"cli": "codex", "model": "x", "effort": "m"}]}}),
+                        encoding="utf-8")
+        with self.assertRaises(teamlib.TeamError) as cm:
+            teamlib.wake_model(fake)
+        self.assertEqual(cm.exception.kind, "corrupt")
+
+    def test_own_depth(self):
+        self.assertEqual(teamlib.own_depth({}), 0)
+        self.assertEqual(teamlib.own_depth({"AGENT_TEAM_DEPTH": "2"}), 2)
+        with self.assertRaises(teamlib.TeamError) as cm:
+            teamlib.own_depth({"AGENT_TEAM_DEPTH": "x"})
+        self.assertEqual(cm.exception.kind, "usage")
+
+
+FAKE_MUX = r'''
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_MUX_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(args, ensure_ascii=False) + "\n")
+cmd = args[0]
+if cmd == "env":
+    b = os.environ.get("FAKE_BACKEND", "hc")
+    if b == "broken":
+        print(json.dumps({"error": "core_not_running", "hint": "x"})); sys.exit(3)
+    print(json.dumps({"backend": b, "self": None, "window": True}))
+elif cmd == "alive":
+    print(json.dumps({"alive": os.environ.get("FAKE_ALIVE", "0") == "1"}))
+elif cmd == "spawn":
+    if os.environ.get("FAKE_SPAWN_FAIL"):
+        print(json.dumps({"error": "spawn_failed", "hint": "cwd 不存在"})); sys.exit(1)
+    print(json.dumps({"id": "t9", "visible": True}))
+elif cmd == "send":
+    print(json.dumps({"status": os.environ.get("FAKE_SEND_STATUS", "working"), "raw": None}))
+'''
+
+
+class TeamM2Base(CliBase):
+    """M2 CLI 測試：假 mux（記錄 argv）、隔離 agent-dispatch 狀態檔、信任設定。"""
+
+    def setUp(self):
+        super().setUp()
+        self.mux = self.base / "fake_mux_full.py"
+        self.mux.write_text(FAKE_MUX, encoding="utf-8")
+        self.log = self.base / "mux.log"
+
+    def env(self, sid, **extra):
+        e = super().env(sid)
+        e.update(TEAM_MUX=str(self.mux), FAKE_MUX_LOG=str(self.log),
+                 XDG_STATE_HOME=str(self.base / "xdg"))
+        for k in ("AGENT_TEAM_DEPTH", "MUX_BACKEND"):
+            e.pop(k, None)
+        e.update(extra)
+        return e
+
+    def trust(self, *paths):
+        (self.home / ".claude.json").write_text(json.dumps({"projects": {
+            Path(p).as_posix(): {"hasTrustDialogAccepted": True} for p in paths}}), encoding="utf-8")
+
+    def mux_calls(self, cmd=None):
+        if not self.log.exists():
+            return []
+        rows = [json.loads(l) for l in self.log.read_text(encoding="utf-8").splitlines() if l.strip()]
+        return [r for r in rows if cmd is None or r[0] == cmd]
+
+    def ledger(self):
+        return teamlib.ledger_read(self.state, NOW - timedelta(days=3650))
+
+    def add_ledger(self, *rows):
+        for r in rows:
+            teamlib.ledger_append(self.state, r, now=r.pop("_at", None) or datetime.now(timezone.utc))
+
+    def vacant(self, slug="leave", **kw):
+        args = ["card", "new", "--slug", slug, "--title", "假勤", "--vacant"]
+        for k, v in kw.items():
+            args += [f"--{k}", *v]
+        return self.j("A", *args)["id"]
+
+
+class RouteTest(TeamM2Base):
+    def test_route_self_send_none_new(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "假勤", "--keywords", "加班",
+               "--name", "web-A")
+        r = self.j("A", "route", "--text", "加班單要改")
+        self.assertEqual((r["action"], r["card"]), ("self", "web--leave"))
+        r = self.j("B", "route", "--text", "加班單要改")
+        self.assertEqual(r["action"], "send")
+        self.assertEqual((r["send_to"], r["via"]), ("web-A", "sendmessage"))
+        self.assertEqual(r["matches"][0]["by"], "keyword")
+        self.assertEqual(self.j("B", "route", "--text", "無關的事")["action"], "none")
+        self.assertEqual(self.j("B", "route", "--text", "無關的事", "--long")["action"], "new")
+        other = self.mkrepo("api")
+        self.assertEqual(self.j("B", "route", "--text", "無關", "--repo", str(other))["action"], "new")
+        self.assertEqual(self.j("B", "route", "--text", "無關", "--repo", str(self.repo))["action"], "none")
+        self.assertEqual(self.ledger(), [])  # route 唯讀
+
+    def test_route_send_without_name_or_pane(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t", "--keywords", "加班")
+        r = self.j("B", "route", "--text", "加班")
+        self.assertEqual((r["action"], r["via"]), ("send", "inbox"))
+        self.assertNotIn("send_to", r)
+        self.j("C", "card", "new", "--slug", "pay", "--title", "t", "--keywords", "薪資", "--cli", "codex",
+               HC_TERMINAL_ID="t1")
+        r = self.j("B", "route", "--text", "薪資")
+        self.assertEqual((r["action"], r["via"], r["pane"]), ("send", "mux", {"mux": "hc", "id": "t1"}))
+
+    def test_route_vacant_wake_and_limits(self):
+        cid = self.vacant(keywords=["加班"])
+        route = lambda **env: self.j("B", "route", "--text", "加班", **env)
+        r = route()
+        self.assertEqual((r["action"], r["reason"][:0]), ("untrusted", ""))
+        self.assertIn("👉", r["reason"])
+        self.trust(self.repo)
+        self.assertEqual(route()["action"], "wake")
+        for env, kind in (({"FAKE_BACKEND": "none"}, "no_mux"), ({"FAKE_BACKEND": "broken"}, "no_mux"),
+                          ({"AGENT_TEAM_DEPTH": "2"}, "depth")):
+            with self.subTest(kind=kind):
+                r = route(**env)
+                self.assertEqual((r["action"], r["limit"]), ("limit", kind))
+        f = self.base / "xdg" / "agent-dispatch" / "state.json"
+        f.parent.mkdir(parents=True)
+        f.write_text(json.dumps({"blocks": {"claude": {"until": int(time.time() * 1000) + 3600_000}}}),
+                     encoding="utf-8")
+        self.assertEqual(route()["limit"], "quota")
+        f.unlink()
+        now = datetime.now(timezone.utc)
+        for i in range(3):
+            self.add_ledger({"action": "wake", "wid": f"p{i}", "to": f"web--o{i}", "_at": now - timedelta(hours=2)},
+                            {"action": "spawned", "wid": f"p{i}", "pane": f"x{i}", "mux": "hc",
+                             "_at": now - timedelta(hours=2)})
+        self.assertEqual(route(FAKE_ALIVE="1")["limit"], "panes")
+        self.assertEqual(route(FAKE_ALIVE="0")["action"], "wake")  # pane 都關了
+        (self.state / "limits.json").write_text('{"max_wakes_per_day": 3}', encoding="utf-8")
+        if (now - timedelta(hours=2)).astimezone().date() == now.astimezone().date():
+            self.assertEqual(route(FAKE_ALIVE="0")["limit"], "daily")
+        (self.state / "limits.json").write_text('{"max_live_panes": 1}', encoding="utf-8")
+        self.add_ledger({"action": "wake", "wid": "c1", "to": cid, "_at": now - timedelta(minutes=30)},
+                        {"action": "spawned", "wid": "c1", "pane": "y", "mux": "hc", "_at": now - timedelta(minutes=30)})
+        self.assertEqual(route(FAKE_ALIVE="1")["limit"], "panes")
+        self.assertEqual(route(FAKE_ALIVE="0")["limit"], "cooldown")
+        (self.state / "limits.json").write_text('{"max_live_panes": "1"}', encoding="utf-8")
+        self.assertEqual(self.j("B", "route", "--text", "加班", code=1)["error"], "corrupt")
+
+    def test_route_paths_scoped_to_repo(self):
+        api = self.mkrepo("api")
+        self.j("A", "card", "new", "--slug", "web", "--title", "t", "--paths", "src/**", "--name", "A")
+        self.j("C", "card", "new", "--slug", "api", "--title", "t", "--paths", "src/**", "--repo", str(api))
+        r = self.j("B", "route", "--paths", "src/app.ts")
+        self.assertEqual([m["id"] for m in r["matches"]], ["web--web"])
+        r = self.j("B", "route", "--paths", "src/app.ts", cwd=api)
+        self.assertEqual([m["id"] for m in r["matches"]], ["api--api"])
+        wt = self.base / "web-feat"
+        git(self.repo, "worktree", "add", "-q", "-b", "feat", str(wt))
+        r = self.j("B", "route", "--paths", str(wt / "src" / "app.ts"), cwd=wt)
+        self.assertEqual([m["id"] for m in r["matches"]], ["web--web"])
+        r = self.j("B", "route", "--paths", "src/app.ts", cwd=wt)
+        self.assertEqual([m["id"] for m in r["matches"]], ["web--web"])
+
+    def test_route_ambiguous(self):
+        self.j("A", "card", "new", "--slug", "a", "--title", "t", "--keywords", "加班", "--name", "A")
+        self.j("C", "card", "new", "--slug", "b", "--title", "t", "--keywords", "加班", "--name", "C")
+        r = self.j("B", "route", "--text", "加班")
+        self.assertTrue(r["ambiguous"])
+        self.assertEqual([(m["id"], m["action"]) for m in r["matches"]], [("web--a", "send"), ("web--b", "send")])
+        r = self.j("B", "route", "--card", "web--b")
+        self.assertEqual((r["card"], r["send_to"]), ("web--b", "C"))
+        self.assertNotIn("ambiguous", r)
+        self.assertEqual(self.j("B", "route", "--card", "web--zz", code=5)["error"], "not_found")
+
+    def test_new_vacant_parent_depth(self):
+        self.vacant(parent=["web--a"])
+        c = self.card("web--leave")
+        self.assertEqual((c["holder"], c["status"], c["parent"], c["depth"]), (None, "vacant", "web--a", 0))
+        self.assertEqual(teamlib.held_get(self.state, "A"), [])
+        self.j("B", "card", "claim", "web--leave", AGENT_TEAM_DEPTH="1")
+        self.assertEqual(self.card("web--leave")["depth"], 1)
+        self.j("C", "card", "new", "--slug", "x", "--title", "t", AGENT_TEAM_DEPTH="2")
+        self.assertEqual(self.card("web--x")["depth"], 2)
+
+
+class DeliverWakeTest(TeamM2Base):
+    def inbox(self, cid="web--leave"):
+        return [l for l in teamlib.section_get(self.card(cid)["body"], "收件匣").split("\n") if l.strip()]
+
+    def test_deliver_send_writes_inbox_ledger(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "假勤", "--name", "web-A")
+        r = self.j("B", "deliver", "web--leave", "--text", "請假申請要加欄位")
+        line = self.inbox()[0]
+        self.assertRegex(line, r"^- \[ \] \d{4}-\d\d-\d\d \d\d:\d\d from 使用者：請假申請要加欄位$")
+        self.assertEqual(teamlib.inbox_count(self.card("web--leave")["body"]), 1)
+        self.assertEqual((r["action"], r["send_to"]), ("send", "web-A"))
+        self.assertIn(str(teamlib.card_path(self.state, "web--leave")), r["message"])
+        r = self.j("B", "deliver", "web--leave", "--text", "句號結尾。")
+        self.assertIn("句號結尾，詳見卡", r["message"])
+        self.assertIn("web--leave", r["notify"])
+        last = self.ledger()[-1]
+        self.assertEqual((last["action"], last["to"], last["via"], last["from"]),
+                         ("send", "web--leave", "sendmessage", ""))
+        self.assertTrue((self.state / "limits.json").exists())
+        # 來源卡：自己在本 repo 持有的卡
+        self.j("B", "card", "new", "--slug", "mine", "--title", "t")
+        self.j("B", "deliver", "web--leave", "--text", "第三件")
+        self.assertIn("from web--mine：第三件", self.inbox()[-1])
+        self.assertEqual(self.ledger()[-1]["from"], "web--mine")
+
+    def test_holder_rewrite_keeps_new_inbox_items(self):
+        # 持有者整節改寫收件匣（打勾）時，讀卡之後別人 deliver 進來的未勾事項不能被蓋掉
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t")
+        self.j("B", "deliver", "web--leave", "--text", "事項X")
+        x = self.inbox()[0]
+        self.j("C", "deliver", "web--leave", "--text", "事項Y")
+        self.j("A", "card", "update", "web--leave", "--section", "收件匣", "--text", x.replace("- [ ]", "- [x]", 1))
+        got = self.inbox()
+        self.assertEqual(got[0], x.replace("- [ ]", "- [x]", 1))
+        self.assertEqual(len(got), 2)
+        self.assertTrue(got[1].startswith("- [ ] ") and got[1].endswith("：事項Y"))
+        # 打勾或刪掉都算處理過：明寫成 [x] 的不會被補回成未勾
+        self.j("A", "card", "update", "web--leave", "--section", "收件匣", "--text",
+               "\n".join(l.replace("- [ ]", "- [x]", 1) for l in got))
+        self.assertEqual(teamlib.inbox_count(self.card("web--leave")["body"]), 0)
+
+    def test_deliver_text_newline_and_heading(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t")
+        self.j("B", "deliver", "web--leave", "--text", "第一行\n第二行")
+        self.assertTrue(self.inbox()[0].endswith("：第一行 第二行"))
+        self.assertEqual(self.j("B", "deliver", "web--leave", "--text", "x\n## 偷改", code=2)["error"], "usage")
+        self.assertEqual(len(self.inbox()), 1)
+
+    def test_deliver_mux_send_for_other_cli(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t", "--cli", "codex", HC_TERMINAL_ID="t1")
+        r = self.j("B", "deliver", "web--leave", "--text", "看一下")
+        self.assertEqual(r["mux_send"][2:5], ["send", "t1", "--text"])
+        self.assertIn("收件匣有新事項", r["mux_send"][5])
+
+    def test_deliver_done_card_refused(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t")
+        self.j("A", "card", "release", "web--leave", "--done")
+        self.assertEqual(self.j("B", "deliver", "web--leave", "--text", "x", code=3)["error"], "done")
+        self.assertEqual(self.inbox(), [])
+
+    def test_deliver_wake_spawns(self):
+        self.j("A", "card", "new", "--slug", "src", "--title", "來源", "--name", "web-A")
+        self.vacant()
+        self.trust(self.repo)
+        r = self.j("A", "deliver", "web--leave", "--text", "請處理")
+        self.assertEqual((r["action"], r["pane"], r["prompt_sent"]), ("wake", "t9", True))
+        self.assertIn("web--leave", r["notify"])
+        spawn, = self.mux_calls("spawn")
+        joined = " ".join(spawn)
+        for part in ("--name web--leave", "--kind claude", f"--cwd {self.repo.as_posix()}",
+                     "AGENT_TEAM_DEPTH=1", "AGENT_DISPATCH_UNATTENDED=1", "AGENT_DISPATCH_INTERACTIVE=1",
+                     f"AGENT_TEAM_DIR={self.state}",
+                     f"AGENT_DISPATCH_RESULT={teamlib.card_path(self.state, 'web--leave')}",
+                     "-- --model sonnet --effort medium"):
+            self.assertIn(part, joined)
+        send, = self.mux_calls("send")
+        self.assertEqual(send[:3], ["send", "t9", "--text"])
+        self.assertIn("card claim web--leave", send[3])
+        self.assertIn(str(teamlib.card_path(self.state, "web--leave")), send[3])
+        self.assertIn("web-A", send[3])
+        self.assertIn("公開 repo", send[3])
+        self.assertIn("tower", send[3])
+        acts = [(e["action"], e.get("wid")) for e in self.ledger()]
+        self.assertEqual([a for a, _ in acts], ["wake", "spawned"])
+        self.assertEqual(acts[0][1], acts[1][1])
+        c = self.card("web--leave")
+        self.assertEqual((c["depth"], c["parent"]), (1, "web--src"))
+
+    def test_wake_long_id_pane_name(self):
+        self.vacant(slug="a-very-long-slug-name-for-pane-test")
+        self.trust(self.repo)
+        self.j("B", "deliver", "web--a-very-long-slug-name-for-pane-test", "--text", "x")
+        spawn, = self.mux_calls("spawn")
+        name = spawn[spawn.index("--name") + 1]
+        self.assertLessEqual(len(name), 32)
+        self.assertRegex(name, r"^[a-z0-9][a-z0-9_-]*[a-z0-9]$")
+
+    def test_wake_spawn_failed(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.j("B", "deliver", "web--leave", "--text", "x", code=1, FAKE_SPAWN_FAIL="1")
+        self.assertEqual(r["error"], "spawn_failed")
+        self.assertIn("cwd 不存在", r["hint"])
+        self.assertEqual([e["action"] for e in self.ledger()], ["wake", "wake_failed"])
+        self.assertEqual(len(self.inbox()), 1)
+        self.assertEqual(self.j("B", "route", "--card", "web--leave")["action"], "wake")
+
+    def test_wake_prompt_blocked(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.j("B", "deliver", "web--leave", "--text", "x", FAKE_SEND_STATUS="blocked")
+        self.assertFalse(r["prompt_sent"])
+        self.assertIn("mux.py read", r["hint"])
+
+    def test_wake_twice_cooldown(self):
+        self.vacant()
+        self.trust(self.repo)
+        self.assertEqual(self.j("B", "deliver", "web--leave", "--text", "一")["action"], "wake")
+        r = self.j("C", "deliver", "web--leave", "--text", "二")
+        self.assertEqual((r["action"], r["limit"]), ("limit", "cooldown"))
+        self.assertEqual(len(self.mux_calls("spawn")), 1)
+        self.assertEqual(len(self.inbox()), 2)
+        self.assertEqual(self.ledger()[-1]["action"], "queued")
+
+    def test_limit_panes_one(self):
+        self.vacant("a")
+        self.vacant("b")
+        self.trust(self.repo)
+        self.state.joinpath("limits.json").write_text('{"max_live_panes": 1}', encoding="utf-8")
+        self.assertEqual(self.j("B", "deliver", "web--a", "--text", "x", FAKE_ALIVE="1")["action"], "wake")
+        r = self.j("B", "deliver", "web--b", "--text", "y", FAKE_ALIVE="1")
+        self.assertEqual((r["action"], r["limit"]), ("limit", "panes"))
+        self.assertEqual(self.ledger()[-1]["limit"], "panes")
+        self.assertEqual(len(self.inbox("web--b")), 1)
+
+    def test_depth_two_cannot_wake(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.j("B", "deliver", "web--leave", "--text", "x", AGENT_TEAM_DEPTH="2")
+        self.assertEqual(r["limit"], "depth")
+        self.assertEqual(self.mux_calls("spawn"), [])
+
+    def test_no_wake_flag_and_wake_cmd(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.j("B", "deliver", "web--leave", "--text", "x", "--no-wake")
+        self.assertEqual(r["action"], "wake")
+        self.assertEqual(self.mux_calls("spawn"), [])
+        self.assertEqual(self.ledger(), [])
+        self.assertEqual(self.j("B", "wake", "web--leave")["pane"], "t9")
+
+    def test_no_mux_degrades(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.j("B", "deliver", "web--leave", "--text", "x", FAKE_BACKEND="none")
+        self.assertEqual((r["action"], r["limit"]), ("limit", "no_mux"))
+        hook = HERE.parents[2] / "hooks" / "team-context.py"
+        p = subprocess.run([sys.executable, str(hook)], input=json.dumps(
+            {"hook_event_name": "SessionStart", "source": "startup", "session_id": "Z",
+             "cwd": str(self.repo)}).encode("utf-8"), env=self.env("Z"), capture_output=True)
+        self.assertIn("收件匣 1 件", p.stdout.decode("utf-8"))
+
+    def test_board_quota_line(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t")
+        now = datetime.now(timezone.utc)
+        at = max(now - timedelta(minutes=10), now.astimezone().replace(hour=0, minute=0, second=1))
+        self.add_ledger({"action": "wake", "wid": "a", "to": "web--x", "_at": at},
+                        {"action": "spawned", "wid": "a", "pane": "p1", "mux": "hc", "_at": at},
+                        {"action": "wake", "wid": "b", "to": "web--y", "_at": at},
+                        {"action": "spawned", "wid": "b", "pane": "p2", "mux": "hc", "_at": at},
+                        *({"action": "send", "to": "web--leave", "_at": at} for _ in range(3)),
+                        {"action": "queued", "to": "web--leave", "limit": "panes", "_at": at})
+        fake = self.base / "alive_one.py"
+        fake.write_text("import json,sys\nprint(json.dumps({'alive': sys.argv[2] == 'p1'}))", encoding="utf-8")
+        last = self.team("B", "board", TEAM_MUX=str(fake)).rstrip("\n").splitlines()[-1]
+        self.assertEqual(last, "今日派工：wake 2/8、活著的團隊 pane 1/3、send 3、排隊 1")
+        q = self.j("B", "board", "--json", TEAM_MUX=str(fake))["quota"]
+        self.assertEqual((q["wakes"], q["live_panes"], q["max_panes"], q["sends"], q["queued"]), (2, 1, 3, 3, 1))
+        f = self.base / "xdg" / "agent-dispatch" / "state.json"
+        f.parent.mkdir(parents=True)
+        f.write_text(json.dumps({"blocks": {"claude": {"until": int(time.time() * 1000) + 3600_000}}}),
+                     encoding="utf-8")
+        self.assertIn("；claude 額度封鎖到 ", self.team("B", "board", TEAM_MUX=str(fake)).splitlines()[-1])
+
+    def test_daily_limit_notify(self):
+        self.vacant()
+        self.trust(self.repo)
+        now = datetime.now(timezone.utc)
+        self.add_ledger(*({"action": "wake", "wid": f"d{i}", "to": f"web--o{i}", "_at": now - timedelta(minutes=6)}
+                          for i in range(8)))  # 已過進行中窗口，不算活 pane
+        r = self.j("B", "deliver", "web--leave", "--text", "x", FAKE_ALIVE="0")
+        self.assertEqual(r["limit"], "daily")
+        self.assertIn("上限", r["notify"])
 
 
 if __name__ == "__main__":

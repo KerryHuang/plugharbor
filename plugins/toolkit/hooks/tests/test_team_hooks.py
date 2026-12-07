@@ -123,6 +123,7 @@ class TeamHookTest(unittest.TestCase):
         out = self.track("PreToolUse", tool_name="Read", tool_input={})
         self.assertIn("卡 web--a 已由", out)
         self.assertIn("接手", out)
+        self.assertIn("有事用 team deliver 交給它", out)
         self.assertIsNone(self.track("PreToolUse", tool_name="Read", tool_input={}))
 
     def test_stop_keeps_takeover_for_next_event(self):

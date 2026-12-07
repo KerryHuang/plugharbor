@@ -251,6 +251,15 @@ def section_set(body, name, text, append=False, now=None):
     return "\n".join(lines[:i] + block + lines[_section_end(lines, i):])
 
 
+def merge_inbox(old, new):
+    """持有者整節改寫收件匣時，把舊節裡未勾、新文字裡完全沒提到的事項補回（讀卡之後別人 deliver 進來的）。"""
+    def content(line):
+        return re.sub(r"^\s*- \[[ xX]\]\s*", "", line).strip()
+    seen = {content(l) for l in new.split("\n") if l.strip()}
+    keep = [l for l in old.split("\n") if INBOX_OPEN.match(l) and content(l) not in seen]
+    return "\n".join([new.rstrip("\n")] + keep) if keep else new
+
+
 def inbox_count(body):
     return sum(1 for line in section_get(body, "收件匣").split("\n") if INBOX_OPEN.match(line))
 
@@ -463,3 +472,226 @@ def resume_by_pane(state, who, now):
         if out:
             rebuild_roster(state)
     return out
+
+
+# ---- M2：上限、帳本、範圍比對、信任、額度 ----
+
+DEFAULT_LIMITS = {"max_live_panes": 3, "max_wakes_per_day": 8, "max_depth": 2,
+                  "card_wake_cooldown_minutes": 60}
+LIVE_WINDOW = timedelta(days=7)      # 只看近 7 天的 wake 算活著的 pane
+INFLIGHT = timedelta(minutes=5)      # 已預約、還沒 spawned 的 wake 在這段時間內算活
+
+
+def load_limits(state):
+    """limits.json 缺檔或缺鍵用預設；未知鍵、非整數、負數拋 corrupt（拼錯不能默默失效）。"""
+    p = Path(state) / "limits.json"
+    try:
+        text = p.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return dict(DEFAULT_LIMITS)
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise TeamError("corrupt", f"{p} 不是 JSON")
+    if not isinstance(data, dict):
+        raise TeamError("corrupt", f"{p} 要是物件")
+    out = dict(DEFAULT_LIMITS)
+    for k, v in data.items():
+        if k not in DEFAULT_LIMITS:
+            raise TeamError("corrupt", f"{p} 有不認得的鍵 {k}（可用：{'、'.join(DEFAULT_LIMITS)}）")
+        if type(v) is not int or v < 0:
+            raise TeamError("corrupt", f"{p} 的 {k} 要是非負整數：{v!r}")
+        out[k] = v
+    return out
+
+
+def ensure_limits_file(state):
+    p = Path(state) / "limits.json"
+    if not p.exists():
+        _atomic_write(p, json.dumps(DEFAULT_LIMITS, indent=2) + "\n")
+
+
+def ledger_append(state, entry, now=None):
+    """附加一行帳本（呼叫端持鎖）；回補上 ts 的 entry。"""
+    row = {"ts": iso(now or now_utc()), **entry}
+    p = Path(state) / "ledger.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
+
+
+def ledger_read(state, since):
+    out = []
+    try:
+        fh = open(Path(state) / "ledger.jsonl", encoding="utf-8")
+    except FileNotFoundError:
+        return out
+    with fh:
+        for n, line in enumerate(fh, 1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+                ts = parse_time(row.get("ts"))
+            except (ValueError, AttributeError):
+                row, ts = None, None
+            if not isinstance(row, dict) or ts is None:
+                print(f"team: 略過 ledger.jsonl 第 {n} 行（格式不對）", file=sys.stderr)
+                continue
+            if ts >= since:
+                out.append(row)
+    return out
+
+
+def wake_stats(entries, now, alive):
+    """從帳本算：today（本地今天成功預約的 wake 數）、live（還活著的團隊 pane）、
+    last_wake（每張卡最近一次 wake）、sends／queued（本地今天）。alive(row) 回 True／False／None。"""
+    midnight = now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    failed = {e.get("wid") for e in entries if e.get("action") == "wake_failed"}
+    spawned = {e.get("wid"): e for e in entries if e.get("action") == "spawned"}
+    st = {"today": 0, "live": [], "last_wake": {}, "sends": 0, "queued": 0}
+    for e in entries:
+        ts = parse_time(e.get("ts"))
+        act = e.get("action")
+        if ts is None:
+            continue
+        if act in ("send", "queued"):
+            if ts >= midnight:
+                st["sends" if act == "send" else "queued"] += 1
+            continue
+        if act != "wake" or e.get("wid") in failed:
+            continue
+        if ts >= midnight:
+            st["today"] += 1
+        to = e.get("to")
+        if to and (to not in st["last_wake"] or ts > st["last_wake"][to]):
+            st["last_wake"][to] = ts
+        if now - ts > LIVE_WINDOW:
+            continue
+        sp = spawned.get(e.get("wid"))
+        if sp:
+            row = {"wid": e["wid"], "pane": sp.get("pane"), "mux": sp.get("mux"), "to": to}
+            if alive(row) is not False:
+                st["live"].append(row)
+        elif now - ts <= INFLIGHT:
+            st["live"].append({"wid": e["wid"], "pane": None, "mux": None, "to": to})
+    return st
+
+
+def _mentions(word, blob):
+    """word 出現在 blob（casefold）；結尾是數字的詞不吃更長號碼（#1 不算 #12）。"""
+    w = (word or "").casefold()
+    if not w:
+        return False
+    return re.search(re.escape(w) + (r"(?!\d)" if w[-1:].isdigit() else ""), blob) is not None
+
+
+def _rel_to(path, repo):
+    p = path.replace("\\", "/")
+    r = (repo or "").replace("\\", "/").rstrip("/")
+    if re.match(r"^(/|[A-Za-z]:/)", p):
+        if r and (p.casefold().startswith(r.casefold() + "/")):
+            return p[len(r) + 1:]
+        return None
+    return p[2:] if p.startswith("./") else p
+
+
+def match_cards(cards, text="", paths=(), feature="", ticket=""):
+    """依序比票號 → 功能名 → 路徑 → 關鍵字，回第一個有命中的層的全部卡；結案的卡不比。"""
+    tower_dir = str(Path(__file__).resolve().parents[2] / "tower" / "scripts")
+    if tower_dir not in sys.path:
+        sys.path.insert(0, tower_dir)
+    import tower
+    blob = (text or "").casefold()
+    live = [c for c in cards if c.get("status") != "done"]
+
+    def scope(c, k):
+        return [s for s in ((c.get("scope") or {}).get(k) or []) if isinstance(s, str) and s]
+
+    def by_ticket(c):
+        return any((ticket and t.casefold() == ticket.casefold()) or _mentions(t, blob)
+                   for t in scope(c, "tickets"))
+
+    def by_feature(c):
+        return any((feature and f.casefold() == feature.casefold()) or (f.casefold() in blob)
+                   for f in scope(c, "features"))
+
+    def by_path(c):
+        rels = [r for r in (_rel_to(p, c.get("repo")) for p in paths or ()) if r]
+        return any(tower.match(r, g) for r in rels for g in scope(c, "paths"))
+
+    def by_keyword(c):
+        return any(k.casefold() in blob for k in scope(c, "keywords"))
+
+    for name, test in (("ticket", by_ticket), ("feature", by_feature), ("path", by_path),
+                       ("keyword", by_keyword)):
+        hits = [{"id": c["id"], "by": name} for c in live if test(c)]
+        if hits:
+            return hits
+    return []
+
+
+def _real(path):
+    return os.path.normcase(os.path.realpath(os.path.expanduser(str(path))))
+
+
+def trusted(path, env=None):
+    """path 或任一上層通過 Claude Code 信任對話框（~/.claude.json 的 hasTrustDialogAccepted）。"""
+    env = os.environ if env is None else env
+    base = env.get("CLAUDE_CONFIG_DIR")
+    home = env.get("HOME") or env.get("USERPROFILE") or str(Path.home())
+    f = Path(base, ".claude.json") if base else Path(home, ".claude.json")
+    try:
+        projects = json.loads(f.read_text(encoding="utf-8")).get("projects", {})
+    except (OSError, ValueError, AttributeError):
+        return False
+    if not isinstance(projects, dict):
+        return False
+    ok = {_real(k) for k, v in projects.items() if isinstance(v, dict) and v.get("hasTrustDialogAccepted")}
+    p = Path(_real(path))
+    return any(str(d) in ok for d in (p, *p.parents))
+
+
+def dispatch_state_path(env=None):
+    """agent-dispatch 的額度封鎖狀態檔（與 route.mjs statePath 同規則）。"""
+    env = os.environ if env is None else env
+    if env.get("XDG_STATE_HOME"):
+        return Path(env["XDG_STATE_HOME"], "agent-dispatch", "state.json")
+    if sys.platform == "win32":
+        return Path(env.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local", "agent-dispatch", "state.json")
+    return Path.home() / ".local" / "state" / "agent-dispatch" / "state.json"
+
+
+def quota_blocked(cli, now, env=None):
+    """cli 在 agent-dispatch 封鎖中就回到期時間（ISO），否則 None。狀態檔讀不到＝沒封鎖。"""
+    try:
+        data = json.loads(dispatch_state_path(env).read_text(encoding="utf-8"))
+        until = data["blocks"][cli]["until"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(until, (int, float)):
+        return None
+    t = datetime.fromtimestamp(until / 1000, timezone.utc)
+    return iso(t) if t > now else None
+
+
+def wake_model(routing_path):
+    """routing.json 的 implement 那一級裡第一個 claude 候選：(model, effort)。"""
+    try:
+        r = json.loads(Path(routing_path).read_text(encoding="utf-8"))
+        tier = r["tiers"][r["types"]["implement"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise TeamError("corrupt", f"讀不到 {routing_path} 的 implement 等級")
+    for c in tier:
+        if isinstance(c, dict) and c.get("cli") == "claude" and c.get("model") and c.get("effort"):
+            return c["model"], c["effort"]
+    raise TeamError("corrupt", f"{routing_path} 的 implement 等級沒有 claude 候選")
+
+
+def own_depth(env=None):
+    env = os.environ if env is None else env
+    raw = env.get("AGENT_TEAM_DEPTH") or "0"
+    if not raw.isdigit():
+        raise TeamError("usage", f"AGENT_TEAM_DEPTH 不是非負整數：{raw!r}")
+    return int(raw)

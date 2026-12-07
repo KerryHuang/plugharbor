@@ -2,6 +2,17 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.50.0] - 2026-12-07
+
+起因：Session 團隊設計（`docs/superpowers/specs/2026-12-07-session-team-design.md`）的痛點一「使用者在當傳話筒」與痛點四「希望 session 自己分工、轉交」：M1 只有卡與名冊，轉交仍要手動寫對方收件匣、再告訴使用者；持有者離線時事情沒人接。本版是段 M2（路由與喚醒）。
+- feat(team)：`route`：依票號 → 功能名 → 路徑 → 關鍵字找負責的卡，回 `self`／`send`／`wake`／`new`／`none`／`limit`／`untrusted`（唯讀）；命中多張時 `ambiguous`，`--card` 指定重跑。
+- feat(team)：`deliver`：寫進對方收件匣（一句話一行），持有者在就回傳 SendMessage 位址與訊息（其他 CLI 給 `mux.py send` 指令，都沒有就只寫收件匣，不退回 wake），卡空缺就 wake；`wake`：鎖內重判並預約，`mux.py spawn` 開新 claude pane（cwd＝卡的 repo，模型照 `routing.json` implement 等級，帶 `AGENT_DISPATCH_UNATTENDED=1` 與 `AGENT_TEAM_DEPTH`）再送接手 prompt；不 `--resume`。
+- feat(team)：防失控上限 `limits.json`（同時活著的團隊 pane 3、每日喚醒 8、深度 2、同卡 1 小時 1 次；拼錯鍵或值不對直接報 `corrupt`），claude 額度封鎖中與不在 herdr／Herdr.app 內也只寫收件匣；每次 send／wake／排隊記進 `ledger.jsonl`，輸出 `notify` 給呼叫端發 PushNotification。`board` 最後一行加今日派工額度。`card new --vacant --parent` 建給別人接手的卡；`card new／claim` 記下持有者的派工深度。
+- feat(hooks)：`tower-track.py` 的被接手提示改回「有事用 team deliver 交給它」。
+- fix(team)：持有者整節改寫收件匣（打勾）時，在鎖內補回讀卡之後別人 deliver 進來的未勾事項；`card new／claim` 不再把卡 id 掛到同一個 worktree 裡別的 session 的塔台航班（wake 開的 worker 與派工方常在同一個 worktree）；`route --paths` 以目前目錄解析、只比同 repo 的卡，worktree 的檔對回主 checkout。
+- BREAKING（agent-dispatch）：移除 `xdispatch.py`（跨專案收件）與 setup 的 `home/shared/dispatch-registry.md` 範本：層級欄位已決定不用於團隊路由，並行上限與鏈深由 `limits.json` 取代，信任對話框檢查搬進 team；agent-dispatch SKILL.md「跨專案收件」改指向 `toolkit:team`。
+- docs：setup `home/rules/dispatch.md` 加「工作卡」一條（開工認領或建卡、不屬於自己卡的事先 route、收工更新卡），拿掉登記檔與跨專案收件句（1782 → 1780 字）；team description 加觸發詞「交給負責的」（61 → 64 字），用 0.49.0 縮短 tower、context-diet description 省下的 3 字換，toolkit skill description 總字數 1582 → 1585（不超過基準 1585）。
+
 ## [0.49.0] - 2026-12-07
 
 起因：使用者同時開很多 session、散在七個以上的 repo（2026-12-07 `ListAgents` 列出 39 個，37 個離線），四個痛點：一、使用者在當傳話筒，A 的結論要手動貼給 B，哪件事在哪個 session 做要自己記；二、重工或撞檔，塔台只看得到同一 repo、一句話的目標；三、派出去就追不到，看不到 worker 做到哪、卡在哪；四、希望 session 使用者不在時能自己分工、轉交。設計見 `docs/superpowers/specs/2026-12-07-session-team-design.md`，本版是段 M1（名冊與工作卡），路由與喚醒在 M2。
@@ -27,7 +38,7 @@
 ## [0.48.0] - 2026-12-05
 
 起因：2026-12-05 一批派工裡，worker 只能從派工 prompt 判斷跨 repo 授權，prompt 前後不一致就停下來問使用者；使用者要求本機專案之間直接派工、不等不問。同日 Windows 驗證發現 `python3` 是 Microsoft Store 空殼。
-- feat(agent-dispatch)：新增 `skills/agent-dispatch/scripts/xdispatch.py`（跨專案收件）：讀 `~/.claude/shared/dispatch-registry.md` 的授權層級，找目標專案活著的 session 供併入，否則給 spawn 指令；擋並行上限與鏈深。SKILL.md 新增「跨專案收件」節。
+- feat(agent-dispatch)：新增 `xdispatch.py`（跨專案收件，0.50.0 移除）：讀 `~/.claude/shared/dispatch-registry.md` 的授權層級，找目標專案活著的 session 供併入，否則給 spawn 指令；擋並行上限與鏈深。SKILL.md 新增「跨專案收件」節。
 - fix：SKILL.md／references 要 agent 執行的指令、hook 印出的指令與 shell 測試不再寫死 `python3`。
 
 ## [0.47.1] - 2026-12-05

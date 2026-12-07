@@ -92,7 +92,7 @@ argument-hint: "[對象] <任務>"
 
 - prompt 必須寫明結果檔的絕對路徑，以及「寫完結果檔才算完成，寫完就停」；還要寫明已經定案的決定和已排除的方向。
 - 「不要刪暫存資料夾，把要清的路徑列在結果檔」。
-- 授權範圍：寫明可以改哪個 repo、哪些路徑，其他 repo 一律不動；prompt 沒寫明可以 push、發版的，就不 push、不發版。跨專案派工的授權改看登記檔（見「跨專案收件」）。
+- 授權範圍：寫明可以改哪個 repo、哪些路徑，其他 repo 一律不動；prompt 沒寫明可以 push、發版的，就不 push、不發版。轉交給工作卡、自動喚醒的 worker 授權見 `toolkit:team`。
 - 並行多個 worker 時，各自的結果檔與工作區分開，並寫明「另一個 worker 正在寫 X，不要碰」。並行上限預設 4（背景 worker 以同一個 `--ws` 上層目錄計），遇到額度錯誤或逾時就降。
 - **不輪詢**。pane／分割的 Claude worker 用 SendMessage 回報；其他 CLI 用阻塞等待（`mux.py send --wait`）。背景 worker 不分平台：呼叫者是 agent 時，`start` 後**立刻**用背景執行掛 `bg.mjs wait --ws <工作目錄> --timeout <start 的 timeout＋300>`（`start` 最後一行印出完整指令；沒有背景執行的主控如 pi 改前景跑、工具逾時設得更長）；桌面通知只給人看，叫不醒主控。
 - **完成的唯一證據是結果檔存在**。
@@ -152,32 +152,8 @@ argument-hint: "[對象] <任務>"
 
 ## 跨專案收件
 
-本機另一個專案有需求或問題，直接派，不問使用者。授權單一來源是 `~/.claude/shared/dispatch-registry.md`；沒有這個檔就照上面的一般授權規則。
-
-1. **載體**：目標專案有票就開票，沒有就寫進它的 `.tmp/`。寫之前先跑第 2 步的 `check`：回 `error`（含不在授權範圍）或 `depth` 就什麼都不寫。
-2. **歸併**：
-
-   ```bash
-   "$(command -v python || command -v python3)" "${CLAUDE_SKILL_DIR}/scripts/xdispatch.py" check --target <目標目錄> --scope <票號> --scope <area 或功能詞>
-   ```
-
-   | `action` | 處置 |
-   |---|---|
-   | `merge` | `matches` 那件還沒送審就併進去：`send_to` 用 SendMessage，只有 `pane` 用 `mux.py send`，訊息開頭寫「跨專案併入：這件不可再跨專案派工，需要就交回」；已送審就帶 `--exclude <對象>` 重查，不自己另開 |
-   | `occupied`（exit 10） | 同範圍航班還在但找不到 session：查 `tower.py radar`，確定沒人做才 `--exclude <航班 id>` 重查 |
-   | `spawn` | 先看 `others` 有沒有字面對不上、實際同範圍的（有就併），沒有就跑 `command` |
-   | `inline` | 不在 herdr／Herdr.app：同 session 接著做並說明 |
-   | `limit`／`depth`／`untrusted`（exit 10） | 照 `reason`：排隊、寫進結果檔交回、或 👉 使用者過信任對話框 |
-
-3. **派工**：`command` 的 `<結果檔>`、模型自己填，名稱的 `x-` 前綴與 `AGENT_DISPATCH_XDEPTH` 不可拿掉（上限靠它們）。之後照第 6 節。prompt 開頭固定放：
-
-   ```
-   先讀 ~/.claude/shared/dispatch-registry.md 找本專案的層級（或跑 xdispatch.py level --target .），
-   授權以它為準；本 prompt 和它衝突時照登記檔，不停下來問。
-   你是跨專案派出的 worker：登記檔沒寫可再派工，就不再跨專案派工，需求寫進結果檔交回。
-   ```
-
-4. **推播**：PushNotification 一行「已派 X 處理 Y」（併入就寫併給誰），記進帳本或回報。
+本機另一個專案（或別張工作卡）的需求或問題，照 `toolkit:team` 的「轉交」做（`route` → `deliver`，持有者在就送訊息、卡空缺就自動開 pane），不問使用者。
+沒裝 team 時寫進目標專案的 `.tmp/`，回報裡寫明交給了哪裡。
 
 ## 7. 額度
 

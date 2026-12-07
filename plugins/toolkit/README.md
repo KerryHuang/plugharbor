@@ -68,7 +68,9 @@ retrospective:
 
 ## team
 
-跨 repo 的工作卡與名冊（`skills/team/scripts/team.py`）：session 靠 30 分鐘租約持有卡，`card new／claim／update／release`、`beat`、`roster`、`board`。卡放機器本機的狀態目錄（`$XDG_STATE_HOME/agent-team/`，Windows `%LOCALAPPDATA%\agent-team\`），不進 repo。租約過期後，持有者有 pane 就用 `mux.py alive` 確認不在、沒有 pane 就等最後心跳滿 4 小時，才算空缺；認領用跨平台檔案鎖互斥。`board` 依 repo 分組，空缺或結案滿 14 天、收件匣無未勾項目的卡自動封存。Claude Code 由 `team-context.py`（SessionStart）與 `tower-track.py`（續約、被接手提示）自動配合。路由與喚醒（route、deliver、wake）尚未做。
+跨 repo 的工作卡與名冊（`skills/team/scripts/team.py`）：session 靠 30 分鐘租約持有卡，`card new／claim／update／release`、`beat`、`roster`、`board`。卡放機器本機的狀態目錄（`$XDG_STATE_HOME/agent-team/`，Windows `%LOCALAPPDATA%\agent-team\`），不進 repo。租約過期後，持有者有 pane 就用 `mux.py alive` 確認不在、沒有 pane 就等最後心跳滿 4 小時，才算空缺；認領用跨平台檔案鎖互斥。`board` 依 repo 分組，空缺或結案滿 14 天、收件匣無未勾項目的卡自動封存。Claude Code 由 `team-context.py`（SessionStart）與 `tower-track.py`（續約、被接手提示）自動配合。
+
+轉交：`route` 依票號 → 功能名 → 路徑 → 關鍵字找出負責的卡，回 `self`／`send`／`wake`／`new`／`none`／`limit`／`untrusted`；`deliver` 寫進對方收件匣，持有者在就回傳 SendMessage 位址（其他 CLI 給 `mux.py send` 指令），卡空缺就自己用 `mux.py spawn` 開新 claude pane、送接手 prompt。防失控上限在狀態目錄的 `limits.json`（同時活著的團隊 pane 3、每日喚醒 8、派工深度 2、同卡 1 小時 1 次），每次 send／wake／排隊記進 `ledger.jsonl`，`board` 最後一行是今日派工額度。不在 herdr／Herdr.app 內時只寫收件匣。
 
 ## tower
 
@@ -90,7 +92,7 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 
 - **短問答**（`scripts/ask.mjs`）：額度用盡自動改派下一家，輸出超過 16000 字元只回摘要、全文落檔。審查材料裡有單行或過大的 diff 檔會先提醒（`scripts/diff-size.mjs`）。
 - **長任務**：依序用 herdr／Herdr.app 的 pane（一律經 `skills/agent-dispatch/scripts/mux.py`：`env`、`spawn`、`send`、`wait`、`read`、`alive`、`session`、`close`、`attach-hint`，後端自動判斷）、Ghostty 分割（macOS）、背景 worker（`scripts/bg.mjs`，在獨立或指定的 git worktree 執行；`--type` 查表並在額度用盡時改派，`--continue` 續派修正輪，`--agent` 套 Agent 定義）。
-- **跨專案收件**（`skills/agent-dispatch/scripts/xdispatch.py`）：依 `~/.claude/shared/dispatch-registry.md` 查授權，找目標專案活著的 session（併入，或給 spawn 指令），並擋並行上限與鏈深。
+- **跨專案收件**：改走 `toolkit:team` 的 `route`／`deliver`（舊的 `xdispatch.py` 與 dispatch-registry 已移除）。
 - **claude-api**：設 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD`（印 key 的指令）後，非互動派工可走 API 額度（同一支 claude、API key 計費）；沒設則與以前相同。
 - **其他**：
   - 改動碰到安全、資料、DB 結構、公開介面，或超過 300 行時，挑不同家族的模型審查。
