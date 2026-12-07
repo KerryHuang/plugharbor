@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 37／共 56（另有 3 項決定不做）；進行中 1、已規劃 7、構想 11；待確認 0 項。更新於 2026-12-04。
+總計：完成 38／共 60（另有 3 項決定不做）；進行中 1、已規劃 10、構想 11；待確認 0 項。更新於 2026-12-07。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -36,6 +36,16 @@
 
 - [x] 單機塔台（段 T1）：`tower.py` 登記表、起飛提醒、改動追蹤、進 main 前硬擋（只 Claude Code）、feature.md 核對、unattended 可選接入（使用者 2026-11-15 裁決 11 項） #25
 - [ ] 💡 第二階段（段 T2）：跨機器跨人（票的 in-progress／git ref 同步）與 git pre-commit／pre-push 硬擋 #26
+
+## toolkit：Session 團隊（2026-12-07 規劃）
+
+完成 0／共 3。
+
+跨 repo 的多個 session 互相不知道誰負責什麼，使用者要當傳話筒、追進度、防撞檔。做法是把擁有權綁在工作卡上，session 靠租約持有卡；有事要轉交時自動路由給持有者，持有者不在線就開 pane 接手（全自動、權限完整，使用者 2026-12-07 裁決）。設計見 `docs/superpowers/specs/2026-12-07-session-team-design.md`。
+
+- [ ] 📋 M1 名冊與工作卡：卡、roster、claim 與租約、board、SessionStart 一行摘要、塔台加 `card` 欄位、skill 雛形
+- [ ] 📋 M2 路由與喚醒：route、deliver、send／wake、防失控上限、帳本、推播；收編 xdispatch；規則同步
+- [ ] 📋 M3 討論串與範圍提示：threads、UserPromptSubmit 與 PostToolUse 提示
 
 ## lifecycle：ticket skill 雙軌示範（2026-11-14 規劃） #27
 
