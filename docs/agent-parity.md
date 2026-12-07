@@ -53,6 +53,25 @@ loop-guard 不受影響：Codex 0.166 解析 plugin `hooks.json` 時忽略不認
 「無」的原因是該 CLI 沒有對應事件，或該 hook 讀的資料（Claude transcript、`~/.claude/feedback-loop/`）只有 Claude 會產生。
 要補的話是各 CLI 自己寫 adapter，不是搬 Python hook。
 
+## 來源寫法的降級對照
+
+Claude 格式是唯一來源；其他 CLI 碰到沒有對應的寫法時照下表處理。細節以 `references/harness-terms.md`（pi）與 `setup/adapters/runtime.md`（Codex、agy）為準。
+
+| 來源寫法 | Codex | pi | agy |
+|---|---|---|---|
+| agent `model:` | 不傳，用 runtime 預設 | 依能力等級選同級模型，明給 `model`、`thinking` | 不傳，用 runtime 預設 |
+| agent `tools:` | reviewer 轉 TOML，固定 read-only sandbox | 轉 pi 工具名傳 `subagent` 的 `tools`；WebSearch／WebFetch 略過 | 讀角色定義送進獨立任務，不做工具白名單 |
+| `AskUserQuestion` | 改用 runtime 提問工具，規則寫在 `AGENTS.md` | `ask_user_question`；沒有就純文字一次一題 | 同 Codex，規則在 `plugharbor-root.md` |
+| `${CLAUDE_PLUGIN_ROOT}` | hooks 會代換；skill 內文由模型依 realpath 換算 | 不代換，模型換成絕對路徑 | 同 Codex |
+| `<plugin>:<skill>` 叫用 | 從安裝快取讀 skill | 名稱不帶前綴，讀 SKILL.md 照做 | 同 Codex |
+| 跨 plugin 同名 skill／agent | `validate.py` 擋下（扁平命名會互蓋） | 同左；角色名另加 `<plugin>-` 前綴 | 同左 |
+| hooks | 見上節，沒移植的改成 `AGENTS.md` 文字規則 | 沒有 hook 機制，規則靠 `APPEND_SYSTEM.md` | 只註冊 Stop，其餘靠 `plugharbor-root.md` |
+| SKILL.md 超過 8 KB | 實測不截斷 | 未驗證 | 未驗證 |
+
+agy 的 agent 欄沿用 `runtime.md` 對 Codex、agy 共通的寫法（讀角色定義送進獨立任務），沒有另外實測。
+
+SKILL.md 大小：外部 marketplace（wshobson/agents `docs/harnesses.md`）說 Codex 會截斷 body 超過 8 KB 的 skill。2026-12-07 用 Codex 0.172.0 實測 19 KB 的 agent-dispatch：context 只放名稱、簡介、路徑，用到時模型以 shell 讀整份檔，9 節都讀得到，沒有截斷。所以 validate 不檢查 byte 數，仍以 AGENTS.md 的 300 行為準；Codex 改成預載 skill body 時要重測。
+
 ## 專案層 skill 路徑（實測 2026-11-03，macOS）
 
 Codex 0.166.0 與 agy 都讀專案根的 `.agents/skills/<skill>/SKILL.md`；Codex 會跟隨 symlink，agy 不會（見下節）：
