@@ -2,6 +2,14 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.49.0] - 2026-12-07
+
+起因：使用者同時開很多 session、散在七個以上的 repo（2026-12-07 `ListAgents` 列出 39 個，37 個離線），四個痛點：一、使用者在當傳話筒，A 的結論要手動貼給 B，哪件事在哪個 session 做要自己記；二、重工或撞檔，塔台只看得到同一 repo、一句話的目標；三、派出去就追不到，看不到 worker 做到哪、卡在哪；四、希望 session 使用者不在時能自己分工、轉交。設計見 `docs/superpowers/specs/2026-12-07-session-team-design.md`，本版是段 M1（名冊與工作卡），路由與喚醒在 M2。
+- feat(team)：新 skill `toolkit:team` 與 `skills/team/scripts/team.py`：工作卡 `card new／claim／update／release`、`beat`、`roster`、`board`。卡與名冊放機器本機狀態目錄（`agent-team/`），不進 repo。租約 30 分鐘；過期後持有者有 pane 用 `mux.py alive` 確認不在、沒有 pane 等最後心跳滿 4 小時才算空缺；認領用新寫的跨平台檔案鎖（Windows `msvcrt`、POSIX `fcntl`）互斥，被拒時回報持有者。`board` 依 repo 分組，空缺或結案滿 14 天、收件匣無未勾項目的卡封存到 `archive/`。
+- feat(hooks)：新增 `team-context.py`（SessionStart）：`/clear` 後同一個 pane 的新 session 接續持有原本的卡（只認 source=clear，pane 內另跑的子 claude 不接走）；本 repo 有卡時印一行摘要。`tower-track.py` 另負責 team 續約（5 分鐘節流）與「卡已由 Y 接手／已被釋放」提示，並加掛 Stop（Stop 只續約，提示留給下一個事件）；沒有另開逐工具的 hook。team 部分出錯仍放行，例外記到狀態目錄的 `hook-errors.log`。
+- feat(tower)：航班新增可選欄位 `card`（`takeoff`／`amend --card`）；撞檔提醒與 land-check 的 `collisions` 帶出對方的卡 id。
+- docs：tower 與 context-diet 的 description 縮短（觸發詞不變），抵銷新 skill 的 description，toolkit skill description 總字數 1585 → 1582。
+
 ## [0.48.2] - 2026-12-06
 
 起因：formwright 自動駕駛用 `bg.mjs start --type docs` 派工，路由表選到 agy 的 `gemini-3.8-flash-low`，3 秒就報 `--effort is not supported for model`，`status.json` 的 `attempts` 為空、沒有改派，主控只好手動改派。實測 agy 1.5.25 已把 `gemini-3.8-flash-*` 改名為 `gemini-4-hydrogen-*`（舊 ID 報 `not recognized as a known model`），所以只拿掉 `--effort` 也救不了。

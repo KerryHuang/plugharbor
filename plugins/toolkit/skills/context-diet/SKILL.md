@@ -1,6 +1,6 @@
 ---
 name: context-diet
-description: 量測並壓縮每個 session 無條件進 context 的設定量——CLAUDE.md、全域／scoped rules、MEMORY.md 索引、skill／agent description、plugin 與 MCP——先用 transcript 找出沒在用的，再把重複、程序、事故史搬到按需讀取的 refs。量測自動、砍什麼逐項列證據由使用者定奪。Use when 使用者說「context 太肥」「每次 session 花太多 token」「瘦身」「壓縮 rules」「哪些 skill 沒在用」，或輸入 /context-diet。
+description: 量測並壓縮每個 session 無條件進 context 的設定（CLAUDE.md、rules、MEMORY.md 索引、skill／agent description、plugin、MCP）：找出沒在用的，把重複、程序、事故史搬到按需讀取的 refs，逐項列證據由使用者定奪。Use when「context 太肥」「每次 session 花太多 token」「瘦身」「壓縮 rules」「哪些 skill 沒在用」，或輸入 /context-diet。
 ---
 
 # Context 減重

@@ -1,6 +1,6 @@
 # toolkit
 
-通用 hooks 與分層 guard。安裝後自動註冊，不需改 `settings.json`。另附 9 個 skills 與 5 支 reviewer agents（見下）。
+通用 hooks 與分層 guard。安裝後自動註冊，不需改 `settings.json`。另附 11 個 skills 與 5 支 reviewer agents（見下）。
 
 ## 安裝
 
@@ -30,6 +30,7 @@ claude plugin install toolkit@plugharbor
 | Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
 | UserPromptSubmit | `feedback-capture.py` | 收集使用者糾正，寫入 `~/.claude/feedback-loop/queue.jsonl` |
 | SessionStart | `herdr-env-context.py` | 在 herdr 或 Herdr.app 內時注入一行狀態，agent 不必再檢查能否開 worker；Herdr.app 內另記錄 session id 供 `mux.py session` 取用 |
+| SessionStart | `team-context.py` | Session 團隊：`/clear` 後同一個 pane 的新 session 接續持有原本的工作卡；本 repo 有卡時印一行摘要（卡數、可認領空缺、收件匣件數） |
 | SessionStart | `memory-context.py` | Codex／agy 開場唯讀注入（agy 用 `injectSteps` 格式） Claude Code 的 auto-memory 索引（`~/.claude/projects/<專案>/memory/MEMORY.md` 前 200 行，從 cwd 往上找）；Claude 下不輸出。pi 由 `pi/memory.ts` 以同規則寫進 system prompt 區段 |
 | SessionStart、UserPromptSubmit | `disabled-skills.py` | 被明確停用的 plugharbor plugin／skill（如 /doctor 關掉的）：開場一行列名稱；使用者訊息命中其觸發詞（`triggers` 欄位或 description 的「」片語）時提示，先問再用；回「不要」只在該專案忽略 |
 | SessionStart `compact` | `compact-context.py` | context 壓縮後提醒沿用使用者指示的語言與格式 |
@@ -65,11 +66,15 @@ retrospective:
 
 附 `chain_cost.py`：統計某個工作單位花了幾個 session、幾輪、多少 token。只支援 Claude Code，只讀本機 `~/.claude/projects`。
 
+## team
+
+跨 repo 的工作卡與名冊（`skills/team/scripts/team.py`）：session 靠 30 分鐘租約持有卡，`card new／claim／update／release`、`beat`、`roster`、`board`。卡放機器本機的狀態目錄（`$XDG_STATE_HOME/agent-team/`，Windows `%LOCALAPPDATA%\agent-team\`），不進 repo。租約過期後，持有者有 pane 就用 `mux.py alive` 確認不在、沒有 pane 就等最後心跳滿 4 小時，才算空缺；認領用跨平台檔案鎖互斥。`board` 依 repo 分組，空缺或結案滿 14 天、收件匣無未勾項目的卡自動封存。Claude Code 由 `team-context.py`（SessionStart）與 `tower-track.py`（續約、被接手提示）自動配合。路由與喚醒（route、deliver、wake）尚未做。
+
 ## tower
 
 多 session 塔台：動工前 `takeoff` 登記目標與範圍，看到與他班重疊就提醒使用者，落地前 `land-check` 核對，收工 `release`。登記表在 git common dir 的 `tower/`，同一 repo 的所有 worktree 共用（`skills/tower/scripts/tower.py`）。
 
-Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
+Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
 
 ## implement-gate
 

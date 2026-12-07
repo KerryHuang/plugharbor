@@ -400,6 +400,33 @@ class TowerTest(unittest.TestCase):
         self.assertEqual(code, 11)
         self.assertEqual(out["collisions"][0]["files"], ["a.py"])
 
+    def test_takeoff_card_field(self):
+        _, fa = self.mkwt("fa")
+        self.assertNotIn("card", self.flight(fa))
+        wb = self.repo.parent / "fb"
+        git(self.repo, "worktree", "add", "-q", "-b", "fb", str(wb))
+        r = self.run_cli(wb, "takeoff", "--goal", "g", "--paths", "a.py", "--card", "web--leave")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        fb = json.loads(r.stdout)["id"]
+        self.assertEqual(self.flight(fb)["card"], "web--leave")
+        r = self.run_cli(wb, "amend", "--card", "web--other")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.flight(fb)["card"], "web--other")
+
+    def test_overlap_and_collision_carry_card(self):
+        wa, _ = self.mkwt("fa")
+        wb = self.repo.parent / "fb"
+        git(self.repo, "worktree", "add", "-q", "-b", "fb", str(wb))
+        r = self.run_cli(wb, "takeoff", "--goal", "g", "--paths", "a.py", "--card", "web--leave")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.run_cli(wa, "beat")
+        self.assertEqual(json.loads(r.stdout)["overlaps"][0]["card"], "web--leave")
+        (wb / "a.py").write_text("b\n")
+        (wa / "a.py").write_text("a\n")
+        code, out = self.land(wa)
+        self.assertEqual(code, 11)
+        self.assertEqual(out["collisions"][0]["card"], "web--leave")
+
     def test_takeoff_reads_claude_code_session_id(self):
         _, fid = self.mkwt("fa", session="s-1")
         self.assertEqual(self.flight(fid)["session"], "s-1")
