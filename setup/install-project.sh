@@ -263,7 +263,9 @@ moved_note() {  # $1=skill 名 $2=舊 plugin：這個 skill 現在在別的 plug
   for np in "$REPO_DIR"/plugins/*/; do
     np="$(basename "$np")"
     [ "$np" != "$2" ] && [ -d "$REPO_DIR/plugins/$np/skills/$1" ] || continue
-    echo "NOTE: ${1} 已搬到 ${np}（install-project.sh <專案根> ${np}）"; return 0
+    if ph_is_user_plugin "$np"; then echo "NOTE: ${1} 已搬到 ${np}（user 層，由 setup/install.sh 安裝）"
+    else echo "NOTE: ${1} 已搬到 ${np}（install-project.sh <專案根> ${np}）"; fi
+    return 0
   done
 }
 EXCLUDES=""
