@@ -49,12 +49,18 @@ Skip this step entirely if `detect` returned zero `video` files.
 
 Video and audio files cannot be read directly. Transcribe them to text first, then treat the transcripts as doc files in Step 3.
 
-**相依處置（轉錄前一定要做完）**：看第一步相依檢查的「影音轉錄套件」「whisper 模型（影音轉錄）」兩項；使用者給了 `--whisper-model <name>` 時，前面加 `GRAPHIFY_WHISPER_MODEL=<name>` 重跑一次相依檢查。下面的 `<py>` 是第一步選定的直譯器。
+**相依處置（轉錄前一定要做完）**：只有偵測到影音檔才做。`<py>` 是第一步選定的直譯器，`<video_preflight>` 是 SKILL.md 第一步給的腳本路徑；使用者給了 `--whisper-model <name>` 時，指令前面加 `GRAPHIFY_WHISPER_MODEL=<name>`。先告知「缺套件會自動安裝，可能要幾分鐘」，再單獨跑：
 
-- 套件缺件：問使用者要不要裝。同意：`uv pip install --python "<py>" faster-whisper yt-dlp`（`<py>` 是 uv tool 環境時改用 `uv tool install --force "graphifyy[video]"`）。`<py>` 是系統或使用者自己的 Python 時不要往裡裝，請使用者決定裝哪裡。
-- 模型缺件：問使用者要不要下載（base 約 150 MB）。同意：`"<py>" -c "from faster_whisper.utils import download_model; download_model('base')"`（換模型就改名稱）。
-- 轉錄前確認（相依檢查顯示 `ok`、沒裝任何東西也要做）：`"<py>" -c "import faster_whisper, yt_dlp"` 成功、相依檢查的模型項是 `ok`，才往下轉錄。
-- 不裝、裝不起來或無人值守：跳過本步，只處理文字／程式碼／圖片，回報寫明哪些影音沒轉。
+```bash
+"<py>" "<video_preflight>"
+```
+
+缺的套件它直接裝進 plugin venv（有 uv 用 uv，沒有用 venv 的 pip），不必問，也不要自己另外裝。照 exit code：
+
+- `0`：它印的 `video python:` 路徑就是下面的 `<video-py>`，往下轉錄。
+- `10`：缺 whisper 模型，問使用者要不要下載（預設 base 約 150 MB）。同意：`"<video-py>" -c "from faster_whisper.utils import download_model; download_model('base')"`（換模型就改名稱），再跑一次上面的腳本到 `0`。
+- 其他（套件裝不起來，例如 Python 版本沒有相容的套件）：把印出的原因告訴使用者。若 `plugin venv` 是先前用舊版 Python 建的，一併告知路徑，由使用者決定要不要刪掉重建。
+- 沒到 `0`（裝不起來、不下載模型、無人值守缺模型）：跳過本步，**繼續整個流程**，只處理文字／程式碼／圖片，回報寫明哪些影音沒轉、原因是什麼。
 
 **Strategy:** Read the god nodes from the detect output or analysis file. You are already a language model - write a one-sentence domain hint yourself from those labels. Then pass it to Whisper as the initial prompt. No separate API call needed.
 
@@ -74,7 +80,7 @@ Set it as `$env:GRAPHIFY_WHISPER_PROMPT` before running the transcription comman
 `HF_HUB_OFFLINE=1` 讓缺模型時直接失敗，不會沒問就下載：
 
 ```bash
-HF_HUB_OFFLINE=1 "${GRAPHIFY_PYTHON:-python}" -c "
+HF_HUB_OFFLINE=1 "<video-py>" -c "
 import json, os
 from pathlib import Path
 from graphify.transcribe import transcribe_all
