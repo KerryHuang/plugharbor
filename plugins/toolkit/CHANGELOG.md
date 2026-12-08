@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.50.3] - 2026-12-08
+
+起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
 ## [0.50.2] - 2026-12-08
 
 起因：Session 團隊 M2（0.50.0）自審時延後的三個小問題。

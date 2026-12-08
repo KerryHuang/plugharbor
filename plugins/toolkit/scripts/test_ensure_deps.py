@@ -79,6 +79,14 @@ class EnsureDepsCli(unittest.TestCase):
         self.assertEqual(set(out["items"][0]),
                          {"name", "kind", "tier", "optional", "status", "install", "fallback", "detail"})
 
+    def test_cli_check_python3_uses_current_interpreter(self):
+        empty = self.tmp / "empty-path"
+        empty.mkdir()
+        for name in ("python3", "python"):
+            self.decl(item(name, "cli", "ask", f'{name} -c "import sys; sys.exit(0)"', install=INSTALL_X))
+            r = self.run_cli(extra_env={"PATH": str(empty)})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_ask_missing_exit10(self):
         self.decl(ASK)
         r = self.run_cli()

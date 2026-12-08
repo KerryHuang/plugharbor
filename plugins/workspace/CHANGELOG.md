@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.6.0] - 2026-12-08
+
+起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
+- feat(quality-check)：接上相依 preflight（dotnet；`deps.json`、`scripts/ensure-deps.py`、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`）。皆為選配、經同意才安裝；非 .NET 專案照常繼續。
+- fix(quality-check)：註明落檔＋echo 範本只用於專案 gate，相依 preflight 不串接（第 2 批總審）。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
 ## [2.5.3] - 2026-12-06
 
 起因：Windows 上 `hooks/tests/autopilot.sh` 失敗（plugharbor#82）。前一案的看門狗到喚醒上限後本來就會發最後一則通知；Windows 起程序慢，那則在測試清空紀錄後才寫入。hook 本身沒有漏收看門狗。

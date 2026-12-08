@@ -15,7 +15,18 @@ Chrome DevTools 在 DPR 2 的機器上截出來是 CSS px × 2，**呼叫端要�
 """
 import json
 import sys
+from pathlib import Path
 from statistics import median
+
+try:
+    import PIL  # noqa: F401
+except ImportError:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照缺件處理
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+    except Exception:
+        pass
 
 from PIL import Image, ImageDraw, ImageFont
 

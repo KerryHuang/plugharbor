@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.6.4] - 2026-12-08
+
+起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
+- chore：`scripts/annotate.py` 同步 browser-docs：缺 Pillow 時若 delivery 的 plugin venv 有就用它重跑；沒有 venv 照舊報缺 PIL。
+
 ## [1.6.3] - 2026-12-06
 
 起因：1.6.2 的 manual_brand 讀 config.py 的 stderr，Windows 上子程序以 cp950 輸出、父程序以 UTF-8 解碼失敗（stderr 為 None），沒設品牌時整個手冊產線改成報錯（msi 實測抓到）。

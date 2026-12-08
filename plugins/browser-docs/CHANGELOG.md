@@ -3,6 +3,13 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.4.0] - 2026-12-04
+
+起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
+- feat(annotate-screenshot)：接上相依 preflight（`deps.json`、`scripts/ensure-deps.py`、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`），缺 Pillow 時自動裝進 plugin venv；`scripts/annotate.py` 呼叫端沒有 Pillow 時改用該 venv 重跑。
+- docs(pdf-converter)：「執行環境」的依賴清單、驗證與安裝指令補 `numpy`。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
 ## [0.3.7] - 2026-12-03
 
 起因：Windows 11（Git Bash、沒開開發人員模式）照 CI 跑完整測試有多支失敗。根因：Windows 的 which 找不到沒有副檔名的 soffice 假檔。

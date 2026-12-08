@@ -15,9 +15,9 @@ claude plugin install browser-docs@plugharbor
 |------|------|------|
 | chrome-devtools MCP | 所有瀏覽器操作 | 一律以 `--isolated` 註冊，標準寫法見 `references/browser-setup.md` |
 | Chrome | MCP 啟動的瀏覽器 | `scripts/find-chrome.sh` 協助找路徑 |
-| Pillow | 截圖標註（`annotate-screenshot`）、`pdf-converter` 擬真度比對 | `pip install pillow` |
+| Pillow | 截圖標註（`annotate-screenshot`）、`pdf-converter` 擬真度比對 | `annotate-screenshot` 缺件時自動裝進 plugin venv；`pdf-converter` 備妥方式見該 skill |
 | Word 或 LibreOffice | `pdf-converter` 的回轉驗證（docx 轉回 PDF 比對） | 擇一；Windows 優先用 Word，其他情況用 `soffice --headless`。都沒有時 verify 退出碼 3 |
-| pymupdf、python-docx、openpyxl | `pdf-converter` 萃取與生成 | 缺套件的備妥方式見該 skill |
+| pymupdf、python-docx、openpyxl、numpy | `pdf-converter` 萃取與生成 | 缺套件的備妥方式見該 skill |
 
 註冊後重啟 session，再跑：
 

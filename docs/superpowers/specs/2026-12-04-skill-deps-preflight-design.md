@@ -157,6 +157,15 @@
    - whisper 模型標成 `ask`。
    - Windows 的 soundcard 路徑目前沒開放，不處理。
    - ui-ux-pro-max 那支不存在的 `search.py`，這批只回報給使用者裁決，不自行補寫或刪除。
+   - 第 2 批定案（2026-12-04，寫計畫時）：
+     - 接上 preflight 的 skill：browser-docs `annotate-screenshot`（Pillow，auto）；lifecycle `release`（gh、glab）、`cleanup-audit`（gh）；backend `unit-testing`（dotnet）；database `migration`（dotnet、dotnet-ef）、`orm-sync`（efcpt）；desktop `build-publish`（dotnet）；workspace `quality-check`（dotnet）。
+     - gh、glab、dotnet、dotnet-ef、efcpt 一律 tier ask、optional，fallback 寫明只有對應的 remote 或 .NET 專案才需要；需要時互動問安裝、無人值守停下寫進結果檔（比照使用者對 ticket-ops gh 的裁決）。例外：cleanup-audit 的 gh 在無人值守時沿用 SKILL.md 既有退路（跳過比對、報告頭註明「未比對既有票」），不停下，維持現行行為（實作者決定）。
+     - dotnet、dotnet-ef、efcpt 的安裝不寫死版本：依專案的 TargetFramework／EF Core 主版號選，對照 `plugins/database/references/orm/ef-core.md`；efcpt 的 `--version` 會以 exit 1 結束，`dotnet tool list -g` 只看登記、不保證 PATH 找得到，check 改用 `shutil.which('efcpt')`（實作者決定）。
+     - skill 層宣告只在 plugin 層有 `deps.json` 時才寫 `include`。
+     - pdf-converter 的 numpy 只補進它現有的檢查與安裝清單；它一接上守衛就要宣告 9 項、和自己的 venv 重疊，整體改走 `ensure-deps.py` 留到第 3 批（實作者決定）。
+     - whisper 模型與 `make-docx-reference.py` 的 pandoc 移到第 3 批，和 transcribe `doctor`、operation-manual `ensure-tools.sh` 一起收編（實作者決定）。
+     - ui-ux-pro-max：使用者裁決刪掉 SKILL.md 的 CLI 工作流程一節、`references/cli-workflow.md`，以及 plugin README 的對應說明。
+     - 探測時看到的守衛誤報（Windows 專屬標準庫 winreg、msvcrt；平台 CLI 如 ps、taskkill、cygpath）列入第 4 批前的待辦。
 3. **收編既有機制**：delivery 兩支 `ensure-tools.sh`、transcribe／advisor 的 `doctor`、pdf-converter 的 import 驗證、graphify 的安裝，全部改走 `ensure-deps.py`。同時改 transcribe 與 meeting-minutes 的「問過才裝」條文。
 4. **守衛全面開啟**：所有 skill 都要接受漏宣告偵測。沒有外部相依的 30 個 skill 不需要 `deps.json`；偵測沒命中就算通過。
 
@@ -234,4 +243,62 @@
 1. 檢查本批改到的每個 plugin 的 `plugin.json`、`marketplace.json`、根 README、CHANGELOG
 #### 預期
 - 各 plugin 版號都是 minor bump，三處一致
+- CHANGELOG 最上方新條目含「起因」
+
+
+### B2-01 第 2 批：validate.py 與 CI 全套通過 [cli]
+#### 步驟
+1. 在 repo 根目錄跑 `python3 scripts/ci/validate.py`
+2. 看第 2 批 PR 的 validate workflow
+#### 預期
+- validate.py exit 0
+- CI 的 validate workflow 全部步驟綠燈
+
+### B2-02 第 2 批：annotate 缺 Pillow 時自動裝進 browser-docs venv [cli]
+#### 步驟
+1. 設 `XDG_DATA_HOME` 指向暫存目錄，用沒有 Pillow 的暫存 venv 的 python 跑 `plugins/browser-docs/scripts/ensure-deps.py annotate-screenshot`
+2. 再用同一支 python 跑 `plugins/browser-docs/scripts/annotate.py` 處理一份最小 spec.json
+#### 預期
+- 第 1 步 exit 0，Pillow 裝在暫存目錄下的 `plugharbor/venv/browser-docs`
+- 第 2 步經 bootstrap re-exec 到 plugin venv，產出 `-annotated.png`，呼叫端 python 仍沒有 Pillow
+
+### B2-03 第 2 批：沒有 dotnet 時 .NET 類 skill 回 12 並附退路 [cli]
+#### 步驟
+1. 以只含 `/usr/bin:/bin` 的 PATH 跑 `ensure-deps.py build-publish`、`unit-testing`、`migration`、`orm-sync`、`quality-check`
+#### 預期
+- 五個都是 exit 12
+- 輸出含「.NET 專案才需要」的 fallback
+
+### B2-04 第 2 批：沒有 gh、glab 時 release 與 cleanup-audit 回 12 並附退路 [cli]
+#### 步驟
+1. 以只含 `/usr/bin:/bin` 的 PATH 跑 `plugins/lifecycle/scripts/ensure-deps.py release` 與 `cleanup-audit`
+#### 預期
+- 兩個都是 exit 12
+- release 的輸出含 gh 與 glab 各自的 fallback
+
+### B2-05 第 2 批：pdf-converter 的檢查與安裝清單含 numpy [cli]
+#### 步驟
+1. 讀 `plugins/browser-docs/skills/pdf-converter/SKILL.md` 的「執行環境」一節
+#### 預期
+- 開跑前驗證的 import 指令含 `numpy`
+- `uv pip install` 與 `pip install --user` 的套件清單都含 `numpy`
+
+### B2-06 第 2 批：ui-ux-pro-max 不再引用不存在的 CLI [cli]
+#### 步驟
+1. 跑 `git grep -n "search.py\|cli-workflow" -- plugins/ui-ux ':!plugins/ui-ux/CHANGELOG.md'`
+#### 預期
+- exit 1、沒有輸出（CHANGELOG 的歷史條目不算）
+- `plugins/ui-ux/skills/ui-ux-pro-max/references/cli-workflow.md` 不存在
+
+### B2-07 第 2 批：端對端，preflight 單獨先跑 [cli]
+#### 步驟
+1. 用 `claude -p --plugin-dir plugins/desktop` 叫用 `/desktop:build-publish`
+#### 預期
+- 第一個 tool_use 是單獨的 `ensure-deps.py build-publish`，結果回來後才有下一個工具呼叫
+
+### B2-08 第 2 批：版號與 CHANGELOG 同步 [cli]
+#### 步驟
+1. 檢查本批改到的每個 plugin 的 `plugin.json`、`marketplace.json`、根 README、CHANGELOG
+#### 預期
+- 接上 preflight 的 plugin 是 minor bump，只改文件或腳本的是 patch，三處一致
 - CHANGELOG 最上方新條目含「起因」

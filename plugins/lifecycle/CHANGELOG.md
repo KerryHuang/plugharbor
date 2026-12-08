@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [4.7.0] - 2026-12-08
+
+起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
+- feat：`release`、`cleanup-audit` 接上 deps preflight：`release` 宣告 `gh`、`glab`，`cleanup-audit` 宣告 `gh`，都是選配；`release` 本機模式缺件照常繼續，`cleanup-audit` 不裝就跳過既有票比對。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
 ## [4.6.1] - 2026-12-06
 
 起因：同 plugharbor#83，全域掃描發現 `test_skill_contracts` 有兩項讀其他 plugin，在安裝快取必定失敗。

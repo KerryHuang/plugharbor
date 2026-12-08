@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.6.2] - 2026-12-08
+
+起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。
+- fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
 ## [1.6.1] - 2026-12-06
 
 起因：同 plugharbor#83，`test_parser_matches_validate` 以目標檔不存在判斷 skip，repo 內誤刪也會跳過。
