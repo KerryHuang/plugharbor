@@ -21,7 +21,7 @@ export function notificationScript(home = homedir()) {
   try {
     const file = join(home, '.codex/support/plugharbor/repo')
     const repo = existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
-    const inRepo = repo && join(repo, 'plugins', 'toolkit', 'hooks', 'notification.sh')
+    const inRepo = repo && join(repo, 'plugins', 'guardrails', 'hooks', 'notification.sh')
     if (inRepo && existsSync(inRepo)) return inRepo
   } catch {}
   const legacy = join(home, '.claude/hooks/notification.sh')

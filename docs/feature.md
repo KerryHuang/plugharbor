@@ -176,6 +176,6 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 設計：`docs/superpowers/specs/2026-12-08-plugin-boundary-design.md`；健檢：`docs/audits/2026-12-08-plugin-boundary/`。起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08）。
 
-- [ ] 📋 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux 的舊知識庫 skill；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push
+- [ ] 🚧 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux 的舊知識庫 skill；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push
 - [ ] 📋 階段二：專案層收斂——工程 agent 搬 backend、cleanup-audit 搬 workspace、qa-sweep 搬 tickets、triage 拆分、技術棧附錄可由專案指定、設定鍵擁有者表與檢查
 - [ ] 📋 階段三：個人層改名——toolkit 改名 agent-ops、unattended／project-setup 搬入、刪 agent-orchestration、browser-docs 改名 browser

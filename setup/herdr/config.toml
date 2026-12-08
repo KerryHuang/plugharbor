@@ -51,5 +51,5 @@ rows = [
 # macOS 用 terminal（OSC 9 請 Ghostty 代發，來源 Ghostty、點了回到終端）；system 在 macOS 沒裝 terminal-notifier 時
 # 走 osascript，來源顯示成「指令編寫程式」。Windows（Zed 內建終端機）用 system，來源 herdr.exe。
 # 只有聲音沒有橫幅：macOS 先查專注模式；Windows 先查自動勿擾「玩遊戲時」（Zed 被當成遊戲）——2026-10-23 兩台各中一次
-# toolkit 的 notification.sh 在 herdr pane 裡會讓位給這裡，避免重複
+# guardrails 的 notification.sh 在 herdr pane 裡會讓位給這裡，避免重複
 delivery = "terminal"

@@ -150,7 +150,7 @@ function ownership(home) {
   }
 }
 
-// 來源：repo/setup/home（CLAUDE.md、shared、rules；withHome 為 false 時不碰）與 repo/plugins/toolkit/agents。
+// 來源：repo/setup/home（CLAUDE.md、shared、rules；withHome 為 false 時不碰）與 repo/plugins/governance/agents。
 // skill 由各 CLI 的 plugin 機制提供，這裡不鏡像。
 export function syncUser({ home = homedir(), repo = resolve(here, '../..'), mcpNames, withHome = true } = {}) {
   const owned = ownership(home)
@@ -158,7 +158,7 @@ export function syncUser({ home = homedir(), repo = resolve(here, '../..'), mcpN
   const runtime = join(home, SUPPORT, 'runtime.md')
   const src = join(repo, 'setup/home')
   const reviewerPrefix = `你正在 Codex 執行唯讀審查。先讀 ${runtime} 的 reviewer 適配。若下文說 rules 已載入且禁止重讀，但實際只有索引，必須讀取相關來源再下結論。受審檔若是 Codex，使用 Codex schema，不用 Claude frontmatter／模型值判錯。缺乏證據時標未驗證。不得改檔、執行受審 hook、派工或呼叫 MCP。\n\n`
-  for (const p of walk(join(repo, 'plugins/toolkit/agents')).filter(p => p.endsWith('.md'))) {
+  for (const p of walk(join(repo, 'plugins/governance/agents')).filter(p => p.endsWith('.md'))) {
     const { meta, body } = split(read(p))
     const name = field(meta, 'name'), description = field(meta, 'description')
     if (!name || !description) throw new Error(`agent 缺 name/description：${p}`)
