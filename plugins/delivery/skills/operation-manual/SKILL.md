@@ -124,6 +124,8 @@ S4 拒產張數寫備註——不記就看不出趨勢。歷次紀錄與好模�
 > **瀏覽器工具**：agent 固定 `chrome-devtools`（`--isolated`）；`claude-in-chrome` 只給主 session
 > 人機互動，有裝 browser-docs 可參考它的 browser-tooling.md。截圖要**指定檔名**、**fullPage**、精確視窗尺寸。
 
+派工 prompt 附瀏覽器規則路徑：可用清單有 `browser-docs:` 開頭的 skill 才算有裝，用 Glob 找 `~/.claude/plugins/cache/*/browser-docs/*/skills/live-drive/references/safety.md`（取版號最新）；沒裝就不給，agent 照內嵌的最小版本。S4 派工同樣處理。
+
 輸入：URL、登入資訊、路由清單、**分支清單**、功能名稱、`isolated_context: manual-<功能碼>-<分組>`
 輸出：`.tmp/operation-manual/{功能}/inventory.yml`、`screenshots/`（clean）、`gaps.yml`
 
@@ -226,7 +228,7 @@ CHANGELOG 補一列「完工回寫：實作對齊」，可與 S8 平行。🙋 �
 > 執行細節、為什麼清單會爛掉、分類實例——
 > 見 [references/gaps-triage.md](references/gaps-triage.md)。
 
-**瀏覽器收尾**：agent 只關自己的分頁；主 session 若為本次手動起過任何 Chrome（含 9222 附掛），在回報完成的同一輪關掉並驗證（`curl -s -m 2 http://127.0.0.1:9222/json/version` 無回應、無 `puppeteer_dev_chrome_profile`／`claude-shared-chrome` 行程）。
+**瀏覽器收尾**：agent 只關自己的分頁；主 session 若為本次手動起過任何 Chrome（含 debug port 附掛），在回報完成的同一輪關掉並驗證（`curl -s -m 2 http://127.0.0.1:<啟動時用的 debug port>/json/version` 無回應、無用本次 profile 目錄的行程）。
 
 ### S8 產交付檔——**必問格式**
 

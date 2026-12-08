@@ -54,7 +54,7 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 ## Step 4：runner
 
 `<PY> -B <plugin>/skills/qa-verify/scripts/strip_plan.py <工作區>/plan.yml <工作區>/steps-only.yml <工作區>/db-targets.yml`
-派 `lifecycle:qa-runner-ui`（sonnet）：steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。
+派 `lifecycle:qa-runner-ui`（sonnet）：steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則路徑：可用清單有 `browser-docs:` 開頭的 skill 才算有裝，用 Glob 找 `~/.claude/plugins/cache/*/browser-docs/*/skills/live-drive/references/safety.md`（取版號最新）；沒裝就不給，agent 照內嵌的最小版本。
 票面模式：runner 派工的「案例檔 sha」給 `ticket:<票號>@<updatedAt>`；它產的 `steps.yml` 只留在工作區，下輪也不當快取。
 回傳「觸發自限停止」→ 記進報告環境節，不重派；**例外**：原因是「超出 context 預算」→ 只把未跑的 TC 拆成新的 steps-only 再派一次（一輪最多拆一次）。
 **禁止**用 `general-purpose` 頂替 planner／fixture／runner——它繼承主 session 的模型，瀏覽器操作量大、成本遠高於專用 agent；多張票要驗就逐票走 Step 2–4，不要一次派 20 個通用 agent。
@@ -122,7 +122,7 @@ Step 0 已降級者，報告「環境與前置資料」節有一行「未回票�
 
 完成後依動線用 `AskUserQuestion` 建議下一步：處置有「開 Bug」→ 經 `tickets:ticket-create`（開票單一入口，它會出草稿請使用者確認）開票，不直接用 `ticket-ops create`（本 skill 不開票）；使用者同意才接著跑，不自動執行。
 
-**瀏覽器收尾**：agent 只關自己的分頁；主 session 若為本次手動起過任何 Chrome（含 9222 附掛），在回報完成的同一輪關掉並驗證（`curl -s -m 2 http://127.0.0.1:9222/json/version` 無回應、無殘留的 Chrome 行程）。
+**瀏覽器收尾**：agent 只關自己的分頁；主 session 若為本次手動起過任何 Chrome（含 debug port 附掛），在回報完成的同一輪關掉並驗證（`curl -s -m 2 http://127.0.0.1:<啟動時用的 debug port>/json/version` 無回應、無殘留的 Chrome 行程）。
 
 ## 不做
 

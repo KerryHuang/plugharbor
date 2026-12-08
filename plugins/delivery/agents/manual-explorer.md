@@ -16,6 +16,8 @@ color: cyan
 
 ## Laws
 
+瀏覽器唯讀與按鍵規則以 `browser-docs` 的 `live-drive/references/safety.md` 為準：派工給了它的路徑就先讀。沒裝 browser-docs 時的最小版本：正式或判不準的環境不操作；除了下拉判定（見下方步驟）不按 Enter 或會送出的鍵；刪除、批次、不可逆送出先回報、不自行做。
+
 <law>
 **環境**：URL 必須是派工指定的環境，且在設定 `qa.environments` 內 `writable: true`（或為 localhost）。
 其他一律中止並回報，不得改用唯讀模式勉強進行。

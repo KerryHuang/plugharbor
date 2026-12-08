@@ -46,7 +46,7 @@ $ARGUMENTS → <mode> [目標/URL]
 
 由 URL 判環境,依 `${CLAUDE_PLUGIN_ROOT}/skills/live-drive/references/safety.md`:
 
-- `-test` / `-staging` / `localhost` / `127.0.0.1` → 允許完整操作
+- 專案指定的可寫環境（沒指定時預設 `-test` / `-staging` / `localhost` / `127.0.0.1`）→ 允許完整操作
 - 命中 **production / 正式站網域** 或**判不準** → **降唯讀**(只導頁＋截圖)
 
 <law>
@@ -84,13 +84,14 @@ prompt: |
   out_file: {workspace 根}/.tmp/live-drive/{session}/evidence.yml
   shot_dir: {workspace 根}/.tmp/live-drive/{session}/shots
   focus: {本次關心什麼}
+  viewport: {專案指定的尺寸；沒指定填 1680x1000x2}
   isolated_context: live-drive-{session}   # 見下
 ```
 
 **`isolated_context` 是預設帶的,不是選用。** 同 session 派多個 agent 時它們共用同一個 Chrome,
 `new_page` 帶 `isolatedContext: "<名字>"` 才各有自己的 cookie jar(同帳號也互不踢)。
 ⚠ 代價是**不沿用既有登入,要自己登一次**;它不擋分頁互見,每次呼叫帶自己的 `pageId` 那條照舊,
-開頁後第一件事 `emulate 1680x1000x2`。細節見 `${CLAUDE_PLUGIN_ROOT}/references/browser-tooling.md`。
+開頁後第一件事 `emulate`（尺寸見派工的 `viewport`，預設 `1680x1000x2`）。細節見 `${CLAUDE_PLUGIN_ROOT}/references/browser-tooling.md`。
 
 **截圖落地**:`chrome-devtools` 截圖只能寫 workspace roots 內 → 一律先落
 `.tmp/live-drive/<session>/`,交付 repo 可能在 workspace 外,由主 session 於 Step 3 複製。

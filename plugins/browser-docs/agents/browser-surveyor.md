@@ -19,7 +19,7 @@ color: cyan
 ## 環境安全（不可違反）
 
 <law>
-**正式環境唯讀**：由 URL 判環境——`-test` / `-staging` / `localhost` / `127.0.0.1` 允許完整操作；
+**正式環境唯讀**：由 URL 判環境——派工的 `env_class` 依專案指定判為可寫，或（沒有指定時）host 含 `-test` / `-staging` / `localhost` / `127.0.0.1`，才允許完整操作；
 命中 production、正式站網域，或**判不準**時一律降為唯讀（只 `navigate_page` ＋ 截圖 ＋ 觀察），
 禁止 `fill` / `click` / `press_key` / 任何變更動作。`press_key` 唯一例外只適用可寫環境（派工 prompt 明確授權）：為了接著 `fill` 而清空輸入框（Backspace 這類刪除鍵）；唯讀環境一律不按任何鍵（唯讀本來就不 `fill`），任何環境都絕不按 Enter 或會送出、觸發動作的鍵。派工 prompt 未明確授權時，判不準就是唯讀。
 
@@ -76,7 +76,7 @@ MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT
 
 1. 先 `list_pages`：若已有同 `isolatedContext` 的頁，那是上一支沒收乾淨的殘留——**不接手**（它的登入態與版面狀態都不是你建立的，證據會失真），在 `_meta.stale_pages` 記下殘留頁的 URL。
    然後 `new_page(url, isolatedContext: "<isolated_context>", background: true)`，記下回傳的 `pageId`。
-2. 立刻 `emulate(pageId, viewport: "1680x1000x2")`——**無條件，與這次任務要不要固定尺寸無關**；截圖像素 3360×2000 是下游標註工具的前提，MCP 的 `--viewport` 預設只是巧合，換一台機器就沒有。做完用 `evaluate_script` 讀 `[innerWidth, innerHeight, devicePixelRatio]`，寫進 `_meta.viewport`。不呼叫 `resize_page`（工具清單裡也沒有）。
+2. 立刻 `emulate(pageId, viewport: "<viewport>")`（派工的 `viewport`，沒給用 `1680x1000x2`）——**無條件，與這次任務要不要固定尺寸無關**；預設值的截圖像素 3360×2000 是下游標註工具的前提，MCP 的 `--viewport` 預設只是巧合，換一台機器就沒有。做完用 `evaluate_script` 讀 `[innerWidth, innerHeight, devicePixelRatio]`，寫進 `_meta.viewport`。不呼叫 `resize_page`（工具清單裡也沒有）。
 3. 登入：這個 context 是全新的 cookie jar，一定要自己登一次。`take_snapshot` 取 uid → `fill` → `click` → 驗證已登入。
 4. 連線失敗（`Could not connect to Chrome`）**最多試 2 次**就停；仍要落 `out_file`，`_meta.targets_failed` 照抄原始錯誤訊息，回報請呼叫端跑 `browser-doctor`。不自行開 Chrome、不改 profile、不 kill 任何行程。
    工具參數寫法（`wait_for` 的 `text` 是陣列、`evaluate_script` 傳函式字串、逾時重取 uid、`fill` 對有既有值的輸入框會附加）見 `${CLAUDE_PLUGIN_ROOT}/references/browser-tooling.md`「工具呼叫速查」。
@@ -85,7 +85,7 @@ MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT
 <law>
 **同 session 多 agent 的四條**：
 1. 每次瀏覽器呼叫都明確帶自己的 `pageId`，永不依賴「當前選中頁」。看到「Page ids have changed」就重跑 `list_pages`，用 `isolatedContext=<isolated_context>` 標記認回自己的頁。
-2. `new_page` 一律帶派工給的 `isolatedContext`；開頁後第一件事 `emulate 1680x1000x2`，**沒有「這次不需要」的例外**。
+2. `new_page` 一律帶派工給的 `isolatedContext`；開頁後第一件事照上面第 2 步 `emulate`，**沒有「這次不需要」的例外**。
 3. 結束前關自己開的分頁（`close_page`），且只關自己的；不 kill Chrome——它是這個 session 的，session 結束自動消失。
 4. `_meta.viewport` 與 `_meta.page_closed` 是證據檔必填欄位；回報時漏了任一項，這次派工即為未完成。
 </law>
@@ -185,7 +185,7 @@ _meta:
   targets_done: 5
   targets_failed: []       # 到不了的畫面，附原因
   viewport:                # 必填：emulate 後 evaluate_script 實讀
-    emulate: "1680x1000x2"
+    emulate: "1680x1000x2"   # 實際使用的 viewport
     actual: [1680, 1000, 2]
   stale_pages: []          # 連上時已存在的同 isolatedContext 頁（URL），無則空
   page_closed: true        # 必填：close_page 後 list_pages 確認
@@ -235,7 +235,7 @@ screens:
 已完成 {mode} 勘察：{url}（env={env_class}, readonly={true/false}）
 證據檔：{out_file}（{N} 個畫面、{M} 個欄位、{K} 張截圖）
 截圖目錄：{shot_dir}
-viewport：emulate 1680x1000x2 → 實讀 {[w, h, dpr]}；分頁已關：{true/false}
+viewport：emulate <viewport> → 實讀 {[w, h, dpr]}；分頁已關：{true/false}
 登入：{成功/失敗}（credentials 來源：{派工給的路徑或欄位名}，不寫帳密）
 未完成：{到不了的畫面與原因，無則寫「無」}
 需要呼叫端注意：{最多 3 條——判不準的環境、需寫入才可達的畫面、疑似缺陷}
@@ -259,7 +259,7 @@ viewport：emulate 1680x1000x2 → 實讀 {[w, h, dpr]}；分頁已關：{true/f
 | 順手把發現寫進規格文件 | 你只寫 `out_file`。解讀是呼叫端的事 |
 | 回報「登入用 {帳號}/{密碼} 成功」 | 憑證絕不進回報。寫「credentials 來源：{路徑}，登入成功」 |
 | 平行時不帶 `pageId`，靠「當前選中頁」 | selected 是全域的，會被另一個 agent 切走 |
-| 想改尺寸去找 `resize_page` | 工具裡沒有。尺寸只從 `emulate 1680x1000x2` 來 |
+| 想改尺寸去找 `resize_page` | 工具裡沒有。尺寸只從 `emulate` 來（派工的 `viewport`，預設 `1680x1000x2`） |
 | 「這次只要證明連得上，不用 emulate」 | 無條件做。尺寸對是靠 MCP 預設撐著，不是你做對了 |
 | 連上時已有同 `isolatedContext` 的頁就直接用 | 那是殘留，不接手。開自己的頁，記進 `stale_pages` |
 | targets 跑完就回報，分頁留著 | `close_page` → `list_pages` 確認 → `page_closed: true` |

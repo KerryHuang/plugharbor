@@ -30,7 +30,7 @@ MCP 註冊一律 `chrome-devtools-mcp --isolated`（[browser-setup.md](browser-s
 
 1. **每次呼叫帶自己的 `pageId`**（chrome-devtools-mcp ≥1.8.0 工具層強制）。看到「Page ids have changed」就 `list_pages` 用 `isolatedContext` 標記認回自己的頁。
 2. **`new_page` 帶派工給的 `isolatedContext`**（契約欄位 `isolated_context`，同 session 各 agent 不同）。獨立 cookie jar，同帳號各自登入互不踢；它不擋分頁互見，第 1 條照留。
-3. **開頁後第一件事 `emulate(pageId, viewport: "1680x1000x2")`**，無條件。CDP device-metrics emulation，不動視窗、不受螢幕夾住、撐得過導頁，截圖 3360×2000。`resize_page` 已從 agent 工具移除。
+3. **開頁後第一件事 `emulate(pageId, viewport: "1680x1000x2")`**（預設值；派工或專案指定別的尺寸就用指定值），無條件。CDP device-metrics emulation，不動視窗、不受螢幕夾住、撐得過導頁，截圖 3360×2000。`resize_page` 已從 agent 工具移除。
 4. **落點**：開頁前 `list_pages` 對同 `isolatedContext` 的殘留頁不接手；收尾 `close_page` 後 `list_pages` 確認；回傳必含 `viewport：emulate … → 實讀 [w, h, dpr]；分頁已關：true/false`，證據檔（有 `_meta` 的）記 `viewport`／`page_closed`。law 沒有可驗證的落點就分不出「舊定義」和「沒遵守」——曾有舊 session 派的舊版定義 surveyor 全沒 emulate，靠這兩個欄位才回溯出真因。
 
 `--viewport` 旗標只對第一個分頁做一次 OS 視窗 resize，isolatedContext 新視窗吃不到（Windows 1667×907、mac 1414×780、mac headed 高度被螢幕夾到 780）。註冊保留它無害，尺寸的權威是 `emulate`。
