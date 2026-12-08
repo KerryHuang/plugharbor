@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.2.2] - 2026-12-09
+
+起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- refactor：`toolkit` 改名 `agent-ops`，本 plugin 的引用一起改（行為不變）。
+
 ## [0.2.1] - 2026-11-18
 
 - chore：blog 退回專案層（撤回 0.2.0 的 user 層安裝）。起因：使用者 2026-11-18 決定保留 claude.ai 帳號層的個人版 blog-capture（claude.ai 對話也要用），兩份並存時 Claude Code 可能觸發到沒有自動交接的那份；改由個人版補上同樣的交接步驟。本 plugin 的 blog-capture 第 5 步保留，供只裝 plugharbor 的人使用。

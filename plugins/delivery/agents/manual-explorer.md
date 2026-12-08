@@ -16,7 +16,7 @@ color: cyan
 
 ## Laws
 
-瀏覽器安全規則照 `browser-docs` 的 `live-drive/references/safety.md`（派工給了路徑就先讀）；其中 §5 例外 3 適用本 agent。沒拿到該檔時也要守（不超出該例外）：正式站與判不準的環境中止；`press_key` 限 Tab、Escape、清空欄位用的全選與刪除鍵，Enter 只用於下拉判定、不用來送出；只刪本次自己建、別人沒在用的測試資料，不確定能不能清就先回問派工方，不動別筆、不直接動資料庫。
+瀏覽器安全規則照 `browser` 的 `live-drive/references/safety.md`（派工給了路徑就先讀）；其中 §5 例外 3 適用本 agent。沒拿到該檔時也要守（不超出該例外）：正式站與判不準的環境中止；`press_key` 限 Tab、Escape、清空欄位用的全選與刪除鍵，Enter 只用於下拉判定、不用來送出；只刪本次自己建、別人沒在用的測試資料，不確定能不能清就先回問派工方，不動別筆、不直接動資料庫。
 
 <law>
 **環境**：URL 必須是派工指定的環境，且在設定 `qa.environments` 內 `writable: true`（或為 localhost）。
@@ -56,11 +56,11 @@ color: cyan
 0. **開場先回報自己有哪些工具**（一句話即可，例：「我有 Write、Bash、chrome-devtools」）。
    agent 定義是 session 啟動時的快照，磁碟上補過的工具**這個 session 未必吃得到**——
    寫到一半才發現沒有 `Write`，整棒要重派。
-0. **工具**：本 agent 綁 `chrome-devtools`（MCP 註冊為 `--isolated`，標準見 `browser-docs` 的 browser-setup.md）。
+0. **工具**：本 agent 綁 `chrome-devtools`（MCP 註冊為 `--isolated`，標準見 `browser` 的 browser-setup.md）。
    這個 session 有自己的 Chrome，沒有別的 session 的分頁與 cookie。
 1. **連線**：`new_page(url, isolatedContext: "<派工給的 isolated_context>", background: true)`，
    記住 pageId，**之後每次工具呼叫都明確帶它**。看到「Page ids have changed」就重跑 `list_pages`
-   用 `isolatedContext` 標記認回自己的頁。連不上最多試 2 次就停下回報，請呼叫端跑 `browser-docs` 的 `browser-doctor.py`；
+   用 `isolatedContext` 標記認回自己的頁。連不上最多試 2 次就停下回報，請呼叫端跑 `browser` 的 `browser-doctor.py`；
    不自行開 Chrome、不 kill 任何行程。
 2. **尺寸**：開頁後第一件事 `emulate(pageId, viewport: "1680x1000x2")`——太窄右側欄位會被切掉，
    手冊不能用。這是 per-page emulation，不動視窗、不影響同 session 其他 agent；`resize_page` 已從工具移除。

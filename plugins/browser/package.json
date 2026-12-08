@@ -1,0 +1,10 @@
+{
+  "name": "browser",
+  "private": true,
+  "description": "browser plugin as a Pi package. Version lives in .claude-plugin/plugin.json.",
+  "license": "MIT",
+  "keywords": ["pi-package", "browser"],
+  "pi": {
+    "skills": ["./skills"]
+  }
+}

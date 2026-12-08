@@ -25,7 +25,7 @@ def test_blocks_git_add_all(tmp_path):
 
 
 def test_guardrails_evaluates_user_layer(tmp_path):
-    """對照 toolkit 的 .plugin-only：guardrails 不設標記檔，user 層 guard 要被評估。"""
+    """對照 agent-ops 的 .plugin-only：guardrails 不設標記檔，user 層 guard 要被評估。"""
     assert not (PLUGIN / "guards" / ".plugin-only").exists()
     home = tmp_path / "home"
     (home / ".claude" / "guards").mkdir(parents=True)

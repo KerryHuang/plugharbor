@@ -69,8 +69,8 @@ mkdir -p "$P3/.claude"; echo '{"extraKnownMarketplaces": {"plugharbor": {"source
 if grep -q 'marketplace add' "$STUB_LOG"; then fail "專案已登記 plugharbor 不該再 add"; fi
 
 # ---------- 4) user 層名字略過、不存在的名字拒絕、沒給 plugin 拒絕 ----------
-OUT="$(run "$P" toolkit lifecycle)" || fail "含 user 層名字 exit 非 0"
-echo "$OUT" | grep -q '^SKIP: toolkit 是 user 層' || fail "user 層名字應印 SKIP：$OUT"
+OUT="$(run "$P" agent-ops lifecycle)" || fail "含 user 層名字 exit 非 0"
+echo "$OUT" | grep -q '^SKIP: agent-ops 是 user 層' || fail "user 層名字應印 SKIP：$OUT"
 if run "$P" no-such >/dev/null 2>&1; then fail "不存在的 plugin 應 exit 非 0"; fi
 if run "$P" >/dev/null 2>&1; then fail "沒給 plugin 應 exit 非 0"; fi
 if run "$TMP/not-there" lifecycle >/dev/null 2>&1; then fail "專案根不存在應 exit 非 0"; fi

@@ -65,7 +65,7 @@
   },
   "skillOverrides": {
     "handoff": "off",
-    "toolkit:handoff": "off",
+    "agent-ops:handoff": "off",
     "ai-radar": "off",
     "research:ai-radar": "off"
   }

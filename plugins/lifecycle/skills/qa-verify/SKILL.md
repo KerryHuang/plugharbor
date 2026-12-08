@@ -54,7 +54,7 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 ## Step 4：runner
 
 `<PY> -B <plugin>/skills/qa-verify/scripts/strip_plan.py <工作區>/plan.yml <工作區>/steps-only.yml <工作區>/db-targets.yml`
-派 `lifecycle:qa-runner-ui`（sonnet）：steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser-docs 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser-docs@` 開頭（不限 marketplace 名）的 `installPath`，順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
+派 `lifecycle:qa-runner-ui`（sonnet）：steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
 票面模式：runner 派工的「案例檔 sha」給 `ticket:<票號>@<updatedAt>`；它產的 `steps.yml` 只留在工作區，下輪也不當快取。
 回傳「觸發自限停止」→ 記進報告環境節，不重派；**例外**：原因是「超出 context 預算」→ 只把未跑的 TC 拆成新的 steps-only 再派一次（一輪最多拆一次）。
 **禁止**用 `general-purpose` 頂替 planner／fixture／runner——它繼承主 session 的模型，瀏覽器操作量大、成本遠高於專用 agent；多張票要驗就逐票走 Step 2–4，不要一次派 20 個通用 agent。

@@ -1,24 +1,21 @@
 ---
 name: ai-radar
-description: 每週掃描近一週最新 AI 情報並產出週報，涵蓋大廠工具規範更新、AI 工程實踐、user 層與當下專案的 agent-system 設定最佳化建議、（專案有提供時的）知識庫時效稽核，並對帳採納待辦跨週追蹤；週報的 plugin 排行與深讀交給 plugin-harvest。另有 launchd 工作日背景執行的每日版（消化待辦做成本機 branch 草稿，見 `--daily`）。手動觸發。觸發詞：「AI 週報」「查本週 AI 新聞」「AI 情報雷達」「ai-radar」。
-argument-hint: "[回溯天數，預設7] [--deep 5] [--plugin <repo 網址>] [--daily]"
+description: 掃描近一週 AI 情報產出週報，反查 agent 設定的改進點並對帳採納待辦；另有工作日背景的每日版（`--daily`）。手動觸發。觸發詞：「AI 週報」「查本週 AI 新聞」「AI 情報雷達」「ai-radar」。
+argument-hint: "[回溯天數，預設7] [--plugin <repo 網址>] [--daily]"
 disable-model-invocation: true
 ---
 
 # AI 情報雷達（週掃描）
 
-薄編排：分五區塊掃近一週 AI 情報，彙整成週報落檔，並回頭檢視 user 層與當下專案的
-agent system（及專案知識庫）的最佳化／時效機會。跑完後**對帳採納待辦**，讓各區塊的建議跨週
+薄編排：分四區塊掃近一週 AI 情報，彙整成週報落檔，並回頭檢視 user 層與當下專案的
+agent system 的最佳化機會。跑完後**對帳採納待辦**，讓各區塊的建議跨週
 存活、追蹤到落地，不隨單週週報 evaporate。沿用既有引擎，不重造輪子。
 
 ## 參數
 
 - **回溯天數**：預設 `7`（近一週）。掃描時排除超出此窗的內容，或明確標記為較舊。
-- **`--deep 5`**：區塊 5 改為
-  `update-knowledge-base --audit --deep`（L2 既有聲明做全量重驗，而非輪替抽樣；
-  專案沒有該 skill 時同樣跳過）。
 - **`--plugin <repo 網址>`**：舊入口，轉交 `research:plugin-harvest <repo 網址>`（單一 repo 模式），
-  跳過區塊 1–5 與週報；ai-radar 本身不評。
+  跳過區塊 1–4 與週報；ai-radar 本身不評。
 - **`--daily`**：每日版不在對話裡跑。它由 `scripts/daily.py run`（launchd 工作日 09:00）直接呼叫 `claude -p`，
   指示寫在 [`references/daily.md`](references/daily.md)；使用者在對話打 `--daily` 時，只說明安裝與手動執行方式（plugin README），不照 daily.md 做。
 
@@ -42,8 +39,6 @@ repo）；專案要讓週報進版控，就由專案自己宣告 `ai-radar-outpu
 留在主執行緒用主模型（需橫向對照 repo 與判斷）。並行掃描 agent 數維持 3–5 個（甜蜜點）。
 
 **區塊 4** 交棒 `plugin-harvest --lean`，搜尋與深讀的派工由它負責。
-**區塊 5** 交棒 `update-knowledge-base --audit`，其內部已自帶降本紀律（L1 機械
-掃描派 `general-purpose` + `model: sonnet`；L2/L3 判斷留主執行緒），此處不重複派工。
 
 ## 流程
 
@@ -84,22 +79,8 @@ repo）；專案要讓週報進版控，就由專案自己宣告 `ai-radar-outpu
 - 不自己派搜尋或深讀 agent；評估卡的落檔與待辦對帳由 plugin-harvest 做，ai-radar 不重複對帳。
 - 該檔不存在或執行失敗→ 週報 4a／4b 寫「plugin-harvest 不可用，略過」與原因。
 
-### 區塊 5 — 知識庫時效稽核（條件式）
-- **只在當下專案有 `update-knowledge-base` skill 時才跑**（plugin 提供的帶命名空間版本如
-  `<plugin>:update-knowledge-base` 也算）；沒有就跳過，並在週報
-  區塊 5 註明「本專案無 update-knowledge-base，略過」。
-- 向內驗證專案知識庫是否跟現況（codebase / DB / memory）漂移。
-- **不自行實作**：交棒 `update-knowledge-base --audit`（沿用其 5 條偵測線與章節
-  對照表；區塊 3 看的是 skill/rule 時效，此區塊看的是知識庫內容時效，兩者互補）。
-- 該稽核**唯讀**，跑三條線並落出漂移報告，**不改任何知識庫章節**：
-  - **L1 新增偵測**：知識庫缺哪些新 schema/表/欄位/客戶/服務/寬表。
-  - **L2 既有聲明驗證**：抽樣既有章節的具體聲明回頭核對 DB，標「⚠ 可能失效」。
-  - **L3 memory 畢業候選**：`MEMORY.md` 裡該進知識庫卻沒進的耐久事實。
-- 漂移報告由該 skill 自行落檔（路徑以它的規定為準）。摘要併入當週週報。
-- 要實際套用報告內容時，交棒 `update-knowledge-base`（套用模式，diff 預覽寫入）。
-
 ### 採納待辦對帳（跨區塊，最後一步）
-- 把區塊 1–3、5 產出的每條建議 / 行動草案 / 漂移項，對帳進**持久待辦**
+- 把區塊 1–3 產出的每條建議 / 行動草案，對帳進**持久待辦**
   `<OUT>/adoption-backlog.md`——讓建議跨週存活、追蹤到落地，不
   隨單週週報 evaporate。
 - 進場先 **triage 評分**（影響 × 可行性 × 契合度）→ 壓低雜訊；**dedup vs backlog**
@@ -114,7 +95,7 @@ repo）；專案要讓週報進版控，就由專案自己宣告 `ai-radar-outpu
 
 - 每條重要聲明都附**來源連結 + 日期**，並標示可信度：**官方** 或 **社群**。
 - 只取回溯窗內的內容；較舊但仍重要者明確標記日期。
-- 區塊 3 的行動草案、區塊 5 的漂移報告落檔前先呈現給使用者，不自動改任何檔。
+- 區塊 3 的行動草案落檔前先呈現給使用者，不自動改任何檔。
 
 ## 落檔
 
@@ -122,12 +103,9 @@ repo）；專案要讓週報進版控，就由專案自己宣告 `ai-radar-outpu
 - **在主執行緒寫檔**，輸出到 `<OUT>/YYYY-MM-DD-ai雷達.md`
   （`YYYY-MM-DD` = 執行當天）。
 - **`--plugin`**：轉交 plugin-harvest，不產週報、ai-radar 不落檔。
-- **區塊 5**（有跑時）的漂移報告由 `update-knowledge-base --audit` 另外落檔；
-  週報只放摘要 + 連結。
 - **採納待辦**更新到 `<OUT>/adoption-backlog.md`（append 新項 +
   浮出未結）；週報頂端放「本週新增 N 項 / open 高分 M 項」摘要。
-- 落檔後簡述重點；套用時：區塊 3 交棒 `superpowers:writing-skills`、區塊 5 交棒
-  `update-knowledge-base`（套用模式，專案有才適用）、其餘依 backlog 交棒路由。
+- 落檔後簡述重點；套用時：區塊 3 交棒 `superpowers:writing-skills`、其餘依 backlog 交棒路由。
 
 ## 來源
 

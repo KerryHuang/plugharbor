@@ -34,7 +34,7 @@ class SharedCopyErrors(unittest.TestCase):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
 
-    def manifest(self, aliases=None, copy="browser-docs"):
+    def manifest(self, aliases=None, copy="browser"):
         return {
             "aliases": aliases or {},
             "groups": [["plugins/lifecycle/references/x.md", f"plugins/{copy}/references/x.md"]],
@@ -42,15 +42,15 @@ class SharedCopyErrors(unittest.TestCase):
 
     def test_identical_copies_pass(self):
         self.write("plugins/lifecycle/references/x.md", "a\n")
-        self.write("plugins/browser-docs/references/x.md", "a\n")
+        self.write("plugins/browser/references/x.md", "a\n")
         self.assertEqual(validate.shared_copy_errors(self.root, self.manifest()), [])
 
     def test_drift_names_both_files(self):
         self.write("plugins/lifecycle/references/x.md", "a\n")
-        self.write("plugins/browser-docs/references/x.md", "a\nb\n")
+        self.write("plugins/browser/references/x.md", "a\nb\n")
         errs = validate.shared_copy_errors(self.root, self.manifest())
         self.assertEqual(len(errs), 1)
-        self.assertIn("plugins/browser-docs/references/x.md", errs[0])
+        self.assertIn("plugins/browser/references/x.md", errs[0])
         self.assertIn("plugins/lifecycle/references/x.md", errs[0])
 
     def test_missing_copy_reported(self):
@@ -104,8 +104,8 @@ class DepsGuard(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
         self.pdir = self.root / "plugins" / "demo"
-        src = validate.ROOT / "plugins" / "toolkit" / "scripts"
-        for dest in (self.root / "plugins" / "toolkit" / "scripts", self.pdir / "scripts"):
+        src = validate.ROOT / "plugins" / "agent-ops" / "scripts"
+        for dest in (self.root / "plugins" / "agent-ops" / "scripts", self.pdir / "scripts"):
             dest.mkdir(parents=True)
             for name in ("ensure-deps.py", "deps_bootstrap.py"):
                 shutil.copy(src / name, dest / name)
@@ -311,7 +311,7 @@ class DepsGuard(unittest.TestCase):
         self.assertIn("scripts/y.py 用到 deep", errs[0])
 
     def test_real_team_imports_tower(self):
-        pdir = validate.ROOT / "plugins" / "toolkit"
+        pdir = validate.ROOT / "plugins" / "agent-ops"
         self.assertEqual(validate.skill_dep_errors(pdir, pdir / "skills" / "team"), [])
 
     def test_notify_send_not_globally_whitelisted(self):
@@ -322,9 +322,8 @@ class DepsGuard(unittest.TestCase):
         self.assertEqual(len(errs), 2, errs)
 
     def test_notify_send_exempt_only_for_self_rotate(self):
-        for plugin, skill in (("toolkit", "handoff"), ("workspace", "unattended")):
-            self.assertIn((f"plugins/{plugin}/skills/{skill}/scripts/self-rotate.sh", "notify-send"),
-                          validate.UNDECLARED_OK)
+        self.assertIn(("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "notify-send"),
+                      validate.UNDECLARED_OK)
 
     def deferred(self, *deps, **top):
         self.write(f"{self.SKILL}/video-deps.json", json.dumps({**top, "deps": list(deps)}))

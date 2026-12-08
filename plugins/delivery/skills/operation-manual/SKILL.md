@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 把一支已上線的功能，做成**交給使用者／客戶的**操作手冊（PDF）與教育訓練簡報（PPTX）。
 
-> **分工**：`browser-docs:live-drive` 是通用實機操作（重現 bug、跑 e2e），本 skill 是手冊特化流程；
+> **分工**：`browser:live-drive` 是通用實機操作（重現 bug、跑 e2e），本 skill 是手冊特化流程；
 > 手冊流程與 `qa-verify`（驗收報告）產物、落點都不同，**兩者互不取代**。
 > 要的是有配音字幕的操作示範**影片**時，改用 `delivery:demo-video`。
 
@@ -118,12 +118,12 @@ S4 拒產張數寫備註——不記就看不出趨勢。歷次紀錄與好模�
 
 ### S2a 實機探索（`manual-explorer`，mode=explore）
 
-先確認 chrome-devtools MCP 就緒：`list_pages` 要能回、且 MCP 以 `--isolated` 註冊；不通就停，請使用者改用 `npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers` 註冊後重啟 session（有裝 browser-docs 的話，`browser-docs:live-drive` 起手的檢查步驟會跑 doctor 並印出各 CLI 的標準寫法）。
+先確認 chrome-devtools MCP 就緒：`list_pages` 要能回、且 MCP 以 `--isolated` 註冊；不通就停，請使用者改用 `npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers` 註冊後重啟 session（有裝 browser 的話，`browser:live-drive` 起手的檢查步驟會跑 doctor 並印出各 CLI 的標準寫法）。
 
 > **瀏覽器工具**：agent 固定 `chrome-devtools`（`--isolated`）；`claude-in-chrome` 只給主 session
-> 人機互動，有裝 browser-docs 可參考它的 browser-tooling.md。截圖要**指定檔名**、**fullPage**、精確視窗尺寸。
+> 人機互動，有裝 browser 可參考它的 browser-tooling.md。截圖要**指定檔名**、**fullPage**、精確視窗尺寸。
 
-派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser-docs 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser-docs@` 開頭（不限 marketplace 名）的 `installPath`，順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。S4 派工同樣處理。
+派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。S4 派工同樣處理。
 
 輸入：URL、登入資訊、路由清單、**分支清單**、功能名稱、`isolated_context: manual-<功能碼>-<分組>`
 輸出：`.tmp/operation-manual/{功能}/inventory.yml`、`screenshots/`（clean）、`gaps.yml`

@@ -55,7 +55,7 @@ git branch --show-current && git status --short
 
 ## 3. 交給規劃與執行
 
-計畫與計畫審查不因改動小而省略；只有使用者明說不寫計畫才跳過，回報標「未寫計畫」。例外：設計文件已涵蓋介面、權限、錯誤行為、驗收案例時，可不另寫計畫、不審計畫（無人值守與自動駕駛照 `workspace:unattended` 的 `speed-rules.md`），回報標「設計夠細、未另寫計畫」。
+計畫與計畫審查不因改動小而省略；只有使用者明說不寫計畫才跳過，回報標「未寫計畫」。例外：設計文件已涵蓋介面、權限、錯誤行為、驗收案例時，可不另寫計畫、不審計畫（無人值守與自動駕駛照 `agent-ops:unattended` 的 `speed-rules.md`；沒裝 agent-ops 照本句條件判斷），回報標「設計夠細、未另寫計畫」。
 
 **免計畫**：不叫 writing-plans、不跑 `plan-review.md`，直接把設計文件路徑交給實作者（subagent 或 `superpowers:subagent-driven-development`／`executing-plans`，以設計的驗收案例當完成標準）；實作與審查都完成後，主控自己讀 `references/after.md` 照做（設計文件路徑由主控傳入，不查計畫的 Spec 欄），驗收對照以設計的驗收案例為準。沒裝 superpowers 時照 `references/fallback.md` 的免計畫段。
 

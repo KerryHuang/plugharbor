@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# herdr-tree 版型腳本解析：不再有內建 defaultLayout，預設指向 toolkit 的 herdr_layout.py；找不到回 null 只警告
+# herdr-tree 版型腳本解析：不再有內建 defaultLayout，預設指向 agent-ops 的 herdr_layout.py；找不到回 null 只警告
 set -u
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 TS="$REPO/setup/herdr/pi/herdr-tree.ts"
@@ -19,7 +19,7 @@ call() { node --experimental-strip-types --no-warnings -e "import('$LPI').then(m
 got="$(env -u HERDR_TREE_LAYOUT bash -c "$(declare -f call); LPI='$LPI'; call")"
 got="${got//\\//}"  # Windows 回反斜線路徑
 case "$got" in
-  */plugins/toolkit/skills/agent-dispatch/scripts/herdr_layout.py) [ -f "$got" ] && ok "預設路徑存在：結尾正確" || ng "路徑不存在：$got" ;;
+  */plugins/agent-ops/skills/agent-dispatch/scripts/herdr_layout.py) [ -f "$got" ] && ok "預設路徑存在：結尾正確" || ng "路徑不存在：$got" ;;
   *) ng "預設路徑不對：$got" ;;
 esac
 

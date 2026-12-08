@@ -9,7 +9,7 @@
   send ID (--text T | --file F) [--wait] [--timeout 秒]          → {"status":S,"raw":…}
   wait ID [--timeout 秒]                                          → {"status":S,"raw":…}
   read ID [--lines N] | alive ID | session ID | close ID | attach-hint ID
-  session：hc 讀不到 session id 時回 {"session":null,"hint":…}（hc 需 toolkit 的 SessionStart hook 記錄）。
+  session：hc 讀不到 session id 時回 {"session":null,"hint":…}（hc 需 agent-ops 的 SessionStart hook 記錄）。
   send（hc、worker 剛起 turn 0）：先 hc wait（至多 60 秒）再加 --if idle；status 仍不是 idle 時回 {"status":"blocked","hint":…}，不重試。
 S：done|idle|working|blocked|error|timeout|gone（兩邊的原始值在這裡映射，原樣放 raw）。
 錯誤：stdout 印 {"error":kind,"hint":…}；exit 2 用法、3 core_not_running、4 no_backend、1 其他。
@@ -396,10 +396,10 @@ class HcBackend:
         code, data = self.get(ident)
         return code == 0 and isinstance(data, dict) and find_key(data, "state") == "live"
 
-    session_hint = "hc 下需 toolkit 的 SessionStart hook 記錄 session id"
+    session_hint = "hc 下需 agent-ops 的 SessionStart hook 記錄 session id"
 
     def session(self, ident):
-        # hc 不提供 agent session id；由 toolkit 的 SessionStart hook 記在 hc-sessions/<terminal id>
+        # hc 不提供 agent session id；由 agent-ops 的 SessionStart hook 記在 hc-sessions/<terminal id>
         code, data = self.get(ident)
         addr = find_key(data, "address") if code == 0 and data is not None else None
         if not addr or "/" in addr or addr.startswith("."):

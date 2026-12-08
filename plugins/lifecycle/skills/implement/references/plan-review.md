@@ -6,7 +6,7 @@
 
 依序挑第一個可用的（不因計畫小而跳級）：
 
-1. `toolkit:agent-dispatch` 短問答（跨家族、唯讀）；提示以它的審查 prompt 範本為底，換成下面這份。
+1. `agent-ops:agent-dispatch` 短問答（跨家族、唯讀）；提示以它的審查 prompt 範本為底，換成下面這份。
 2. 同家全新 subagent（不能是寫計畫的 context）。
 3. 都沒有 → 自審，結果標「自審」。
 

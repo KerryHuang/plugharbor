@@ -22,10 +22,10 @@ claude plugin install session-style@plugharbor
 | PreToolUse `Bash\|PowerShell` | `reply-language-guard.py` | 同一套判斷套在工具呼叫的 description，英文就退回改寫 |
 | Stop | `text-question-guard.py` | 回合以文字問句結尾、這回合又沒呼叫 AskUserQuestion 時擋下一次，要求改用 AskUserQuestion |
 | UserPromptSubmit | `auto-session-title.py` | 套用上一回合建議的 session 標題，不覆寫手動命名；訊息提到標題時注入目前標題與各來源 |
-| SessionStart `compact` | `compact-context.py` | context 壓縮後提醒沿用使用者指示的語言與格式；載入版落後已安裝版時提醒；有找到 toolkit 的 handoff skill 才指路 |
+| SessionStart `compact` | `compact-context.py` | context 壓縮後提醒沿用使用者指示的語言與格式；載入版落後已安裝版時提醒；有找到 agent-ops 的 handoff skill 才指路 |
 
 狀態寫在 `~/.claude/`（如 `context-reminder/`），不寫進 plugin 目錄。
 
-## 與 toolkit 的關係
+## 與 agent-ops 的關係
 
-`compact-context` 會在並排或快取目錄找 `toolkit` 的 `skills/handoff/SKILL.md`；沒裝 toolkit 時不提 handoff，其餘照常運作。
+`compact-context` 會在並排或快取目錄找 `agent-ops` 的 `skills/handoff/SKILL.md`；沒裝 agent-ops 時不提 handoff，其餘照常運作。

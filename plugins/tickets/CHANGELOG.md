@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.9.1] - 2026-12-09
+
+起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- refactor：`toolkit` 改名 `agent-ops`，本 plugin 的引用一起改（行為不變）。
+- refactor：`browser-docs` 改名 `browser`，本 plugin 的引用一起改（行為不變）。
+- refactor：`unattended` 搬到 `agent-ops`，本 plugin 的引用一起改。
+
 ## [1.9.0] - 2026-12-09
 
 起因：skill 相依檢查第 4 批（spec 2026-12-04-skill-deps-preflight-design）

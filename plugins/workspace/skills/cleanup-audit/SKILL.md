@@ -18,7 +18,7 @@ description: 清理盤點：全庫或某段時間以來的改動，找重複實�
 2. 範圍：找 `docs/cleanup-audit/` 最新一份報告。有，就以它的基準 SHA 為起點，只看之後改過的檔（`git diff --name-only <SHA>..origin/<主線>`）。沒有、或使用者說「全庫」，就盤全庫。使用者指定 SHA 或日期時照指定。
 3. 讀 AGENTS.md／CLAUDE.md／`.claude/rules/`：專案慣例是判斷「壞寫法」的唯一基準，不用個人喜好。檔案行數門檻也照慣例，沒寫就用 1000 行。
 4. 列開啟中的票，已有票的項目只標票號、不重報。裝了 tickets 用 `tickets:ticket-ops` 的 list；沒裝用 `gh issue list`；都不可用就跳過，報告頭註明「未比對既有票」。
-5. 列進行中分支：`git branch -r --no-merged origin/<主線>`，各自用 `git diff --name-only origin/<主線>...<分支>` 記下改了哪些檔，報告裡標衝突（裝了 toolkit 也可用 `tower.py radar`）。
+5. 列進行中分支：`git branch -r --no-merged origin/<主線>`，各自用 `git diff --name-only origin/<主線>...<分支>` 記下改了哪些檔，報告裡標衝突（裝了 agent-ops 也可用 `tower.py radar`）。
 
 暫存腳本與輸出放環境提供的 scratchpad 目錄；沒有就在 `$TMPDIR` 開新目錄。不放 repo，也不放裸 `/tmp`。
 

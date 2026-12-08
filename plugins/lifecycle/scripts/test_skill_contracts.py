@@ -71,7 +71,7 @@ class SkillContracts(unittest.TestCase):
     def test_pointer_survives_symlink_and_copy_install(self):
         # .agents/skills/<skill> 是 symlink 或複製：../../ 要從實體路徑算，否則解到 .agents/references（試用 pi 實測 ENOENT）
         files = []
-        for plugin in ["lifecycle", "browser-docs", "tickets", "discovery", "delivery"]:
+        for plugin in ["lifecycle", "browser", "tickets", "discovery", "delivery"]:
             self.assertTrue((ROOT.parent / plugin / "skills").is_dir(), plugin)
             files += (ROOT.parent / plugin / "skills").glob("*/SKILL.md")
         for f in sorted(files):
@@ -214,7 +214,7 @@ class SkillContracts(unittest.TestCase):
         desk = read("references/consultant-desk.md")
         dsec = desk[desk.index("## 設計提問分流"):desk.index("## 編制")]
         for want in ("mode: triage", "advisor.escalate", "（拍板：顧問，待使用者確認）", "不寫成使用者",
-                     "核可類關卡", "workspace:unattended", "分流不算開桌", "已解不重問", "（拍板：使用者）"):
+                     "核可類關卡", "agent-ops:unattended", "分流不算開桌", "已解不重問", "（拍板：使用者）"):
             self.assertIn(want, dsec, want)
         self.assertIn("`advisor.escalate`", read("references/config.md"))
         for rel in ("templates/agents-md-section.md", "skills/spec/SKILL.md", "skills/implement/SKILL.md",
@@ -329,7 +329,7 @@ class SkillContracts(unittest.TestCase):
         for rel in ("skills/implement/SKILL.md", "skills/implement/references/fallback.md"):
             self.assertIn("plan-review.md", read(rel), rel)
         t = read("skills/implement/references/plan-review.md")
-        for want in ("toolkit:agent-dispatch", "自審", "必修", "≥ 3"):
+        for want in ("agent-ops:agent-dispatch", "自審", "必修", "≥ 3"):
             self.assertIn(want, t, want)
 
     def test_plan_review_pinned_before_execution_handoff(self):

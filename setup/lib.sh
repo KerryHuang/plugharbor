@@ -32,10 +32,10 @@ ph_all_plugins() {
 }
 
 # 分層：工具類裝 user 層（每個專案都有），其餘是專案層，由 setup/install-project.sh 依專案安裝
-PH_USER_PLUGINS="guardrails toolkit session-style governance transcribe research graphify browser-docs doc-convert workspace"
+PH_USER_PLUGINS="guardrails agent-ops session-style governance transcribe research graphify browser doc-convert workspace"
 # 改名對照：空白分隔「舊名:新名」。install.sh 從 user 層卸舊名；install-project.sh 對專案裡的舊名先卸再裝新名。
-# 每批只開放已完成的改名（第②批：職責 plugin；第③批：lifecycle、workspace）。多個舊名可對同一新名。PLUGHARBOR_RENAMES 只給測試覆寫。
-PH_RENAMES_DEFAULT="backend-dotnet:backend frontend-vue:frontend database-sqlserver:database desktop-avalonia:desktop kid-ui:ui-ux sa-flow:lifecycle delivery-flow:lifecycle dev-flow:workspace"
+# 每批只開放已完成的改名（第②批：職責 plugin；第③批：lifecycle、workspace；第④批：邊界重整階段三）。多個舊名可對同一新名。PLUGHARBOR_RENAMES 只給測試覆寫。
+PH_RENAMES_DEFAULT="backend-dotnet:backend frontend-vue:frontend database-sqlserver:database desktop-avalonia:desktop kid-ui:ui-ux sa-flow:lifecycle delivery-flow:lifecycle dev-flow:workspace toolkit:agent-ops browser-docs:browser"
 PH_RENAMES="${PLUGHARBOR_RENAMES-$PH_RENAMES_DEFAULT}"
 
 ph_rename_pairs() {  # 每行印「舊名 新名」
@@ -55,7 +55,7 @@ ph_rename_new() {  # $1=舊名；印新名，沒有對照 return 1
 # Claude Code 的 marketplace 來源（git，與 bootstrap.sh 同一變數）
 PH_REPO_URL="${PLUGHARBOR_REPO:-https://github.com/KerryHuang/plugharbor.git}"
 
-# 要裝到 user 層的 plugin：PLUGHARBOR_PLUGINS="toolkit research" 覆寫，沒設（或空字串）就是 PH_USER_PLUGINS
+# 要裝到 user 層的 plugin：PLUGHARBOR_PLUGINS="agent-ops research" 覆寫，沒設（或空字串）就是 PH_USER_PLUGINS
 ph_plugins() {
   if [ -n "${PLUGHARBOR_PLUGINS:-}" ]; then
     ( set -f; printf '%s\n' $PLUGHARBOR_PLUGINS )  # 只按空白切字，不展開萬用字元
@@ -79,7 +79,7 @@ ph_version() {  # $1=plugin；讀 .claude-plugin/plugin.json 的 version
 
 # 以下從 stdin 讀 CLI 輸出，印出 <plugin>@plugharbor 的已安裝版號；沒裝印空字串。
 
-# codex plugin list：「toolkit@plugharbor  installed, enabled  0.1.0  <source>」
+# codex plugin list：「agent-ops@plugharbor  installed, enabled  0.1.0  <source>」
 ph_codex_ver() {
   awk -v id="$1@plugharbor" '$1 == id {
     if ($0 ~ /not installed/) exit
@@ -87,7 +87,7 @@ ph_codex_ver() {
   }'
 }
 
-# agy plugin list：「- toolkit (enabled, 0.1.0)」
+# agy plugin list：「- agent-ops (enabled, 0.1.0)」
 ph_agy_ver() {
   awk -v n="$1" '$1 == "-" && $2 == n && /, [^,)]*\)/ {
     s = $0; sub(/.*, /, "", s); sub(/\).*/, "", s); print s; exit

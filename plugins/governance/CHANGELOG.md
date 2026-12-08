@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.2.0] - 2026-12-09
+
+起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- feat：自 workspace 搬入 `context-hygiene` 並縮到約 60 行：刪掉官方指令教學；`/clear` 後的 brief 改用 `agent-ops:handoff` 的五節範本（沒裝時照同樣五節）；「不擅自 /clear」補上交接與自動駕駛的例外。原本把 `workspace:context-hygiene` 設進 `skillOverrides` 的要改鍵名。
+
 ## [0.1.0] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

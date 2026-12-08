@@ -30,7 +30,7 @@
       "adopted": "2026-11-18",
       "targets": [
         "lifecycle:implement",
-        "workspace:unattended"
+        "agent-ops:unattended"
       ]
     },
     {

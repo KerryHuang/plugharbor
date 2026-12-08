@@ -1,0 +1,82 @@
+# agent-ops
+
+agent 派工與多 session 協作：7 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended、project-setup）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
+
+## 安裝
+
+```bash
+claude plugin marketplace add https://github.com/KerryHuang/plugharbor.git
+claude plugin install agent-ops@plugharbor
+```
+
+需要 `python3`（或 `python`）與 bash；找不到 python 時 hook 一律靜默 exit 0，不影響主流程。
+
+## Hooks
+
+| 事件 | Hook | 作用 |
+|------|------|------|
+| PreToolUse `Agent` | `agent-model-guard.py` | 檢查派 subagent 時的 model 參數 |
+| PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 plugin 自己的 guard 規則檔攔截（deny／ask）；有 `guards/.plugin-only`，不讀 user 層與專案層 |
+| PreToolUse `.*`、PostToolUse `Edit\|Write\|MultiEdit`、UserPromptSubmit、Stop | `tower-track.py` | 塔台心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的租約續約與被接手提示 |
+| PreToolUse `Bash` | `tower-landing.py` | commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問 |
+| Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
+| Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
+| SessionStart | `herdr-env-context.py` | 在 herdr 或 Herdr.app 內時注入一行狀態，agent 不必再檢查能否開 worker；Herdr.app 內另記錄 session id 供 `mux.py session` 取用 |
+| SessionStart | `tower-context.py` | 摘要在飛航班 |
+| SessionStart | `team-context.py` | Session 團隊：`/clear` 後同一個 pane 的新 session 接續持有原本的工作卡；本 repo 有卡時印一行摘要（卡數、可認領空缺、收件匣件數） |
+| PostToolUse `SendMessage` | `send-retry-hint.py` | 收件人找不到（改名後）時提示用 ListAgents 找回目前名稱、重送一次 |
+| UserPromptSubmit、PostToolUse `Bash\|Write\|Edit\|MultiEdit\|Agent`、PreCompact `auto`、Stop、SessionEnd | `autopilot.py` | 只在自動駕駛中的 session 作用：commit 邊界超過 context 門檻時提醒換手；有 worker 在跑、帳本沒有空檔紀錄時擋下結束回合（只有這項會攔截，判斷不了就放行）；主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md` |
+
+回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin；暫存區 hook（`scratch-ledger`、`rm-scratch-allow`）在 `workspace`，`implement-gate` 在 implement 所屬的 plugin，transcribe skill 在 `transcribe` plugin。
+
+## 分層 guard
+
+每個 `guards/*.md` 是一條規則，frontmatter 欄位 `tool`、`pattern`（regex）、`action`（`deny`／`ask`）、`evidence`（為什麼有這條，缺了不載入），內文是被攔時給 agent 看的修法。
+
+通用的 git 紅線（`git-add-all`、`git-destructive`）、loop-guard、桌面通知在 `guardrails` plugin。
+`guard.py` 的讀取順序是 `plugin/guards` → `~/.claude/guards` → `<專案>/.claude/guards`，同名檔由後讀的覆寫、命中多條時 deny 優先；
+但 agent-ops 的 `guards/` 放了 `.plugin-only`，只讀自己這幾條，user 層與專案層交給 guardrails 評估，避免同一條規則被兩個 plugin 各跑一次。因此沒裝 guardrails 時，user 層與專案層 guard（含 git 紅線）不會被評估，退路是一起裝 guardrails。內建規則：
+- `herdr-tab-create`（ask）：`herdr tab create`；手動開新 tab 只留給不回報的獨立 session（第 7 個 worker 起由 `mux.py spawn` 自己開新 tab，不經此 guard）
+- `herdr-pane-run-agent`（deny）：`herdr pane run <pane> claude|codex|agy|pi`，改用 `mux.py spawn` 帶模型參數
+- `hc-run-agent`（deny）：`hc run … claude|codex|agy|pi`，改用 `mux.py spawn`（漏帶 model／effort、版面與父子紀錄）
+
+## team
+
+跨 repo 的工作卡與名冊（`skills/team/scripts/team.py`）：session 靠 30 分鐘租約持有卡，`card new／claim／update／release`、`beat`、`roster`、`board`。卡放機器本機的狀態目錄（`$XDG_STATE_HOME/agent-team/`，Windows `%LOCALAPPDATA%\agent-team\`），不進 repo。租約過期後，持有者有 pane 就用 `mux.py alive` 確認不在、沒有 pane 就等最後心跳滿 4 小時，才算空缺；認領用跨平台檔案鎖互斥。`board` 依 repo 分組，空缺或結案滿 14 天、收件匣無未勾項目的卡自動封存。Claude Code 由 `team-context.py`（SessionStart）與 `tower-track.py`（續約、被接手提示）自動配合。
+
+轉交：`route` 依票號 → 功能名 → 路徑 → 關鍵字找出負責的卡，回 `self`／`send`／`wake`／`new`／`none`／`limit`／`untrusted`；`deliver` 寫進對方收件匣，持有者在就回傳 SendMessage 位址（其他 CLI 給 `mux.py send` 指令），卡空缺就自己用 `mux.py spawn` 開新 claude pane、送接手 prompt。防失控上限在狀態目錄的 `limits.json`（同時活著的團隊 pane 3、每日喚醒 8、派工深度 2、同卡 1 小時 1 次），每次 send／wake／排隊記進 `ledger.jsonl`，`board` 最後一行是今日派工額度。不在 herdr／Herdr.app 內時只寫收件匣。
+
+## tower
+
+多 session 塔台：動工前 `takeoff` 登記目標與範圍，看到與他班重疊就提醒使用者，落地前 `land-check` 核對，收工 `release`。登記表在 git common dir 的 `tower/`，同一 repo 的所有 worktree 共用（`skills/tower/scripts/tower.py`）。
+
+Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
+
+## unattended
+
+使用者不在時連續推進工作單元，回來時交報告；「自動駕駛」照 `docs/roadmap.md` 段序推進到喊暫停。專案細節放 `.plugharbor/unattended.md`。裝了 `workspace` 時暫存位置與 worktree 清理照它的 skill。
+
+## project-setup
+
+兩種用途：在新目錄或接手的 repo 依需求與目錄現況補裝專案層設定（限 Claude Code；plugharbor 專案層 plugin、外部純 skill、自寫 `AGENTS.md` 與缺口 skill，四個 CLI 共用）；或設定鏡像，讓 Codex 等工具讀到 `.claude/`（`skills/project-setup/references/dual-tool.md`）。鏡像腳本 `mirror.py` 不覆寫不是自己寫的檔；Codex 的 rules 注入用 `codex-rules.mjs`（需 Node.js）。
+
+## agent-dispatch
+
+把工作交給另一個 agent CLI。路由規則在 `skills/agent-dispatch/references/routing.json`：任務類型 × 難度（top／standard／cheap）查表，得出 CLI＋模型＋思考等級的候選順序，並濾掉 agent-mesh-check 沒通過的 CLI 與額度封鎖中的 CLI。
+
+- **短問答**（`scripts/ask.mjs`）：額度用盡自動改派下一家，輸出超過 16000 字元只回摘要、全文落檔。審查材料裡有單行或過大的 diff 檔會先提醒（`scripts/diff-size.mjs`）。
+- **長任務**：依序用 herdr／Herdr.app 的 pane（一律經 `skills/agent-dispatch/scripts/mux.py`：`env`、`spawn`、`send`、`wait`、`read`、`alive`、`session`、`close`、`attach-hint`，後端自動判斷）、Ghostty 分割（macOS）、背景 worker（`scripts/bg.mjs`，在獨立或指定的 git worktree 執行；`--type` 查表並在額度用盡時改派，`--continue` 續派修正輪，`--agent` 套 Agent 定義）。
+- **跨專案收件**：改走 `agent-ops:team` 的 `route`／`deliver`（舊的 `xdispatch.py` 與 dispatch-registry 已移除）。
+- **claude-api**：設 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD`（印 key 的指令）後，非互動派工可走 API 額度（同一支 claude、API key 計費）；沒設則與以前相同。
+- **其他**：
+  - 改動碰到安全、資料、DB 結構、公開介面，或超過 300 行時，挑不同家族的模型審查。
+  - 額度狀態存在 `~/.local/state/agent-dispatch/state.json`；Windows 存在 `%LOCALAPPDATA%`。
+
+## 測試
+
+```bash
+node --test plugins/agent-ops/skills/agent-dispatch/dispatch.test.mjs plugins/agent-ops/skills/agent-mesh-check/agent-mesh.test.mjs
+for t in plugins/agent-ops/skills/project-setup/scripts/test_*.py; do python3 "$t" || exit 1; done
+"$(command -v python || command -v python3)" -m pytest plugins/agent-ops/hooks/tests -v
+for t in plugins/agent-ops/hooks/tests/*.sh plugins/agent-ops/skills/*/tests/*.sh; do bash "$t" || exit 1; done
+```

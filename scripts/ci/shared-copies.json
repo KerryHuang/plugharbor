@@ -10,7 +10,7 @@
   },
   "groups": [
     [
-      "plugins/toolkit/hooks/run-py.sh",
+      "plugins/agent-ops/hooks/run-py.sh",
       "plugins/workspace/hooks/run-py.sh",
       "plugins/guardrails/hooks/run-py.sh",
       "plugins/session-style/hooks/run-py.sh",
@@ -18,12 +18,12 @@
       "plugins/lifecycle/hooks/run-py.sh"
     ],
     [
-      "plugins/toolkit/hooks/tests/test_manifest.py",
+      "plugins/agent-ops/hooks/tests/test_manifest.py",
       "plugins/guardrails/hooks/tests/test_manifest.py",
       "plugins/governance/hooks/tests/test_manifest.py"
     ],
     [
-      "plugins/toolkit/hooks/tests/test_hooks_windows.py",
+      "plugins/agent-ops/hooks/tests/test_hooks_windows.py",
       "plugins/guardrails/hooks/tests/test_hooks_windows.py",
       "plugins/session-style/hooks/tests/test_hooks_windows.py",
       "plugins/governance/hooks/tests/test_hooks_windows.py",
@@ -31,31 +31,31 @@
       "plugins/lifecycle/hooks/tests/test_hooks_windows.py"
     ],
     [
-      "plugins/toolkit/hooks/tests/test_guard.py",
+      "plugins/agent-ops/hooks/tests/test_guard.py",
       "plugins/guardrails/hooks/tests/test_guard.py"
     ],
     [
-      "plugins/toolkit/pi/guard-core.test.mjs",
+      "plugins/agent-ops/pi/guard-core.test.mjs",
       "plugins/guardrails/pi/guard-core.test.mjs"
     ],
     [
-      "plugins/toolkit/pi/guard-core.mjs",
+      "plugins/agent-ops/pi/guard-core.mjs",
       "plugins/guardrails/pi/guard-core.mjs"
     ],
     [
-      "plugins/toolkit/pi/guard.ts",
+      "plugins/agent-ops/pi/guard.ts",
       "plugins/guardrails/pi/guard.ts"
     ],
     [
-      "plugins/toolkit/hooks/guard.py",
+      "plugins/agent-ops/hooks/guard.py",
       "plugins/guardrails/hooks/guard.py"
     ],
     [
-      "plugins/toolkit/scripts/ensure-deps.py",
+      "plugins/agent-ops/scripts/ensure-deps.py",
       "plugins/lifecycle/scripts/ensure-deps.py",
       "plugins/tickets/scripts/ensure-deps.py",
       "plugins/discovery/scripts/ensure-deps.py",
-      "plugins/browser-docs/scripts/ensure-deps.py",
+      "plugins/browser/scripts/ensure-deps.py",
       "plugins/backend/scripts/ensure-deps.py",
       "plugins/database/scripts/ensure-deps.py",
       "plugins/desktop/scripts/ensure-deps.py",
@@ -66,11 +66,11 @@
       "plugins/graphify/scripts/ensure-deps.py"
     ],
     [
-      "plugins/toolkit/scripts/deps_bootstrap.py",
+      "plugins/agent-ops/scripts/deps_bootstrap.py",
       "plugins/lifecycle/scripts/deps_bootstrap.py",
       "plugins/tickets/scripts/deps_bootstrap.py",
       "plugins/discovery/scripts/deps_bootstrap.py",
-      "plugins/browser-docs/scripts/deps_bootstrap.py",
+      "plugins/browser/scripts/deps_bootstrap.py",
       "plugins/backend/scripts/deps_bootstrap.py",
       "plugins/database/scripts/deps_bootstrap.py",
       "plugins/desktop/scripts/deps_bootstrap.py",
@@ -81,11 +81,11 @@
       "plugins/graphify/scripts/deps_bootstrap.py"
     ],
     [
-      "plugins/toolkit/references/deps-preflight.md",
+      "plugins/agent-ops/references/deps-preflight.md",
       "plugins/lifecycle/references/deps-preflight.md",
       "plugins/tickets/references/deps-preflight.md",
       "plugins/discovery/references/deps-preflight.md",
-      "plugins/browser-docs/references/deps-preflight.md",
+      "plugins/browser/references/deps-preflight.md",
       "plugins/backend/references/deps-preflight.md",
       "plugins/database/references/deps-preflight.md",
       "plugins/desktop/references/deps-preflight.md",
@@ -111,22 +111,21 @@
       "plugins/backend/pi/roles.ts"
     ],
     [
-      "plugins/toolkit/skills/agent-dispatch/scripts/mux.py",
-      "plugins/workspace/skills/unattended/scripts/mux.py",
+      "plugins/agent-ops/skills/agent-dispatch/scripts/mux.py",
       "plugins/lifecycle/scripts/mux.py",
       "plugins/tickets/scripts/mux.py",
       "plugins/discovery/scripts/mux.py",
       "plugins/delivery/scripts/mux.py"
     ],
     [
-      "plugins/toolkit/skills/agent-dispatch/scripts/app_layout.py",
+      "plugins/agent-ops/skills/agent-dispatch/scripts/app_layout.py",
       "plugins/lifecycle/scripts/app_layout.py",
       "plugins/tickets/scripts/app_layout.py",
       "plugins/discovery/scripts/app_layout.py",
       "plugins/delivery/scripts/app_layout.py"
     ],
     [
-      "plugins/toolkit/skills/agent-dispatch/scripts/herdr_layout.py",
+      "plugins/agent-ops/skills/agent-dispatch/scripts/herdr_layout.py",
       "plugins/lifecycle/scripts/herdr_layout.py",
       "plugins/tickets/scripts/herdr_layout.py",
       "plugins/discovery/scripts/herdr_layout.py",
@@ -134,7 +133,7 @@
     ],
     [
       "plugins/lifecycle/references/harness-terms.md",
-      "plugins/browser-docs/references/harness-terms.md",
+      "plugins/browser/references/harness-terms.md",
       "plugins/doc-convert/references/harness-terms.md",
       "plugins/tickets/references/harness-terms.md",
       "plugins/discovery/references/harness-terms.md",
@@ -144,19 +143,19 @@
     ],
     [
       "plugins/delivery/references/annotate-spec.md",
-      "plugins/browser-docs/references/annotate-spec.md"
+      "plugins/browser/references/annotate-spec.md"
     ],
     [
       "plugins/delivery/references/anonymize-before-capture.md",
-      "plugins/browser-docs/references/anonymize-before-capture.md"
+      "plugins/browser/references/anonymize-before-capture.md"
     ],
     [
       "plugins/delivery/scripts/annotate.py",
-      "plugins/browser-docs/scripts/annotate.py"
+      "plugins/browser/scripts/annotate.py"
     ],
     [
       "plugins/delivery/scripts/anonymize-page.js",
-      "plugins/browser-docs/scripts/anonymize-page.js"
+      "plugins/browser/scripts/anonymize-page.js"
     ],
     [
       "plugins/lifecycle/references/config.md",
@@ -284,14 +283,6 @@
     [
       "plugins/tickets/agents/report-writer.md",
       "plugins/discovery/agents/discovery-report-writer.md"
-    ],
-    [
-      "plugins/toolkit/skills/handoff/scripts/self-rotate.sh",
-      "plugins/workspace/skills/unattended/scripts/self-rotate.sh"
-    ],
-    [
-      "plugins/toolkit/skills/agent-dispatch/scripts/worker_ctx.py",
-      "plugins/workspace/skills/unattended/scripts/worker_ctx.py"
     ],
     [
       "plugins/lifecycle/skills/qa-verify/references/environments.md",

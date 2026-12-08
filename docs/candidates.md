@@ -9,7 +9,7 @@
 - **觸發條件**：出現一次 agent 改完檔、沒跑宣告的驗收就回報完成的事故（回饋佇列或使用者當場糾正）。
 - **做法**：
   - 規則：setup 的 home 目錄下 `shared/engineering.md`「目標驅動」的驗收方式改成可偵測的固定行（如 ``驗收：`<指令>` ``），要拿同等字數交換。
-  - pi：toolkit 加 extension，掛 `agent_before_settle`（同 `plugins/toolkit/pi/guard.ts` 的形式）。
+  - pi：agent-ops 加 extension，掛 `agent_before_settle`（同 `plugins/agent-ops/pi/guard.ts` 的形式）。
   - Claude Code：不用 Stop hook 擋（會逼多跑一輪）；改在 UserPromptSubmit 注入提醒，或 Stop 時只用 `systemMessage` 顯示給使用者。
 - **評估日**：2026-11-25；當時佇列＋歸檔 91 筆，相關僅 1 筆（2026-11-11 本地 e2e，已另行處理）。
 
