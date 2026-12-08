@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.51.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- feat(guard)：`hooks/guard.py` 的 `load_guards` 在 `<plugin_root>/guards/.plugin-only` 存在時只讀 plugin 自己的 guards，不讀 `~/.claude/guards` 與專案層，避免同一條 user／專案層 guard 被多個 plugin 的 guard.py 各評估一次。用標記檔而非參數，因 `run-py.sh` 不轉傳參數、pi 的 `guard-core.mjs` 也無傳參管道。本版不建標記檔。
+
 ## [0.50.3] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。

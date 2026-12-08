@@ -5,6 +5,7 @@
   1. `$CLAUDE_PLUGIN_ROOT/guards/*.md`（plugin 內建）
   2. `~/.claude/guards/*.md`（user）
   3. `<專案>/.claude/guards/*.md`（專案）
+`$CLAUDE_PLUGIN_ROOT/guards/.plugin-only` 存在時只讀第 1 層（避免 user／專案層被多個 plugin 重複評估）。
 每個檔一條 guard：
 
     ---
@@ -59,9 +60,10 @@ def load_guards(project_dir: str, plugin_root: str | None = None) -> list[dict]:
     dirs = []
     if plugin_root:
         dirs.append(Path(plugin_root) / "guards")
-    dirs.append(Path.home() / ".claude" / "guards")
-    if project_dir:
-        dirs.append(Path(project_dir) / ".claude" / "guards")
+    if not (plugin_root and (Path(plugin_root) / "guards" / ".plugin-only").exists()):
+        dirs.append(Path.home() / ".claude" / "guards")
+        if project_dir:
+            dirs.append(Path(project_dir) / ".claude" / "guards")
     by_name: dict[str, dict] = {}
     for d in dirs:
         for path in sorted(d.glob("*.md")) if d.is_dir() else []:

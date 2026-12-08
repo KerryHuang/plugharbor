@@ -261,3 +261,32 @@ def test_agy_write_tools_map_to_write_edit(env):
 ])
 def test_agy_normal_passes(env, name, args):
     assert run_agy(env, name, **args) is None
+
+
+# ---- .plugin-only 標記 ----
+
+def _layers(tmp_path, monkeypatch, *, marker):
+    """建 plugin（a）、user（b）、專案（c）三層各一條 guard，回傳 (project, plugin_root)。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("guard_mod", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    home, project, root = tmp_path / "home", tmp_path / "project", tmp_path / "plugin"
+    for d, name in ((root / "guards", "a"), (home / ".claude" / "guards", "b"), (project / ".claude" / "guards", "c")):
+        d.mkdir(parents=True)
+        (d / f"{name}.md").write_text(FAKE_RULE, encoding="utf-8")
+    if marker:
+        (root / "guards" / ".plugin-only").write_text("", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return mod, str(project), str(root)
+
+
+def test_plugin_only_marker_skips_user_and_project(tmp_path, monkeypatch):
+    mod, project, root = _layers(tmp_path, monkeypatch, marker=True)
+    assert {g["name"] for g in mod.load_guards(project, root)} == {"a"}
+
+
+def test_without_marker_reads_three_layers(tmp_path, monkeypatch):
+    mod, project, root = _layers(tmp_path, monkeypatch, marker=False)
+    assert {g["name"] for g in mod.load_guards(project, root)} == {"a", "b", "c"}
