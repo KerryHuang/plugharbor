@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """mirror.py 的測試：python3 test_mirror.py"""
+import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -283,6 +285,172 @@ class TestOutsideProject(MirrorBase):
         os.symlink(str(outside), str(self.root / ".agents" / "skills"))
         self.assertEqual(mirror.mirror(self.root)["skipped"], ["a"])
         self.assertEqual(list(outside.iterdir()), [])
+
+
+class TestAgentsRules(MirrorBase):
+    """原 dual-tool-mirror 的 agents／rules 轉換：同一套「不覆寫別人的檔」規則。"""
+
+    def put(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(text.encode("utf-8"))
+        return p
+
+    def read(self, rel):
+        return (self.root / rel).read_text(encoding="utf-8")
+
+    AGENT = ('---\nname: 審查者\ndescription: 看 "引號" 與 \\ 反斜線\ntools: Read\n---\n\n'
+             '內文 """ 三引號 C:\\x\n\n')
+
+    def test_converts_agent_and_rule(self):
+        self.put(".claude/agents/r.md", self.AGENT)
+        self.put(".claude/rules/sub/p.md", '---\r\npaths:\r\n  - "a/**"\r\n---\r\n內文\r\n')
+        self.put(".claude/rules/plain.md", "# 無 frontmatter\n")
+        r = mirror.mirror_agents_rules(self.root)
+        self.assertEqual(sorted(r["written"]), [".agents/rules/plain.md", ".agents/rules/sub/p.md", ".codex/agents/r.toml"])
+        toml = self.read(".codex/agents/r.toml")
+        self.assertEqual(toml, 'name = "審查者"\ndescription = "看 \\"引號\\" 與 \\\\ 反斜線"\n'
+                               'developer_instructions = """\n內文 \\"\\"\\" 三引號 C:\\\\x"""\n')
+        self.assertNotIn("Read", toml)
+        self.assertEqual(self.read(".agents/rules/sub/p.md"), '---\npaths:\n  - "a/**"\ntrigger: always_on\n---\n內文\n')
+        self.assertEqual(self.read(".agents/rules/plain.md"), "---\ntrigger: always_on\n---\n# 無 frontmatter\n")
+        again = mirror.mirror_agents_rules(self.root)
+        self.assertEqual(again, {"written": [], "removed": [], "skipped": []})
+
+    def test_updates_own_output_when_source_changes(self):
+        src = self.put(".claude/rules/a.md", "v1\n")
+        mirror.mirror_agents_rules(self.root)
+        src.write_text("v2\n", encoding="utf-8")
+        self.assertEqual(mirror.mirror_agents_rules(self.root)["written"], [".agents/rules/a.md"])
+        self.assertIn("v2", self.read(".agents/rules/a.md"))
+
+    def test_never_overwrites_foreign_or_hand_edited_file(self):
+        self.put(".claude/rules/a.md", "src\n")
+        self.put(".agents/rules/a.md", "別人寫的\n")
+        r = mirror.mirror_agents_rules(self.root)
+        self.assertEqual(r["skipped"], [".agents/rules/a.md"])
+        self.assertEqual(self.read(".agents/rules/a.md"), "別人寫的\n")
+        (self.root / ".agents/rules/a.md").unlink()
+        mirror.mirror_agents_rules(self.root)
+        self.put(".agents/rules/a.md", "手改\n")
+        self.put(".claude/rules/a.md", "src v2\n")
+        self.assertEqual(mirror.mirror_agents_rules(self.root)["skipped"], [".agents/rules/a.md"])
+        self.assertEqual(self.read(".agents/rules/a.md"), "手改\n")
+
+    def test_adopts_identical_existing_output_even_with_crlf(self):
+        self.put(".claude/rules/a.md", "x\n")
+        self.put(".agents/rules/a.md", "---\r\ntrigger: always_on\r\n---\r\nx\r\n")
+        self.assertEqual(mirror.mirror_agents_rules(self.root), {"written": [], "removed": [], "skipped": []})
+        self.put(".claude/rules/a.md", "y\n")
+        self.assertEqual(mirror.mirror_agents_rules(self.root)["written"], [".agents/rules/a.md"])
+
+    def test_removes_only_own_unchanged_output(self):
+        self.put(".claude/rules/keep.md", "k\n")
+        gone = self.put(".claude/rules/gone.md", "g\n")
+        edited = self.put(".claude/rules/edited.md", "e\n")
+        agent = self.put(".claude/agents/a.md", self.AGENT)
+        self.put(".codex/agents/mine.toml", "name = 1\n")
+        mirror.mirror_agents_rules(self.root)
+        self.put(".agents/rules/edited.md", "手改\n")
+        for f in (gone, edited, agent):
+            f.unlink()
+        r = mirror.mirror_agents_rules(self.root)
+        self.assertEqual(sorted(r["removed"]), [".agents/rules/gone.md", ".codex/agents/a.toml"])
+        self.assertEqual(r["skipped"], [".agents/rules/edited.md"])
+        self.assertTrue((self.root / ".codex/agents/mine.toml").is_file())
+        self.assertTrue((self.root / ".agents/rules/edited.md").is_file())
+
+    def test_empty_rules_source_does_not_delete(self):
+        src = self.put(".claude/rules/a.md", "a\n")
+        mirror.mirror_agents_rules(self.root)
+        src.unlink()
+        self.assertEqual(mirror.mirror_agents_rules(self.root)["removed"], [])
+        self.assertTrue((self.root / ".agents/rules/a.md").is_file())
+
+    @needs_symlink
+    def test_output_dir_symlinked_outside_is_skipped(self):
+        self.put(".claude/agents/a.md", self.AGENT)
+        outside = self.root.parent / "outside"
+        outside.mkdir()
+        os.symlink(str(outside), str(self.root / ".codex"))
+        self.assertEqual(mirror.mirror_agents_rules(self.root)["skipped"], [".codex/agents/a.toml"])
+        self.assertEqual(list(outside.iterdir()), [])
+
+
+class TestSyncSkills(MirrorBase):
+    """--sync：複製模式的副本要跟得上來源，但仍不覆寫別人的內容。"""
+
+    def copy_mirror(self):
+        with mock.patch("os.symlink", side_effect=OSError):
+            return mirror.mirror(self.root, sync=True)
+
+    def dest(self, name):
+        return self.root / ".agents" / "skills" / name
+
+    def test_updates_own_unchanged_copy_only(self):
+        a, b = self.skill("a", "v1"), self.skill("b", "v1")
+        self.copy_mirror()
+        (a / "SKILL.md").write_text("v2", encoding="utf-8")
+        (b / "SKILL.md").write_text("v2", encoding="utf-8")
+        (self.dest("b") / "SKILL.md").write_text("手改", encoding="utf-8")
+        r = self.copy_mirror()
+        self.assertEqual((r["updated"], r["skipped"]), (["a"], ["b"]))
+        self.assertEqual((self.dest("a") / "SKILL.md").read_text(encoding="utf-8"), "v2")
+        self.assertEqual((self.dest("b") / "SKILL.md").read_text(encoding="utf-8"), "手改")
+
+    def test_adopts_identical_unmarked_copy(self):
+        self.skill("a", "v1")
+        self.dest("a").mkdir(parents=True)
+        (self.dest("a") / "SKILL.md").write_bytes((self.root / ".claude/skills/a/SKILL.md").read_bytes())
+        self.assertEqual(self.copy_mirror()["skipped"], [])
+        self.assertTrue((self.dest("a") / ".mirror-source").is_file())
+
+    def test_removes_own_copy_but_keeps_others(self):
+        self.skill("keep")
+        gone = self.skill("gone")
+        self.copy_mirror()
+        installed = self.dest("installed")  # install-project 的複製模式
+        installed.mkdir()
+        (installed / ".plugharbor-root").write_text("x", encoding="utf-8")
+        shutil.rmtree(gone)
+        self.assertEqual(self.copy_mirror()["removed"], ["gone"])
+        self.assertFalse(self.dest("gone").exists())
+        self.assertTrue((installed / ".plugharbor-root").is_file())
+
+    def test_empty_source_does_not_delete(self):
+        a = self.skill("a")
+        self.copy_mirror()
+        shutil.rmtree(a)
+        self.assertEqual(self.copy_mirror()["removed"], [])
+        self.assertTrue(self.dest("a").is_dir())
+
+
+class TestCliFlags(MirrorBase):
+    def cli(self, *args):
+        return subprocess.run([sys.executable, str(Path(__file__).parent / "mirror.py"), str(self.root), *args],
+                              capture_output=True, text=True, encoding="utf-8")
+
+    def test_agents_rules_only_with_sync(self):
+        (self.root / ".claude" / "rules").mkdir(parents=True)
+        (self.root / ".claude" / "rules" / "a.md").write_text("a\n", encoding="utf-8")
+        self.assertEqual(self.cli().returncode, 0)
+        self.assertFalse((self.root / ".agents" / "rules").exists())
+        self.assertEqual(self.cli("--sync").returncode, 0)
+        self.assertTrue((self.root / ".agents" / "rules" / "a.md").is_file())
+
+    def test_hook_mode_speaks_only_on_change_and_never_fails(self):
+        self.skill("a")
+        first = self.cli("--hook")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        out = json.loads(first.stdout)["hookSpecificOutput"]
+        self.assertEqual(out["hookEventName"], "SessionStart")
+        self.assertIn("a", out["additionalContext"])
+        self.assertEqual(self.cli("--hook").stdout, "")
+        (self.root / ".claude" / "rules").mkdir()
+        (self.root / ".claude" / "rules" / "bad.md").write_bytes(b"\xff\xfe")
+        broken = self.cli("--hook")
+        self.assertEqual((broken.returncode, broken.stdout), (0, ""))
+        self.assertIn("鏡像失敗", broken.stderr)
 
 
 class TestCliEncoding(MirrorBase):

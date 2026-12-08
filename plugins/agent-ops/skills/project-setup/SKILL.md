@@ -1,12 +1,17 @@
 ---
 name: project-setup
-description: 只限 Claude Code：在新目錄或接手的 repo 補裝專案層設定。Use when「幫這個專案裝設定」「專案補裝」「project-setup」。
+description: 補裝專案層設定（限 Claude Code），或讓多工具共用同一份設定。Use when「專案補裝」「設定鏡像」「Codex 看不到 skill」。
 ---
 
 # 專案 AI 設定補裝
 
+兩種用途，先分清楚：
+
+- **補裝**（新目錄或接手的 repo 還沒有設定）：照下面的流程，限 Claude Code。
+- **設定鏡像**（專案已有 `.claude/`，要讓 Codex 等工具讀到、持續同步、整理 AGENTS.md／CLAUDE.md）：讀 `references/dual-tool.md`，任何 CLI 都能做，不走下面的流程。
+
 依「使用者那句需求＋目錄現況」，一次替 Claude Code、Codex、pi、agy 補裝專案層設定。來源依序：plugharbor → 網路純 skill → 自寫；前一層能滿足就不往下找。
-只在使用者叫用時執行；不動 user 層（`~/.claude`、`~/.codex`、`~/.pi`）；不寫專案 hook。細節與指令在 `references/`，腳本在 `scripts/`（`${CLAUDE_PLUGIN_ROOT}/skills/project-setup/scripts/`）。
+只在使用者叫用時執行；不動 user 層（`~/.claude`、`~/.codex`、`~/.pi`）；不寫專案 hook（唯一例外：使用者明確要求持續同步鏡像時，照 `references/dual-tool.md` 掛 SessionStart hook）。細節與指令在 `references/`，腳本在 `scripts/`（`${CLAUDE_PLUGIN_ROOT}/skills/project-setup/scripts/`）。
 
 ## 鐵則
 
@@ -33,3 +38,4 @@ description: 只限 Claude Code：在新目錄或接手的 repo 補裝專案層�
 - `references/flow.md`：各步細節、腳本引數、需求→plugin 對照、四個 CLI 落點、移除方式
 - `references/external-search.md`：skills.sh API、評估與安裝規則
 - `references/report.md`：交付清單格式
+- `references/dual-tool.md`：多工具設定鏡像（持續同步、rules 注入、AGENTS.md／CLAUDE.md）

@@ -1,6 +1,6 @@
 # agent-ops
 
-agent 派工與多 session 協作：6 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
+agent 派工與多 session 協作：7 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended、project-setup）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
 
 ## 安裝
 
@@ -56,6 +56,10 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 
 使用者不在時連續推進工作單元，回來時交報告；「自動駕駛」照 `docs/roadmap.md` 段序推進到喊暫停。專案細節放 `.plugharbor/unattended.md`。裝了 `workspace` 時暫存位置與 worktree 清理照它的 skill。
 
+## project-setup
+
+兩種用途：在新目錄或接手的 repo 依需求與目錄現況補裝專案層設定（限 Claude Code；plugharbor 專案層 plugin、外部純 skill、自寫 `AGENTS.md` 與缺口 skill，四個 CLI 共用）；或設定鏡像，讓 Codex 等工具讀到 `.claude/`（`skills/project-setup/references/dual-tool.md`）。鏡像腳本 `mirror.py` 不覆寫不是自己寫的檔；Codex 的 rules 注入用 `codex-rules.mjs`（需 Node.js）。
+
 ## agent-dispatch
 
 把工作交給另一個 agent CLI。路由規則在 `skills/agent-dispatch/references/routing.json`：任務類型 × 難度（top／standard／cheap）查表，得出 CLI＋模型＋思考等級的候選順序，並濾掉 agent-mesh-check 沒通過的 CLI 與額度封鎖中的 CLI。
@@ -72,6 +76,7 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 
 ```bash
 node --test plugins/agent-ops/skills/agent-dispatch/dispatch.test.mjs plugins/agent-ops/skills/agent-mesh-check/agent-mesh.test.mjs
+for t in plugins/agent-ops/skills/project-setup/scripts/test_*.py; do python3 "$t" || exit 1; done
 "$(command -v python || command -v python3)" -m pytest plugins/agent-ops/hooks/tests -v
 for t in plugins/agent-ops/hooks/tests/*.sh plugins/agent-ops/skills/*/tests/*.sh; do bash "$t" || exit 1; done
 ```

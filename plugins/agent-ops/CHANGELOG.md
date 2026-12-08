@@ -8,6 +8,8 @@
 - **BREAKING**：plugin `toolkit` 改名 `agent-ops`，skill 叫用前綴 `toolkit:` 改為 `agent-ops:`。升級要跑一次 `setup/install.sh`（四個 CLI 卸舊裝新）；`skillOverrides`、`enabledPlugins` 的舊鍵要自己改，步驟見 `setup/README.md`「從舊名升級」。Codex 要重新信任 hook。本檔以下的舊版條目是改名前（toolkit）的紀錄。
 - feat：自 workspace 搬入 `unattended` skill 與 `autopilot.py` hook（5 條註冊、`autopilot.json`、測試）；叫用名改為 `agent-ops:unattended`。
 - refactor：`mux.py`、`self-rotate.sh`、`worker_ctx.py` 原本在 unattended 的副本刪除，改用本 plugin 的 `agent-dispatch/scripts` 與 `handoff/scripts`；`worker-ctx.sh` 測試移到 `agent-dispatch/tests`。`unattended` 叫用 workspace 的 tmp-scratch、worktree 改為可選並寫明退路。
+- **BREAKING**：`project-setup` 從 workspace 搬進來（改叫 `agent-ops:project-setup`），併入原 `dual-tool-mirror`：設定鏡像的說明在 `references/dual-tool.md`，鏡像實作只留 `mirror.py`（不覆寫不是自己寫的檔），新增 `--sync`（agents／rules 轉換、更新與清除自己的副本）與 `--hook`；`codex-rules.mjs` 原樣搬入。
+- **BREAKING**：`sync-codex-mirror.mjs` 移除。已把它複製進 `.claude/scripts/` 的專案，副本不會自己更新：要改掛 `mirror.py --hook` 並刪掉舊腳本，否則舊腳本仍會覆寫與刪除副本。
 
 ## [0.52.0] - 2026-12-09
 

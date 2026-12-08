@@ -91,7 +91,7 @@ Codex 0.166.0 與 agy 都讀專案根的 `.agents/skills/<skill>/SKILL.md`；Cod
 
 ## project-setup 專案層補裝
 
-`workspace:project-setup` 只在 Claude Code 叫用，一次替四個 CLI 補裝專案層設定：
+`agent-ops:project-setup` 的補裝流程只在 Claude Code 叫用，一次替四個 CLI 補裝專案層設定：
 
 | CLI | 落點 | 驗證方式 |
 |---|---|---|

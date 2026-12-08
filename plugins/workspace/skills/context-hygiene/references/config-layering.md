@@ -33,4 +33,4 @@ Claude Code 的 `rules/` 裡**沒有 `paths:` frontmatter 的檔每個 session �
 - 同一條規則只有一份權威文字，其他地方指路，不複製。複製的那份一定會在下次修改時漂移，而讀者不知道哪份是新的。
 - 權威放在「需要它的人都拿得到」的那一層：團隊規則在 plugin、個人習慣在 user、repo 事實在專案。
 - 發現兩處寫法衝突時，不默默挑一邊照做：指出衝突、問清楚，裁決後修掉錯的那一邊。
-- 多工具（如 Claude Code 與 Codex）共用時，來源只有一份、其餘由腳本產生，見 `dual-tool-mirror`。
+- 多工具（如 Claude Code 與 Codex）共用時，來源只有一份、其餘由腳本產生，見 `agent-ops:project-setup` 的設定鏡像（有裝 agent-ops 才有）。

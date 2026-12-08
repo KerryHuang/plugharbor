@@ -59,7 +59,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [guardrails](./plugins/guardrails/README.md) | 0.1.1 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣 |
 | [governance](./plugins/governance/README.md) | 0.1.0 | agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.1.1 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
-| [agent-ops](./plugins/agent-ops/README.md) | 0.53.0 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守，與派工類 hook 及 herdr guard |
+| [agent-ops](./plugins/agent-ops/README.md) | 0.53.0 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard |
 | [transcribe](./plugins/transcribe/README.md) | 0.3.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
 | [research](./plugins/research/README.md) | 0.8.0 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.2 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
@@ -75,7 +75,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | tickets | `qa-sweep` `ticket-create` `ticket-ops` `ticket-reply` `ticket-report` `triage` `feedback-triage` | `report-writer` `silent-failure-hunter` `tickets-scout` |
 | discovery | `interview-prep` `meeting-minutes` `prototype-html` `survey-existing-system` | `discovery-report-writer` `discovery-scout` |
 | delivery | `demo-video` `operation-manual` | `manual-explorer` `manual-reviewer` `manual-writer` |
-| workspace | `commit` `quality-check` `convention-first` `agent-orchestration` `context-hygiene` `worktree` `triage-branch-cleanup` `submodule-relay` `tmp-scratch` `dual-tool-mirror` `cross-platform` `project-setup` `cleanup-audit` | — |
+| workspace | `commit` `quality-check` `convention-first` `agent-orchestration` `context-hygiene` `worktree` `triage-branch-cleanup` `submodule-relay` `tmp-scratch` `cross-platform` `cleanup-audit` | — |
 | backend | `layered-architecture` `cqrs` `data-access` `domain-model` `api-endpoint` `background-job` `unit-testing` | `architect` `developer` `reviewer` `tester` |
 | frontend | `frontend-architecture` `component-logic` `i18n` `runtime-debug` | — |
 | database | `schema-conventions` `migration` `orm-sync` `schema-docs` | — |
@@ -84,7 +84,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | guardrails | — | — |
 | session-style | — | — |
 | governance | `config-doctor` `context-diet` `feedback-review` `retrospective` `tidy-memory` | `claudemd-reviewer` `hook-reviewer` `rule-reviewer` `skill-reviewer` `subagent-reviewer` |
-| agent-ops | `agent-dispatch` `agent-mesh-check` `handoff` `team` `tower` `unattended` | — |
+| agent-ops | `agent-dispatch` `agent-mesh-check` `handoff` `team` `tower` `unattended` `project-setup` | — |
 | transcribe | `transcribe` | — |
 | research | `ai-radar` `plugin-harvest` | — |
 | blog | `blog-capture` `publish-check` `write-post` | — |
