@@ -1,6 +1,6 @@
 ---
 name: ticket-ops
-description: "票務工具層：對 Linear 或 GitHub Issues 做建票（含父子）、改階段、留言、附圖、查詢、blocked-by，依 ticket.tool 設定載入對應做法。其他 skill 需要操作票時叫用，不單獨觸發。觸發：「開票」「改票狀態」「在票上留言」「ticket-ops」。"
+description: "票務工具層：對 Linear／GitHub／Gitea 做建票（含父子）、改階段、留言、附圖、查詢、blocked-by，依 ticket.tool 設定載入對應做法。其他 skill 需要操作票時叫用，不單獨觸發。觸發：「開票」「改票狀態」「在票上留言」「ticket-ops」。"
 argument-hint: "<操作名> [參數…]"
 model: sonnet
 ---

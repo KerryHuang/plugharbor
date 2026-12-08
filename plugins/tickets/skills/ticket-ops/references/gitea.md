@@ -2,11 +2,13 @@
 
 送出標題與內文（建票、留言、改標題或描述、附圖說明）前先照 SKILL.md §2 做外洩檢查（找不到 denylist 時，以 `GET U/api/v1/repos/R` 的 `.private` 判斷，false 就停下）。
 
-用 REST API，以 `curl` 呼叫（不用 `tea` CLI；Windows 10 以上內建 `curl.exe`，PowerShell 要寫 `curl.exe`）。以下 `U` ＝ `ticket.gitea.url`，`R` ＝ `ticket.repo`（`owner/repo`），`T` ＝ 環境變數 `GITEA_TOKEN`（不寫進設定檔，也不印出）。每次呼叫帶：
+用 REST API，以 `curl` 呼叫（不用 `tea` CLI；Windows 10 以上內建 `curl.exe`）。本檔指令是 bash 語法（`$GITEA_TOKEN`、`/dev/null`），Windows 在 Git Bash 執行。以下 `U` ＝ `ticket.gitea.url`，`R` ＝ `ticket.repo`（`owner/repo`），`T` ＝ 環境變數 `GITEA_TOKEN`（不寫進設定檔，也不印出）。每次呼叫帶：
 
 ```bash
-curl -sS -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" "U/api/v1/repos/R/…"
+curl -sS -w "\n%{http_code}" -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" "U/api/v1/repos/R/…"
 ```
+
+**成敗看狀態碼**：不帶 `-f` 時 4xx／5xx 不會讓 curl 失敗，每次都用 `-w "%{http_code}"` 取狀態碼判斷（最後一行即狀態碼），不是 2xx 就依下文降級或回報，不當成功。
 
 先 `curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: token $GITEA_TOKEN" U/api/v1/user`：非 200（含 `GITEA_TOKEN` 沒設）就停下請使用者設好 token，不猜。JSON body 用 `--data-binary @<檔>`（檔由 python 的 `json.dumps` 寫出，避免 shell 跳脫與中文編碼問題）。本檔以 Gitea 28.4 實測。
 
@@ -18,8 +20,8 @@ curl -sS -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/js
 | `set_stage` | 取 `stage` 轉換結果（SKILL.md §2）：`POST /issues/N/labels` `{"labels":["<名稱>"]}` 加 label（名稱即可）；`labels_remove` 的每個 label 先換成 id 再 `DELETE /issues/N/labels/<id>`（用名稱會 404；沒掛的 label 刪除也回錯，忽略）；`close` 為真 `PATCH /issues/N` `{"state":"closed"}`，否則 `{"state":"open"}`（回 201 不是 200，視為成功）。改完 `GET` 讀回確認 |
 | `comment` | `POST /issues/N/comments` `{"body"}`；回 `id`、`html_url` |
 | `attach` | 見「附圖」 |
-| `query` | `GET /issues?state=all&type=issues&labels=<a,b>&q=<關鍵字>&since=<ISO>&before=<ISO>&limit=50&page=<n>`；見「查詢不截斷」 |
-| `get` | `GET /issues/N`；`children` 用 `query labels=parent:#N`（`#` 要編碼成 `%23`；label 不存在時 Gitea 會**忽略篩選、回全部票**，所以先確認 label 存在，不存在回 `[]`，存在也要逐張核對票真的掛該 label）；`parent` 從 label `parent:#<n>` 取 |
+| `query` | `GET /issues?state=all&type=issues&labels=<a,b>&q=<關鍵字>&since=<ISO>&before=<ISO>&limit=50&page=<n>`；見「query 篩選」「查詢不截斷」 |
+| `get` | `GET /issues/N`；`children` 用 `query labels=parent:#N`（`#` 編碼成 `%23`，規則同「query 篩選」）；`parent` 從 label `parent:#<n>` 取 |
 | `link_blocked_by` | 見「blocked-by」 |
 
 回傳欄位對映（`query`、`get`）：
@@ -35,6 +37,12 @@ issue 建立只收 label **id**；`stage:*`、`canceled`、`parent:#<n>`、`prio
 1. `GET /labels?limit=50&page=<n>` 分頁取完（`X-Total-Count`），建 名稱→id 對照。
 2. 缺的 `POST /labels` `{"name","color":"#cccccc"}`（201 回 id）。
 3. 之後用對照表換 id。
+
+## query 篩選
+
+- **label 不存在時 Gitea 會忽略該篩選、回全部票**（實測）。`labels=` 帶的每個 label 先查存在（見「label」），有任一個不存在就直接回 `[]`；存在也要把回來的票逐張核對確實掛有該 label，不符的丟掉。
+- `filter.stage`：open 階段（backlog、todo、in-progress、in-review）→ `state=open`＋`labels=<ticket.states 對照的 stage label>`；`done`、`canceled` → `state=closed`，取回後依有無 `ticket.states.canceled` 對照的 label 後篩（有＝canceled、無＝done）；canceled 的 label 不存在時，canceled 回 `[]`，done 則為全部 closed 票。
+- 其他篩選：`filter.label` → `labels=`；`filter.parent` → `labels=parent:#<n>`；關鍵字 → `q=`；更新時間範圍 → `since`／`before`；建立、完成時間範圍取回後自己過濾（見上）。
 
 ## 查詢不截斷
 
@@ -55,9 +63,9 @@ issue 建立只收 label **id**；`stage:*`、`canceled`、`parent:#<n>`、`prio
 
 ## blocked-by
 
-用原生 issue dependencies：`POST /issues/M/dependencies` body `{"index":<N>,"owner":"<owner>","repo":"<repo>"}`（M 被 N 擋；成功 201）。讀回 `GET /issues/M/dependencies`（M 被誰擋）、`GET /issues/N/blocks`（N 擋誰）；解除用 `DELETE /issues/M/dependencies` 同 body。重複建立回 500 `already exists`，視為已存在。blocker 關閉不通知，要通知就在關閉 blocker 時對被擋票留言。
+用原生 issue dependencies：`POST /issues/<id>/dependencies`（`id` 被 `blocker_id` 擋）body `{"index":<blocker_id>,"owner":"<owner>","repo":"<repo>"}`（成功 201）。讀回 `GET /issues/<id>/dependencies`（被誰擋）、`GET /issues/<blocker_id>/blocks`（擋誰）；解除用 `DELETE /issues/<id>/dependencies` 同 body。重複建立回 500 `already exists`，視為已存在。blocker 關閉不通知，要通知就在關閉 blocker 時對被擋票留言。
 
-降級：repo 設定「Enable Issue Dependencies」關閉時，dependencies 端點回 **404**（實測；權限不足時另有 403 的可能），這時改在被擋票留言 `blocked by #<N>`，回報寫「dependencies 未開啟，已降級為留言」。要開在 repo 設定的 Issues 區，或 `PATCH /repos/R` `{"has_issues":true,"internal_tracker":{"enable_issue_dependencies":true,"enable_time_tracker":true,"allow_only_contributors_to_track_time":true}}`（`has_issues` 不帶設定不生效；internal_tracker 要寫全）。
+降級：dependencies 端點回 **404**（實測）或 403 時，**先 `GET /issues/<id>` 與 `GET /issues/<blocker_id>` 確認兩張票都存在**（票號打錯也是 404，不是未開啟；有一張不存在就回報票號錯誤，不降級）；兩張都在才判定 repo 沒開「Enable Issue Dependencies」（或權限不足），改在被擋票留言 `blocked by #<blocker_id>`，回報寫「dependencies 未開啟，已降級為留言」。要開在 repo 設定的 Issues 區，或 `PATCH /repos/R` `{"has_issues":true,"internal_tracker":{"enable_issue_dependencies":true,"enable_time_tracker":true,"allow_only_contributors_to_track_time":true}}`（`has_issues` 不帶設定不生效；internal_tracker 要寫全）。
 
 ## 附圖
 

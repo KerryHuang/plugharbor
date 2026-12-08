@@ -38,7 +38,7 @@ Gitea 慣例：階段同樣用 `stage:<名稱>` label；Gitea 沒有關閉理由
 |---|---|---|---|
 | 階段 | team 自訂 state（先查 ID） | `stage:*` label＋open／closed | `stage:*` label＋open／closed，canceled 另掛 label |
 | 父子票 | `parentId`，子票進度自動 rollup | 原生 sub-issue（`--parent`）；只有進度摘要，不自動關父票；舊版 gh 退回內文慣例 | 無原生；label `parent:#<n>` ＋內文首行「父票：#<n>」（降級） |
-| blocked-by | 原生 `blockedBy`，blocker 完成時推通知 | 原生 dependencies（`--add-blocked-by`），blocker 關閉無通知 | 原生 dependencies（`POST /issues/M/dependencies`），blocker 關閉無通知；repo 沒開回 404 時降級為留言 |
+| blocked-by | 原生 `blockedBy`，blocker 完成時推通知 | 原生 dependencies（`--add-blocked-by`），blocker 關閉無通知 | 原生 dependencies（`POST /issues/<id>/dependencies`），blocker 關閉無通知；repo 沒開回 404（或 403）且兩張票都存在時降級為留言 |
 | 讀單張票 | `get_issue`；子票另用 `list_issues(parentId)` | `gh issue view --json parent,subIssues` | `GET /issues/N`；子票用 `labels=parent:#N` 查 |
 | 附圖 | 三步簽名上傳 | 無官方 API，圖存 repo、push 後再貼連結 | 原生 issue 附件 API，真上傳、不需 push |
 | priority／estimate／dueDate | 原生欄位 | 無，需要時用 label | dueDate 原生；priority 用 label；無 estimate |

@@ -71,7 +71,8 @@ class StageToNative(unittest.TestCase):
         self.assertTrue(r["close"])
         self.assertEqual(r["labels_add"], ["canceled"])
         self.assertNotIn("reason", r)
-        self.assertEqual(len(r["labels_remove"]), 4)
+        self.assertEqual(sorted(r["labels_remove"]),
+                         ["stage:backlog", "stage:in-progress", "stage:in-review", "stage:todo"])
 
     def test_unknown_stage_lists_valid_values(self):
         with self.assertRaises(ValueError) as cm:
