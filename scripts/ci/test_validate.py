@@ -367,6 +367,31 @@ class ConfigKeyErrors(unittest.TestCase):
     def test_key_outside_key_section_does_not_count(self):
         self.assertEqual(len(self.errs("config.py get not.a.key\n")), 1)
 
+    def test_empty_key_reported(self):
+        for body in ('config.py get ""\n', "`python3 x/config.py get ''`\n", 'config.py" get ""；退出碼 2\n'):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.errs(body)), 1)
+
+    def test_missing_argument_reported(self):
+        for body in ("config.py get\n", "`python3 x/config.py get`\n", "config.py get   # 缺鍵\n",
+                     "config.py get\nticket.tool\n"):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.errs(body)), 1)
+
+    def test_malformed_key_reported(self):
+        for body in ("config.py get .tool\n", "config.py get ticket..tool\n", "config.py get ticket.tool/x\n",
+                     "config.py get $KEY\n", 'config.py get "ticket.tool\n'):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.errs(body)), 1)
+
+    def test_documented_forms_still_pass(self):
+        for body in ("config.py get <key>\n", 'config.py get "<鍵>"\n', 'config.py get "ticket.tool"\n',
+                     "{config.py get ticket.tool；退出碼 2 就省略}\n", "(config.py get ticket.tool)。\n",
+                     "config.py get ticket.tool   # 說明\n", "`config.py get ticket.tool`\n", "跑 config.py get ticket.tool.\n",
+                     "config.py getter\n"):
+            with self.subTest(body=body):
+                self.assertEqual(self.errs(body), [])
+
     def test_unparsable_table_is_an_error(self):
         out = self.errs("沒有用鍵\n", table="# 沒有鍵表\n")
         self.assertEqual(len(out), 1)
