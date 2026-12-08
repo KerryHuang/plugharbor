@@ -187,6 +187,35 @@ class DepsGuard(unittest.TestCase):
         self.decl()
         self.assertEqual(self.errs(), [])
 
+    def test_cli_alias_covered_by_declared_name(self):
+        self.write(f"{self.SKILL}/scripts/x.sh", "command -v google-chrome\ncommand -v chromium\n")
+        self.decl()
+        self.assertEqual(len(self.errs()), 2)
+        self.decl(self.item("chrome", "cli"))
+        self.assertEqual(self.errs(), [])
+
+    def test_ffprobe_needs_its_own_declaration(self):  # check 裡提到名稱不代表真的檢查了
+        self.write(f"{self.SKILL}/scripts/x.py", 'import subprocess\nsubprocess.run(["ffprobe"])\n')
+        for check in ("ffmpeg -version", "python3 -c \"print('ffprobe')\""):
+            self.decl(self.item("ffmpeg", "cli", check=check))
+            errs = self.errs()
+            self.assertEqual(len(errs), 1, errs)
+            self.assertIn("加上 ffprobe", errs[0])
+        self.decl(self.item("ffmpeg", "cli"), self.item("ffprobe", "cli", check="ffprobe -version"))
+        self.assertEqual(self.errs(), [])
+
+    def test_os_builtin_cli_not_flagged(self):
+        self.write(f"{self.SKILL}/scripts/x.py", 'import subprocess\nsubprocess.run(["taskkill"])\nsubprocess.run(["ps"])\n')
+        self.decl()
+        self.assertEqual(self.errs(), [])
+
+    def test_undeclared_ok_is_per_file(self):
+        self.write(f"{self.SKILL}/scripts/x.py", "import soundcard\n")
+        self.decl()
+        self.assertEqual(len(self.errs()), 1)  # 例外只對列名的那個檔
+        with mock.patch.object(validate, "UNDECLARED_OK", {(f"{self.SKILL}/scripts/x.py", "soundcard")}):
+            self.assertEqual(self.errs(), [])
+
     def test_node_imports(self):
         self.write(f"{self.SKILL}/scripts/x.mjs",
                    'import "side-pkg";\nimport y from "@s/pkg/sub";\nimport fs from "node:fs";\nimport z from "./z.mjs";\n')
@@ -276,7 +305,7 @@ class DepsGuard(unittest.TestCase):
 
     def test_stdlib_fallback(self):
         names = validate._stdlib_fallback()
-        for name in ("json", "math", "os"):
+        for name in ("json", "math", "os", "msvcrt", "winreg"):
             self.assertIn(name, names)
         self.assertNotIn("yaml", names)
 

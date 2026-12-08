@@ -9,4 +9,4 @@ text is retained in LICENSE-MIT.
 
 ---
 
-本 plugin 的 `skills/graphify/` 改寫自 Graphify-Labs/graphify（v8 分支）的 skill：直譯器改為 `${GRAPHIFY_PYTHON:-python}`、PowerShell 專屬語法改為 shell 中立寫法。
+本 plugin 的 `skills/graphify/` 改寫自 Graphify-Labs/graphify（v8 分支）的 skill：直譯器改為 `${GRAPHIFY_PYTHON:-python}`、安裝步驟改走 plugharbor 的相依檢查、PowerShell 專屬語法改為 shell 中立寫法。

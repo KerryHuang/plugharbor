@@ -5,7 +5,7 @@
     python3 build-manual-pdf.py <手冊.md> [輸出.pdf] [--brand <品牌文字>]
 
 輸出未指定時，產在手冊同目錄的同名 .pdf。
-需要：python3 有 markdown 與 PyMuPDF 套件（ensure-tools.sh 會檢查）＋ 系統 Chrome。
+需要：markdown 與 PyMuPDF 套件（operation-manual 的相依檢查會補）＋ 系統 Chrome。
 品牌文字：--brand 優先，其次設定 manual-brand，都沒有就不印。
 
 流程：md → HTML（套 manual-print.css）→ Chrome headless 列印 → PDF → 蓋頁碼
@@ -16,6 +16,16 @@ Chrome headless 的 --print-to-pdf 不支援自訂頁尾樣板（要嘛不印頁
 用 PyMuPDF 逐頁蓋章，不是列印時產生的。
 """
 import argparse, io, os, re, sys, html, subprocess
+
+try:
+    import fitz, markdown  # noqa: F401
+except ImportError:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照缺件處理
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+    except Exception:
+        pass
 
 from manual_brand import resolve_brand
 
@@ -29,7 +39,7 @@ def stamp_page_numbers(pdf_path):
     try:
         import fitz  # PyMuPDF：蓋頁碼；延後 import，只產 HTML 時不需要
     except ImportError:
-        sys.exit("缺 PyMuPDF：pip install pymupdf（或跑 ensure-tools.sh）")
+        sys.exit("缺 PyMuPDF：跑 ensure-deps.py operation-manual 補齊")
     doc = fitz.open(pdf_path)
     total = doc.page_count
     for i, page in enumerate(doc, start=1):
@@ -72,7 +82,7 @@ def render_html(src, brand=""):
     try:
         import markdown
     except ImportError:
-        sys.exit("缺 markdown：pip install markdown（或跑 ensure-tools.sh）")
+        sys.exit("缺 markdown：跑 ensure-deps.py operation-manual 補齊")
     src_dir = os.path.dirname(os.path.abspath(src))
     raw = io.open(src, encoding="utf-8").read()
 

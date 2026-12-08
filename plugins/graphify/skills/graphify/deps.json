@@ -1,0 +1,12 @@
+{
+  "deps": [
+    {
+      "name": "graphifyy",
+      "kind": "python",
+      "tier": "auto",
+      "optional": false,
+      "check": "import os, subprocess\ndata = os.environ.get('APPDATA', '') if os.name == 'nt' else os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')\ntools = os.environ.get('UV_TOOL_DIR') or os.path.join(data, 'uv', 'tools')\ntool = os.path.join(tools, 'graphifyy', 'Scripts/python.exe' if os.name == 'nt' else 'bin/python')\nif not any(p and os.path.exists(p) and subprocess.call([p, '-c', 'import graphify']) == 0 for p in (os.environ.get('GRAPHIFY_PYTHON'), tool)):\n    import graphify\n",
+      "install": "graphifyy"
+    }
+  ]
+}

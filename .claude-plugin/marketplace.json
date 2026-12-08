@@ -29,7 +29,7 @@
       "name": "discovery",
       "source": "./plugins/discovery",
       "description": "需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -38,7 +38,7 @@
       "name": "delivery",
       "source": "./plugins/delivery",
       "description": "交付文件——操作手冊（Word／PDF／簡報）與示範影片",
-      "version": "1.6.6",
+      "version": "1.7.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -137,7 +137,7 @@
       "name": "transcribe",
       "source": "./plugins/transcribe",
       "description": "本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -173,7 +173,7 @@
       "name": "doc-convert",
       "source": "./plugins/doc-convert",
       "description": "PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": {
         "name": "KerryHuang"
       }
@@ -182,7 +182,7 @@
       "name": "graphify",
       "source": "./plugins/graphify",
       "description": "把任何資料夾（程式碼、文件、論文、圖片、影音）建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0）",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": {
         "name": "KerryHuang"
       }

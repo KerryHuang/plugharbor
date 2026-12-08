@@ -6,8 +6,8 @@ disable-model-invocation: true
 
 # /graphify
 
-> 這份是 graphify 的改寫版，不是上游原版：直譯器統一為 `${GRAPHIFY_PYTHON:-python}`
-> （環境變數未設就退回 `python`），PowerShell 專屬語法改為 shell 中立寫法。
+> 這份是 graphify 的改寫版，不是上游原版：指令裡的直譯器統一寫成 `${GRAPHIFY_PYTHON:-python}`
+> （執行時照「第一步」換成選定的路徑），PowerShell 專屬語法改為 shell 中立寫法。
 > `graphify claude install` 會覆蓋整個目錄；升級 graphifyy 後若跑過該指令，這些改動會消失，需重新安裝本 plugin。
 
 Turn any folder of files into a navigable knowledge graph with community detection, an honest audit trail, and three outputs: interactive HTML, GraphRAG-ready JSON, and a plain-language GRAPH_REPORT.md.
@@ -56,13 +56,37 @@ Use it for:
 - A research corpus (citation graph + concept graph in one)
 - Your personal /raw folder (drop everything in, let it grow, query it)
 
+## 第一步：相依檢查與選直譯器
+
+先單獨跑一次，挑出能執行的直譯器：
+
+```bash
+for p in python3 python; do "$p" -c "import sys" 2>/dev/null && { echo "$p"; break; }; done
+```
+
+Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才算。印出的就是 `<PY>`：下面相依檢查那行的 `python3` 換成 `<PY>`，之後跑本 plugin 的腳本也都用它。兩個都沒印出就停下回報。
+
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py graphify`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
+缺 `graphifyy` 會自動裝進 plugin venv，不必問。影音相依不在這裡查：偵測到影音檔時照 pipeline.md Step 2.5 跑 `${CLAUDE_PLUGIN_ROOT}/skills/graphify/scripts/video_preflight.py`（那裡的 `<video_preflight>`）。graphifyy 需要 Python 3.10 以上：`<PY>` 太舊會回 exit 1，把訊息轉述給使用者，請對方用 `uv tool install graphifyy` 裝好或把 `GRAPHIFY_PYTHON` 設成已裝的直譯器，再重跑。
+
+接著挑直譯器（`<venv python>` 換成 preflight 印的路徑，沒印就拿掉那一項）：
+
+```bash
+for p in "$GRAPHIFY_PYTHON" "<venv python>" python3 python "$(uv tool dir 2>/dev/null)/graphifyy/bin/python" "$(uv tool dir 2>/dev/null)/graphifyy/Scripts/python.exe"; do
+  [ -n "$p" ] && "$p" -c "import graphify" 2>/dev/null && { echo "$p"; break; }
+done
+```
+
+之後各 reference 裡每個指令的 `${GRAPHIFY_PYTHON:-python}` 一律換成印出的路徑，保留引號（路徑可能含空白；環境變數不會跨指令保留）。沒印出任何路徑就停下回報，不要自己 `pip install`。
+
 ## 分派：被呼叫時讀哪份 reference
 
 依使用者的指令形態，**先讀對應 reference 再執行**（勿憑記憶跑流程）：
 
 | 指令形態 | 讀取 | 內容 |
 |----------|------|------|
-| `/graphify [path]`（含 `--mode deep` / `--directed` / `--no-viz` / `--svg` / `--graphml` / `--neo4j*` / `--obsidian` / `--wiki` / `--mcp`） | [references/pipeline.md](references/pipeline.md) | 完整建圖 Step 1–9：安裝偵測、檔案偵測、影音轉錄、AST＋語意並行萃取（subagent 派發規則）、建圖分群、社群命名、各式輸出、成本紀錄與收尾 |
+| `/graphify [path]`（含 `--mode deep` / `--directed` / `--no-viz` / `--svg` / `--graphml` / `--neo4j*` / `--obsidian` / `--wiki` / `--mcp`） | [references/pipeline.md](references/pipeline.md) | 完整建圖 Step 1–9：直譯器確認、檔案偵測、影音轉錄、AST＋語意並行萃取（subagent 派發規則）、建圖分群、社群命名、各式輸出、成本紀錄與收尾 |
 | `--update` / `--cluster-only` / `--watch` / `graphify hook` / `graphify claude install` | [references/modes.md](references/modes.md) | 增量重萃、重分群、監看模式、git hook、CLAUDE.md 整合、疑難排解 |
 | `query` / `path` / `explain` / `add <url>` | [references/query.md](references/query.md) | BFS/DFS 圖譜查詢、最短路徑、節點解釋、URL 收錄——含結果回寫圖譜的 save-result 收尾 |
 

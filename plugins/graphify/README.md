@@ -9,13 +9,13 @@ claude plugin marketplace add https://github.com/KerryHuang/plugharbor.git
 claude plugin install graphify@plugharbor
 ```
 
-需自行安裝 `graphifyy`（Python 套件，例如 `uv tool install graphifyy`）。
+`graphifyy`（Python 套件，需 Python 3.10 以上）缺件時由 skill 第一步自動裝進 plugin venv；已用 `uv tool install graphifyy` 或 `GRAPHIFY_PYTHON` 指定的直譯器裝好就直接沿用。
 
 ## Skill
 
 | 名稱 | 說明 |
 |------|------|
-| `graphify` | 建圖、`--update` 增量、`query`／`path`／`explain` 查詢。只能手動 `/graphify` 觸發。直譯器用 `${GRAPHIFY_PYTHON:-python}`。 |
+| `graphify` | 建圖、`--update` 增量、`query`／`path`／`explain` 查詢。只能手動 `/graphify` 觸發。直譯器可用 `GRAPHIFY_PYTHON` 指定。 |
 
 lifecycle、tickets、discovery、delivery 的 graphify-integration 參考檔會叫用本 skill 查詢與更新圖譜；沒裝就照該檔「失敗處理」跳過。
 

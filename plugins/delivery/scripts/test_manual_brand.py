@@ -6,6 +6,7 @@
 - manual-reference.docx 的 metadata 與內容不得有作者、公司資訊
 """
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -180,8 +181,14 @@ class ScriptsSanity(unittest.TestCase):
             else:
                 self.assertTrue(sh.stat().st_mode & 0o111, "%s 不可執行" % sh.name)
 
-    def test_ensure_tools_checks_pillow(self):
-        self.assertTrue("PIL:pillow" in (HERE / "ensure-tools.sh").read_text(encoding="utf-8"), "ensure-tools.sh 沒檢查 Pillow")
+    def test_manual_packages_installed_together(self):
+        # venv 看不到系統套件：手冊腳本（含它叫起的 config.py）要的套件必須在同一筆，一起裝
+        deps = json.loads((PLUGIN / "skills" / "operation-manual" / "deps.json").read_text(encoding="utf-8"))["deps"]
+        item = [d for d in deps if d["kind"] == "python"]
+        self.assertEqual(len(item), 1)
+        for mod in ("markdown", "fitz", "PIL", "yaml"):
+            self.assertIn(mod, item[0]["check"])
+        self.assertEqual(sorted(item[0]["install"].split()), ["markdown", "pillow", "pymupdf", "pyyaml"])
 
     def test_annotator_is_bundled(self):
         # lifecycle 要能單獨安裝：文件引用的標註器與換假資料工具必須在本 plugin 內
@@ -208,7 +215,7 @@ class MissingDependencyHint(unittest.TestCase):
             r = self.run_blocked("build-manual-pdf.py", ["markdown"], str(src), "--brand", "")
         self.assertNotEqual(r.returncode, 0)
         self.assertNotIn("Traceback", r.stderr)
-        self.assertIn("pip install markdown", r.stderr)
+        self.assertIn("ensure-deps.py operation-manual", r.stderr)
 
     def test_stamp_without_fitz_gives_hint(self):
         r = self.run_blocked("build-manual-pdf.py", ["fitz"], "--help")
@@ -219,7 +226,7 @@ class MissingDependencyHint(unittest.TestCase):
                 "m.stamp_page_numbers('x.pdf')\n") % (str(HERE), str(HERE / "build-manual-pdf.py"))
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8")
         self.assertNotIn("Traceback", r.stderr)
-        self.assertIn("pip install pymupdf", r.stderr)
+        self.assertIn("ensure-deps.py operation-manual", r.stderr)
 
     def test_overflow_check_without_pillow_exits_2(self):
         with tempfile.TemporaryDirectory() as d:
@@ -228,7 +235,7 @@ class MissingDependencyHint(unittest.TestCase):
             r = self.run_blocked("check-deck-overflow.py", ["PIL"], str(pdf))
         self.assertEqual(r.returncode, 2)
         self.assertNotIn("Traceback", r.stderr)
-        self.assertIn("pip install pillow", r.stdout)
+        self.assertIn("ensure-deps.py operation-manual", r.stdout)
 
     def test_overflow_check_corrupt_pdf_exits_2(self):
         if importlib.util.find_spec("PIL") is None:

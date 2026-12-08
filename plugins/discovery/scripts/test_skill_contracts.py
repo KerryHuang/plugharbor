@@ -23,6 +23,13 @@ class SkillContracts(unittest.TestCase):
     def test_relay_era_module_paths_gone(self):
         self.assertNotIn("§Step 0.5", read("skills/interview-prep/SKILL.md"))
 
+    def test_meeting_in_progress_still_auto_installs_packages(self):
+        # 分級已定：venv 內 Python 套件直接裝；會議中只告知耗時，不另外要求批准
+        flow = read("skills/meeting-minutes/references/recording-flow.md")
+        self.assertNotIn("--check", flow)
+        self.assertNotIn("決定裝不裝", flow)
+        self.assertIn("這段不會錄到", flow)
+
 
 if __name__ == "__main__":
     unittest.main()

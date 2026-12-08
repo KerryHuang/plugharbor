@@ -100,9 +100,8 @@ S4 拒產張數寫備註——不記就看不出趨勢。歷次紀錄與好模�
 
 ### S1 準備
 
-0. **工具就緒檢查**：跑 `${CLAUDE_PLUGIN_ROOT}/scripts/ensure-tools.sh`
-   （檢查並協助安裝 Chrome／node／pandoc／python 的 markdown、PyMuPDF、Pillow；`--check` 只檢查）。
-   **換一台機器第一次用一定要跑**——別台電腦不會預裝，探索到一半才發現缺工具要重來。
+0. **相依檢查**：先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py operation-manual`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+   查 Chrome、npx、pandoc、python 套件與 chrome-devtools MCP；**每次都跑**——探索到一半才發現缺工具要重來。
 1. 確認**功能與模式**：同一支功能有多種模式時（標準版／複合版）一次只做一種，
    模式靠目錄區分，手冊內文不出現另一種模式。
 2. 讀既有規格（位置依專案 `{docs-root}` 結構）建立預期行為供 S6 比對；沒有規格就從前端實作與畫面整理，並在 inventory 註明「無規格」。

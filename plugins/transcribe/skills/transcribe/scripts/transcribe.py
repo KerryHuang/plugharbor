@@ -3,7 +3,7 @@
 
 用法：
   transcribe.py transcribe <audio> --out <md> [--model large-v3-turbo] [--prompt-file <txt>] [--language zh] [--force]
-  transcribe.py doctor
+  transcribe.py download-model [--model large-v3-turbo]
 """
 from __future__ import annotations
 
@@ -180,22 +180,6 @@ def _importable(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
 
 
-def _pkg_version(name: str) -> Optional[str]:
-    from importlib import metadata
-
-    try:
-        return metadata.version(name)
-    except metadata.PackageNotFoundError:
-        return None
-
-
-def _major(version: Optional[str]) -> int:
-    try:
-        return int((version or "0").split(".")[0])
-    except ValueError:
-        return 0
-
-
 SYSTEM_AUDIO_PERMISSION = (
     "系統錄音權限（查不到，只能提醒）：系統設定 → 隱私權與安全性 → 螢幕與系統錄音 → 「僅限系統錄音」，"
     "勾選啟動 Claude Code 的那個 App（終端機或 IDE），不必重開；沒授權時錄到的是全零靜音、不會報錯"
@@ -216,40 +200,41 @@ def check_system_env() -> List[Tuple[str, bool, str]]:
     return [
         (f"macOS {platform.mac_ver()[0]}（需 14.2 以上）", _mac_version() >= (14, 2), "升級 macOS"),
         (f"Python {'.'.join(map(str, sys.version_info[:3]))}（需 3.11 以上）", sys.version_info[:2] >= (3, 11), "改用 Python 3.11 以上的環境"),
-        ("catap", _importable("catap"), "pip install catap"),
+        ("catap", _importable("catap"), "跑相依檢查 ensure-deps.py transcribe 補齊"),
     ]
 
 
-def check_env(record: bool = False) -> List[Tuple[str, bool, str]]:
-    backend = pick_backend(platform.system(), platform.machine())
-    checks = []
-    if record and backend != "mlx":
-        # faster-whisper 轉錄不需要 ffmpeg，但錄音需要
-        hint = "brew install ffmpeg" if platform.system() == "Darwin" else "winget install ffmpeg"
-        checks.append(("ffmpeg（錄音用）", shutil.which("ffmpeg") is not None, hint))
-    if backend == "mlx":
-        checks.append(("ffmpeg", shutil.which("ffmpeg") is not None, "brew install ffmpeg"))
-        module, pkg = "mlx_whisper", "mlx-whisper"
+def _reexec_if_missing() -> None:
+    """套件在 plugin venv（ensure-deps.py 裝的）時改用它重跑；就緒標準就是 deps.json 的 python check。"""
+    root = Path(__file__).resolve().parents[1]
+    try:
+        for dep in json.loads((root / "deps.json").read_text(encoding="utf-8"))["deps"]:
+            if dep["kind"] == "python":
+                exec(dep["check"], {})
+        return
+    except Exception:
+        pass
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+        from deps_bootstrap import reexec_in_venv
+
+        reexec_in_venv(__file__)
+    except Exception:
+        pass  # 照缺件處理：後面的 import 會給出錯誤
+
+
+def cmd_download_model(model: str) -> int:
+    """下載 whisper 模型（大檔，呼叫前要先問使用者）。"""
+    if pick_backend(platform.system(), platform.machine()) == "mlx":
+        from huggingface_hub import snapshot_download
+
+        path = snapshot_download(MLX_MODELS.get(model, model))
     else:
-        module, pkg = "faster_whisper", "faster-whisper"
-    checks.append((pkg, _importable(module), f"pip install {pkg}"))
-    if backend == "faster-whisper":
-        # faster-whisper 1.2.x 呼叫 av.open(metadata_errors=…)，PyAV 17 起已移除（2026-11 實測 19.0.2 失敗、16.1.0 可用）
-        av = _pkg_version("av")
-        checks.append((f"PyAV {av or '未安裝'}", av is not None and _major(av) < 17, 'pip install "av<17"'))
-    checks.append(("opencc", _importable("opencc"), "pip install opencc-python-reimplemented"))
-    return checks
+        from faster_whisper.utils import download_model
 
-
-def cmd_doctor(record: bool = False, source: str = "mic") -> int:
-    ok = True
-    checks = check_env(record) + (check_system_env() if record and source != "mic" else [])
-    for name, ready, hint in checks:
-        print(f"{'OK ' if ready else 'NG '} {name}" + ("" if ready else f"　→ {hint}"))
-        ok = ok and ready
-    if record and source != "mic" and platform.system() == "Darwin":
-        print(f"！ {SYSTEM_AUDIO_PERMISSION}")
-    return 0 if ok else 1
+        path = download_model(model)
+    print(f"模型已下載：{path}")
+    return 0
 
 
 def cmd_transcribe(args, backend_runner: Optional[BackendRunner]) -> int:
@@ -261,7 +246,7 @@ def cmd_transcribe(args, backend_runner: Optional[BackendRunner]) -> int:
     backend = pick_backend(platform.system(), platform.machine())
     # faster-whisper 以 PyAV 自帶解碼，只有 mlx-whisper 需要系統的 ffmpeg
     if backend == "mlx" and shutil.which("ffmpeg") is None:
-        _err("找不到 ffmpeg，無法解碼音檔；先跑 `transcribe.py doctor` 看安裝指令")
+        _err("找不到 ffmpeg，無法解碼音檔；先跑相依檢查 ensure-deps.py transcribe 看安裝指令")
         return 3
     if out.exists() and not args.force:
         _err(f"輸出檔已存在：{out}（要覆寫請加 --force）")
@@ -269,7 +254,7 @@ def cmd_transcribe(args, backend_runner: Optional[BackendRunner]) -> int:
     try:
         conv = _converter()
     except ImportError:
-        _err("缺少 OpenCC，無法轉繁體：pip install opencc-python-reimplemented（或先跑 doctor）")
+        _err("缺少 OpenCC，無法轉繁體：跑相依檢查 ensure-deps.py transcribe 補齊")
         return 3
     prompt = Path(args.prompt_file).read_text(encoding="utf-8").strip() if args.prompt_file else None
     if prompt and len(prompt) > PROMPT_CHAR_LIMIT:
@@ -493,7 +478,9 @@ def _system_ready(system: str) -> Optional[Tuple[int, str]]:
     if system == "Windows":
         return 2, "Windows 的系統聲音擷取尚未驗證，暫不開放；請改用 --source mic"
     if sys.version_info[:2] < (3, 11) or not _importable("catap"):
-        return 3, "系統聲音擷取需要 Python 3.11 以上與 catap；先跑 `doctor --record --source system` 看安裝方式"
+        return 3, "系統聲音擷取需要 Python 3.11 以上與 catap；改用 3.11 以上的 python3 跑相依檢查 ensure-deps.py transcribe"
+    if system == "Darwin" and platform.mac_ver()[0] and _mac_version() < (14, 2):
+        return 3, f"系統聲音擷取需要 macOS 14.2 以上（目前 {platform.mac_ver()[0]}）"
     return None
 
 
@@ -828,7 +815,7 @@ def record_start(out_dir: Path, device: Optional[str], segment_sec: int, source:
         _err(f"這個目錄已有之前的錄音（分段或 {RECORDING}）：{out_dir}\n請換一個新目錄再開錄；分段還沒合併的請用 `record stop`")
         return 2
     if not shutil.which("ffmpeg"):
-        _err("找不到 ffmpeg，請先跑 `doctor --record` 看安裝方式")
+        _err("找不到 ffmpeg，請先跑相依檢查 ensure-deps.py transcribe 看安裝指令")
         return 3
     system = platform.system()
     if source != "mic":
@@ -878,6 +865,8 @@ def record_start(out_dir: Path, device: Optional[str], segment_sec: int, source:
     if vol is not None and vol < SILENCE_DB:
         _err(f"警告：開頭 3 秒幾乎是靜音（max {vol} dB）——裝置可能選錯或沒有麥克風權限，確認後再繼續")
     print(f"錄音中（PID {pid}），分段寫在 {out_dir}；散會後用 `record stop --out \"{out_dir}\"` 結束")
+    if source != "mic" and system == "Darwin":
+        print(f"！ {SYSTEM_AUDIO_PERMISSION}")
     return 0
 
 
@@ -982,9 +971,8 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--prompt-file")
     tr.add_argument("--language", default="zh")
     tr.add_argument("--force", action="store_true")
-    doc = sub.add_parser("doctor", help="檢查 ffmpeg／轉錄套件／OpenCC 是否就緒")
-    doc.add_argument("--record", action="store_true", help="一併檢查錄音需要的 ffmpeg")
-    doc.add_argument("--source", choices=["mic", "system", "both"], default="mic", help="搭配 --record：一併檢查系統聲音擷取")
+    dm = sub.add_parser("download-model", help="下載 whisper 模型（大檔）")
+    dm.add_argument("--model", default=DEFAULT_MODEL)
     rec = sub.add_parser("record", help="背景錄音（麥克風／系統聲音）")
     rsub = rec.add_subparsers(dest="action", required=True)
     rsub.add_parser("devices", help="列出音訊輸入裝置")
@@ -1023,8 +1011,9 @@ def main(argv: List[str], backend_runner: Optional[BackendRunner] = None) -> int
         return cmd_record(args)
     if args.cmd == "live":
         return cmd_live(args, backend_runner)
-    return cmd_doctor(args.record, args.source)
+    return cmd_download_model(args.model)
 
 
 if __name__ == "__main__":
+    _reexec_if_missing()
     sys.exit(main(sys.argv[1:]))

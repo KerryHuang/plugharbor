@@ -34,7 +34,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
    **專案層**：在常用專案各跑一次 `bash ~/plugharbor/setup/install-project.sh <專案根> lifecycle backend …`（預設只自己用，`--shared` 寫進專案設定與團隊共用）。
 3. **其他 marketplace**（Claude Code 登入後）：`claude plugin install superpowers@claude-plugins-official`；其餘依需要。
 4. **通用 MCP**（金鑰與登入各自處理，不入版控）：例如 `claude mcp add --scope user chrome-devtools -- npx -y chrome-devtools-mcp@latest`。
-5. **終端工具**（macOS，選用）：`brew install herdr`（有裝 herdr，install.sh 會連結側欄 plugin）；用 graphify skill 才需要 `uv tool install graphifyy`。
+5. **終端工具**（macOS，選用）：`brew install herdr`（有裝 herdr，install.sh 會連結側欄 plugin）。
 6. **herdr 設定**：`setup/herdr/config.toml` 不會自動覆蓋，對照後手動改 `~/.config/herdr/config.toml`（`new_cwd` 等各機器不同）。有用 pi 的話，把 `setup/herdr/pi/herdr-tree.ts` 加進 `~/.pi/agent/settings.json` 的 `extensions`。
 7. **pi 的 user 層規則**（有用 pi 才需要）：adapter 只產生 `APPEND_SYSTEM.md`，`~/.claude/rules` 要靠外部的 pi-code 套件（其 `claude-rules.ts`）載入。依該套件文件，把 pi-code 加進 `~/.pi/agent/settings.json` 的 `packages`，否則 pi 讀不到 rules。
 8. **Codex**：第一次跑完 install 後，在 Codex 執行 `/hooks` 信任新註冊的 hook，否則不會執行。
@@ -48,8 +48,8 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 |------|------|------|
 | [lifecycle](./plugins/lifecycle/README.md) | 5.0.0 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
 | [tickets](./plugins/tickets/README.md) | 1.8.0 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
-| [discovery](./plugins/discovery/README.md) | 2.0.0 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
-| [delivery](./plugins/delivery/README.md) | 1.6.6 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
+| [discovery](./plugins/discovery/README.md) | 2.1.0 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
+| [delivery](./plugins/delivery/README.md) | 1.7.0 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
 | [workspace](./plugins/workspace/README.md) | 2.8.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、context 治理、品質檢查、跨平台、無人值守 |
 | [backend](./plugins/backend/README.md) | 1.2.0 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
 | [frontend](./plugins/frontend/README.md) | 1.1.0 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
@@ -60,12 +60,12 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [governance](./plugins/governance/README.md) | 0.1.0 | agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.1.0 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
 | [toolkit](./plugins/toolkit/README.md) | 0.51.2 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接，與派工類 hook 及 herdr guard |
-| [transcribe](./plugins/transcribe/README.md) | 0.1.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
+| [transcribe](./plugins/transcribe/README.md) | 0.2.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
 | [research](./plugins/research/README.md) | 0.8.0 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.1 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
 | [browser-docs](./plugins/browser-docs/README.md) | 0.6.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
-| [doc-convert](./plugins/doc-convert/README.md) | 0.1.0 | PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查 |
-| [graphify](./plugins/graphify/README.md) | 0.1.0 | 把任何資料夾建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0） |
+| [doc-convert](./plugins/doc-convert/README.md) | 0.2.0 | PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查 |
+| [graphify](./plugins/graphify/README.md) | 0.2.0 | 把任何資料夾建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0） |
 
 ### skills 與 agents
 

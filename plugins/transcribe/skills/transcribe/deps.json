@@ -1,0 +1,76 @@
+{
+  "deps": [
+    {
+      "name": "轉錄套件",
+      "kind": "python",
+      "tier": "auto",
+      "optional": false,
+      "check": "import platform, sys\nimport opencc, huggingface_hub\nif platform.system() == 'Darwin' and platform.machine() == 'arm64':\n    import mlx_whisper\nelse:\n    import av, ctranslate2, faster_whisper\n    assert int(av.__version__.split('.')[0]) < 17\nif platform.system() == 'Darwin' and sys.version_info >= (3, 11):\n    import catap\n",
+      "install": "\"mlx-whisper; sys_platform == 'darwin' and platform_machine == 'arm64'\" \"faster-whisper; sys_platform != 'darwin' or platform_machine != 'arm64'\" \"av<17; sys_platform != 'darwin' or platform_machine != 'arm64'\" opencc-python-reimplemented huggingface_hub \"catap; sys_platform == 'darwin' and python_version >= '3.11'\""
+    },
+    {
+      "name": "ffmpeg",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "python3 -c \"import platform, shutil, sys; sys.exit(0 if shutil.which('ffmpeg') or not (platform.system() == 'Darwin' and platform.machine() == 'arm64') else 1)\"",
+      "install": {
+        "darwin": "brew install ffmpeg",
+        "win32": "winget install ffmpeg",
+        "linux": "https://ffmpeg.org/download.html"
+      }
+    },
+    {
+      "name": "ffmpeg（錄音）",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "ffmpeg -version",
+      "install": {
+        "darwin": "brew install ffmpeg",
+        "win32": "winget install ffmpeg",
+        "linux": "https://ffmpeg.org/download.html"
+      },
+      "fallback": "只轉現成音檔不需要，直接繼續；要錄音就問使用者是否照 install 安裝，不裝就不錄音。"
+    },
+    {
+      "name": "ffprobe",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "ffprobe -version",
+      "install": {
+        "darwin": "brew install ffmpeg",
+        "win32": "winget install ffmpeg",
+        "linux": "https://ffmpeg.org/download.html"
+      },
+      "fallback": "只轉現成音檔不需要，直接繼續；錄音停錄合併要用它（隨 ffmpeg 安裝），缺了就問使用者是否照 install 安裝，不裝就不錄音。"
+    },
+    {
+      "name": "whisper 模型 large-v3-turbo",
+      "kind": "model",
+      "tier": "ask",
+      "optional": false,
+      "check": "python3 -c \"import os, sys, platform, pathlib; root = pathlib.Path(os.environ.get('HF_HUB_CACHE') or os.path.join(os.environ.get('HF_HOME') or os.path.expanduser('~/.cache/huggingface'), 'hub')); mlx = platform.system() == 'Darwin' and platform.machine() == 'arm64'; pat = 'models--mlx-community--whisper-large-v3-turbo/snapshots/*/weights*' if mlx else 'models--*--faster-whisper-large-v3-turbo/snapshots/*/model.bin'; sys.exit(0 if any(root.glob(pat)) else 1)\"",
+      "install": "transcribe.py download-model（完整指令見 transcribe 的 SKILL.md；下載約 1.6 GB）"
+    },
+    {
+      "name": "BlackHole 2ch",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "python3 -c \"import os, sys, platform; sys.exit(0 if platform.system() != 'Darwin' or os.path.exists('/Library/Audio/Plug-Ins/HAL/BlackHole2ch.driver') else 1)\"",
+      "install": "brew install --cask blackhole-2ch",
+      "fallback": "只有開語音顧問「小小」才需要，其他情況直接繼續；要開小小而不裝，就不開，會議照常只錄音。"
+    },
+    {
+      "name": "claude",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "claude --version",
+      "install": "https://code.claude.com/docs/en/setup",
+      "fallback": "只有開語音顧問「小小」才需要，其他情況直接繼續；缺它就不開小小。"
+    }
+  ]
+}

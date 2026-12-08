@@ -9,11 +9,22 @@
 說明框會被擠出投影片、壓到頁尾。md 原稿看不出版面，
 只有產出 PDF 才看得到。腳本標出的頁仍要開圖確認。
 """
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+try:
+    import fitz, PIL  # noqa: F401
+except ImportError:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照缺件處理
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+    except Exception:
+        pass
 
 # Windows 預設 cp950：印中文會亂碼、印 emoji 直接炸 UnicodeEncodeError。
 # 腳本自己處理 UTF-8，不靠呼叫端設 PYTHONUTF8。
@@ -64,7 +75,7 @@ def main() -> int:
     try:
         import PIL  # noqa: F401
     except ImportError:
-        print("缺 Pillow：pip install pillow")
+        print("缺 Pillow：跑 ensure-deps.py operation-manual 補齊")
         return 2
     if not pdf.is_file():
         print(f"找不到簡報 PDF：{pdf}")
@@ -76,7 +87,7 @@ def main() -> int:
             print(f"簡報 PDF 轉檔失敗：{type(e).__name__}")
             return 2
         if pages is None:
-            print("⚠ 無法檢查簡報溢出：需要 PyMuPDF（pip install pymupdf）或 pdftoppm（poppler）")
+            print("⚠ 無法檢查簡報溢出：需要 PyMuPDF（跑 ensure-deps.py operation-manual 補齊）或 pdftoppm（poppler）")
             return 2
         flagged = [i for i, png in enumerate(pages, 1)
                    if ink_pixels_in_footer_band(png) > MIN_INK_PIXELS]

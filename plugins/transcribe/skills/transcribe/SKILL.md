@@ -10,13 +10,22 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 
 ## 執行
 
-1. **先檢查環境**：`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py doctor`
-   - exit 0：繼續。
-   - exit 1：把輸出中標 `NG` 的項目和安裝指令轉述給使用者，**問過才裝**，不自行安裝。
+1. **選直譯器與相依檢查**（轉錄、錄音、小小都要先做這步）。先單獨跑一次：
+
+   ```bash
+   for p in python3 python; do "$p" -c "import sys" 2>/dev/null && { echo "$p"; break; }; done
+   ```
+
+   Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才算。印出的就是 `<PY>`：下面相依檢查那行的 `python3` 換成 `<PY>`，之後跑本 plugin 的腳本也都用它。兩個都沒印出就停下回報。文中簡寫的 `transcribe.py …` 指 `"<PY>" "${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py" …`（代入路徑時保留引號）。
+
+   接著做相依檢查：先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py transcribe`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+   - Python 套件缺件會自動裝進 plugin venv，不必問；ffmpeg、BlackHole、whisper 模型這類系統工具與大檔**問過才裝**，不自行安裝。
+   - whisper 模型缺件且使用者同意下載（約 1.6 GB）：`"<PY>" "${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py" download-model`。改用其他 `--model` 時同樣先問，那個模型相依檢查查不到。
+   - 只缺選配項（exit 12）時照各項 fallback 判斷：這次用不到的直接繼續。
 2. **轉錄**：
 
    ```bash
-   "$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
+   "<PY>" "${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py" transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
    ```
 
    - 輸出檔預設放在音檔旁、同名 `.md`；已存在時腳本會拒絕，要覆寫先問使用者再加 `--force`。
@@ -27,7 +36,7 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 ## 錄音（麥克風）
 
 1. **開錄前先問使用者是否已告知在場的人要錄音**。麥克風會收到現場所有人的聲音，沒確認就不開錄。
-2. 環境：`doctor --record`（錄音需要 ffmpeg，Windows 也要）。Windows 要指定 `--device`，先用 `record devices` 列出名稱讓使用者選；Mac 不帶就用系統預設輸入。
+2. 環境：相依檢查的「ffmpeg（錄音）」「ffprobe」要都是 `ok`（Windows 也要）。Windows 要指定 `--device`，先用 `record devices` 列出名稱讓使用者選；Mac 不帶就用系統預設輸入。
 3. 開錄：`transcribe.py record start --out "<目錄>" [--device <名稱>] [--segment-sec 300]`。指令會在背景啟動 ffmpeg 後立刻返回，每段寫一個 `seg-NNN.wav`。
    - 出現「幾乎是靜音」警告時，轉述給使用者確認裝置與麥克風權限，不要默默繼續。
    - exit 2＝這個目錄已在錄；exit 3＝沒啟動成功（附 ffmpeg log 尾段）。
@@ -37,10 +46,10 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 
 ## 線上會議（對方聲音＋邊錄邊轉）
 
-目前只支援 Mac（macOS 14.2 以上、Python 3.11 以上、`pip install catap`）。Windows 尚未驗證，腳本會直接拒絕，請改用麥克風模式。
+目前只支援 Mac（macOS 14.2 以上、`<PY>` 3.11 以上；`catap` 由相依檢查裝）。Windows 尚未驗證，腳本會直接拒絕，請改用麥克風模式。
 
 1. **開錄前先問使用者是否已告知所有與會者（含線上的對方）要錄音**，沒確認就不開錄。建議戴耳機：不戴的話喇叭聲會再被麥克風收一次，逐字稿可能出現重複句（已知限制）。
-2. 環境：`doctor --record --source system`。它會印出系統錄音授權的步驟（查不到權限，只能提醒），轉述給使用者。
+2. 開錄前把系統錄音授權步驟轉述給使用者（查不到權限，只能提醒）：系統設定 → 隱私權與安全性 → 螢幕與系統錄音 → 「僅限系統錄音」，勾選啟動 Claude Code 的那個 App（終端機或 IDE），不必重開；沒授權時錄到的是全零靜音、不會報錯。
 3. 開錄：`record start --out "<目錄>" --source both`（只錄對方用 `system`）。開錄時沒有靜音警告，因為還沒人講話是正常的。
 4. 邊錄邊轉：`live start --out "<目錄>" [--prompt-file "<術語檔>"] [--language zh]`。每段錄完才轉，逐字稿追加到 `<目錄>/transcript.md`，每段結束寫一行 `<!-- seg-NNN done -->`，全部轉完寫 `<!-- live finished -->`。
 5. 開錄後 1 到 2 分鐘跑 `record status --out "<目錄>"`：
@@ -55,7 +64,7 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 在線上會議錄音（`--source both`）上加一個只在被點名時開口的顧問：有人說「嘿，小小，……」，它把最近 5 分鐘逐字稿和問題交給 `claude -p`，再用 `say` 把兩三句口語回答送進會議。運作方式要先跟使用者講明：**小小不加入會議**，它借使用者的麥克風說話。腳本是 `${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/advisor.py`（以下簡寫 `advisor.py`，用跑 `record` 的同一個直譯器執行），只支援 Mac。
 
 1. **一次性設定**（`advisor.py doctor` 缺什麼會印步驟）：
-   - 安裝 BlackHole 2ch（`brew install --cask blackhole-2ch`，裝完 `sudo killall coreaudiod` 重啟音訊服務，不必重開機）。
+   - 安裝 BlackHole 2ch（相依檢查缺它時問過才裝：`brew install --cask blackhole-2ch`，裝完 `sudo killall coreaudiod` 重啟音訊服務，不必重開機）。
    - 在「音訊MIDI設定」建立聚合裝置「小小麥克風」：先勾實體麥克風、再勾 BlackHole 2ch，時脈來源選實體麥克風。
    - 會議軟體的**麥克風**改選「小小麥克風」，喇叭維持原本的輸出。
    - 系統設定下載中文聲音「Meijia」。
@@ -76,7 +85,7 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 |---|---|
 | 0 | 成功 |
 | 2 | 參數問題（找不到音檔、輸出已存在） |
-| 3 | 環境缺件（ffmpeg、OpenCC） |
+| 3 | 環境缺件（ffmpeg、OpenCC、系統聲音擷取條件） |
 | 4 | 未偵測到語音（不產生檔案） |
 
 ## 不做

@@ -1,0 +1,29 @@
+{
+  "deps": [
+    {
+      "name": "PDF 轉檔套件",
+      "kind": "python",
+      "tier": "auto",
+      "optional": false,
+      "check": "import sys\nimport fitz, docx, openpyxl, PIL, numpy\nif sys.platform == 'win32':\n    import win32com\n",
+      "install": {
+        "darwin": "pymupdf python-docx openpyxl pillow numpy",
+        "win32": "pymupdf python-docx openpyxl pillow numpy pywin32",
+        "linux": "pymupdf python-docx openpyxl pillow numpy"
+      }
+    },
+    {
+      "name": "soffice",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "python3 -c \"import os, shutil, sys\nok = shutil.which('soffice') or shutil.which('libreoffice') or os.path.exists('/Applications/LibreOffice.app/Contents/MacOS/soffice')\nif not ok and sys.platform == 'win32':\n    import winreg\n    try:\n        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, 'Word.Application'))\n        ok = True\n    except OSError:\n        pass\nsys.exit(0 if ok else 1)\"",
+      "install": {
+        "darwin": "brew install --cask libreoffice",
+        "win32": "winget install TheDocumentFoundation.LibreOffice",
+        "linux": "sudo apt install libreoffice-writer"
+      },
+      "fallback": "只有 Word 輸出的回轉驗證需要（Windows 有 Microsoft Word 就算就緒；轉 Excel 不需要）。不裝時 verify 加 --allow-degraded 只驗文字軸，明告版面與視覺驗證未執行。"
+    }
+  ]
+}

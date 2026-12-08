@@ -14,6 +14,11 @@ claude plugin marketplace add https://github.com/KerryHuang/plugharbor.git
 cd <專案> && claude plugin install delivery@plugharbor --scope local
 ```
 
+## 相依
+
+兩個 skill 第一步都跑 `scripts/ensure-deps.py <skill>`（處置見 `references/deps-preflight.md`）：Python 套件自動裝進 plugin venv，
+Chrome、node、pandoc、ffmpeg、uv 等系統工具問過才裝。demo-video 的 `playwright-core` 另由 `prepare-workdir.sh` 裝在影片工作目錄。
+
 ## 設定
 
 專案根 `.plugharbor/lifecycle.yml`，鍵與預設值見 `references/config.md`（手冊封面品牌用 `manual-brand`）。

@@ -24,6 +24,18 @@ import sys
 import tempfile
 from pathlib import Path
 
+try:
+    import docx, fitz, numpy, openpyxl, PIL  # noqa: F401
+    if sys.platform == "win32":
+        import win32com  # noqa: F401
+except ImportError:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照缺件處理
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+    except Exception:
+        pass
+
 import fitz
 import numpy as np
 

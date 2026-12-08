@@ -9,11 +9,23 @@
 
 輸出座標單位一律 pt（1pt = 1/72 inch；mm = pt * 25.4 / 72）。
 """
+from __future__ import annotations
+
 import argparse
 import base64
 import json
 import sys
 from pathlib import Path
+
+try:
+    import fitz  # noqa: F401
+except ImportError:  # 相依可能裝在 plugin venv：改用它重跑；失敗就照缺件處理
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+    except Exception:
+        pass
 
 import fitz  # PyMuPDF
 

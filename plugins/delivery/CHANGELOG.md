@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.7.0] - 2026-12-08
+
+起因：skill 相依檢查第 3 批（spec 2026-12-04-skill-deps-preflight-design）
+- feat：`operation-manual`、`demo-video` 接上相依檢查（`deps.json`、`scripts/ensure-deps.py`）。Python 套件自動裝進 plugin venv，不再裝進系統或使用者的 Python；Chrome、node、pandoc、ffmpeg、uv 一律問過才裝（舊腳本會直接 `brew install`）。
+- feat：移除兩支 `ensure-tools.sh`；demo-video 的工作目錄套件與 gitignore 提示改為 `prepare-workdir.sh`。
+- fix：`build-manual-pdf.py`、`check-deck-overflow.py` 缺套件時改用 plugin venv 重跑，缺件提示不再建議 `pip install`。
+
 ## [1.6.6] - 2026-12-08
 
 起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
