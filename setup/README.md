@@ -67,6 +67,12 @@ install.sh 不替你搬 plugin 名寫在設定檔鍵裡的偏好，自己加過�
 另外：Codex 要重新跑 `/hooks` 信任；開著的舊 session 要 `/reload-plugins`（pi 用 `/reload`）或重開。
 專案的 `.plugharbor/toolkit.yml`（governance 的 retrospective 設定）檔名不變，不用改。
 
+同一版另有 skill 搬家，`skillOverrides` 的鍵要照新位置改：
+
+- `unattended`（含自動駕駛 hook）、`project-setup` 從 workspace 搬到 agent-ops；只裝 workspace 的機器不再有無人值守。
+- `context-hygiene` 從 workspace 搬到 governance。
+- `agent-orchestration` 移除；`dual-tool-mirror` 併入 `project-setup`。專案 `.claude/scripts/` 有舊鏡像腳本 `sync-codex-mirror.mjs` 的，照 agent-ops 的 `skills/project-setup/references/dual-tool.md`「持續同步」換掉。
+
 ## 公司只裝通用層
 
 公司環境（不帶個人習慣）只裝這幾個。直接 `claude plugin install <p>@plugharbor` 最乾淨；用 `PLUGHARBOR_PLUGINS` 跑 install.sh 也行，但 install.sh 仍會合併作者的 settings 範本（statusLine、autoCompactWindow、`herdr-parent-tag` hook、skillOverrides 等），不想要就別用：
