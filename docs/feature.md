@@ -1,10 +1,10 @@
 # 功能清單
 
-總計：完成 43／共 64（另有 3 項決定不做）；進行中 1、已規劃 9、構想 11；待確認 0 項。更新於 2026-12-08。
+總計：完成 44／共 66（另有 3 項決定不做）；進行中 1、已規劃 10、構想 11；待確認 0 項。更新於 2026-12-08。
 
 ## workspace：unattended（自動駕駛） #8
 
-完成 6／共 8。
+完成 6／共 9。
 
 - [x] 空檔判準：長工作丟背景時依序挑計畫文件、無共用檔的另一個 worktree、同批檔案照順序，帳本記「空檔：」；實作只跑相關測試，完整套件只在閘門跑一次（workspace 1.11.0；只做過 `claude -p` 情境測試，未在真實自動駕駛驗證） #9
 - [x] 自動排線：lifecycle `--open` 的可開工分「主線」（第一個未完成段）與「可平行」（往後幾段內有 spec、沒被 ⛔ 擋的段），並抓出列序與 ⛔ 矛盾；roadmap 列序只是偏好、硬依賴寫 ⛔；autopilot 每段收尾與丟長工作時重排「主線＋最多 1 條平行線」（平行線過共用檔判準），把排線表寫進累積報告並推播後直接開工（起因：產品化 session 使用者問了 13 次「還有什麼可以先做」，工具只給第一段；使用者 2026-11-14 裁決三題；lifecycle 2.5.0、workspace 1.13.0） #10
@@ -14,6 +14,7 @@
 - [x] 速度規則：設計夠細就不另寫計畫、整段一次審查一次 CI、審查不跑測試、修正交回原實作者；空檔來源擴大到待辦檔與 roadmap 近期段的前置；兩條交付線加工具線；即時修正（插單）規則取代「刻意沒做」；授權 repo 清單取代「其他 repo 一律不動」，工具 repo 發版與採用分開；CI 證據沿用條件；試行三段量測（起因：某專案一段約 2200 行後端工作在自動駕駛下花約 5 小時；workspace 1.19.0、lifecycle 4.2.1） #58
 - [ ] 💡 已合併的主控裁決事後被使用者推翻時的重做方式（當插入單元馬上做，或寫回 roadmap 排隊）；等事故再補 #14
 - [ ] 💡 暫停後逐題問完待決，是否自動恢復自動駕駛（目前只認「繼續自動駕駛」）；等事故再補 #15
+- [ ] 💡 context 門檻在段中途觸發、卻換不了 session（hc 後端沒裝 toolkit）時不停下等人，照 `backend: none` 繼續並在帳本記「略過」；目前無事故 #77
 
 ## toolkit：agent-dispatch #16
 
@@ -23,7 +24,7 @@
 - [x] 每個 session 自己換新：壓縮後 hook 提示「任務未完、停在沒有背景工作的點才換，完成就不換」；在 herdr 內使用者在場先問一次，同意或無人值守就照 handoff 寫交接檔後自己 `/clear`、`/reload-plugins`、接回；不在 herdr 內建議打 `/handoff`（使用者 2026-11-14 裁決；toolkit 0.23.0） #18
 - [x] 版本落後提醒：壓縮後 compact-context hook 比對本 session 載入的 toolkit 版本與已安裝版本，落後就提醒告一段落時換新 session（起因：產品化 session 開 9 天一直跑 toolkit 0.13.0，漏了 8 版修正；使用者 2026-11-14 裁決，取代原「壓縮後重新叫用 skill」——Claude Code 壓縮後已自動附上用過的 skill） #19
 - [x] 自動駕駛每段收尾自動換新 session：在 herdr 內背景啟動 `self-rotate.sh`，等自己閒置後 `/clear`、`/reload-plugins`、送「繼續自動駕駛」照帳本接回；有 subagent／背景工作／平行線在跑就這次不換（使用者 2026-11-14 裁決自己換、每段都換；workspace 1.15.0） #20
-- [x] 自動駕駛 context 超過 200K 也在下一個 commit 邊界換新 session，主控用 `worker_ctx.py` 自己讀 usage（使用者 2026-11-26 裁決 200K 起步、驗過再降；workspace 2.2.0） #75
+- [x] 自動駕駛 context 超過 200K 也在下一個 commit 邊界換新 session，主控用 `worker_ctx.py` 自己讀 usage（使用者 2026-11-26 裁決 200K 起步、驗過再降；workspace 2.2.0） #91
 - [x] 工具故障不靜默降級：`route.mjs reviewer` 回 `crossFamily: false` 才算湊不到別家；腳本報錯或輸出不是 JSON 算工具故障，用正確路徑重試一次，仍失敗就繼續跑、報告標紅並推播（使用者 2026-11-14 裁決；toolkit 0.22.0、workspace 1.12.0） #21
 - [x] 無人值守 worker 不卡在提問：無人值守派出的 worker 帶「沒人在場」標記（環境變數，傳不進 herdr pane 就改標記檔），ask-question-guard 擋下 AskUserQuestion，叫它照「（推薦）」做並把題目與選擇寫進結果檔的「主控裁決待確認」；不可逆操作照舊停下（起因：2026-11-08 worker 卡在選擇題，主控臨時寫自動按 Enter 腳本；使用者 2026-11-14 裁決） #22
 - [x] ask.mjs 封鎖到期時間改印本地時間並標時區（起因：UTC 無標記，主控誤判封鎖已過） #23
@@ -37,20 +38,20 @@
 - [x] 單機塔台（段 T1）：`tower.py` 登記表、起飛提醒、改動追蹤、進 main 前硬擋（只 Claude Code）、feature.md 核對、unattended 可選接入（使用者 2026-11-15 裁決 11 項） #25
 - [ ] 💡 第二階段（段 T2）：跨機器跨人（票的 in-progress／git ref 同步）與 git pre-commit／pre-push 硬擋 #26
 
-## toolkit：Session 團隊（2026-12-07 規劃）
+## toolkit：Session 團隊（2026-12-07 規劃） #92
 
 完成 3／共 4。
 
 跨 repo 的多個 session 互相不知道誰負責什麼，使用者要當傳話筒、追進度、防撞檔。做法是把擁有權綁在工作卡上，session 靠租約持有卡；有事要轉交時自動路由給持有者，持有者不在線就開 pane 接手（全自動、權限完整，使用者 2026-12-07 裁決）。設計見 `docs/superpowers/specs/2026-12-07-session-team-design.md`。
 
-- [x] M1 名冊與工作卡：卡、roster、claim 與租約、board、SessionStart 一行摘要、塔台加 `card` 欄位、skill 雛形（toolkit 0.49.0）
-- [x] M2 路由與喚醒：route、deliver、send／wake、防失控上限、帳本、推播；xdispatch 廢掉改走 team；規則同步（toolkit 0.50.0）
-- [ ] 📋 M3 討論串與範圍提示：threads、UserPromptSubmit 與 PostToolUse 提示（使用者 2026-12-07 決定先用 M1、M2 一陣子，依帳本與回饋再定）
-- [x] M2 延後的小問題：wake 的結果檔改成收尾訊號檔讓 stop-guard 生效；`deliver --no-wake` 對空缺卡記 `queued`；`do_wake` 鎖內重判成 send 補齊 message／notify 與帳本（toolkit 0.50.2；真 hook 實測 2026-12-07 已過：續約、stale 拒搶、被接手提示、`/clear` 接續、開場摘要）
+- [x] M1 名冊與工作卡：卡、roster、claim 與租約、board、SessionStart 一行摘要、塔台加 `card` 欄位、skill 雛形（toolkit 0.49.0） #93
+- [x] M2 路由與喚醒：route、deliver、send／wake、防失控上限、帳本、推播；xdispatch 廢掉改走 team；規則同步（toolkit 0.50.0） #94
+- [ ] 📋 M3 討論串與範圍提示（段 M3）：threads、UserPromptSubmit 與 PostToolUse 提示（使用者 2026-12-07 決定先用 M1、M2 一陣子，依帳本與回饋再定） #95
+- [x] M2 延後的小問題：wake 的結果檔改成收尾訊號檔讓 stop-guard 生效；`deliver --no-wake` 對空缺卡記 `queued`；`do_wake` 鎖內重判成 send 補齊 message／notify 與帳本（toolkit 0.50.2；真 hook 實測 2026-12-07 已過：續約、stale 拒搶、被接手提示、`/clear` 接續、開場摘要） #96
 
 ## lifecycle：ticket skill 雙軌示範（2026-11-14 規劃） #27
 
-完成 4／共 6。
+完成 4／共 7。
 
 ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：repo 的 roadmap／feature／todo 為準，GitHub Issues＋Projects 跟著同步，對不上就是 skill 的 bug。段→父票、feature 項目→子票（清單行附 `#n`）、todo→`todo` label 票；外部回饋先開 issue 走 triage。設計見 `docs/superpowers/specs/2026-11-14-ticket-dual-track-design.md`。
 
@@ -58,8 +59,9 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [x] ticket-ops 同步 GitHub Projects：建票自動加進看板，改階段同時改「狀態」欄位（使用者 2026-11-14 裁決；lifecycle 2.12.0，私有看板 #1 實測） #29
 - [x] lifecycle 改清單同步票（lifecycle 2.9.0；對帳腳本 reconcile.py 2.10.0）：任何流程改 feature.md／todo.md（新增、改標記、換節、刪除）都同步建票或改階段，行尾附 `#n` #30
 - [x] 查 GitHub 原生 sub-issue 與 blocked-by 能否取代內文慣例：都能用，已改為原生、內文慣例降為退路（lifecycle 2.11.0） #31
-- [ ] 🚧 第一階段（段 D1）：plugharbor、xiaoxiao 現有項目全部補開（完成的關閉）、跑兩週；過關條件：7 個操作加看板同步各實跑且讀回一致、各階段數量最後連續 5 天差異 0、外洩掃描 0、第二份週報對得上、發現的 bug 都處理（使用者 2026-11-14 裁決） #32
+- [ ] 🚧 第一階段（段 D1）：plugharbor、xiaoxiao 現有項目全部補開（完成的關閉）、跑兩週；過關條件：7 個操作加看板同步各實跑且讀回一致、各階段數量最後連續 5 天差異 0、外洩掃描 0、第二份週報對得上、發現的 bug 都處理（使用者 2026-11-14 裁決）。11/30 未判定；12/08 判不過關：plugharbor 11/19 起新項目沒開票、自編票號與回饋票／PR 撞號，差異最高 41；當天補開 #91～#116 歸零，再觀察 5 天（使用者 2026-12-08 裁決） #32
 - [ ] 📋 第二階段（段 D2）：條件達成後擴到 Formwright，補驗 qa-verify `--sweep` 與大量票的報表 ⛔ 等：D1 #33
+- [ ] 📋 ticket-ops 建票後加看板偶發「Content already exists in this project」，改查既有 item 再設 Status，不當失敗（11/16 xiaoxiao #19、12/08 plugharbor #109 各一次，疑為看板內建 auto-add 先加入） #117
 
 ## lifecycle：簡化與拆分（2026-11-15 規劃） #34
 
@@ -67,7 +69,7 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 單人專案實際順手的流程靠 superpowers＋workspace＋toolkit，lifecycle 只用到清單腳本；改成 superpowers 當工程核心、lifecycle 只管做之前與做之後，拿掉四份文件規格鏈，拆出 tickets／discovery／delivery。團隊有裝、沒裝 superpowers 產物同格式。設計見 `docs/superpowers/specs/2026-11-15-lifecycle-split-design.md`。
 
-- [x] 第一批「先刪」（段 L1）：拿掉規格鏈與連帶 skill（spec-chain、explore、consolidate-docs、write-doc、dev-feedback）、agent、範本與 `scale`；install-project 不再停用 superpowers；qa-verify 改讀規格 §2.3 驗收案例；ticket-create 拿掉角色子票；勘察檔每個功能一份（使用者 2026-11-15 裁決；lifecycle 3.0.0，未 push） #35
+- [x] 第一批「先刪」（段 L1）：拿掉規格鏈與連帶 skill（spec-chain、explore、consolidate-docs、write-doc、dev-feedback）、agent、範本與 `scale`；install-project 不再停用 superpowers；qa-verify 改讀規格 §2.3 驗收案例；ticket-create 拿掉角色子票；勘察檔每個功能一份（使用者 2026-11-15 裁決；lifecycle 3.0.0） #35
 - [x] 第二批「再拆」（段 L2）：tickets、discovery、delivery 三個新 plugin，只搬不改行為；共用 agent 副本改名＋同步測試；有票務設定的專案安裝時自動補裝 tickets（lifecycle major） #7
 - [x] 第三批「最後接」（段 L3）：專案層 AGENTS.md 標準段落（`--shared` 寫入、含計畫審查與精簡驗收格式）、implement 薄入口＋同格式退路、spec-check 縮成實作前檢查、after.md 只留驗收對照與回填、user 層 superpowers.md 改寫 #36
 
@@ -120,14 +122,14 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [ ] 💡 spec 範本（lean-template）加選填的「互動流程」節：Mermaid Sequence 圖，participant 只能用需求裡出現的名詞、不憑空新增；等有專案真的要建模再做 #54
 - [-] 不收三個 UML 建模 skill 與「Actor 對 Use Case 對 Aggregate Root」對應——理由：skill 只寫了排版、方法論沒寫進去；SRP 的角色不等於 UML Actor；聚合由一致性邊界決定；可取的部分 cqrs 與 consultant-desk 已涵蓋（使用者 2026-11-18 確認） #55
 
-## toolkit：agent 暫存生命週期（2026-11-19 規劃） #59
+## toolkit：agent 暫存生命週期（2026-11-19 規劃） #97
 
-完成 1／共 2。
+完成 2／共 2。
 
 起因：某 workspace 盤點出 agent 暫存約 9.3 GB 無聲累積。設計見 `docs/superpowers/specs/2026-11-19-agent-scratch-lifecycle-design.md`。
 
-- [x] `scratch-ledger.py`：建立時標記（hook 記 session、agent 補用途與期限）、結束時記帳、開場用一題複選提議刪過期的、每週或磁碟吃緊時提議全區掃描；本身不刪檔（使用者 2026-11-19 裁決四段組合與五題參數；toolkit 0.32.0） #60
-- [ ] 💡 `workspace:tmp-scratch` 加一句「toolkit 會提示補用途與期限」，與帳本規則對齊；等主控裁決 #61
+- [x] `scratch-ledger.py`：建立時標記（hook 記 session、agent 補用途與期限）、結束時記帳、開場用一題複選提議刪過期的、每週或磁碟吃緊時提議全區掃描；本身不刪檔（使用者 2026-11-19 裁決四段組合與五題參數；toolkit 0.32.0） #98
+- [x] `workspace:tmp-scratch` 寫明 workspace 的 hook 會依 scratch-ledger 提示補用途與期限，與帳本規則對齊（暫存 hook 於邊界重整階段一搬進 workspace） #99
 
 ## 借鏡 Vercel web-design-guidelines skill（2026-11-23 評估） #65
 
@@ -149,37 +151,37 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [x] Windows 上 Codex 跑 toolkit plugin hook 一律 5 秒逾時：Codex 以會載入 profile 的 `powershell -Command` 並行跑 hook。`run-py.sh` 在 Windows 省掉 python 試跑、timeout 5→15／10→20（toolkit 0.36.2；並行 6 支 5.49→3.81 秒，2026-11-23 Codex 實機注入記憶、toolkit hook 不再逾時） #74
 - [x] `install.sh --check-projects` 在 Windows 報「找不到 plugin」：python 輸出 CRLF，最後一個 plugin 名帶 CR 字元，改為剝掉；測試假清單改用原生路徑（2026-11-23 `setup/tests/install.sh` 全過） #73
 
-## 借鏡 Harness Engineering 圖卡（2026-12-03 評估） #76
+## 借鏡 Harness Engineering 圖卡（2026-12-03 評估） #100
 
 完成 2／共 4。
 
-- [x] `validate.py` 錯誤訊息附修法：22 條只說哪裡不一致的訊息補上括號修法（commit dfa21f7） #77
-- [x] lifecycle `cleanup-audit`：清理盤點五類＋每類守衛建議，只盤點不改碼（起因：formwright 試跑 16 項、試修 3 項都一次過；lifecycle 4.4.0） #78
-- [ ] 📋 `cleanup-audit`「找得準」檢討：formwright 其餘 12 張清理票（#214～#226）處理完後算有效率，未達 80% 就修 skill #79
-- [ ] 📋 通用守衛做法抽進 `cleanup-audit` 的 references：formwright #226 實作驗證後再抽 #80
-- [-] 功能清單改 JSON — 不做：清單是給人讀的，`[x]` 已要求合併且驗收，沒有被 agent 改壞的事故 #81
+- [x] `validate.py` 錯誤訊息附修法：22 條只說哪裡不一致的訊息補上括號修法（commit dfa21f7） #101
+- [x] lifecycle `cleanup-audit`：清理盤點五類＋每類守衛建議，只盤點不改碼（起因：formwright 試跑 16 項、試修 3 項都一次過；lifecycle 4.4.0） #102
+- [ ] 📋 `cleanup-audit`「找得準」檢討：formwright 其餘 12 張清理票（#214～#226）處理完後算有效率，未達 80% 就修 skill #103
+- [ ] 📋 通用守衛做法抽進 `cleanup-audit` 的 references：formwright #226 實作驗證後再抽 #104
+- [-] 功能清單改 JSON — 不做：清單是給人讀的，`[x]` 已要求合併且驗收，沒有被 agent 改壞的事故 #105
 
-## skill 相依檢查與自動安裝（2026-12-04 規劃） #82
+## skill 相依檢查與自動安裝（2026-12-04 規劃） #106
 
 完成 2／共 4。設計：`docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`；盤點：同目錄 `-inventory.md`。起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點 17 筆沒檢查或只寫在文件。
 
-- [x] 第 1 批：`deps.json`＋共用 `ensure-deps.py`＋validate.py 守衛，先接 PyYAML（4 份 config.py、10 個 skill；ticket-ops 選配 gh） #83
-- [x] 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow；ui-ux 舊知識庫 skill 缺腳本改為刪除引用；pandoc、whisper 模型延到第 3 批） #84
-- [ ] 📋 第 3 批：收編 delivery `ensure-tools.sh`（delivery `operation-manual` 一併接上）、transcribe `doctor`、pdf-converter 安裝與 graphify，改 transcribe／meeting-minutes「問過才裝」；第 2 批延後：whisper 模型、`make-docx-reference.py` 的 pandoc、pdf-converter 整體改走 ensure-deps #85
-- [ ] 📋 第 4 批：漏宣告守衛對全部 skill 開啟；開啟前先修守衛誤報（註解與 URL 被當 import、Node 內建無 `node:` 前綴、Python 3.9／3.12 標準庫差異、rglob 掃進 node_modules、winreg／msvcrt／ps／taskkill／cygpath 誤報） #86
+- [x] 第 1 批：`deps.json`＋共用 `ensure-deps.py`＋validate.py 守衛，先接 PyYAML（4 份 config.py、10 個 skill；ticket-ops 選配 gh） #107
+- [x] 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow；ui-ux 舊知識庫 skill 缺腳本改為刪除引用；pandoc、whisper 模型延到第 3 批） #108
+- [ ] 📋 第 3 批（段 P3）：收編 delivery `ensure-tools.sh`（delivery `operation-manual` 一併接上）、transcribe `doctor`、pdf-converter 安裝與 graphify，改 transcribe／meeting-minutes「問過才裝」；第 2 批延後：whisper 模型、`make-docx-reference.py` 的 pandoc、pdf-converter 整體改走 ensure-deps #109
+- [ ] 📋 第 4 批（段 P4）：漏宣告守衛對全部 skill 開啟；開啟前先修守衛誤報（註解與 URL 被當 import、Node 內建無 `node:` 前綴、Python 3.9／3.12 標準庫差異、rglob 掃進 node_modules、winreg／msvcrt／ps／taskkill／cygpath 誤報） #110
 
-## setup/home 改為選配（2026-12-04）
+## setup/home 改為選配（2026-12-04） #111
 
 完成 1／共 1。
 
-- [x] `install.sh` 預設不裝作者個人規則（`setup/home`），`--with-home` 才裝並留標記；Codex／agy／pi 副本同；`CLAUDE.md` 與 repo 一致的舊機器自動補標記
+- [x] `install.sh` 預設不裝作者個人規則（`setup/home`），`--with-home` 才裝並留標記；Codex／agy／pi 副本同；`CLAUDE.md` 與 repo 一致的舊機器自動補標記 #112
 
-## plugin 邊界重整：通用／專案／個人三層（2026-12-08 規劃）
+## plugin 邊界重整：通用／專案／個人三層（2026-12-08 規劃） #113
 
 完成 1／共 3。
 
 設計：`docs/superpowers/specs/2026-12-08-plugin-boundary-design.md`；健檢：`docs/audits/2026-12-08-plugin-boundary/`。起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08）。
 
-- [x] 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux 的舊知識庫 skill；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push — PR #85 合併；Mac、Windows 兩台的 Claude、agy、Codex、pi 實測模型觸發 `git add -A` 被擋（pi 在 Windows 經 #86／PR #90 修正）；AC-03 實際載入日誌未另驗
-- [ ] 📋 階段二：專案層收斂——工程 agent 搬 backend、cleanup-audit 搬 workspace、qa-sweep 搬 tickets、triage 拆分、技術棧附錄可由專案指定、設定鍵擁有者表與檢查
-- [ ] 📋 階段三：個人層改名——toolkit 改名 agent-ops、unattended／project-setup 搬入、刪 agent-orchestration、browser-docs 改名 browser
+- [x] 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux 的舊知識庫 skill；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push — PR #85 合併；Mac、Windows 兩台的 Claude、agy、Codex、pi 實測模型觸發 `git add -A` 被擋（pi 在 Windows 經 #86／PR #90 修正）；AC-03 實際載入日誌未另驗 #114
+- [ ] 📋 階段二（段 B2）：專案層收斂——工程 agent 搬 backend、cleanup-audit 搬 workspace、qa-sweep 搬 tickets、triage 拆分、技術棧附錄可由專案指定、設定鍵擁有者表與檢查 #115
+- [ ] 📋 階段三（段 B3）：個人層改名——toolkit 改名 agent-ops、unattended／project-setup 搬入、刪 agent-orchestration、browser-docs 改名 browser #116
