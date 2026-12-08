@@ -52,3 +52,10 @@ test("找不到 python 時 fail-open", async () => {
   const c = Object.entries(RULES).find(([g]) => have.includes(g))[1];
   assert.equal(await judge("bash", { command: c.cmd }, cwd, { pythons: ["no-such-python-xyz"] }), undefined);
 });
+
+test("第一個 python 不能用（非零結束、無輸出，如 Windows Store 別名）時改試下一個", async () => {
+  const c = Object.entries(RULES).find(([g]) => have.includes(g))[1];
+  // node 不認得 -X，exit 9 且 stdout 為空，模擬 Store 別名的 exit 9009
+  const v = await judge("bash", { command: c.cmd }, cwd, { pythons: [process.execPath, "python3", "python"] });
+  assert.equal(v?.action, c.action);
+});
