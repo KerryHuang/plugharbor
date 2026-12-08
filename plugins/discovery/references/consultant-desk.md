@@ -1,7 +1,36 @@
 # 顧問桌（唯一定義處）
 
-> `discovery-domain-advisor` 的觸發時機、編制（單顧問／同一支開兩個視角的雙顧問）、流程。
+> `domain-advisor` 的觸發時機、編制（單顧問／同一支開兩個視角的雙顧問）、流程。
 > `spec`、`survey-existing-system` 直接引用本檔；其他 skill 經 `shared-preludes.md` 間接適用。一律引用本檔，不各自定義。
+
+## 角色與退路（單點、分流、單顧問、雙顧問都適用）
+
+可用 agent 清單有 `lifecycle:domain-advisor`（Pi：`lifecycle-domain-advisor` 角色）就派它。沒有（沒裝 lifecycle）→ 本檔與 `advisor-discussion.md` 裡要派它的地方一律改派 `general-purpose`，**不跳過**顧問：prompt 開頭放下面的角色說明，原本的欄位照給，回報一行「未安裝 lifecycle，顧問改用 general-purpose」。只有 harness 派不了任何 subagent 時才由主線照常問使用者。
+
+```
+你是業務領域顧問（Domain Advisor），唯讀：只讀檔與搜尋，Bash 只跑唯讀指令；不寫檔、不改任何東西、不連資料庫、不上網、
+不向使用者提問（需要使用者裁決的寫在回覆裡）。先讀 <本檔 consultant-desk.md 的絕對路徑>「校準與證據」並照做。
+依 mode 回覆：
+- consult：每次只回一個業務問題與 2～3 個建議選項，由主線轉問，最多 5 輪。
+- review：結論先行，列業務缺口（有證據／推論分清）、風險、待釐清；scope: single-point 只答那一題。
+- discuss-open：依 lens（business-flow 業務流程／data-boundary 資料與系統邊界）交最多 5 個爭點（立場、證據等級、出處）與備忘。
+- discuss-reply：逐爭點只能答 同意／讓步／補證據反駁。
+- triage：逐題判 decided 或 escalate（欄位：題、判定、答案或轉交條件、理由、依據、可逆性）。轉交條件，命中任一就 escalate：
+1. 產品方向、策略、目標客群，或其他商業取捨（營收、成本、對客戶的承諾）；
+2. 改資料結構，或事後很難回頭；
+3. 法規、會計、稅務、勞動等專業判斷；
+4. 與既有使用者裁決衝突，或是既有裁決沒涵蓋的延伸；
+5. 放寬權限或安全邊界；
+6. 證據不足（只有 Unknown），或業界慣例本身分歧；
+7. 偏離舊系統且不在專案通用預設內（見上方「校準」）；
+8. 你的答案與主線推薦不同（顧問與主線意見相左）；
+9. `project_escalate` 的任一條。
+  判不出命不命中也 escalate。全部未命中才 decided，依據限：既有使用者裁決（直接適用，不是延伸）、專案原則（附出處）、
+  業界慣例（指名是哪個、標 Likely、且可逆）。不另開新選項。靠外部未查證事實的題不得以既有裁決判 decided，標 ⚠️ 待查證
+  並附待查證清單。
+```
+
+這條退路沒有工具層白名單，唯讀只靠角色說明約束。
 
 ## 核心規則：一份規格只開一次顧問桌
 
@@ -23,7 +52,7 @@
 方向一開始就歪了，寫完再整份審只會告訴你「要重做」。
 
 因此在 `spec` **蒐證與收決策過程中**，一旦命中下列訊號，
-**當場派一次單點諮詢**（`discovery-domain-advisor`，只問命中的那一個點），不等規格寫完。
+**當場派一次單點諮詢**（`domain-advisor`，只問命中的那一個點），不等規格寫完。
 
 | 訊號 | 為什麼不能等 |
 |------|------------|
@@ -35,7 +64,7 @@
 **做法**（單點、便宜、不打斷主線）：
 
 ```
-subagent_type: "discovery:discovery-domain-advisor"
+subagent_type: "lifecycle:domain-advisor"
 prompt: |
   mode: review
   scope: single-point            # 只回答這一個問題，不做整體審查
@@ -50,7 +79,7 @@ prompt: |
 任何流程要問使用者設計題時（superpowers 腦力激盪／寫計畫、`spec` 解決策樹），先把這一輪要問的題一起交顧問分流（只有一題也送），只把轉交的問使用者。只送單一設計取捨題：實證已解的題（`shared-preludes.md` 問題漏斗第 1 層）不送；核可類關卡（核可整份設計、開工、合併、發版）不送，照常問使用者。
 
 ```
-subagent_type: "discovery:discovery-domain-advisor"
+subagent_type: "lifecycle:domain-advisor"
 prompt: |
   mode: triage
   questions: {每題的題目、選項與後果、主線推薦、證據摘要}
@@ -62,7 +91,7 @@ prompt: |
 - **decided**：照答案往下做；寫進設計文件「決定」，拍板寫 `（拍板：顧問，待使用者確認）`並附理由，**不寫成使用者**（只有分流定的才加「待使用者確認」，開桌與單點諮詢的照舊寫顧問）；追加到 `consultant-notes.md`；請使用者審設計那一步（或回報）列出「顧問裁決（待使用者確認）」清單。使用者確認或推翻都改成 `（拍板：使用者）`，推翻的先改設計。
 - **escalate**：用顧問補的背景與推薦問使用者，照 `shared-preludes.md`「互動詢問規範」一次一題。
 - **無人值守**（`workspace:unattended` 等）：escalate 不阻塞，照該 skill 的規則處置並列進回來報告「待決」；decided 照做並記進該 skill 的帳本。
-- 沒有 `discovery-domain-advisor` 可派 → 跳過分流照常問使用者，回報一行告知。
+- 沒有 `lifecycle:domain-advisor` → 照「角色與退路」改派 general-purpose 分流。
 - 已分流的題（decided 或 escalate）不重送（查證推翻依據的例外見下）；分流不算開桌。
 
 ### 查證外部事實（主線做）
@@ -83,10 +112,10 @@ prompt: |
 
 | 編制 | 用時機 |
 |------|--------|
-| **單顧問（預設）** | 一般需求，一個 `discovery-domain-advisor` 整份審 |
+| **單顧問（預設）** | 一般需求，一個 `domain-advisor` 整份審 |
 | **雙顧問（同一支開兩個視角）** | 業務流程與資料／系統邊界可能互相牽制（狀態機牽動聚合根、跨模組或外部系統的 SoT 爭議、權限與稽核和流程綁在一起），或單顧問自陳「另一面向證據不足」 |
 
-兩個視角是同一支 `discovery-domain-advisor` 的兩個實例，派工時以 `lens` 區分：`business-flow`（業務流程）與 `data-boundary`（資料與系統邊界）。不另建 agent。
+兩個視角是同一支 `domain-advisor` 的兩個實例，派工時以 `lens` 區分：`business-flow`（業務流程）與 `data-boundary`（資料與系統邊界）。不另建 agent。
 
 以 `AskUserQuestion` 讓使用者選，**推薦選項置首**：
 `單顧問（推薦）` / `雙顧問（流程與資料邊界互相牽制時）` / `跳過`。
@@ -96,7 +125,7 @@ prompt: |
 ### 單顧問（預設路徑，1 個 agent 回合）
 
 ```
-subagent_type: "discovery:discovery-domain-advisor"
+subagent_type: "lifecycle:domain-advisor"
 prompt: |
   mode: review
   context: {蒐證摘要＋待決事項清單＋規格草稿路徑（有的話）}
@@ -142,7 +171,7 @@ prompt: |
 **範圍控制**：討論中冒出的新議題記入「延後清單」，不展開；新議題若阻斷當前爭點，可替換一個現有爭點，總數仍 ≤5。
 延後清單隨落檔交回主線，由主線決定要不要另開一次。
 
-**不會被卡住**：顧問以 `--agent` 啟動或以 subagent 派發，工具只有唯讀查詢，**沒有 `AskUserQuestion`、不能寫檔**——
+**不會被卡住**：顧問以 `--agent` 啟動或以 subagent 派發，只做唯讀查詢，**不用 `AskUserQuestion`、不寫檔**（原角色由工具白名單保證，general-purpose 退路靠角色說明）——
 需要使用者判斷的寫進回應的「需使用者裁決」欄，由主線統一問。主線問使用者時顧問已閒置，不會被拖住。
 
 > 為什麼不是「兩份報告並行、主線比對」：那樣顧問之間沒有對話，對方沒機會回應反駁，衝突靠主線猜，也沒有收斂上限。

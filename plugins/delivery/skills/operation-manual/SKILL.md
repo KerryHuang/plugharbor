@@ -64,7 +64,7 @@ clean 截圖一律留 `.tmp/`。真正的關卡是 **git**——檔案在工作�
 其中**登入的公司一律用「示範公司」**（認語意不認位置）。**S6 未通過不得 commit**——工作區只是草稿。
 
 ⚠ **功能代碼（畫面上標示的程式代碼）不是內部資訊，不要遮**——它對使用者報修有用、封面就要填，正文也用它指引讀者辨識功能，
-**截圖上的代碼標記一併保留**；不准出現的是 `orders.order_no` 這種資料表欄位。（誤遮代碼會與封面、正文自相矛盾，整批圖重做。）
+**截圖上的代碼標記一併保留**；不准出現的是 `orders.order_no` 這種資料表欄位。
 
 **誰寫哪裡**：`manual-writer` 只寫派工指定的那一個路徑（未指定時回傳全文由 skill 落檔）；
 `manual-explorer` 的 annotated 圖直接寫進 docs 的 `images/`，clean 截圖與其餘中間產物
@@ -124,6 +124,8 @@ S4 拒產張數寫備註——不記就看不出趨勢。歷次紀錄與好模�
 > **瀏覽器工具**：agent 固定 `chrome-devtools`（`--isolated`）；`claude-in-chrome` 只給主 session
 > 人機互動，有裝 browser-docs 可參考它的 browser-tooling.md。截圖要**指定檔名**、**fullPage**、精確視窗尺寸。
 
+派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser-docs 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser-docs@` 開頭（不限 marketplace 名）的 `installPath`，順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。S4 派工同樣處理。
+
 輸入：URL、登入資訊、路由清單、**分支清單**、功能名稱、`isolated_context: manual-<功能碼>-<分組>`
 輸出：`.tmp/operation-manual/{功能}/inventory.yml`、`screenshots/`（clean）、`gaps.yml`
 
@@ -160,54 +162,12 @@ inventory 範例值一律寫佔位符（`<員工姓名>`）——中間產物會
 
 ### S4 標註（`manual-explorer`，mode=annotate）——**依畫面狀態分組平行**
 
-依 `annotation_requests` 加紅框與標籤。explorer **直接把 `aNN-*.png` 寫進交付目錄的
-`images/`**，clean 版 `sNN-*` 留在 `.tmp/` 不動。
+**派工前必讀 [references/annotation-dispatch.md](references/annotation-dispatch.md)「做法」節**（疊圖與座標、遮罩、分組、派工七件事全文、caption 對帳、標籤位置）。不可略的四條：
 
-#### 這一棒不做量測，也不回 live 重拍
-
-**預設在 clean PNG 上用 PIL 疊**：agent 跑 `${CLAUDE_PLUGIN_ROOT}/scripts/annotate.py <spec.json>`
-（spec 格式見 `${CLAUDE_PLUGIN_ROOT}/references/annotate-spec.md`；與 browser-docs 各放一份，內容相同）。spec 的座標欄位是 `box: [x0, y0, x1, y1]`，單位是影像 px，
-DPR 2 的截圖要把 inventory 的 `rect`（CSS px）每個數字乘 2。座標來自 inventory 的
-`可標註元素` 或 live DOM，**不從 PNG 目測、不用等距推算**；派工時把該組要用到的
-`rect` 一併貼進去。只有兩種情況要回 live——inventory 沒記到那個元素，
-或記到的 `於:` 不是要的那張圖，取完**補記回 inventory**。
-
-**這一棒通常不必遮罩**（敏感值已在 S2a 換掉），遮罩只剩 JS 改不到的地方（canvas／SVG、圖片型內容）。
-真要遮：🔴 **畫進像素不能用 CSS 疊**（`#3467A9` 截出來是 `(65,102,164)`）、**跨元件明確指定色**、
-**開圖驗收**、**先算與紅框有無相交**。
-
-#### 依畫面狀態分組——不要照抄別支功能的分組表
-
-逐張列出前置條件 → 前置路徑相近的歸一組 → **需要寫資料的單獨成組** → 一組一個 agent 各開自己
-的分頁。**判準是「起始狀態」**：跨組要重新導航、或要改變資料才能到位就切開；一組少於兩張不值得切。
-
-#### 派工訊息一定要帶的七件事
-
-缺一項就重踩舊坑：①各自開分頁、**每次工具呼叫都帶自己的 `pageId`／`tabId`**（否則「當前選中頁」被別組切走）
-②開頁後先 `emulate 1680x1000x2`（`resize_page` 已移除），per-page 才不互相干擾
-③只處理指定檔名，**輸出檔名已分配**（否則覆寫別組產出）
-④指定**專用工作目錄**（`scratchpad/g1/`…）與 `isolated_context: manual-<功能碼>-<分組>`（否則中間檔撞名、隔離環境互相污染）
-⑤**派工前先讀 agent 定義的 `tools:`**，只派清單內做得到的事，開場請 agent 回報「我有哪些工具」（照 MCP 全表派工會派到 agent 沒有的工具，如 `upload_file` 只有主 session 有，自報才發現得了）
-⑥**收尾只關自己的分頁**（主 session 若手動起過 Chrome，測完必關並驗證）
-⑦**帶上上游的環境前提**（測試資料可建次數等限制不會自動繼承到下一棒）
-
-**每條約束都寫成三段：約束｜為什麼｜何時解除。** 只寫約束，前提過期後沒人敢撤（第 2 條即實例）；
-執行棒遇到約束擋住正事時**停下來問呼叫端**，不自行解除也不死守。第 7 條指的是 S2a 派工寫過、
-S4 不會自動繼承的東西：測試資料命名與**可建次數**、不可重複的操作、該環境既有限制——**約束不會自己走到下一棒。**
-
-⚠ **會寫資料的組不要跟其他組同時動**——它會改變清單筆數。
-
-#### 收件時對帳 caption——這一步不能留到 S6
-
-caption 是 S3 在標註動手**之前**寫的（「紅框處為 X、Y、Z」），標註棒常有正當理由
-少框一個，**而那句話不會自己跟著改**。對不上就當場改 caption 或要求補框，
-**不要送進 S6 等它退**（曾致重拍加重審 33 分）。
-
-🔴 **對帳要開圖看紅框裡實際是什麼，不是拿 caption 比對「實際標註清單」**——那兩份都是文字，
-**雙方同時說錯會互相印證成「一致」**。清單拿來**定位該看哪幾張**，結論回到圖上。
-
-🔴 **標籤底下原本必須是空白**，只驗「不壓紅框」不夠；擁擠的圖（相鄰多框、貼近清單或工具列）由**呼叫端先開圖指定標籤座標**。**手冊圖不用 legend**——會把圖加高，整批尺寸不一。
-> 分組推導、七件事出處、遮罩相交、caption 缺口、標籤位置事故——見 [references/annotation-dispatch.md](references/annotation-dispatch.md)。
+- `aNN-*.png` 直接寫進交付目錄 `images/`；預設用 `annotate.py` 在 clean PNG 上疊，座標來自 inventory 或 live DOM，**不目測、不推算**。
+- 派工訊息帶齊七件事：①自開分頁、每次呼叫帶 `pageId` ②開頁後先 emulate ③只處理指定檔名 ④專用工作目錄與 `isolated_context` ⑤先讀 agent 的 `tools:` ⑥只關自己的分頁 ⑦帶上游的環境前提。
+- **會寫資料的組不要跟其他組同時動**。
+- 🔴 **收件當下開圖對帳 caption**，不留到 S6。
 
 ### 中途加派：跟 S3 平行，不要排在它後面
 
@@ -234,7 +194,7 @@ caption 是 S3 在標註動手**之前**寫的（「紅框處為 X、Y、Z」）
 
 逐項判準在 `manual-reviewer` 裡。**reviewer 不採信任何自報數字，包括呼叫端的。**
 
-**第 1 項一律跑腳本**——舊算式 `len(整份檔案)/圖片數` 分子含圖片語法，**每補一張圖分子就變大**。
+**第 1 項一律跑腳本**，不自己算。
 第 5b 項在查**三方共同的沉默**：規格、畫面、DB 都沒提的東西比對不出不一致，所以要反查每個封閉式斷言的分支是否全部驗過。
 
 **七項全過就 commit**——交付物已在 `{docs-root}` 裡，之後的校正與 diff 都在 md 上做。
@@ -268,12 +228,12 @@ CHANGELOG 補一列「完工回寫：實作對齊」，可與 S8 平行。🙋 �
 > 執行細節、為什麼清單會爛掉、分類實例——
 > 見 [references/gaps-triage.md](references/gaps-triage.md)。
 
-**瀏覽器收尾**：agent 只關自己的分頁；主 session 若為本次手動起過任何 Chrome（含 9222 附掛），在回報完成的同一輪關掉並驗證（`curl -s -m 2 http://127.0.0.1:9222/json/version` 無回應、無 `puppeteer_dev_chrome_profile`／`claude-shared-chrome` 行程）。
+**瀏覽器收尾**：agent 只關自己的分頁；主 session 若為本次手動起過任何 Chrome（含 debug port 附掛），在回報完成的同一輪關掉並驗證（`curl -s -m 2 http://127.0.0.1:<啟動時用的 debug port>/json/version` 無回應、無用本次 profile 目錄的行程）。
 
 ### S8 產交付檔——**必問格式**
 
-md 是終點，交付檔是衍生物。**要不要產、產哪種，一律問使用者**——這**不是選用步驟，是流程的最後一棒**
-（曾因放在流程外當附註而被跳過）。用 `AskUserQuestion` 問，選項固定四個：**標準 PDF**（預設建議，
+md 是終點，交付檔是衍生物。**要不要產、產哪種，一律問使用者**——這**不是選用步驟，是流程的最後一棒**。
+用 `AskUserQuestion` 問，選項固定四個：**標準 PDF**（預設建議，
 手冊＋簡報 PDF）／Office 系列（Word＋PowerPoint）／兩者都要／先不產。
 
 **產出一律落 `.tmp/`，不進版控**——`build-deck.sh` 的輸出目錄是必填參數，指到 `.tmp/` 下；

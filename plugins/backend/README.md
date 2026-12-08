@@ -15,11 +15,11 @@ claude plugin install backend@plugharbor
 
 ## 技術棧附錄
 
-每個 skill 開頭先偵測專案技術棧，載入對應附錄並在回報第一行標「附錄：<檔名>」。
+每個 skill 開頭先偵測專案技術棧，載入對應附錄並在回報第一行標「附錄：<檔名>」。偵測表在 `references/stack-detect.md`；專案的 `AGENTS.md` 或 `.claude/rules/` 指定了附錄路徑時，以專案指定的為準。
 
 | 技術棧 | 偵測線索 | 附錄 |
 |---|---|---|
-| .NET | `*.csproj`、`*.sln` | `references/stacks/dotnet.md`（共用）、各 skill 自己 references 目錄裡的 dotnet.md |
+| .NET | `*.csproj`、`*.sln` | `references/stacks/dotnet-mediatr-dapper-hangfire.md`（共用）、各 skill 自己 references 目錄裡的 `dotnet-*.md` |
 | 其他（Go、Python、Node 後端、Java 等） | `go.mod`、`pyproject.toml`、`package.json`、`pom.xml` | 目前沒有附錄 |
 
 沒有對應附錄時：照 skill 的通用方法加上專案既有程式的寫法，做完會問要不要把這次的寫法整理成新附錄 `references/stacks/<stack>.md`。
@@ -36,9 +36,18 @@ claude plugin install backend@plugharbor
 | `background-job` | 背景作業與排程設計、DI 註冊、自動重排 |
 | `unit-testing` | 單元測試流程、價值複審剪枝、個資脫敏 |
 
+## Agents（4）
+
+| Agent | 用途 |
+|-------|------|
+| `architect` | 架構顧問（不綁技術棧） |
+| `developer` | 功能開發專家（不綁技術棧） |
+| `reviewer` | 程式碼審查專家（不綁技術棧，後端與前端皆適用） |
+| `tester` | 測試工程專家（不綁技術棧，後端與前端皆適用） |
+
 ## 與其他 plugin 的銜接（皆可選）
 
-- 派 agent 審查／選型／測試：`lifecycle:architect`、`lifecycle:developer`、`lifecycle:reviewer`、`lifecycle:tester`；沒裝 lifecycle 就用 general-purpose agent，prompt 帶角色說明。
+- 派 agent 審查／選型／測試：下節的 `backend:` agent；其他 plugin（frontend、workspace、toolkit）沒裝 backend 時用 general-purpose agent，prompt 帶角色說明。
 - 慣例優先、TDD 循環：`workspace:convention-first`、`superpowers:test-driven-development`；沒裝就照專案既有程式與 Red-Green-Refactor 自行進行。
 
 ## License

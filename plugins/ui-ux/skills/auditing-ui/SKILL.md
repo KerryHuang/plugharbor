@@ -15,13 +15,7 @@ argument-hint: "[要審的畫面或檔案；空白＝全部]"
 
 ## 0. 偵測受眾
 
-先判斷受眾，並在回報第一行寫「受眾：<名稱>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| 使用者明確說兒童，或專案 README／設定標明兒童受眾 | `${CLAUDE_PLUGIN_ROOT}/references/audience-kids.md`（讀其中「審查清單」與「要一致的元件」） |
-
-一般專案不套兒童規範。沒有對應附錄：只用通用清單，加上專案既有畫面的寫法比對；回報寫「受眾：一般」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 判斷受眾並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行照該檔寫。
 
 ## 步驟
 

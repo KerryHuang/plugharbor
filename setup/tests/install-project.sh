@@ -334,6 +334,13 @@ OUT="$(PLUGHARBOR_LINK_MODE=copy run "$P14e" lifecycle)" || fail "(14e) exit 非
 echo "$OUT" | grep -q '移除失效複本' || fail "(14e) 應印移除失效複本：$OUT"
 echo "$OUT" | grep -q '^NOTE: triage 已搬到 tickets' || fail "(14e) 應提示 triage 已搬到 tickets：$OUT"
 [ "$(cat "$P14e/.agents/skills/triage/.plugharbor-root")" = "$(native "$REPO_DIR/plugins/tickets")" ] || fail "(14e) triage 複本應改從 tickets 建：$OUT"
+# (f) 搬到 user 層 plugin（cleanup-audit：lifecycle → workspace）：提示改走 install.sh，不給會被 SKIP 的 install-project.sh 指令
+P14f="$(newproj p14f)"; mkticket "$P14f" yes; mkdir -p "$P14f/.agents/skills/cleanup-audit"
+printf 'old\n' > "$P14f/.agents/skills/cleanup-audit/SKILL.md"
+printf '%s\n' "$(native "$REPO_DIR/plugins/lifecycle")" > "$P14f/.agents/skills/cleanup-audit/.plugharbor-root"
+OUT="$(PLUGHARBOR_LINK_MODE=copy run "$P14f" lifecycle)" || fail "(14f) exit 非 0：$OUT"
+echo "$OUT" | grep -q '^NOTE: cleanup-audit 已搬到 workspace（user 層，由 setup/install.sh 安裝）' || fail "(14f) 應提示 user 層改由 install.sh 安裝：$OUT"
+if echo "$OUT" | grep -q 'install-project.sh <專案根> workspace'; then fail "(14f) 不該建議 install-project.sh 裝 user 層 plugin：$OUT"; fi
 
 # ---------- 15) --shared lifecycle 專案層接點：AGENTS.md 段落、CLAUDE.md 引用、settings.json 宣告 superpowers ----------
 SEC="$REPO_DIR/plugins/lifecycle/templates/agents-md-section.md"

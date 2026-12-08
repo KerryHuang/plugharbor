@@ -8,22 +8,14 @@ triggers: ["新增 Repository", "資料存取層", "dapper 查詢", "分頁查�
 
 ## 0. 偵測技術棧與附錄
 
-先看專案的 `*.csproj`（EF Core／Dapper）、`go.mod`、`pyproject.toml`（SQLAlchemy 等）、`package.json`（Prisma／TypeORM）、`pom.xml`、DB 連線字串、migration 目錄，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| `*.csproj`／`*.sln`（.NET） | `${CLAUDE_PLUGIN_ROOT}/references/stacks/dotnet.md`（共用）＋ `references/dotnet.md`（BaseRepository、SqlGenerator、CTE 分頁、排序白名單） |
-| `go.mod`、`pyproject.toml`、node 後端的 `package.json`、`pom.xml` 等 | 目前沒有附錄，走下方退路 |
-
-沒有對應附錄：照本 skill 的通用方法，加上專案既有程式的寫法（先找 2–3 個同類檔當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/stacks/<stack>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
 ## 1. Repository 規則
 
 1. 介面定義在內層（Domain），實作在外層（Infrastructure／Persistence）；Application 只認介面。
 2. 共用基底類別封裝常見 CRUD（取單筆、取全部、條件查詢、分頁、新增、更新、刪除）；沒有現成基底，可自建，重點是把兩條存取路徑（ORM、原生 SQL）統一暴露給子類別。
 3. 所有方法支援取消。
-4. 軟刪除用旗標欄位標記，不實體刪除；**每個自訂查詢都要明確帶刪除條件**。
-5. Repository 只管存取，業務規則留在 Application。
+4. Repository 只管存取，業務規則留在 Application。
 
 ## 2. ORM 與 micro-ORM 取捨
 
@@ -34,7 +26,7 @@ triggers: ["新增 Repository", "資料存取層", "dapper 查詢", "分頁查�
 | 批次大量寫入 | micro-ORM 或批次 API | 避開逐筆追蹤成本 |
 | 兩者並存 | 同一連線與交易 | 避免交易不一致 |
 
-灰色地帶（JOIN >3、報表、需 View）→ 派 `lifecycle:architect` 抉擇（可選；沒裝 lifecycle 用 general-purpose agent，prompt 帶「架構顧問，給 2–3 方案與 trade-off」）。派工 prompt 要帶上 §0 載入的附錄絕對路徑（`${CLAUDE_PLUGIN_ROOT}` 展開後），agent 才讀得到；general-purpose 退路也一樣。
+灰色地帶（JOIN >3、報表、需 View）→ 派 `backend:architect` 抉擇（可選；派不到就用 general-purpose agent，prompt 帶「架構顧問，給 2–3 方案與 trade-off」）。派工 prompt 要帶上 §0 載入的附錄絕對路徑（`${CLAUDE_PLUGIN_ROOT}` 展開後），agent 才讀得到；general-purpose 退路也一樣。
 
 ## 3. 查詢規則
 
@@ -66,7 +58,6 @@ Repository 回傳「總筆數＋當頁項目」，頁碼與每頁筆數由共用
 
 - [ ] 介面在內層、實作在外層
 - [ ] 值參數化，排序走白名單
-- [ ] 每個自訂查詢帶軟刪除條件
 - [ ] 回傳強型別 DTO
 - [ ] 分頁語法符合目標 DB 版本
 - [ ] 有真實 DB 的測試覆蓋自訂 SQL

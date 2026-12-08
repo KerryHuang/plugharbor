@@ -8,7 +8,7 @@
 
 ## 技術棧附錄
 
-位置：`references/stacks/<stack>.md`。skill 開頭會偵測專案並載入對應附錄，回報第一行寫「附錄：<檔名>」。
+位置：`references/stacks/<stack>.md`。skill 開頭會偵測專案並載入對應附錄，回報第一行寫「附錄：<檔名>」。偵測表在 `references/stack-detect.md`；專案的 `AGENTS.md` 或 `.claude/rules/` 指定了附錄路徑時，以專案指定的為準。
 
 | 附錄 | 偵測線索 |
 |---|---|

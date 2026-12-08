@@ -1,0 +1,17 @@
+{
+  "deps": [
+    {
+      "name": "gh",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "gh --version",
+      "install": {
+        "darwin": "brew install gh",
+        "win32": "winget install --id GitHub.cli",
+        "linux": "https://github.com/cli/cli#installation"
+      },
+      "fallback": "只有沒裝 tickets、又要比對或建 GitHub issue 時才需要。互動時用 AskUserQuestion 問要不要照 install 安裝；無人值守或使用者不裝時，照 SKILL.md 既有退路跳過比對、報告頭註明『未比對既有票』。"
+    }
+  ]
+}

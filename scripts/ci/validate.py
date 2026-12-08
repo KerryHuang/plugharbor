@@ -346,6 +346,52 @@ def check_shared_copies() -> None:
         errors.append(msg)
 
 
+# ---------- 設定鍵歸屬 ----------
+
+CONFIG_DOC = "plugins/lifecycle/references/config.md"
+# 先抓出每一個 get 呼叫（含缺引數的），再判斷引數；只抓合法外形會讓空值漏過
+CONFIG_GET = re.compile(r"""config\.py["']?[ \t]+get(?![\w-])[ \t]*""")
+CONFIG_ARG = re.compile(r"""(["'])(.*?)\1|([^\s`"'；;，,。、：）)}|&#]*)""")
+CONFIG_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*")
+
+
+def _config_key_problem(rest: str, keys: set[str]) -> str | None:
+    """rest 是 `get` 之後到行尾的文字；沒問題回 None。"""
+    if re.match(r"""["']?<[^<>]+>""", rest):  # 文件示意，如 <key>
+        return None
+    quoted, inner, bare = CONFIG_ARG.match(rest).groups()
+    if quoted is None and rest[:1] in ('"', "'"):
+        return "`config.py get` 的鍵引號沒有成對"
+    key = inner if quoted else bare.rstrip(".")
+    if not key:
+        return "`config.py get` 沒給鍵（空字串或缺引數）"
+    if not CONFIG_KEY.fullmatch(key):
+        return f"`config.py get {key}` 的鍵格式不合"
+    if key not in keys:
+        return f"`config.py get {key}` 的鍵不在 {CONFIG_DOC} 的鍵表"
+    return None
+
+
+def config_key_errors(root: Path) -> list[str]:
+    """skill／agent／reference 裡 `config.py get <key>` 用到的鍵都要出現在鍵表。"""
+    doc = root / CONFIG_DOC
+    section = re.search(r"^## 鍵$(.*?)(?=^## |\Z)", doc.read_text(encoding="utf-8"), re.M | re.S) if doc.is_file() else None
+    keys = set(re.findall(r"^\|\s*`([^`]+)`\s*\|", section.group(1), re.M)) if section else set()
+    if not keys:
+        return [f"{CONFIG_DOC}: 解析不到鍵表（「## 鍵」節裡以 `鍵` 開頭的表格列）"]
+    out = []
+    for sub_dir in ("skills", "agents", "references"):
+        for f in sorted(root.glob(f"plugins/*/{sub_dir}/**/*.md")):
+            text = f.read_text(encoding="utf-8")
+            for m in CONFIG_GET.finditer(text):  # 逐個呼叫取到行尾，同一行有多個呼叫也各驗一次
+                end = text.find("\n", m.end())
+                rest = text[m.end(): end if end != -1 else len(text)]
+                problem = _config_key_problem(rest, keys)
+                if problem:
+                    out.append(f"{f.relative_to(root).as_posix()}: {problem}")
+    return out
+
+
 # ---------- 7. 相依宣告 ----------
 
 PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，"
@@ -548,6 +594,7 @@ def main() -> int:
     check_name_collisions([ROOT / e["source"] for e in market["plugins"]])
     check_leaks()
     check_shared_copies()
+    errors.extend(config_key_errors(ROOT))
 
     if errors:
         uniq = list(dict.fromkeys(errors))

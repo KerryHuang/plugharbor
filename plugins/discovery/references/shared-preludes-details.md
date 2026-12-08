@@ -156,7 +156,7 @@ docs 與程式碼同 repo 時略過。docs 在獨立 repo 時，開工前先 pul
 
 ## 顧問桌
 
-派發 `discovery-domain-advisor` 的時機、編制與流程唯一定義在 `consultant-desk.md`；
+派發 `domain-advisor` 的時機、編制與流程唯一定義在 `consultant-desk.md`；
 `spec`、`survey-existing-system` 一律引用，不各自定義。
 
 ## PDF 轉檔通則

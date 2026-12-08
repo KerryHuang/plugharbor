@@ -2,6 +2,15 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.8.0] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- feat：接收 `cleanup-audit`（自 `lifecycle`）。
+- refactor：`quality-check` 只留通用驗證原則；.NET 指令與覆蓋率門檻移到 `backend`（有裝才載入），拿掉 dotnet 相依 preflight。
+- refactor：`unattended` 的 agent 引用改指 `backend`。
+- fix：`quality-check` 覆蓋率門檻改為專案設定 → 附錄門檻 → 只回報數字，.NET 附錄的預設門檻恢復生效。
+- fix：`quality-check` 找 backend 附錄時認 Pi 的無前綴 skill 名；位置改依安裝紀錄，不取快取最高版號。
+
 ## [2.7.0] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

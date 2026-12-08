@@ -9,14 +9,7 @@ description: 前端架構決策——分層合規、元件選型、依賴方向�
 
 ## 0. 偵測技術棧與附錄
 
-先看專案的 `package.json` dependencies（`vue`、`react`、`svelte`、`@angular/core` 等）與目錄結構，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| dependencies 有 `vue` | `${CLAUDE_PLUGIN_ROOT}/references/stacks/vue.md` |
-| `react`、`svelte`、`@angular/core` | 目前沒有附錄，走下方退路 |
-
-沒有對應附錄：照本 skill 的通用方法，加上專案既有程式的寫法（先找 2–3 個同類檔當樣板；有裝 workspace 就照 `workspace:convention-first`（可選，沒裝就自己 grep 既有實作當樣板））。做完問使用者要不要把這次的寫法整理成新附錄 `references/stacks/<stack>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
 ## 核心職責
 
@@ -28,21 +21,7 @@ description: 前端架構決策——分層合規、元件選型、依賴方向�
 
 ## 分層與依賴方向
 
-```
-Presentation → Application → Domain → Infrastructure
-```
-
-- 鐵律：Presentation 層不得直接 import Infrastructure 層（API client、storage、SDK），一律經 Application 層（use case、mutation／query、service）。
-- 專案分層命名不同時，先對照既有目錄把四層對上，再檢查。
-
-違規偵測（路徑依專案調整）：
-
-```bash
-grep -rn "from '.*infrastructure'" <presentation-root>
-grep -rn "from '.*api'" <presentation-root>
-```
-
-修正方向：把 presentation 裡直接呼叫 API 的程式，換成 Application 層暴露的 mutation／query／service，元件只拿結果與狀態。範例見附錄。
+依賴只能由外往內：畫面元件不直接呼叫 API client、storage、SDK。分層與指標照專案；專案沒有自訂時讀 `${CLAUDE_PLUGIN_ROOT}/references/four-layer.md`（四層、違規偵測指令、目標指標）。
 
 ## 狀態管理與資料取得
 
@@ -83,21 +62,9 @@ grep -rn "ComponentName" src/presentation/    # App 本地元件
 
 所有顏色使用語意化 design token，禁止硬寫 hex 或在元件內依 dark mode 旗標決定樣式。light／dark 差異收斂到 CSS 變數，元件只引用語意 token；主題模式用專案的 theme composable／store／hook 管理，不在元件內散寫判斷。違規偵測指令見附錄。
 
-## 快速參考
-
-| 面向 | 目標 |
-|---|---|
-| 元件復用率 | >80% 走既有元件庫 |
-| 分層違規 | 零 |
-| 型別覆蓋 | 100% strict |
-| i18n 覆蓋 | 100% 可翻譯 |
-| 主題合規 | 100% 語意化 token |
-| 互動延遲 | <100ms |
-| 清單 >50 筆 | 啟用虛擬捲動 |
-
 ## 審查與測試
 
-需要獨立審查或補測試時，叫 `lifecycle:reviewer`／`lifecycle:tester`（可選）；沒裝就用 general-purpose subagent，附上角色說明（審查：分層、型別、i18n、主題；測試：元件與邏輯單元測試）。派工 prompt 要帶上 §0 載入的附錄絕對路徑（`${CLAUDE_PLUGIN_ROOT}` 展開後），agent 才讀得到；general-purpose 退路也一樣。
+需要獨立審查或補測試時，叫 `backend:reviewer`／`backend:tester`（可選）；沒裝 backend 就用 general-purpose subagent，附上角色說明（審查：分層、型別、i18n、主題；測試：元件與邏輯單元測試）。派工 prompt 要帶上 §0 載入的附錄絕對路徑（`${CLAUDE_PLUGIN_ROOT}` 展開後），agent 才讀得到；general-purpose 退路也一樣。
 
 ## 相關 skills
 

@@ -46,6 +46,8 @@ subagent 模式把 `id`／`session` 換成 `agent_id`。
 
 ## pane 模式（預設）
 
+沒裝 lifecycle（沒有 `--agent lifecycle:domain-advisor` 可起）→ 不開 pane，走下方 subagent 模式（`consultant-desk.md`「角色與退路」）。
+
 前置判定：`mux.py env` 的 `backend` 不是 `none`，且 cwd（專案根）已被 claude 信任；`backend` 是 `none` 或 `mux.py` 回 `core_not_running` → 走 subagent 模式，並告訴使用者「本次無 pane，紀錄在 advisor-discussion/」。`mux.py` 與版面腳本都在本 plugin 的 `scripts/`，開 pane 不必裝 toolkit（hc 下取顧問 session id 需 toolkit 的 SessionStart hook，見下）；下面提到的 `toolkit:agent-dispatch` 長任務步驟只是補充說明，沒裝就照本檔做。cwd 一律專案根。
 
 以下 `mux.py` 指 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/mux.py`；stdout 是 JSON（`read` 例外輸出純文字），失敗時是 `{"error":kind,"hint":…}`。
@@ -79,7 +81,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/advisor_last_reply.py <session> > <絕對�
 
 ## subagent 模式（沒有 herdr／Herdr.app 時）
 
-- 開場：同一則訊息平行派兩個 `lifecycle:domain-advisor`（`mode: discuss-open`，一個 `lens: business-flow`、一個 `lens: data-boundary`），把回傳的 agentId 寫進 `_run.json`。
+- 開場：同一則訊息平行派兩個 `lifecycle:domain-advisor`（沒有就派兩個 general-purpose，照「角色與退路」帶角色說明；`mode: discuss-open`，一個 `lens: business-flow`、一個 `lens: data-boundary`），把回傳的 agentId 寫進 `_run.json`。
 - 每輪：`SendMessage` 給該 agentId（`mode: discuss-reply`，附 `lens`），回傳文字由主線落檔成 `r{N}-*.md`。
 - 沒有續接能力的 harness：每輪重派，prompt 附上該顧問先前所有回應檔（依 `harness-terms.md` 對應）。
 

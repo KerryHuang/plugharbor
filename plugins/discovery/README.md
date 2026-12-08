@@ -22,6 +22,8 @@ cd <專案> && claude plugin install discovery@plugharbor --scope local
 
 `lifecycle`（`spec` 等下游 skill）、`tickets`、`superpowers`、`browser-docs`、`transcribe`（錄音轉逐字稿）都是可選，沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
 
+`survey-existing-system` 的領域解讀與靜默失敗審查叫 `lifecycle:domain-advisor`、`tickets:silent-failure-hunter`，沒裝改用 general-purpose＋角色說明。
+
 ## Skills（4）
 
 | Skill | 用途 |
@@ -31,11 +33,9 @@ cd <專案> && claude plugin install discovery@plugharbor --scope local
 | `survey-existing-system` | 勘察現役系統某段行為的現況，產出 SA 現況分析文件 |
 | `prototype-html` | 產出單一檔案、可點切換多畫面的 HTML 原型，供 PO 或客戶確認畫面 |
 
-## Agents（4）
+## Agents（2）
 
 | Agent | 用途 |
 |-------|------|
 | `discovery-scout` | 證據蒐集：codebase／DB／文件勘察結果，只列證據不解讀（lifecycle `scout` 的副本） |
-| `discovery-domain-advisor` | 業務領域解讀：對蒐集到的證據做領域判讀（lifecycle `domain-advisor` 的副本） |
 | `discovery-report-writer` | 報表撰寫：吃備妥的資料集、範本與輸出路徑，產一份檔案（tickets `report-writer` 的副本，供 meeting-minutes 派發） |
-| `discovery-silent-failure-hunter` | 靜默失敗獵手：審查「錯誤被吞掉、資料悄悄流失」的模式（tickets `silent-failure-hunter` 的副本） |

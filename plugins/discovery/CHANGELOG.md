@@ -2,6 +2,14 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.0.0] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- BREAKING：移除 `discovery-domain-advisor`、`discovery-silent-failure-hunter` 副本；改可選叫用 `lifecycle:domain-advisor`、`tickets:silent-failure-hunter`，沒裝時走 skill 寫明的退路。
+- refactor：`meeting-minutes` 的錄音段移到 `references/recording-flow.md`；分流引用改指 `tickets:feedback-triage`。
+- refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
+- fix：顧問桌所有分支（單點、分流、單顧問、雙顧問）沒裝 lifecycle 時改派 general-purpose＋角色說明（`consultant-desk.md`「角色與退路」），不再跳過。
+
 ## [1.4.3] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

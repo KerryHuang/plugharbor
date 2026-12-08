@@ -8,14 +8,7 @@ triggers: ["分層架構", "clean architecture", "依賴方向檢查", "新功�
 
 ## 0. 偵測技術棧與附錄
 
-先看專案的 `*.csproj`／`*.sln`、`go.mod`、`pyproject.toml`、`package.json`、`pom.xml`、解決方案／模組目錄結構，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| `*.csproj`／`*.sln`（.NET） | `${CLAUDE_PLUGIN_ROOT}/references/stacks/dotnet.md`（專案結構、各層範本、DI 註冊位置） |
-| `go.mod`、`pyproject.toml`、node 後端的 `package.json`、`pom.xml` 等 | 目前沒有附錄，走下方退路 |
-
-沒有對應附錄：照本 skill 的通用方法，加上專案既有程式的寫法（先找 2–3 個同類檔當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/stacks/<stack>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
 ## 1. 四層與依賴規則
 
@@ -55,7 +48,7 @@ triggers: ["分層架構", "clean architecture", "依賴方向檢查", "新功�
 - import／using 掃描：Domain 檔案裡出現框架或 Infrastructure 命名空間即違規。
 - 專案自帶的架構測試或 lint 規則。
 
-發現違規先修方向，再談功能；系統性違規（橫跨多模組）→ 派 `lifecycle:architect` 評估（可選；沒裝 lifecycle 就用 general-purpose agent，prompt 帶角色說明：「你是架構顧問，給 2–3 個方案與 trade-off，不寫實作程式碼」）。派工 prompt 要帶上 §0 載入的附錄絕對路徑（`${CLAUDE_PLUGIN_ROOT}` 展開後），agent 才讀得到；general-purpose 退路也一樣。
+發現違規先修方向，再談功能；系統性違規（橫跨多模組）→ 派 `backend:architect` 評估（可選；派不到就用 general-purpose agent，prompt 帶角色說明：「你是架構顧問，給 2–3 個方案與 trade-off，不寫實作程式碼」）。派工 prompt 要帶上 §0 載入的附錄絕對路徑（`${CLAUDE_PLUGIN_ROOT}` 展開後），agent 才讀得到；general-purpose 退路也一樣。
 
 ## 5. 檢查清單
 

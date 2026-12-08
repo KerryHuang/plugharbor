@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.51.2] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- refactor：`agent-dispatch` 的 agent 引用改指 `backend`（原在 `lifecycle`）。
+
 ## [0.51.1] - 2026-12-08
 
 起因：2026-12-08 合併 #85 後在 Windows 實測 pi 未擋下 `git add -A`（#86）。Windows 桌機實測 `python3` 解析到 Microsoft Store 別名，node spawn 時 exit 9009、stdout 空，舊程式把它當 guard 失敗直接 fail-open，沒有改試 `python`。

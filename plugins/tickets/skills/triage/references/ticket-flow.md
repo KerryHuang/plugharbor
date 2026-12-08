@@ -12,7 +12,7 @@
 
 ## 3. 內部初判（不問使用者）
 
-依標題、描述、labels 形成工作假設（判型訊號見 `classification.md` §2），只決定勘察起手方向：
+依標題、描述、labels 形成工作假設（判型訊號見 `${CLAUDE_PLUGIN_ROOT}/references/triage-classification.md` §2），只決定勘察起手方向：
 
 | 型 | 勘察方向 |
 |----|---------|

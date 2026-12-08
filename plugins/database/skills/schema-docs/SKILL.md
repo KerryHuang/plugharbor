@@ -12,18 +12,9 @@ triggers: ["資料表描述", "TableDescription", "文件化檢視表", "view �
 
 ## 0. 偵測技術棧與附錄
 
-先看 view 檔的語法與專案的 DB 線索（`CREATE OR ALTER VIEW`、`WITH(NOLOCK)` → SQL Server；`CREATE OR REPLACE VIEW`、`::` 型別轉換 → PostgreSQL；反引號、`IF(`、`IFNULL(` → MySQL；`strftime(`、`julianday(` → SQLite；連線字串、provider 套件亦同），對照下表載入附錄（讀其「View 計算欄位關鍵字」節），並在回報第一行寫「附錄：<檔名>」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
-| 偵測到 | 附錄 |
-|---|---|
-| SQL Server 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlserver.md` |
-| PostgreSQL 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/postgresql.md` |
-| MySQL 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/mysql.md` |
-| SQLite 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlite.md` |
-
-沒有對應附錄：照本 skill 的通用方法，加上專案既有程式的寫法（先找 2–3 份既有說明文件當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/dialects/<方言>.md`，回報寫「附錄：無（照既有程式）」。
-
-view 的欄位註解格式（`-- 中文說明 (原始欄位) [關聯表] {選項值}`）由 `schema-conventions` 規範；註解缺漏時，說明欄留白並在回報列出。
+view 欄位行末註解的格式與解析規則照專案；專案沒有時讀 `${CLAUDE_PLUGIN_ROOT}/references/conventions.md`（下方範例用該預設格式示範）。註解缺漏時，說明欄留白並在回報列出。
 
 ## 1. 步驟
 
@@ -39,7 +30,7 @@ view 的欄位註解格式（`-- 中文說明 (原始欄位) [關聯表] {選項
 逐行提取：
 
 - `原始欄位 AS 新欄位名稱` 映射
-- 行末註解：`-- 中文說明 (原始欄位) [關聯表] {選項值}`
+- 行末註解（格式見上方）
 - 分類註解（如 `-- 訂單`、`-- 時間`）
 
 ### 步驟 3：分類欄位
@@ -97,9 +88,9 @@ view 的欄位註解格式（`-- 中文說明 (原始欄位) [關聯表] {選項
 
 `ORD_MST.ORD_NO AS OrderId` → 原始欄位名稱 `ORD_NO`，新欄位名稱 `OrderId`。
 
-### 規則 2：說明文字
+### 規則 2：註解
 
-`-- 訂單編號 (ORD_NO)` → 說明 `訂單編號`，並確認原始欄位 `ORD_NO`。
+說明文字、關聯標記、選項值與業務描述照註解格式解析（見 §0 下方指向的格式）。
 
 ### 規則 3：關聯關係
 
@@ -112,9 +103,7 @@ LEFT JOIN CUST -- 客戶
 
 提取：關聯表 `CUST`，關聯欄位 `CUST_NO`。
 
-B. 註解中的關聯標記：`-- 客戶編號 (CUST_NO) [CUST]` → 關聯 `CUST.CUST_NO`。
-
-C. 外鍵關聯格式：`-- 業務人員編號 [EMP].[EMP_NO]` → 關聯 `EMP.EMP_NO`。
+B. 行末註解中的關聯標記（格式見規則 2）。
 
 ### 規則 4：分組
 
@@ -129,11 +118,6 @@ C. 外鍵關聯格式：`-- 業務人員編號 [EMP].[EMP_NO]` → 關聯 `EMP.E
 ```
 
 說明 `已取消`；計算邏輯 `ORD_MST.STATUS_FLG = 'C'`。（此例為 SQL Server 寫法，其他方言見附錄。）
-
-### 規則 6：額外資訊
-
-- 大括號內的選項值：`-- 訂單狀態代碼 (STATUS_FLG) {未結=O,結案=Y,暫停=P,作廢=C}`，說明須包含完整選項內容。
-- 方括號內的業務描述：`-- 文件編號 [外部系統訂單編號]`，說明須包含完整描述。
 
 ## 4. 轉換範例
 

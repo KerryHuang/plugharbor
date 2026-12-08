@@ -34,7 +34,7 @@ sha=$(curl -s -m 10 https://<your-app>/ | grep -oiE 'app-version content=[^ >]*'
 git -C <fe> merge-base --is-ancestor <交付commit> "$sha"; echo $?   # 0＝已部署；1＝未含；128＝本機無此 sha，先 pull 再判
 ```
 
-meta 讀不到（空字串）→ 判不出，照 SKILL.md Step 0 第 4 點問使用者。專案有部署狀態工具就優先用它。
+meta 讀不到（空字串）→ 判不出，照 `lifecycle:qa-verify` Step 0 第 4 點問使用者。專案有部署狀態工具就優先用它。
 
 ## 版本比對（後端：某 commit 進了哪個版本）
 

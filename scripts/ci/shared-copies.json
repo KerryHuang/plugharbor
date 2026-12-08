@@ -5,9 +5,7 @@
     },
     "discovery": {
       "scout": "discovery-scout",
-      "domain-advisor": "discovery-domain-advisor",
-      "report-writer": "discovery-report-writer",
-      "silent-failure-hunter": "discovery-silent-failure-hunter"
+      "report-writer": "discovery-report-writer"
     }
   },
   "groups": [
@@ -88,15 +86,18 @@
     ],
     [
       "plugins/lifecycle/scripts/gen-pi-roles.py",
-      "plugins/tickets/scripts/gen-pi-roles.py"
+      "plugins/tickets/scripts/gen-pi-roles.py",
+      "plugins/backend/scripts/gen-pi-roles.py"
     ],
     [
       "plugins/lifecycle/scripts/test_pi_roles.py",
-      "plugins/tickets/scripts/test_pi_roles.py"
+      "plugins/tickets/scripts/test_pi_roles.py",
+      "plugins/backend/scripts/test_pi_roles.py"
     ],
     [
       "plugins/lifecycle/pi/roles.ts",
-      "plugins/tickets/pi/roles.ts"
+      "plugins/tickets/pi/roles.ts",
+      "plugins/backend/pi/roles.ts"
     ],
     [
       "plugins/toolkit/skills/agent-dispatch/scripts/mux.py",
@@ -126,7 +127,9 @@
       "plugins/doc-convert/references/harness-terms.md",
       "plugins/tickets/references/harness-terms.md",
       "plugins/discovery/references/harness-terms.md",
-      "plugins/delivery/references/harness-terms.md"
+      "plugins/delivery/references/harness-terms.md",
+      "plugins/backend/references/harness-terms.md",
+      "plugins/workspace/references/harness-terms.md"
     ],
     [
       "plugins/delivery/references/annotate-spec.md",
@@ -149,6 +152,12 @@
       "plugins/tickets/references/config.md",
       "plugins/discovery/references/config.md",
       "plugins/delivery/references/config.md"
+    ],
+    [
+      "plugins/backend/references/appendix-rules.md",
+      "plugins/frontend/references/appendix-rules.md",
+      "plugins/database/references/appendix-rules.md",
+      "plugins/desktop/references/appendix-rules.md"
     ],
     [
       "plugins/lifecycle/references/shared-preludes.md",
@@ -259,19 +268,11 @@
     ],
     [
       "plugins/discovery/skills/meeting-minutes/references/second-opinion.md",
-      "plugins/tickets/skills/triage/references/second-opinion.md"
-    ],
-    [
-      "plugins/lifecycle/agents/domain-advisor.md",
-      "plugins/discovery/agents/discovery-domain-advisor.md"
+      "plugins/tickets/skills/feedback-triage/references/second-opinion.md"
     ],
     [
       "plugins/tickets/agents/report-writer.md",
       "plugins/discovery/agents/discovery-report-writer.md"
-    ],
-    [
-      "plugins/tickets/agents/silent-failure-hunter.md",
-      "plugins/discovery/agents/discovery-silent-failure-hunter.md"
     ],
     [
       "plugins/toolkit/skills/handoff/scripts/self-rotate.sh",
@@ -280,6 +281,10 @@
     [
       "plugins/toolkit/skills/agent-dispatch/scripts/worker_ctx.py",
       "plugins/workspace/skills/unattended/scripts/worker_ctx.py"
+    ],
+    [
+      "plugins/lifecycle/skills/qa-verify/references/environments.md",
+      "plugins/tickets/skills/qa-sweep/references/environments.md"
     ]
   ]
 }

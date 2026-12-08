@@ -25,9 +25,11 @@ SA 薄編排：用既有 agent 蒐集唯讀證據，再彙整成**現況分析�
 用 Agent 工具派發既有 agent，不要自己重做它們的工作：
 - **`discovery:discovery-scout`**——codebase／DB／文件勘察；只回證據，不做解讀。涉及 DB 資料表時（結構、抽樣、狀態碼語意），
   在派工裡寫明要查的表；discovery-scout 用專案提供的唯讀 DB 工具，沒有就只看 migration／entity 定義。
-- **`discovery:discovery-silent-failure-hunter`**——勘察寫入鏈、或現況是「資料少了／欄位空了但沒錯誤」時。
-- **`discovery:discovery-domain-advisor`**——選用，對蒐集到的證據做業務領域解讀；有 domain 邊界時依
-  `${CLAUDE_PLUGIN_ROOT}/references/analysis-rigor.md` 是必經閘。
+- **`tickets:silent-failure-hunter`**（可選）——勘察寫入鏈、或現況是「資料少了／欄位空了但沒錯誤」時。沒裝 tickets 就派
+  general-purpose，prompt 帶角色說明：「你是靜默失敗獵手，唯讀；找錯誤被吞掉、資料悄悄流失的路徑，附 `file:line`，不改碼」。
+- **`lifecycle:domain-advisor`**（可選）——選用，對蒐集到的證據做業務領域解讀；有 domain 邊界時依
+  `${CLAUDE_PLUGIN_ROOT}/references/analysis-rigor.md` 是必經閘。沒裝 lifecycle 就派 general-purpose，
+  角色說明照 `${CLAUDE_PLUGIN_ROOT}/references/consultant-desk.md`「角色與退路」。
 
 各自獨立的蒐集可並行。需要精確 `file:line` 溯源時直接讀關鍵原始碼。
 

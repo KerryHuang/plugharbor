@@ -5,22 +5,29 @@ description: 程式碼品質檢查——建置、測試、覆蓋率、問題排�
 
 # 品質檢查
 
-執行全面的品質驗證並產出詳細報告。以 .NET 為例列指令，其他工具鏈比照替換。
+執行全面的品質驗證並產出詳細報告。本頁只寫通用原則；各工具鏈的指令與門檻照專案。
+
+.NET 專案（有 `*.csproj`／`*.sln`）另讀 backend 附錄 `<backend 根>/references/quality-dotnet.md`（指令與覆蓋率門檻；專案自帶的仍優先）。有沒有裝：可用 skill 清單有 `backend:` 開頭的，或（Pi 名稱不帶前綴）有 `layered-architecture`、`unit-testing` 這類 backend skill。`<backend 根>` 照所用工具找，不猜版號：
+
+- Claude Code：本 session 用 `--plugin-dir` 載入 backend 就用那個目錄；否則取 `~/.claude/plugins/installed_plugins.json` 裡鍵名 `backend@` 開頭（不限 marketplace 名）的 `installPath`，順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`。
+- Codex／agy：專案的 `.agents/plugharbor/backend/`；複製模式沒有這個目錄，改找 `.agents/skills/*/.plugharbor-root` 內容以 `/plugins/backend` 結尾的那個路徑。
+- Pi：該 backend skill 的 SKILL.md 所在目錄往上兩層（symlink 先取實體路徑；同目錄有 `.plugharbor-root` 以它的內容為準）。
+
+沒裝或找不到檔就照專案自帶 script 與本頁原則。
 
 ## commit 前驗證原則
 
-commit 前的驗證只回答一件事：**這個 repo 自己定義的檢查有沒有過**。下面的原則優先於後面所有範例指令。
+commit 前的驗證只回答一件事：**這個 repo 自己定義的檢查有沒有過**。下面的原則優先於任何附錄或範例指令。
 
 1. **只跑專案自帶的 script**：從 README、`CONTRIBUTING`、CI 設定（`.github/workflows/`、`.gitlab-ci.yml` 等）、
    `package.json` scripts、`Makefile`、`scripts/` 找出 CI 實際跑的那組，照抄指令與工作目錄。不自己組 `npx tsc`、`dotnet test <sln>` 之類的替代品——
    專案 script 帶著 heap 上限、設定檔路徑、環境變數、測試 allowlist 這些不起眼的 flag，少一個結果就不同。
-   找不到自帶 script 時才退回本頁範例，並在回報裡寫明「無自帶 script，改用 X」。
+   找不到自帶 script 時才退回工具鏈的慣用指令，並在回報裡寫明「無自帶 script，改用 X」。
 2. **在 repo 根目錄跑、包在子 shell、輸出先落檔**：
    ```bash
    (cd <repo 絕對路徑> && <指令>) > <scratch>/verify-<repo>.log 2>&1; echo "EXIT=$?"
    ```
    多步用 `&&` 串在同一個子 shell，第一步失敗就停，`EXIT` 是那一步的碼。
-   這個落檔＋echo 範本只用於專案 gate，不適用「工作流程」開頭的相依 preflight：它照固定句型單獨呼叫，exit code 直接看工具結果。
 3. **禁 `| grep`／`| tail` 直接接檢查指令**：工具崩潰（OOM、找不到設定）和「檢查通過」在管線後都是空輸出，
    而管線的 exit code 是最後一個指令的。要篩就篩落檔後的 log。
 4. **只認 exit code**：`EXIT=0` 才算通過；非 0 就停下不 commit，從 log 取失敗段落（測試名＋錯誤訊息）交給使用者。
@@ -40,31 +47,12 @@ commit 前的驗證只回答一件事：**這個 repo 自己定義的檢查有�
 
 ## 工作流程
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py quality-check`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
-
 0. **找專案自帶指令** — 依上節原則從 README／CI 設定找；有就以它取代下列步驟
-1. **還原依賴** — `dotnet restore`
-2. **建置檢查** — `dotnet build -c Release --no-restore`（Release 組態）
-3. **執行測試** — `dotnet test --logger:trx --results-directory TestResults`
-4. **程式碼分析** — 啟用分析器並將警告視為錯誤 `dotnet build /p:RunAnalyzers=true /p:WarningsAsErrors=true`
+1. **還原依賴**
+2. **建置／型別檢查**
+3. **執行測試**
+4. **程式碼分析**（lint、格式、靜態分析）
 5. **智能分析** — 複雜結果委派品質分析型 subagent 做模式識別與修復排序（見下）
-
-## 常用指令
-
-```bash
-# 完整品質檢查
-dotnet restore && dotnet build -c Release && dotnet test --logger:trx
-
-# 帶覆蓋率
-dotnet test --collect:"XPlat Code Coverage" --results-directory TestResults
-
-# 格式檢查
-dotnet format --verify-no-changes
-
-# 套件檢查
-dotnet list package --outdated
-dotnet list package --vulnerable
-```
 
 ## 品質標準
 
@@ -76,10 +64,8 @@ dotnet list package --vulnerable
 - 所有測試通過
 - 無跳過的測試
 
-### 覆蓋率（依層級遞減，數值可依專案調整）
-- Domain: 90%+
-- Application: 85%+
-- Infrastructure: 75%+
+### 覆蓋率
+- 門檻優先序：專案設定 → 已載入附錄的門檻（如 .NET 附錄）→ 兩者都沒有才只回報數字、不判不合格
 
 ## 問題優先級
 
@@ -112,24 +98,11 @@ dotnet list package --vulnerable
 總計: {n}    成功率: {%}
 
 【測試覆蓋率】
-Domain / Application / Infrastructure：各層 % 與總體 %
+各層（或各模組）% 與總體 %
 
 【品質分數】: {0-100}
 
 【關鍵問題】 / 【建議】 / 【下一步驟】
-```
-
-## 故障排除
-
-```bash
-# 建置失敗：清理並重建
-dotnet clean && dotnet restore && dotnet build
-
-# 測試失敗：詳細輸出
-dotnet test -v detailed --logger:trx
-
-# 依賴問題：清 NuGet 快取
-dotnet nuget locals all --clear && dotnet restore --force
 ```
 
 ## 何時執行

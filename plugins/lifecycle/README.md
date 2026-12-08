@@ -28,31 +28,26 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 
 建議搭配 superpowers（`implement` 把規劃、執行、審查、收尾交給它）。`superpowers`、`tickets`（票務）、`discovery`（會議記錄）、`browser-docs`（畫面勘察）、`doc-convert`（PDF 轉檔）、`toolkit`（herdr／Herdr.app pane 派工；本 plugin 附 `scripts/mux.py` 轉接腳本）沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
 
-## Skills（6）
+## Skills（5）
 
 | Skill | 用途 |
 |-------|------|
-| `cleanup-audit` | 清理盤點：找重複實作、擴散的壞寫法、沒在用的程式、超大檔，每類附守衛建議；只盤點不改碼，可開成票 |
 | `implement` | 照設計文件實作的入口：開分支、實作前檢查，再交給 superpowers 規劃與執行（沒裝走同格式退路），計畫審查後開工，最後一步對照驗收與回填 |
 | `qa-verify` | Dev 完工後依驗收案例做實機 E2E 驗收 |
 | `release` | 分關卡發版：release branch、品質閘、merge 回 main、反合 develop；含線上急修（hotfix） |
 | `spec` | 寫功能規格：產一份 `<spec.dir>/<feature>.md`（`## 驗收` 為可直接驗收的案例）；`--change` 就地更新既有設計文件並記變更紀錄 |
 | `spec-check` | 實作前檢查規格：待澄清清零、驗收案例可測、引用的元件與資料表真的存在；`--sample` 覆蓋度取樣 |
 
-## Agents（10）
+## Agents（6）
 
 | Agent | 用途 |
 |-------|------|
-| `architect` | 架構顧問（不綁技術棧） |
-| `developer` | 功能開發專家（不綁技術棧） |
 | `domain-advisor` | 通用 Domain 知識顧問：需求與系統分析階段把關業務 Domain 正確性；問使用者前替設計題分流（`mode: triage`） |
 | `qa-fixture` | QA 前置資料：判定環境可寫性，逐條解析前置條件並備妥資料；另可查核資料斷言 |
 | `qa-planner` | QA 驗收計畫：讀驗收案例檔（或票面的重現步驟），開畫面對出案例欄位↔實機表頭，把案例轉成可執行步驟與預期觀察，產 plan.yml |
 | `qa-runner-ui` | QA 實機執行：照 steps-only 計畫逐條操作，結構化記錄觀察並回寫成功步驟為快取；可依環境送出資料，唯讀環境只到送出前 |
-| `reviewer` | 程式碼審查專家（不綁技術棧，後端與前端皆適用） |
 | `scout` | 證據蒐集：codebase／DB／文件勘察結果，供 domain-advisor 與規格撰寫共用 |
 | `spec-sampler` | 規格覆蓋度取樣 agent |
-| `tester` | 測試工程專家（不綁技術棧，後端與前端皆適用） |
 
 ## Hooks
 
@@ -70,9 +65,15 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 | `operation-manual`、`demo-video` | `delivery:` 同名 |
 | `manual-explorer`、`manual-reviewer`、`manual-writer`（agent） | `delivery:` 同名 |
 | `plugin-healthcheck` | 本 repo 的 `.claude/skills/plugin-healthcheck`（`/plugin-healthcheck <plugin>`，只給維護者） |
-| `scout`、`domain-advisor` | 留在 lifecycle；副本為 `tickets-scout`、`discovery-scout`、`discovery-domain-advisor`（tickets 沒有 domain-advisor 副本） |
+| `scout`、`domain-advisor` | 留在 lifecycle；副本為 `tickets-scout`、`discovery-scout`（`domain-advisor` 只有 lifecycle 這一份） |
 
 安裝：`setup/install-project.sh <專案根> tickets`（或 `discovery`、`delivery`，可與 `lifecycle` 一起列）。
+
+`architect`、`developer`、`reviewer`、`tester` 已搬到 backend（`backend:` 同名）；要用就 `setup/install-project.sh <專案根> backend`。
+
+`cleanup-audit` 已搬到 workspace（`workspace:cleanup-audit`，user 層）。
+
+批次驗收（原 `qa-verify` 的 `--sweep`）已搬到 `tickets:qa-sweep`。
 
 ## 維護
 

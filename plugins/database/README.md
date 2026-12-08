@@ -16,7 +16,7 @@
 | `references/dialects/sqlite.md` | 未實戰驗證 | 依官方文件整理 |
 | `references/orm/ef-core.md` | 實戰驗證 | EF Core migration、efcpt scaffold、診斷指令 |
 
-每個 skill 開頭先偵測連線字串、provider 套件、migration 目錄，載入對應附錄並在回報第一行標「附錄：<檔名>」。沒有對應附錄時照通用方法加專案既有寫法，做完詢問是否整理成新附錄。
+每個 skill 開頭先偵測連線字串、provider 套件、migration 目錄，載入對應附錄並在回報第一行標「附錄：<檔名>」。沒有對應附錄時照通用方法加專案既有寫法，做完詢問是否整理成新附錄。偵測表在 `references/stack-detect.md`；專案的 `AGENTS.md` 或 `.claude/rules/` 指定了附錄路徑時，以專案指定的為準。
 
 ## Skills（4）
 

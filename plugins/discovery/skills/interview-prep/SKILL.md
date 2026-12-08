@@ -11,7 +11,7 @@ disable-model-invocation: true
 
 進需求規格之前的準備工作：把零碎素材收斂成**已知與未知的盤點**，並把未知轉成**問得出東西的訪談題目**。
 
-**不做**：單場會議記錄（→ `meeting-minutes`）、回饋分類開票（→ `tickets:triage`）、訪談演練角色扮演（→ 專案本地 `requirement-interview-roleplay`，有裝才提）。
+**不做**：單場會議記錄（→ `meeting-minutes`）、回饋分類開票（→ `tickets:feedback-triage`）、訪談演練角色扮演（→ 專案本地 `requirement-interview-roleplay`，有裝才提）。
 
 > 核心原則 / 前置步驟：依 `${CLAUDE_PLUGIN_ROOT}/references/shared-preludes.md`（不猜測、先推導再詢問、互動詢問規範）。
 

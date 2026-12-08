@@ -3,7 +3,7 @@
 > 規則（何時開、兩個視角、輪次、結案、校準、證據、問使用者）在 `consultant-desk.md`「雙顧問討論」節，先讀那裡。
 > 本檔只放執行時才需要的指令、檔案格式與異常處理。
 
-兩位顧問是**同一支 `discovery-domain-advisor` 的兩個實例**，派工時以 `lens` 指定視角：
+兩位顧問是**同一支 `domain-advisor` 的兩個實例**，派工時以 `lens` 指定視角：
 
 | 代號 | `lens` | 看什麼 |
 |------|--------|--------|
@@ -46,6 +46,8 @@ subagent 模式把 `id`／`session` 換成 `agent_id`。
 
 ## pane 模式（預設）
 
+沒裝 lifecycle（沒有 `--agent lifecycle:domain-advisor` 可起）→ 不開 pane，走下方 subagent 模式（`consultant-desk.md`「角色與退路」）。
+
 前置判定：`mux.py env` 的 `backend` 不是 `none`，且 cwd（專案根）已被 claude 信任；`backend` 是 `none` 或 `mux.py` 回 `core_not_running` → 走 subagent 模式，並告訴使用者「本次無 pane，紀錄在 advisor-discussion/」。`mux.py` 與版面腳本都在本 plugin 的 `scripts/`，開 pane 不必裝 toolkit（hc 下取顧問 session id 需 toolkit 的 SessionStart hook，見下）；下面提到的 `toolkit:agent-dispatch` 長任務步驟只是補充說明，沒裝就照本檔做。cwd 一律專案根。
 
 以下 `mux.py` 指 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/mux.py`；stdout 是 JSON（`read` 例外輸出純文字），失敗時是 `{"error":kind,"hint":…}`。
@@ -53,8 +55,8 @@ subagent 模式把 `id`／`session` 換成 `agent_id`。
 起顧問（版面由 `spawn` 處理；回傳的 `id` 寫進 `_run.json`，之後所有動作都用它）：
 
 ```bash
-mux.py spawn --name advisor-flow --kind claude --cwd "<專案根>" -- --agent discovery:discovery-domain-advisor   # → flow id
-mux.py spawn --name advisor-data --kind claude --cwd "<專案根>" -- --agent discovery:discovery-domain-advisor   # → data id
+mux.py spawn --name advisor-flow --kind claude --cwd "<專案根>" -- --agent lifecycle:domain-advisor   # → flow id
+mux.py spawn --name advisor-data --kind claude --cwd "<專案根>" -- --agent lifecycle:domain-advisor   # → data id
 mux.py session <id>                                                                                       # 兩者各取 session 寫進 _run.json
 ```
 
@@ -79,7 +81,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/advisor_last_reply.py <session> > <絕對�
 
 ## subagent 模式（沒有 herdr／Herdr.app 時）
 
-- 開場：同一則訊息平行派兩個 `discovery:discovery-domain-advisor`（`mode: discuss-open`，一個 `lens: business-flow`、一個 `lens: data-boundary`），把回傳的 agentId 寫進 `_run.json`。
+- 開場：同一則訊息平行派兩個 `lifecycle:domain-advisor`（沒有就派兩個 general-purpose，照「角色與退路」帶角色說明；`mode: discuss-open`，一個 `lens: business-flow`、一個 `lens: data-boundary`），把回傳的 agentId 寫進 `_run.json`。
 - 每輪：`SendMessage` 給該 agentId（`mode: discuss-reply`，附 `lens`），回傳文字由主線落檔成 `r{N}-*.md`。
 - 沒有續接能力的 harness：每輪重派，prompt 附上該顧問先前所有回應檔（依 `harness-terms.md` 對應）。
 

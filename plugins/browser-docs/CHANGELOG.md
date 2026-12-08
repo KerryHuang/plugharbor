@@ -3,6 +3,13 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.6.0] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- feat：`live-drive`／`browser-surveyor` 的可寫環境標記可由專案指定、視窗尺寸可由派工指定，預設不變。
+- refactor：`live-drive/references/safety.md` 成為唯讀與按鍵規則的單一來源，寫明引用方可有的差異。
+- fix：角色例外改成 §5 的編號條目（誰、什麼環境、可以做什麼、仍禁止什麼）；正式站與判不準的環境一律唯讀。
+
 ## [0.5.0] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

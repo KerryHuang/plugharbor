@@ -1255,8 +1255,8 @@ test('背景 worker --type：claude-api 取 key 失敗且狀態檔寫不進去 �
 
 // ── --agent 透傳 ──
 test('buildArgs worker：claude 系帶 --agent、在 --add-dir 之前；其他模式與其他 CLI 不帶', () => {
-  const a = buildArgs('claude', 'worker', 'P', { resultFile: '/ws/j/result.md', agent: 'lifecycle:developer', model: 'sonnet' })
-  assert.ok(has(a, '--agent', 'lifecycle:developer'))
+  const a = buildArgs('claude', 'worker', 'P', { resultFile: '/ws/j/result.md', agent: 'backend:developer', model: 'sonnet' })
+  assert.ok(has(a, '--agent', 'backend:developer'))
   assert.ok(has(a, '--model', 'sonnet'))  // --model 與 --agent 並存，由 CLI 以 --model 為準
   assert.equal(a.indexOf('--add-dir'), a.length - 2)
   assert.ok(!buildArgs('claude', 'worker', 'P').includes('--agent'))
@@ -1273,39 +1273,39 @@ test('prepare --agent：格式錯誤在建 worktree 之前就拋錯', () => {
 
 test('背景 worker --agent：claude 帶 --agent，status 記 agentApplied', async () => {
   const f = argsLog()
-  const { status, job } = await runJob({ SHIM_ARGS: f }, { agent: 'lifecycle:developer' })
+  const { status, job } = await runJob({ SHIM_ARGS: f }, { agent: 'backend:developer' })
   assert.equal(status.state, 'done')
-  assert.equal(status.agent, 'lifecycle:developer')
+  assert.equal(status.agent, 'backend:developer')
   assert.equal(status.agentApplied, true)
   assert.equal(status.agentNote, undefined)
-  assert.ok(has(readArgs(f)[0], '--agent', 'lifecycle:developer'))
-  assert.match(readFileSync(join(job.ws, 'job.json'), 'utf8'), /"agent": "lifecycle:developer"/)
+  assert.ok(has(readArgs(f)[0], '--agent', 'backend:developer'))
+  assert.match(readFileSync(join(job.ws, 'job.json'), 'utf8'), /"agent": "backend:developer"/)
 })
 
 test('背景 worker --agent：codex 不支援 → 不帶旗標、prompt 叫它讀定義檔、status 記說明', async () => {
   const f = argsLog()
-  const { status } = await runJob({ SHIM_ARGS: f }, { cli: 'codex', agent: 'lifecycle:developer' })
+  const { status } = await runJob({ SHIM_ARGS: f }, { cli: 'codex', agent: 'backend:developer' })
   assert.equal(status.state, 'done')
   assert.equal(status.agentApplied, false)
   assert.match(status.agentNote, /codex 不支援 --agent/)
   const a = readArgs(f)[0]
   assert.ok(!a.includes('--agent'))
-  assert.match(a.at(-1), /Agent 定義是 lifecycle:developer[\s\S]*agents\/developer\.md/)
+  assert.match(a.at(-1), /Agent 定義是 backend:developer[\s\S]*agents\/developer\.md/)
 })
 
 test('背景 worker --continue：resume 時不重帶 --agent（沿用 session、agentApplied 承接）；換 agent 就開新 session', async () => {
   const f = argsLog()
-  const { job: prev } = await runJob({ SHIM_ARGS: f }, { agent: 'lifecycle:developer' })
+  const { job: prev } = await runJob({ SHIM_ARGS: f }, { agent: 'backend:developer' })
   const stateFile = JSON.parse(readFileSync(join(prev.ws, 'job.json'), 'utf8')).stateFile
   const { status: s1 } = await continueJob({ SHIM_ARGS: f }, { ...prev, stateFile })
   const second = readArgs(f)[1]
   assert.ok(has(second, '--resume', JSON.parse(readFileSync(prev.statusFile, 'utf8')).sessionId) && !second.includes('--agent'))
-  assert.equal(s1.agent, 'lifecycle:developer')
+  assert.equal(s1.agent, 'backend:developer')
   assert.equal(s1.agentApplied, true)
-  const { status: s2 } = await continueJob({ SHIM_ARGS: f }, { ...prev, stateFile }, { agent: 'lifecycle:reviewer', ws: join(dirname(prev.ws), 'fix2') })
+  const { status: s2 } = await continueJob({ SHIM_ARGS: f }, { ...prev, stateFile }, { agent: 'backend:reviewer', ws: join(dirname(prev.ws), 'fix2') })
   const third = readArgs(f)[2]
-  assert.ok(has(third, '--agent', 'lifecycle:reviewer') && !third.includes('--resume') && third.includes('--session-id'))
-  assert.equal(s2.agent, 'lifecycle:reviewer')
+  assert.ok(has(third, '--agent', 'backend:reviewer') && !third.includes('--resume') && third.includes('--session-id'))
+  assert.equal(s2.agent, 'backend:reviewer')
 })
 
 test('背景 worker --agent 退路：只影響觸發的那一家，改派的下一家重新嘗試 --agent', async () => {

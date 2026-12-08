@@ -5,7 +5,7 @@
 ## 核心原則：問題漏斗——實證 → 顧問 → 使用者
 每個要決定的問題依序過三層，前一層解得掉就不往下送：
 1. **實證**：先用真實證據驗證**問題本身**。除了查現行方案（①同族既有產出 ②專案慣例 ③上游文件／`analysis/` ④現行 codebase），涉及資料語意或行為的一定要拿一手證據：舊系統原始碼（附行號）、測試環境 DB 實查（SELECT 帶 `DB_NAME()`）、實機畫面／列印／匯出、現行系統行為。證據推翻問題前提 → 撤題；證據直接給出答案（對齊舊系統、平台先例）→ 採用並標依據。
-2. **顧問**：實證後仍有判斷空間的（domain 邊界、口徑取捨、方案選擇），問使用者前交顧問（`discovery-domain-advisor`）分流；顧問能裁定的就定案（`拍板`＝顧問）。舊系統移植以舊系統為最終驗收基準，顧問只能往對齊舊系統裁定。
+2. **顧問**：實證後仍有判斷空間的（domain 邊界、口徑取捨、方案選擇），問使用者前交顧問（`domain-advisor`）分流；顧問能裁定的就定案（`拍板`＝顧問）。舊系統移植以舊系統為最終驗收基準，顧問只能往對齊舊系統裁定。
 3. **使用者**：只剩前兩層解不了的——偏離舊系統、業務／商業取捨、不可逆、顧問與 SA 意見相左、證據不足。題目附「實證查到什麼、顧問怎麼看」。
 **平台／UI 慣例以現行 codebase 為準**（分頁與每頁筆數、空值與數字格式、對話框開法、匯出與列印管道等）：照既有先例直接採用並標檔案路徑，不提問、不記暫定、不以舊系統對齊為由偏離；無先例或先例互相衝突才問。清單見 details 同名節。
 
@@ -72,9 +72,9 @@
 | `superpowers:writing-plans` | implement 的規劃到收尾 | 照 `lifecycle:implement` 的極簡退路，並建議安裝 superpowers |
 | `tickets:ticket-ops` 等票務 skill | implement 收尾同步票、qa-verify 開缺陷票、spec 回寫票、operation-manual 當場開票 | 只更新清單，把要開或要改的票列給使用者，不呼叫票務工具，並建議安裝 tickets（設定有 `ticket:` 區塊時，重跑 `setup/install-project.sh <專案根> lifecycle` 會自動補裝） |
 | `lifecycle:spec`、`spec-check`、`implement` | triage、survey-existing-system、ticket-reply、ticket-create 建議下一步 | 只給建議與要點（規格、驗證、實作），只印出建議的指令，不叫用 |
-| 顧問 `discovery:discovery-domain-advisor`、勘察 `discovery:discovery-scout` | triage 根因分析、顧問桌（consultant-desk） | 可用清單裡沒有該 agent 就跳過顧問層（勘察改由主 session 直接查），結論標 Likely、該題交使用者 |
-| `tickets:triage` | discovery 的 meeting-minutes、interview-prep、survey-existing-system 建議分流 | 列出建議與要點，請使用者裝 tickets 或手動分流 |
-| `discovery:meeting-minutes` | triage 批次、ticket-report 引用會議記錄 | 請使用者貼上會議內容或記錄檔路徑 |
+| 顧問 `lifecycle:domain-advisor`、勘察 `discovery:discovery-scout` | triage 根因分析、顧問桌（consultant-desk） | 顧問改派 general-purpose（`consultant-desk.md`「角色與退路」），不跳過；勘察改由主 session 查 |
+| `tickets:triage`、`feedback-triage` | meeting-minutes、interview-prep、survey-existing-system 建議分流 | 列出建議與要點，請使用者裝 tickets 或手動分流 |
+| `discovery:meeting-minutes` | feedback-triage、ticket-report 引用會議記錄 | 請使用者貼上會議內容或記錄檔路徑 |
 
 ## 引用方式（在 SKILL.md 中）
 `> 核心原則 / 前置步驟：依 ${CLAUDE_PLUGIN_ROOT}/references/shared-preludes.md。`

@@ -51,6 +51,7 @@ claude plugin install workspace@plugharbor
 |-------|------|
 | `quality-check` | 建置、測試、覆蓋率、問題排序 |
 | `cross-platform` | 跨平台路徑、換行、大小寫、shell 差異 |
+| `cleanup-audit` | 清理盤點：找重複實作、擴散的壞寫法、沒在用的程式、超大檔，每類附守衛建議；只盤點不改碼，可開成票 |
 
 ## 幾個 skill 什麼時候用
 

@@ -12,17 +12,7 @@ triggers: ["建 migration", "套用 migration", "回滾 migration", "dotnet ef"]
 
 ## 0. 偵測技術棧與附錄
 
-先看專案的 `*.csproj`／`package.json`／`pyproject.toml`／`go.mod`、migration 目錄（`Migrations/`、`db/migrate/`、`alembic/`、`prisma/migrations/`）、DB 連線字串，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。需同時載入「方言」與「ORM／工具」兩份。
-
-| 偵測到 | 附錄 |
-|---|---|
-| `Microsoft.EntityFrameworkCore*`、`Migrations/*ModelSnapshot.cs` | `${CLAUDE_PLUGIN_ROOT}/references/orm/ef-core.md` |
-| SQL Server（`Server=`＋`Initial Catalog`、`EntityFrameworkCore.SqlServer`） | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlserver.md` |
-| PostgreSQL（`Host=`、`postgres://`、`Npgsql`） | `${CLAUDE_PLUGIN_ROOT}/references/dialects/postgresql.md` |
-| MySQL（`mysql://`、`Uid=`、`Pomelo`） | `${CLAUDE_PLUGIN_ROOT}/references/dialects/mysql.md` |
-| SQLite（`.db`／`.sqlite`、`EntityFrameworkCore.Sqlite`） | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlite.md` |
-
-沒有對應附錄（例如 Flyway、Alembic、Prisma 等非 EF 工具）：照本 skill 的通用方法，加上專案既有程式的寫法（先看 2–3 個既有 migration 當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/orm/<工具>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。需同時載入「方言」與「ORM／工具」兩份。
 
 postgresql／mysql／sqlite 附錄標有「未實戰驗證」，在測試環境跑過再往上推。
 
