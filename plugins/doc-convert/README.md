@@ -13,9 +13,9 @@ claude plugin install doc-convert@plugharbor
 
 | 項目 | 用途 | 備註 |
 |------|------|------|
-| Pillow | `pdf-converter` 擬真度比對 | 備妥方式見該 skill |
+| Pillow | `pdf-converter` 擬真度比對 | 同上，自動裝 |
 | Word 或 LibreOffice | `pdf-converter` 的回轉驗證（docx 轉回 PDF 比對） | 擇一；Windows 優先用 Word，其他情況用 `soffice --headless`。都沒有時 verify 退出碼 3 |
-| pymupdf、python-docx、openpyxl、numpy | `pdf-converter` 萃取與生成 | 缺套件的備妥方式見該 skill |
+| pymupdf、python-docx、openpyxl、numpy | `pdf-converter` 萃取與生成 | 缺件由 `scripts/ensure-deps.py pdf-converter` 自動裝進 plugin venv |
 
 ## skills 與 agents
 

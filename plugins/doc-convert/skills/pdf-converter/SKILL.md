@@ -39,22 +39,11 @@ $ARGUMENTS → <PDF路徑> [--to word|excel] [--template] [--output <路徑>]
 
 ## 執行環境
 
-- `<PY>` = 本機 python 直譯器。**不要寫死 `python`**：macOS 只有 `python3`；Windows Git Bash 的 `python` 可能命中微軟商店 stub（非 0 退出），
-  所以 python3 優先。用 `command -v python3 || command -v python` 取存在的那個。
-- 依賴套件：`pymupdf`（`import fitz`）、`python-docx`（`import docx`）、`openpyxl`、`pillow`（`import PIL`）、`numpy`。
-  **開跑前先驗**，缺哪個就先備妥，不要跑到一半才炸：
-  ```bash
-  <PY> -c "import fitz, docx, openpyxl, PIL, numpy"    # 無輸出＝齊全，可直接開跑
-  ```
-  缺套件時**優先用 `uv` 開專用環境**，並把後續的 `<PY>` 改指該環境：
-  ```bash
-  uv venv ~/.venvs/pdf-converter
-  uv pip install --python ~/.venvs/pdf-converter/bin/python pymupdf python-docx openpyxl pillow numpy
-  # 之後 <PY> = ~/.venvs/pdf-converter/bin/python
-  ```
-  ⚠ **不要往 macOS 的 `/usr/bin/python3` 裝**——那是 Apple 隨 Command Line Tools 附的
-  Python 3.9（pip 21.x），是系統元件不該污染，版本也偏舊。`command -v python3` 在 mac 上
-  預設就命中它，所以這一步不能省。無 `uv` 時退而求其次用 `<PY> -m pip install --user pymupdf python-docx openpyxl pillow numpy`。
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py pdf-converter`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
+- Python 套件（`pymupdf`、`python-docx`、`openpyxl`、`pillow`、`numpy`）缺件會自動裝進 plugin venv，不必問、不碰系統 Python。
+- `<PY>`：preflight 有印 `venv python: <路徑>` 就用那支（含你自己寫的生成腳本）；沒印就用 `python3`。
+- LibreOffice（`soffice`）缺件是 exit 10：問過才裝；不裝時照 fallback，Step 5 加 `--allow-degraded`。只轉 Excel 用不到，直接繼續。
 
 ## 執行流程（六步）
 

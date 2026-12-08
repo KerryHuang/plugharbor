@@ -1,7 +1,7 @@
 {
   "name": "doc-convert",
   "description": "PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "KerryHuang"
   },
