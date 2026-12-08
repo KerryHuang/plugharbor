@@ -120,7 +120,7 @@ def save(path, st):
 
 
 def mux(*args, timeout=30):
-    script = os.environ.get("AUTOPILOT_MUX") or str(HERE.parent / "skills" / "unattended" / "scripts" / "mux.py")
+    script = os.environ.get("AUTOPILOT_MUX") or str(HERE.parent / "skills" / "agent-dispatch" / "scripts" / "mux.py")
     try:
         p = subprocess.run([sys.executable, script, *args], capture_output=True, text=True,
                            encoding="utf-8", timeout=timeout)
@@ -442,7 +442,7 @@ def on_tool(data, path):
     save(path, st)
     if msg:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
-              f"[autopilot hook] {msg}在這個 commit 邊界換手：照 workspace:unattended 的 skills/unattended/references/autopilot.md「換新 session」做，段沒做完也換。"
+              f"[autopilot hook] {msg}在這個 commit 邊界換手：照 agent-ops:unattended 的 skills/unattended/references/autopilot.md「換新 session」做，段沒做完也換。"
               }}, ensure_ascii=False))
 
 

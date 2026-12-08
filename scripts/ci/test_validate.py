@@ -322,9 +322,8 @@ class DepsGuard(unittest.TestCase):
         self.assertEqual(len(errs), 2, errs)
 
     def test_notify_send_exempt_only_for_self_rotate(self):
-        for plugin, skill in (("agent-ops", "handoff"), ("workspace", "unattended")):
-            self.assertIn((f"plugins/{plugin}/skills/{skill}/scripts/self-rotate.sh", "notify-send"),
-                          validate.UNDECLARED_OK)
+        self.assertIn(("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "notify-send"),
+                      validate.UNDECLARED_OK)
 
     def deferred(self, *deps, **top):
         self.write(f"{self.SKILL}/video-deps.json", json.dumps({**top, "deps": list(deps)}))

@@ -90,7 +90,7 @@ prompt: |
 
 - **decided**：照答案往下做；寫進設計文件「決定」，拍板寫 `（拍板：顧問，待使用者確認）`並附理由，**不寫成使用者**（只有分流定的才加「待使用者確認」，開桌與單點諮詢的照舊寫顧問）；追加到 `consultant-notes.md`；請使用者審設計那一步（或回報）列出「顧問裁決（待使用者確認）」清單。使用者確認或推翻都改成 `（拍板：使用者）`，推翻的先改設計。
 - **escalate**：用顧問補的背景與推薦問使用者，照 `shared-preludes.md`「互動詢問規範」一次一題。
-- **無人值守**（`workspace:unattended` 等）：escalate 不阻塞，照該 skill 的規則處置並列進回來報告「待決」；decided 照做並記進該 skill 的帳本。
+- **無人值守**（`agent-ops:unattended` 等）：escalate 不阻塞，照該 skill 的規則處置並列進回來報告「待決」；decided 照做並記進該 skill 的帳本。
 - 沒有 `lifecycle:domain-advisor` → 照「角色與退路」改派 general-purpose 分流。
 - 已分流的題（decided 或 escalate）不重送（查證推翻依據的例外見下）；分流不算開桌。
 

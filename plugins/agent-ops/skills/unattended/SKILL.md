@@ -25,7 +25,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 
 ## 1. 裁決帳本
 
-帳本放 repo 外的 `.tmp/<YYYYMMDD>-<slug>/plan.md`（位置規則見 `tmp-scratch`），每件事一行，附時間：
+帳本放 repo 外的 `.tmp/<YYYYMMDD>-<slug>/plan.md`（位置規則：有裝 workspace 照 `workspace:tmp-scratch`），每件事一行，附時間：
 
 - `使用者裁決：…`（原話或明確選項）和 `主控裁決（待使用者確認）：… — 理由 — 選錯的代價` 分開寫，絕不把自己的決定寫成使用者說的。
 - 審查結果、閘門數字、commit 範圍、部署結果都記進來。context 被壓縮後以帳本與 `git log` 為準。壓縮後或換 session 接回時，帳本裡還沒收尾的背景 worker 照 `references/dispatch.md`「怎麼派」的接回說明對狀態，running 就重掛 `wait`。
@@ -50,7 +50,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 7. 合併（專案）：設定檔在、但沒寫合併方式就用 fast-forward 推預設分支；落後就先在本地 rebase 再重跑閘門（重跑與否見 `references/speed-rules.md`「CI 證據」），只 fast-forward 推預設分支；rebase 過的功能分支不推回同名遠端分支（已推過的只能 force push）。不用 merge commit、不 force push。有裝 `agent-ops:tower` 先 `land-check`：10 → `override --kind scope --reason "<理由>"`；11 → 對方是自己帳本裡的航班（換過 session）就 `override --kind collision --reason "<對方航班 id>"` 後重試，後落地的一方 rebase 處理衝突；他人的航班才帳本記 `空檔：等航班 <id> 落地` 並做別的；12 → rebase、重跑閘門後重試；沒裝照舊。
 8. 部署（專案）：背景等通知；這次的變更不會觸發部署就不等。
 9. 實機驗證（專案）：照專案寫的方式驗這次動到的地方。
-10. 更新帳本與回來報告，有裝 `agent-ops:tower`，確定單元已完成、要清 worktree 時才 `tower.py release`，再照 `worktree` 的移除流程清掉本地 worktree 與分支；遠端分支照專案設定「合併」寫的處理，沒寫就保留並列進報告，不自行 `push --delete`（沒做完、或有未 commit／未 push 的內容就保留 worktree 與分支且不 release，寫進報告），**接著做下一個工作單元**。做完一個就停是錯的：授權是一路推到使用者回來。
+10. 更新帳本與回來報告，有裝 `agent-ops:tower`，確定單元已完成、要清 worktree 時才 `tower.py release`，再清掉本地 worktree 與分支（有裝 workspace 照 `workspace:worktree`，沒裝用 `git worktree remove` 與 `git branch -d`）；遠端分支照專案設定「合併」寫的處理，沒寫就保留並列進報告，不自行 `push --delete`（沒做完、或有未 commit／未 push 的內容就保留 worktree 與分支且不 release，寫進報告），**接著做下一個工作單元**。做完一個就停是錯的：授權是一路推到使用者回來。
 
 長工作（閘門、部署、審查、worker）丟背景時，先挑空檔工作，沒有才等，不輪詢。每次在帳本記一行空檔紀錄（固定格式見 `references/speed-rules.md`「空檔來源與重排」；自動駕駛中由 hook 比對，不合格不能結束回合）。依序挑：
 
@@ -67,7 +67,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 - 同一個 worktree 裡有人在改檔時不跑閘門；要並行就讓另一方用另一個 worktree。
 - 兩件工作共用同一批檔案、schema 遷移、build 產物或瀏覽器就不並行：前一件合併後，下一件才開始實作。只共用 CPU 的可以並行實作，但重測試不同時跑：一律用 `sh <本 skill 的 Base directory>/scripts/test-lock.sh <測試指令>` 包起來，派出去的 prompt 也照抄。專案的具體清單寫在專案設定。
 - 實作者交回後不立刻丟掉：背景 worker 帳本記工作目錄，修正用 `--continue`；Agent subagent 記下 agent id，修正用 SendMessage 續派；pane worker 保留到該段審查與修正完成才關，帳本記 worker id／session，中斷後可恢復。審查者一律新 context，交回就關。
-- 用 `agent-ops:agent-dispatch` 的 `mux.py spawn` 開 worker 時帶 `--env AGENT_DISPATCH_UNATTENDED=1`（有裝 agent-ops 時，worker 的提問會被擋下、改照推薦做）；worker 代做的決定收進回來報告的「主控裁決待確認」。不寫自動回答提問的程式；仍卡住就記進報告。
+- 用 `agent-ops:agent-dispatch` 的 `mux.py spawn` 開 worker 時帶 `--env AGENT_DISPATCH_UNATTENDED=1`（Claude Code 上 worker 的提問會被 hook 擋下、改照推薦做）；worker 代做的決定收進回來報告的「主控裁決待確認」。不寫自動回答提問的程式；仍卡住就記進報告。
 
 ## 4. 停下條件（只有這些）
 

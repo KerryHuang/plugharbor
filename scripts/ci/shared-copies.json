@@ -112,7 +112,6 @@
     ],
     [
       "plugins/agent-ops/skills/agent-dispatch/scripts/mux.py",
-      "plugins/workspace/skills/unattended/scripts/mux.py",
       "plugins/lifecycle/scripts/mux.py",
       "plugins/tickets/scripts/mux.py",
       "plugins/discovery/scripts/mux.py",
@@ -284,14 +283,6 @@
     [
       "plugins/tickets/agents/report-writer.md",
       "plugins/discovery/agents/discovery-report-writer.md"
-    ],
-    [
-      "plugins/agent-ops/skills/handoff/scripts/self-rotate.sh",
-      "plugins/workspace/skills/unattended/scripts/self-rotate.sh"
-    ],
-    [
-      "plugins/agent-ops/skills/agent-dispatch/scripts/worker_ctx.py",
-      "plugins/workspace/skills/unattended/scripts/worker_ctx.py"
     ],
     [
       "plugins/lifecycle/skills/qa-verify/references/environments.md",

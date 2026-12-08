@@ -411,7 +411,6 @@ UNDECLARED_OK = {
     ("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard"),  # Windows 系統聲音，該路徑尚未開放
     # Linux 桌面通知：先 command -v 才發，沒有就不通知
     ("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "notify-send"),
-    ("plugins/workspace/skills/unattended/scripts/self-rotate.sh", "notify-send"),
 }
 CLI_CALL = re.compile(
     r"""shutil\.which\(\s*["']([^"'\s]+)["']

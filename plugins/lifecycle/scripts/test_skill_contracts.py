@@ -214,7 +214,7 @@ class SkillContracts(unittest.TestCase):
         desk = read("references/consultant-desk.md")
         dsec = desk[desk.index("## 設計提問分流"):desk.index("## 編制")]
         for want in ("mode: triage", "advisor.escalate", "（拍板：顧問，待使用者確認）", "不寫成使用者",
-                     "核可類關卡", "workspace:unattended", "分流不算開桌", "已解不重問", "（拍板：使用者）"):
+                     "核可類關卡", "agent-ops:unattended", "分流不算開桌", "已解不重問", "（拍板：使用者）"):
             self.assertIn(want, dsec, want)
         self.assertIn("`advisor.escalate`", read("references/config.md"))
         for rel in ("templates/agents-md-section.md", "skills/spec/SKILL.md", "skills/implement/SKILL.md",

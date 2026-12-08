@@ -34,7 +34,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/bg.mjs" ghostty-close <id>
 
 - 工作不需要中途問人。遇到要決策就停下來，寫進結果檔。
 - 只在獨立 git worktree 裡改檔，不改主線、不 push。
-- 主控合併前由使用者審過，或專案設定已授權主控在審查與閘門通過後自行合併（如 `workspace:unattended`）。
+- 主控合併前由使用者審過，或專案設定已授權主控在審查與閘門通過後自行合併（如 `agent-ops:unattended`）。
 - 用不到 MCP（瀏覽器、DB）：claude worker 只放行 Bash 與編輯，MCP 工具會被拒。
 
 ```bash

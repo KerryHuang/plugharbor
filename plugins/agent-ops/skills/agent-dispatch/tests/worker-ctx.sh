@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# worker_ctx.py 行為測試：取指定 session 最後一筆 usage 的 context 大小；副本與 agent-ops 一致
+# worker_ctx.py 行為測試：取指定 session 最後一筆 usage 的 context 大小
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../scripts/worker_ctx.py"
@@ -19,10 +19,5 @@ OUT="$(run abc-123)"; check "印最後一筆 usage 三項合計" "$([ "$OUT" = 2
 
 set +e; run nope >/dev/null 2>&1; rc=$?; set -e
 check "找不到 session 回 1" "$([ "$rc" -eq 1 ]; echo $?)"
-
-# 副本同步：在本 repo 內與 agent-ops 的同名腳本必須一致
-OTHER="$HERE/../../../../agent-ops/skills/agent-dispatch/scripts/worker_ctx.py"
-if [ -f "$HERE/../../../../../.claude-plugin/marketplace.json" ]; then check "與 agent-ops 副本一致" "$(cmp -s "$SCRIPT" "$OTHER"; echo $?)"
-else echo "SKIP 與 agent-ops 副本一致：不在 plugharbor repo 內（安裝快取讀不到 agent-ops plugin）"; fi
 
 exit $fail

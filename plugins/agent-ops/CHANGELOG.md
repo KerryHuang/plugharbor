@@ -6,6 +6,8 @@
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
 - **BREAKING**：plugin `toolkit` 改名 `agent-ops`，skill 叫用前綴 `toolkit:` 改為 `agent-ops:`。升級要跑一次 `setup/install.sh`（四個 CLI 卸舊裝新）；`skillOverrides`、`enabledPlugins` 的舊鍵要自己改，步驟見 `setup/README.md`「從舊名升級」。Codex 要重新信任 hook。本檔以下的舊版條目是改名前（toolkit）的紀錄。
+- feat：自 workspace 搬入 `unattended` skill 與 `autopilot.py` hook（5 條註冊、`autopilot.json`、測試）；叫用名改為 `agent-ops:unattended`。
+- refactor：`mux.py`、`self-rotate.sh`、`worker_ctx.py` 原本在 unattended 的副本刪除，改用本 plugin 的 `agent-dispatch/scripts` 與 `handoff/scripts`；`worker-ctx.sh` 測試移到 `agent-dispatch/tests`。`unattended` 叫用 workspace 的 tmp-scratch、worktree 改為可選並寫明退路。
 
 ## [0.52.0] - 2026-12-09
 

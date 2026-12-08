@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -84,8 +84,6 @@ test('ask.mjs 啟動前在 stderr 警告', () => {
   assert.equal(r.status, 75, r.stderr)  // 警告後照常走派工流程（這裡沒有候選）
 })
 
-// 安裝快取只有 plugin 目錄；在 repo 內缺檔仍要失敗
-const inRepo = existsSync(here('../../../../.claude-plugin/marketplace.json'))
 const assertThresholds = f => {
   const kb = `${MAX_FILE_BYTES / 1000} KB`, line = `${MAX_LINE_BYTES.toLocaleString('en-US')} bytes`
   const text = readFileSync(here(f), 'utf8')
@@ -94,8 +92,7 @@ const assertThresholds = f => {
 
 test('文件寫的門檻與腳本一致', () => assertThresholds('./references/review-prompt.md'))
 
-test('workspace 的 unattended 寫的門檻與腳本一致', { skip: !inRepo && '不在 plugharbor repo 內（安裝快取讀不到 workspace plugin）' },
-  () => assertThresholds('../../../workspace/skills/unattended/SKILL.md'))
+test('unattended 寫的門檻與腳本一致', () => assertThresholds('../unattended/SKILL.md'))
 
 test('bg.mjs start 派出前在 stderr 警告（相對路徑以 worktree 為準），stdout 末行不變', { skip: process.platform === 'win32' }, () => {
   const d = dir()

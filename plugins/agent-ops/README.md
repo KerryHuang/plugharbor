@@ -1,6 +1,6 @@
 # agent-ops
 
-agent 派工與多 session 協作：5 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
+agent 派工與多 session 協作：6 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
 
 ## 安裝
 
@@ -25,6 +25,7 @@ claude plugin install agent-ops@plugharbor
 | SessionStart | `tower-context.py` | 摘要在飛航班 |
 | SessionStart | `team-context.py` | Session 團隊：`/clear` 後同一個 pane 的新 session 接續持有原本的工作卡；本 repo 有卡時印一行摘要（卡數、可認領空缺、收件匣件數） |
 | PostToolUse `SendMessage` | `send-retry-hint.py` | 收件人找不到（改名後）時提示用 ListAgents 找回目前名稱、重送一次 |
+| UserPromptSubmit、PostToolUse `Bash\|Write\|Edit\|MultiEdit\|Agent`、PreCompact `auto`、Stop、SessionEnd | `autopilot.py` | 只在自動駕駛中的 session 作用：commit 邊界超過 context 門檻時提醒換手；有 worker 在跑、帳本沒有空檔紀錄時擋下結束回合（只有這項會攔截，判斷不了就放行）；主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md` |
 
 回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin；暫存區 hook（`scratch-ledger`、`rm-scratch-allow`）在 `workspace`，`implement-gate` 在 implement 所屬的 plugin，transcribe skill 在 `transcribe` plugin。
 
@@ -51,6 +52,10 @@ claude plugin install agent-ops@plugharbor
 
 Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
 
+## unattended
+
+使用者不在時連續推進工作單元，回來時交報告；「自動駕駛」照 `docs/roadmap.md` 段序推進到喊暫停。專案細節放 `.plugharbor/unattended.md`。裝了 `workspace` 時暫存位置與 worktree 清理照它的 skill。
+
 ## agent-dispatch
 
 把工作交給另一個 agent CLI。路由規則在 `skills/agent-dispatch/references/routing.json`：任務類型 × 難度（top／standard／cheap）查表，得出 CLI＋模型＋思考等級的候選順序，並濾掉 agent-mesh-check 沒通過的 CLI 與額度封鎖中的 CLI。
@@ -68,5 +73,5 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 ```bash
 node --test plugins/agent-ops/skills/agent-dispatch/dispatch.test.mjs plugins/agent-ops/skills/agent-mesh-check/agent-mesh.test.mjs
 "$(command -v python || command -v python3)" -m pytest plugins/agent-ops/hooks/tests -v
-for t in plugins/agent-ops/hooks/tests/*.sh plugins/agent-ops/skills/agent-dispatch/tests/*.sh; do bash "$t" || exit 1; done
+for t in plugins/agent-ops/hooks/tests/*.sh plugins/agent-ops/skills/*/tests/*.sh; do bash "$t" || exit 1; done
 ```

@@ -568,7 +568,7 @@ class RegistrationTest(unittest.TestCase):
         hooks = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]
 
         def reg(event):
-            return {(g["matcher"], h["command"].rsplit(" ", 1)[1], h["timeout"])
+            return {(g.get("matcher", ""), h["command"].rsplit(" ", 1)[1], h["timeout"])
                     for g in hooks[event] for h in g["hooks"]}
 
         self.assertIn((".*", "tower-track.py", 15), reg("PreToolUse"))

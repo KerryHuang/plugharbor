@@ -43,7 +43,6 @@ claude plugin install workspace@plugharbor
 | `convention-first` | 慣例優先：先 grep 既有樣板，不擅自引入新模式 |
 | `agent-orchestration` | 派工判準與多階段 agent chain 交棒 |
 | `dual-tool-mirror` | Claude Code ↔ Codex 設定鏡像 |
-| `unattended` | 無人值守：使用者不在時連續推進工作單元，回來時交報告；「自動駕駛」照 `docs/roadmap.md` 段序推進到喊暫停；專案細節放 `.plugharbor/unattended.md` |
 | `project-setup` | 專案補裝（只限 Claude Code）：依需求與目錄現況裝 plugharbor 專案層 plugin、外部純 skill、自寫 AGENTS.md 與缺口 skill，四個 CLI 共用 |
 
 ### 輕量開發核心
@@ -62,8 +61,6 @@ claude plugin install workspace@plugharbor
 **`dual-tool-mirror`**：同一個專案要同時給 Claude Code 和 Codex 用時用。`.claude/` 是唯一的來源，Codex 讀到的 `.agents/skills/`、`.codex/agents/` 都是腳本產生的副本，不手改。rules 不落檔，改在 Codex SessionStart 時注入。安裝時把兩支腳本複製進專案並掛 SessionStart hook，步驟和驗收方式見 skill 本文。
 
 ## Hooks
-
-`hooks/autopilot.py` 只在自動駕駛中的 session 作用：commit 邊界超過 context 門檻時提醒換手；有 worker 在跑、帳本沒有空檔紀錄時擋下結束回合（只有這項會攔截，判斷不了就放行）；主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md`。
 
 暫存區 hook（原在 toolkit）：
 
