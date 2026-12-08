@@ -167,6 +167,15 @@
      - ui-ux-pro-max：使用者裁決刪掉 SKILL.md 的 CLI 工作流程一節、`references/cli-workflow.md`，以及 plugin README 的對應說明。
      - 探測時看到的守衛誤報（Windows 專屬標準庫 winreg、msvcrt；平台 CLI 如 ps、taskkill、cygpath）列入第 4 批前的待辦。
 3. **收編既有機制**：delivery 兩支 `ensure-tools.sh`、transcribe／advisor 的 `doctor`、pdf-converter 的 import 驗證、graphify 的安裝，全部改走 `ensure-deps.py`。同時改 transcribe 與 meeting-minutes 的「問過才裝」條文。
+   - 第 3 批定案（2026-12-09，實作與審查時）：
+     - 接上 preflight 的 skill：delivery `operation-manual`、`demo-video`；transcribe `transcribe`；doc-convert `pdf-converter`；graphify `graphify`。discovery `meeting-minutes` 的錄音流程改照分級。
+     - 舊機制：兩支 `ensure-tools.sh`、`transcribe.py doctor` 刪除；`advisor.py doctor` 保留聲音與裝置實測，安裝類項目改問 `ensure-deps.py --check --json`；demo-video 的 playwright-core 留在 `prepare-workdir.sh`（裝在影片工作目錄，不進 `deps.json`，避免改到專案的 `package.json`）（實作者決定）。
+     - 同一支腳本要用的 Python 套件放同一筆宣告：plugin venv 看不到系統套件，拆開會出現「系統有一半、venv 有另一半」（實作者決定）。
+     - 直譯器：SKILL.md 先實跑挑出可用的 `python3`／`python`，相依檢查與後續腳本沿用同一支；pdf-converter 用 `pick_python.py` 驗整組套件後才挑，不因 venv 存在就改用（審查第 1 輪）。
+     - transcribe 的轉錄套件（mlx-whisper／faster-whisper）照 venv 套件 auto 安裝；whisper 模型 `kind: model`、`tier: ask`。graphify 的影音相依另放 `skills/graphify/video-deps.json`（套件 auto、模型 ask，皆選配；模型 check 用上游 `download_model(local_files_only=True)` 解析名稱），由 `video_preflight.py` 在偵測到影音檔時才處置，裝不起來就跳過影音、只處理文字；PyAV 鎖 `<17`（faster-whisper 1.2.1 與 PyAV 19 不相容）（審查第 2 輪，實作者決定放法）。
+     - 守衛：加 CLI 別名（chrome、soffice）、平台內建指令（ps、tasklist、taskkill、say、system_profiler）、3.9 退路的 msvcrt／winreg、`soundcard` 逐檔例外；`ffprobe` 不設別名、獨立宣告（審查第 1、2 輪）。
+     - graphify 在 python3 低於 3.10 的機器自動安裝失敗，SKILL.md 寫明手動處置；不改 canonical 去挑新版 Python。
+     - 指令裡的直譯器與腳本路徑一律加引號；守衛固定句型 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>` 沒加引號，留待第 4 批評估。
 4. **守衛全面開啟**：所有 skill 都要接受漏宣告偵測。沒有外部相依的 30 個 skill 不需要 `deps.json`；偵測沒命中就算通過。
 
 驗收：每批跑 `python3 scripts/ci/validate.py` 與 CI 全套測試；`ensure-deps.py` 的 exit code 用暫存 venv 實測 0、10、12、1 各一次；挑一個 skill 用 `claude -p --plugin-dir` 端對端跑一次。
