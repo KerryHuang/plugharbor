@@ -66,6 +66,36 @@ class SharedCopyErrors(unittest.TestCase):
         self.assertEqual(validate.shared_copy_errors(self.root, m), [])
 
 
+class ChangelogRefExempt(unittest.TestCase):
+    """CHANGELOG 是歷史紀錄：壞引用不報錯；同一個壞引用在其他檔仍要報。"""
+
+    BAD = "見 references/gone.md 與 demo:gone\n"
+
+    def run_refs(self, rel):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        f = root / "plugins" / "demo" / rel
+        f.parent.mkdir(parents=True)
+        f.write_text(self.BAD, encoding="utf-8")
+        old_root, old_errors = validate.ROOT, validate.errors
+        validate.ROOT, validate.errors = root, []
+        try:
+            validate.check_refs(root / "plugins" / "demo", {"demo": set()})
+            return list(validate.errors)
+        finally:
+            validate.ROOT, validate.errors = old_root, old_errors
+
+    def test_changelog_bad_refs_ignored(self):
+        self.assertEqual(self.run_refs("CHANGELOG.md"), [])
+
+    def test_same_bad_refs_in_readme_reported(self):
+        self.assertEqual(len(self.run_refs("README.md")), 2)
+
+    def test_same_bad_refs_in_skill_md_reported(self):
+        self.assertEqual(len(self.run_refs("skills/x/SKILL.md")), 2)
+
+
 class DepsGuard(unittest.TestCase):
     SKILL = "plugins/demo/skills/demo"
 

@@ -40,8 +40,6 @@ PLACEHOLDER_STEM = re.compile(r"^(x+|foo|bar|example|sample)$", re.I)
 KNOWN_MISSING = {
     # reviewer agent 內文的 YAML 範例路徑（示意用，不是真檔）
     "governance": {"checklist.md", "my-agent.md"},
-    # transcribe skill 已搬到 transcribe plugin，toolkit CHANGELOG 只剩歷史提及
-    "toolkit": {"advisor.py"},
 }
 
 errors: list[str] = []
