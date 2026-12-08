@@ -10,23 +10,25 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool   # 缺檔、缺
 
 ## 鍵
 
+「擁有者 plugin」定義該鍵的意義與格式，改鍵由它改；「讀取者」是會讀它的 skill／agent（其他 plugin 的都是可選，沒裝不影響）。skill 裡用 `config.py` 讀的鍵必須列在本表（validate.py 檢查）。
+
 「必填」指**用到時才必填**：沒用到該鍵的流程不檢查，到用的 skill 才因退出碼 2 詢問。例如只跑 `spec` 不需要任何 `ticket.*` 或 `publish-target`。
 
-| 鍵 | 說明 | 預設 |
-|----|------|------|
-| `spec.dir` | 設計文件的目錄（相對專案根） | `docs/superpowers/specs` |
-| `ticket.tool` | 票務工具：`linear`、`github`、`gitea`、`jira` | 無（票務操作時必填：`ticket-ops` 及經它開票、改票的 skill，如 `ticket-create`、`ticket-reply`） |
-| `ticket.team` | Linear 的 team 名稱或 key | 無（`linear` 時必填） |
-| `ticket.repo` | GitHub Issues 或 Gitea 的 `owner/repo` | 無（`github`、`gitea` 時必填） |
-| `ticket.gitea.url` | Gitea 根網址（如 `https://gitea.example.com`，不含 `/api/v1`）；token 從環境變數 `GITEA_TOKEN` 讀，不寫進設定檔 | 無（`gitea` 時必填） |
-| `ticket.project` | GitHub Projects 看板：`owner`、`number`、`field`（預設 `Status`）、`options`（抽象階段 → 單選欄位的選項名）。設了 `ticket-ops` 建票時加進看板、改階段時同步改欄位 | 無（選填，只用於 `github`） |
-| `ticket.states` | 抽象階段 → 工具的狀態名（Linear、Jira）或 label（GitHub、Gitea）對照 | 無（票務操作時必填，`ticket-ops` 缺鍵時與 `ticket.tool` 一併詢問） |
-| `publish-target` | 會議記錄等文件的發布位置，`file:<相對目錄>` 或 `hedgedoc:<url>` | 無（`meeting-minutes` 發布時必填；詢問時建議 `file:docs/meetings`） |
-| `manual-brand` | 操作手冊封面的品牌文字（字串）。`--brand` 優先；留空或不設則封面不印品牌 | 無（選填） |
-| `advisor.escalate` | 顧問分流（`domain-advisor` 的 `mode: triage`）專案追加的轉交條件，字串清單；只能加不能減 plugin 內建條件 | 無（選填） |
-| `qa.environments` | `qa-verify` 可驗收的環境清單，每項 `{name, url, writable}`；`writable` 為 true 才允許建資料與送出 | 無（`qa-verify` 必填） |
+| 鍵 | 說明 | 預設 | 擁有者 plugin | 讀取者 |
+|----|------|------|------|------|
+| `spec.dir` | 設計文件的目錄（相對專案根） | `docs/superpowers/specs` | lifecycle | `lifecycle:spec`、`lifecycle:spec-check`、`lifecycle:implement`、`lifecycle:qa-verify` 與探索／顧問 agent；`tickets:ticket-create`、`tickets:ticket-reply`、`tickets:triage`；`discovery:interview-prep`、`discovery:survey-existing-system` |
+| `ticket.tool` | 票務工具：`linear`、`github`、`gitea`、`jira` | 無（票務操作時必填：`ticket-ops` 及經它開票、改票的 skill，如 `ticket-create`、`ticket-reply`） | tickets | `tickets:ticket-ops`、`tickets:ticket-report`、`tickets:qa-sweep`；`lifecycle:implement`、`lifecycle:qa-verify` |
+| `ticket.team` | Linear 的 team 名稱或 key | 無（`linear` 時必填） | tickets | `tickets:ticket-ops` |
+| `ticket.repo` | GitHub Issues 或 Gitea 的 `owner/repo` | 無（`github`、`gitea` 時必填） | tickets | `tickets:ticket-ops` |
+| `ticket.gitea.url` | Gitea 根網址（如 `https://gitea.example.com`，不含 `/api/v1`）；token 從環境變數 `GITEA_TOKEN` 讀，不寫進設定檔 | 無（`gitea` 時必填） | tickets | `tickets:ticket-ops` |
+| `ticket.project` | GitHub Projects 看板：`owner`、`number`、`field`（預設 `Status`）、`options`（抽象階段 → 單選欄位的選項名）。設了 `ticket-ops` 建票時加進看板、改階段時同步改欄位 | 無（選填，只用於 `github`） | tickets | `tickets:ticket-ops` |
+| `ticket.states` | 抽象階段 → 工具的狀態名（Linear、Jira）或 label（GitHub、Gitea）對照 | 無（票務操作時必填，`ticket-ops` 缺鍵時與 `ticket.tool` 一併詢問） | tickets | `tickets:ticket-ops`、`tickets:ticket-report`、`tickets:qa-sweep` |
+| `publish-target` | 會議記錄等文件的發布位置，`file:<相對目錄>` 或 `hedgedoc:<url>` | 無（`meeting-minutes` 發布時必填；詢問時建議 `file:docs/meetings`） | discovery | `discovery:meeting-minutes` |
+| `manual-brand` | 操作手冊封面的品牌文字（字串）。`--brand` 優先；留空或不設則封面不印品牌 | 無（選填） | delivery | `delivery:operation-manual` |
+| `advisor.escalate` | 顧問分流（`domain-advisor` 的 `mode: triage`）專案追加的轉交條件，字串清單；只能加不能減 plugin 內建條件 | 無（選填） | lifecycle | `lifecycle:domain-advisor`；各 plugin 的 `references/consultant-desk.md` |
+| `qa.environments` | `qa-verify` 可驗收的環境清單，每項 `{name, url, writable}`；`writable` 為 true 才允許建資料與送出 | 無（`qa-verify` 必填） | lifecycle | `lifecycle:qa-verify`、`lifecycle:qa-fixture`、`tickets:qa-sweep`、`delivery:operation-manual`、`delivery:manual-explorer` |
 
-`scale` 已在 3.0.0 移除：`config.py get scale` 固定回 `lean`；設定檔有這個鍵時 stderr 提示，可以刪掉。
+`scale` 已在 3.0.0 移除：用 `config.py` 讀它固定回 `lean`；設定檔有這個鍵時 stderr 提示，可以刪掉。
 
 抽象階段固定為 `backlog`、`todo`、`in-progress`、`in-review`、`done`、`canceled`；skill 只用這些名字，由 `ticket.states` 轉成工具上的實際名稱。
 

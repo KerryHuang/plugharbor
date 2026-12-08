@@ -346,6 +346,29 @@ def check_shared_copies() -> None:
         errors.append(msg)
 
 
+# ---------- 設定鍵歸屬 ----------
+
+CONFIG_DOC = "plugins/lifecycle/references/config.md"
+CONFIG_GET = re.compile(r"""config\.py["']?\s+get\s+["']?([A-Za-z][A-Za-z0-9_.-]*)""")
+
+
+def config_key_errors(root: Path) -> list[str]:
+    """skill／agent／reference 裡 `config.py get <key>` 用到的鍵都要出現在鍵表。"""
+    doc = root / CONFIG_DOC
+    section = re.search(r"^## 鍵$(.*?)(?=^## |\Z)", doc.read_text(encoding="utf-8"), re.M | re.S) if doc.is_file() else None
+    keys = set(re.findall(r"^\|\s*`([^`]+)`\s*\|", section.group(1), re.M)) if section else set()
+    if not keys:
+        return [f"{CONFIG_DOC}: 解析不到鍵表（「## 鍵」節裡以 `鍵` 開頭的表格列）"]
+    out = []
+    for sub_dir in ("skills", "agents", "references"):
+        for f in sorted(root.glob(f"plugins/*/{sub_dir}/**/*.md")):
+            for key in CONFIG_GET.findall(f.read_text(encoding="utf-8")):
+                key = key.rstrip(".")
+                if key not in keys:
+                    out.append(f"{f.relative_to(root).as_posix()}: `config.py get {key}` 的鍵不在 {CONFIG_DOC} 的鍵表")
+    return out
+
+
 # ---------- 7. 相依宣告 ----------
 
 PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，"
@@ -548,6 +571,7 @@ def main() -> int:
     check_name_collisions([ROOT / e["source"] for e in market["plugins"]])
     check_leaks()
     check_shared_copies()
+    errors.extend(config_key_errors(ROOT))
 
     if errors:
         uniq = list(dict.fromkeys(errors))

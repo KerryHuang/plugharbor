@@ -337,5 +337,41 @@ class LoadDenylistOrder(unittest.TestCase):
         self.assertEqual(self.words(), ["RepoCorp"])
 
 
+class ConfigKeyErrors(unittest.TestCase):
+    TABLE = "## 鍵\n\n| 鍵 | 說明 |\n|----|----|\n| `ticket.tool` | x |\n\n## 範例\n| `not.a.key` | x |\n"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def errs(self, body, table=TABLE):
+        self.write("plugins/lifecycle/references/config.md", table)
+        self.write("plugins/tickets/skills/a/SKILL.md", body)
+        return validate.config_key_errors(self.root)
+
+    def test_listed_key_and_placeholder_pass(self):
+        self.assertEqual(self.errs("`python3 x/config.py get ticket.tool`；config.py get <key>\n"), [])
+
+    def test_unlisted_key_reported_with_file(self):
+        out = self.errs('python3 "x/config.py" get ticket.nope；退出碼 2\n')
+        self.assertEqual(len(out), 1)
+        self.assertIn("plugins/tickets/skills/a/SKILL.md", out[0])
+        self.assertIn("ticket.nope", out[0])
+
+    def test_key_outside_key_section_does_not_count(self):
+        self.assertEqual(len(self.errs("config.py get not.a.key\n")), 1)
+
+    def test_unparsable_table_is_an_error(self):
+        out = self.errs("沒有用鍵\n", table="# 沒有鍵表\n")
+        self.assertEqual(len(out), 1)
+        self.assertIn("鍵表", out[0])
+
+
 if __name__ == "__main__":
     unittest.main()
