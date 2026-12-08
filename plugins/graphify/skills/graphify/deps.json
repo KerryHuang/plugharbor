@@ -7,6 +7,24 @@
       "optional": false,
       "check": "import os, subprocess\ndata = os.environ.get('APPDATA', '') if os.name == 'nt' else os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')\ntools = os.environ.get('UV_TOOL_DIR') or os.path.join(data, 'uv', 'tools')\ntool = os.path.join(tools, 'graphifyy', 'Scripts/python.exe' if os.name == 'nt' else 'bin/python')\nif not any(p and os.path.exists(p) and subprocess.call([p, '-c', 'import graphify']) == 0 for p in (os.environ.get('GRAPHIFY_PYTHON'), tool)):\n    import graphify\n",
       "install": "graphifyy"
+    },
+    {
+      "name": "影音轉錄套件",
+      "kind": "python",
+      "tier": "ask",
+      "optional": true,
+      "check": "import os, subprocess, sys\ndata = os.environ.get('APPDATA', '') if os.name == 'nt' else os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')\ntools = os.environ.get('UV_TOOL_DIR') or os.path.join(data, 'uv', 'tools')\ntool = os.path.join(tools, 'graphifyy', 'Scripts/python.exe' if os.name == 'nt' else 'bin/python')\nfor p in (os.environ.get('GRAPHIFY_PYTHON'), sys.executable, tool):\n    if p and os.path.exists(p) and subprocess.call([p, '-c', 'import graphify']) == 0:\n        sys.exit(subprocess.call([p, '-c', 'import faster_whisper, yt_dlp']))\nsys.exit(1)\n",
+      "install": "faster-whisper yt-dlp，裝進選定的直譯器（指令見 references/pipeline.md Step 2.5；需 Python 3.11 以上）",
+      "fallback": "只有偵測到影音檔才需要，沒有影音就直接繼續。有影音而不裝（或無人值守）：跳過影音、只處理文字／程式碼／圖片，回報寫明哪些影音沒轉。"
+    },
+    {
+      "name": "whisper 模型（影音轉錄）",
+      "kind": "model",
+      "tier": "ask",
+      "optional": true,
+      "check": "python3 -c \"import os, sys, pathlib; root = pathlib.Path(os.environ.get('HF_HUB_CACHE') or os.path.join(os.environ.get('HF_HOME') or os.path.expanduser('~/.cache/huggingface'), 'hub')); name = os.environ.get('GRAPHIFY_WHISPER_MODEL') or 'base'; sys.exit(0 if any(root.glob('models--*--faster-whisper-' + name + '/snapshots/*/model.bin')) else 1)\"",
+      "install": "faster-whisper 的 base 模型（約 150 MB；下載指令見 references/pipeline.md Step 2.5）",
+      "fallback": "只有偵測到影音檔才需要，沒有影音就直接繼續。有影音而不裝（或無人值守）：跳過影音、只處理文字／程式碼／圖片，回報寫明哪些影音沒轉。"
     }
   ]
 }

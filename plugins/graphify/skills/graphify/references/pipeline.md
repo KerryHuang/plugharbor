@@ -49,6 +49,13 @@ Skip this step entirely if `detect` returned zero `video` files.
 
 Video and audio files cannot be read directly. Transcribe them to text first, then treat the transcripts as doc files in Step 3.
 
+**相依處置（轉錄前一定要做完）**：看第一步相依檢查的「影音轉錄套件」「whisper 模型（影音轉錄）」兩項；使用者給了 `--whisper-model <name>` 時，前面加 `GRAPHIFY_WHISPER_MODEL=<name>` 重跑一次相依檢查。下面的 `<py>` 是第一步選定的直譯器。
+
+- 套件缺件：問使用者要不要裝。同意：`uv pip install --python <py> faster-whisper yt-dlp`（`<py>` 是 uv tool 環境時改用 `uv tool install --force "graphifyy[video]"`）。`<py>` 是系統或使用者自己的 Python 時不要往裡裝，請使用者決定裝哪裡。
+- 模型缺件：問使用者要不要下載（base 約 150 MB）。同意：`<py> -c "from faster_whisper.utils import download_model; download_model('base')"`（換模型就改名稱）。
+- 裝完確認：`<py> -c "import faster_whisper, yt_dlp"` 成功、相依檢查的模型項是 `ok`，才往下轉錄。
+- 不裝、裝不起來或無人值守：跳過本步，只處理文字／程式碼／圖片，回報寫明哪些影音沒轉。
+
 **Strategy:** Read the god nodes from the detect output or analysis file. You are already a language model - write a one-sentence domain hint yourself from those labels. Then pass it to Whisper as the initial prompt. No separate API call needed.
 
 **However**, if the corpus has *only* video files and no other docs/code, use the generic fallback prompt: `"Use proper punctuation and paragraph breaks."`
@@ -64,8 +71,10 @@ Set it as `$env:GRAPHIFY_WHISPER_PROMPT` before running the transcription comman
 
 **Step 2 - Transcribe:**
 
+`HF_HUB_OFFLINE=1` 讓缺模型時直接失敗，不會沒問就下載：
+
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+HF_HUB_OFFLINE=1 ${GRAPHIFY_PYTHON:-python} -c "
 import json, os
 from pathlib import Path
 from graphify.transcribe import transcribe_all
@@ -85,7 +94,7 @@ After transcription:
 - Print how many transcripts were created: `Transcribed N video file(s) -> treating as docs`
 - If transcription fails for a file, print a warning and continue with the rest
 
-**Whisper model:** Default is `base`. If the user passed `--whisper-model <name>`, set `$env:GRAPHIFY_WHISPER_MODEL = "<name>"` before running the command above.
+**Whisper model:** Default is `base`. If the user passed `--whisper-model <name>`, prefix the command above with `GRAPHIFY_WHISPER_MODEL=<name>` (after finishing 相依處置 for that model).
 
 ### Step 3 - Extract entities and relationships
 

@@ -68,7 +68,7 @@ Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才�
 
 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py graphify`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
-缺 `graphifyy` 會自動裝進 plugin venv，不必問。graphifyy 需要 Python 3.10 以上：`<PY>` 太舊會回 exit 1，把訊息轉述給使用者，請對方用 `uv tool install graphifyy` 裝好或把 `GRAPHIFY_PYTHON` 設成已裝的直譯器，再重跑。
+缺 `graphifyy` 會自動裝進 plugin venv，不必問。影音兩項是選配（缺了回 exit 12）：這裡直接繼續，偵測到影音檔時照 pipeline.md Step 2.5 處置。graphifyy 需要 Python 3.10 以上：`<PY>` 太舊會回 exit 1，把訊息轉述給使用者，請對方用 `uv tool install graphifyy` 裝好或把 `GRAPHIFY_PYTHON` 設成已裝的直譯器，再重跑。
 
 接著挑直譯器（`<venv python>` 換成 preflight 印的路徑，沒印就拿掉那一項）：
 
