@@ -898,14 +898,21 @@ def test_download_model_uses_backend_repo(monkeypatch, capsys):
     assert seen == ["mlx-community/whisper-large-v3-turbo"]
 
 
-@pytest.mark.parametrize("av, reexec", [("16.1.0", False), ("19.0.2", True)])
-def test_reexec_only_when_packages_unusable(monkeypatch, av, reexec):
+@pytest.mark.parametrize("av, reexec", [("16.1.0", False), ("19.0.2", True), (None, True)])
+def test_reexec_when_system_packages_incomplete(monkeypatch, av, reexec):
+    # 系統 Python 有 opencc、faster_whisper，但缺 av（None）或版本不合：就緒標準同 deps.json
     import types
 
     calls = []
     on_windows(monkeypatch)
+    for name in ("opencc", "huggingface_hub", "ctranslate2", "faster_whisper"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    fake_av = None
+    if av:
+        fake_av = types.ModuleType("av")
+        fake_av.__version__ = av
+    monkeypatch.setitem(sys.modules, "av", fake_av)
     monkeypatch.setattr(t, "_importable", lambda m: True)
-    monkeypatch.setattr(t, "_pkg_version", lambda name: av)
     monkeypatch.setitem(sys.modules, "deps_bootstrap", types.SimpleNamespace(reexec_in_venv=calls.append))
     monkeypatch.setattr(t.sys, "path", list(sys.path))
     t._reexec_if_missing()

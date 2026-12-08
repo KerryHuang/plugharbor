@@ -180,22 +180,6 @@ def _importable(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
 
 
-def _pkg_version(name: str) -> Optional[str]:
-    from importlib import metadata
-
-    try:
-        return metadata.version(name)
-    except metadata.PackageNotFoundError:
-        return None
-
-
-def _major(version: Optional[str]) -> int:
-    try:
-        return int((version or "0").split(".")[0])
-    except ValueError:
-        return 0
-
-
 SYSTEM_AUDIO_PERMISSION = (
     "系統錄音權限（查不到，只能提醒）：系統設定 → 隱私權與安全性 → 螢幕與系統錄音 → 「僅限系統錄音」，"
     "勾選啟動 Claude Code 的那個 App（終端機或 IDE），不必重開；沒授權時錄到的是全零靜音、不會報錯"
@@ -221,13 +205,15 @@ def check_system_env() -> List[Tuple[str, bool, str]]:
 
 
 def _reexec_if_missing() -> None:
-    """套件在 plugin venv（ensure-deps.py 裝的）時改用它重跑；條件不符就原樣繼續。"""
-    mlx = pick_backend(platform.system(), platform.machine()) == "mlx"
-    modules = ["opencc", "mlx_whisper" if mlx else "faster_whisper"]
-    if platform.system() == "Darwin" and sys.version_info[:2] >= (3, 11):
-        modules.append("catap")
-    if all(map(_importable, modules)) and (mlx or _major(_pkg_version("av")) < 17):
+    """套件在 plugin venv（ensure-deps.py 裝的）時改用它重跑；就緒標準就是 deps.json 的 python check。"""
+    root = Path(__file__).resolve().parents[1]
+    try:
+        for dep in json.loads((root / "deps.json").read_text(encoding="utf-8"))["deps"]:
+            if dep["kind"] == "python":
+                exec(dep["check"], {})
         return
+    except Exception:
+        pass
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
         from deps_bootstrap import reexec_in_venv
