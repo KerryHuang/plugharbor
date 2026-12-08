@@ -36,7 +36,7 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 ## 錄音（麥克風）
 
 1. **開錄前先問使用者是否已告知在場的人要錄音**。麥克風會收到現場所有人的聲音，沒確認就不開錄。
-2. 環境：相依檢查的「ffmpeg（錄音）」要是 `ok`（Windows 也要）。Windows 要指定 `--device`，先用 `record devices` 列出名稱讓使用者選；Mac 不帶就用系統預設輸入。
+2. 環境：相依檢查的「ffmpeg（錄音）」「ffprobe」要都是 `ok`（Windows 也要）。Windows 要指定 `--device`，先用 `record devices` 列出名稱讓使用者選；Mac 不帶就用系統預設輸入。
 3. 開錄：`transcribe.py record start --out "<目錄>" [--device <名稱>] [--segment-sec 300]`。指令會在背景啟動 ffmpeg 後立刻返回，每段寫一個 `seg-NNN.wav`。
    - 出現「幾乎是靜音」警告時，轉述給使用者確認裝置與麥克風權限，不要默默繼續。
    - exit 2＝這個目錄已在錄；exit 3＝沒啟動成功（附 ffmpeg log 尾段）。

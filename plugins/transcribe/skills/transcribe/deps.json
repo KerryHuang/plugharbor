@@ -25,13 +25,26 @@
       "kind": "cli",
       "tier": "ask",
       "optional": true,
-      "check": "python3 -c \"import shutil, sys; sys.exit(0 if shutil.which('ffmpeg') and shutil.which('ffprobe') else 1)\"",
+      "check": "ffmpeg -version",
       "install": {
         "darwin": "brew install ffmpeg",
         "win32": "winget install ffmpeg",
         "linux": "https://ffmpeg.org/download.html"
       },
       "fallback": "只轉現成音檔不需要，直接繼續；要錄音就問使用者是否照 install 安裝，不裝就不錄音。"
+    },
+    {
+      "name": "ffprobe",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "ffprobe -version",
+      "install": {
+        "darwin": "brew install ffmpeg",
+        "win32": "winget install ffmpeg",
+        "linux": "https://ffmpeg.org/download.html"
+      },
+      "fallback": "只轉現成音檔不需要，直接繼續；錄音停錄合併要用它（隨 ffmpeg 安裝），缺了就問使用者是否照 install 安裝，不裝就不錄音。"
     },
     {
       "name": "whisper 模型 large-v3-turbo",

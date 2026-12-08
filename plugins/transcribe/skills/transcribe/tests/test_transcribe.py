@@ -1150,16 +1150,17 @@ def test_record_dependency_needs_ffmpeg_and_ffprobe(tmp_path, present, ready):
     import shlex
 
     deps = json.loads((Path(__file__).resolve().parent.parent / "deps.json").read_text(encoding="utf-8"))["deps"]
-    check = next(d["check"] for d in deps if d["name"] == "ffmpeg（錄音）")
+    checks = [next(d["check"] for d in deps if d["name"] == n) for n in ("ffmpeg（錄音）", "ffprobe")]
     for name in present:
         exe = tmp_path / name
         exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         exe.chmod(0o755)
-    cmd = shlex.split(check)
-    # ensure-deps.py 的做法：python3 換成目前直譯器，其他指令照 PATH 找
-    cmd[0] = sys.executable if cmd[0] == "python3" else str(tmp_path / cmd[0])
-    try:
-        rc = subprocess.run(cmd, env={**os.environ, "PATH": str(tmp_path)}, capture_output=True).returncode
-    except FileNotFoundError:
-        rc = 127
-    assert (rc == 0) is ready
+    codes = []
+    for check in checks:
+        cmd = shlex.split(check)
+        # 缺執行檔時不能 exit 0
+        try:
+            codes.append(subprocess.run([str(tmp_path / cmd[0]), *cmd[1:]], capture_output=True).returncode)
+        except FileNotFoundError:
+            codes.append(127)
+    assert (codes == [0, 0]) is ready

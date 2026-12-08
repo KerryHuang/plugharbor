@@ -401,8 +401,6 @@ CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl",
                  "ps", "tasklist", "taskkill", "say", "system_profiler"}  # 後五個是作業系統內建，裝不了也不必裝
 # 同一個工具的其他執行檔名：宣告右邊那個就涵蓋左邊
 CLI_ALIASES = {"google-chrome": "chrome", "chromium": "chrome", "libreoffice": "soffice"}
-# 隨別的套件一起裝、但是另一支執行檔：要有某筆 cli 的 check 明確查它才算宣告
-COMPANION_CLI = {"ffprobe"}
 # 程式裡有、但那條路徑尚未開放而刻意不宣告的 import（逐檔逐名列，不做整類豁免）
 UNDECLARED_OK = {("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard")}  # Windows 系統聲音
 CLI_CALL = re.compile(
@@ -551,9 +549,6 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
             declared_cli.add(item["name"])
         elif item["kind"] == "node":
             declared_node.add(item["name"])
-
-    declared_cli |= {c for c in COMPANION_CLI for item in items
-                     if item["kind"] == "cli" and re.search(rf"\b{c}\b", item["check"])}
 
     files = _scanned_files(pdir, skill_dir)
     local_dirs = {f.parent for f in files} | {skill_dir / "scripts", pdir / "scripts"}
