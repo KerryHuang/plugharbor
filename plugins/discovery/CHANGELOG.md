@@ -5,7 +5,7 @@
 ## [2.1.0] - 2026-12-08
 
 起因：skill 相依檢查第 3 批（spec 2026-12-04-skill-deps-preflight-design）
-- feat：`meeting-minutes` 錄音流程改照 transcribe 的相依檢查：Python 套件自動裝，系統工具、驅動與大檔照舊問過才裝；會議已開始時先只檢查再問。
+- feat：`meeting-minutes` 錄音流程改照 transcribe 的相依檢查：Python 套件自動裝，系統工具、驅動與大檔照舊問過才裝；會議已開始時 Python 套件仍直接裝，只先告知安裝耗時、這段不會錄到。
 
 ## [2.0.0] - 2026-12-08
 
