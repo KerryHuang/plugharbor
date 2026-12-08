@@ -36,9 +36,18 @@ claude plugin install backend@plugharbor
 | `background-job` | 背景作業與排程設計、DI 註冊、自動重排 |
 | `unit-testing` | 單元測試流程、價值複審剪枝、個資脫敏 |
 
+## Agents（4）
+
+| Agent | 用途 |
+|-------|------|
+| `architect` | 架構顧問（不綁技術棧） |
+| `developer` | 功能開發專家（不綁技術棧） |
+| `reviewer` | 程式碼審查專家（不綁技術棧，後端與前端皆適用） |
+| `tester` | 測試工程專家（不綁技術棧，後端與前端皆適用） |
+
 ## 與其他 plugin 的銜接（皆可選）
 
-- 派 agent 審查／選型／測試：`lifecycle:architect`、`lifecycle:developer`、`lifecycle:reviewer`、`lifecycle:tester`；沒裝 lifecycle 就用 general-purpose agent，prompt 帶角色說明。
+- 派 agent 審查／選型／測試：下節的 `backend:` agent；其他 plugin（frontend、workspace、toolkit）沒裝 backend 時用 general-purpose agent，prompt 帶角色說明。
 - 慣例優先、TDD 循環：`workspace:convention-first`、`superpowers:test-driven-development`；沒裝就照專案既有程式與 Red-Green-Refactor 自行進行。
 
 ## License

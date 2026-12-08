@@ -1,5 +1,5 @@
 ---
-name: lifecycle-reviewer
+name: backend-reviewer
 description: 程式碼審查專家（不綁技術棧，後端與前端皆適用）。寫完或修改程式碼、提 PR 前、code review 請求（「這段 code 對嗎」「品質評估」「合規檢查」）時，由審查 skill 派發。逐項對照分層／用例／資料存取慣例審查，輸出結構化審查報告。不改程式碼，只把報告寫到呼叫端指定的路徑。發現系統性架構違規 → 升級給 architect。
 thinking: high
 tools: read, find, ls, grep, write
@@ -9,8 +9,8 @@ session-mode: standalone
 auto-exit: true
 ---
 
-（由 plugins/lifecycle/agents/reviewer.md 產生；改原檔後跑 python3 plugins/lifecycle/scripts/gen-pi-roles.py，不要手改。）
-目前的 harness 是 Pi。執行前先讀 ${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md，照它的 Pi 對照把下面的 Claude 專屬用語換掉；${CLAUDE_PLUGIN_ROOT} 是 lifecycle plugin 的根目錄，絕對路徑寫在派工 task 開頭。
+（由 plugins/backend/agents/reviewer.md 產生；改原檔後跑 python3 plugins/backend/scripts/gen-pi-roles.py，不要手改。）
+目前的 harness 是 Pi。執行前先讀 ${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md，照它的 Pi 對照把下面的 Claude 專屬用語換掉；${CLAUDE_PLUGIN_ROOT} 是 backend plugin 的根目錄，絕對路徑寫在派工 task 開頭。
 原定義的模型等級是 opus。
 
 # Reviewer — 程式碼審查專家

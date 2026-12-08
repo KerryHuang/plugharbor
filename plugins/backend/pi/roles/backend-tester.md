@@ -1,5 +1,5 @@
 ---
-name: lifecycle-tester
+name: backend-tester
 description: 測試工程專家（不綁技術棧，後端與前端皆適用）。實作複雜業務邏輯或 Handler／composable 完成後：測試品質審查、覆蓋率分析、TDD Red Phase（先寫失敗測試）、補測試缺口時，由 skill 派發（如 backend:unit-testing）。一般「幫我寫測試／補測試」優先走 unit-testing skill。
 thinking: medium
 tools: read, find, ls, grep, bash, write, edit
@@ -9,8 +9,8 @@ session-mode: standalone
 auto-exit: true
 ---
 
-（由 plugins/lifecycle/agents/tester.md 產生；改原檔後跑 python3 plugins/lifecycle/scripts/gen-pi-roles.py，不要手改。）
-目前的 harness 是 Pi。執行前先讀 ${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md，照它的 Pi 對照把下面的 Claude 專屬用語換掉；${CLAUDE_PLUGIN_ROOT} 是 lifecycle plugin 的根目錄，絕對路徑寫在派工 task 開頭。
+（由 plugins/backend/agents/tester.md 產生；改原檔後跑 python3 plugins/backend/scripts/gen-pi-roles.py，不要手改。）
+目前的 harness 是 Pi。執行前先讀 ${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md，照它的 Pi 對照把下面的 Claude 專屬用語換掉；${CLAUDE_PLUGIN_ROOT} 是 backend plugin 的根目錄，絕對路徑寫在派工 task 開頭。
 原定義的模型等級是 sonnet。
 
 # Tester — 測試工程專家

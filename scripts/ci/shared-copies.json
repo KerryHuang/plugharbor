@@ -88,15 +88,18 @@
     ],
     [
       "plugins/lifecycle/scripts/gen-pi-roles.py",
-      "plugins/tickets/scripts/gen-pi-roles.py"
+      "plugins/tickets/scripts/gen-pi-roles.py",
+      "plugins/backend/scripts/gen-pi-roles.py"
     ],
     [
       "plugins/lifecycle/scripts/test_pi_roles.py",
-      "plugins/tickets/scripts/test_pi_roles.py"
+      "plugins/tickets/scripts/test_pi_roles.py",
+      "plugins/backend/scripts/test_pi_roles.py"
     ],
     [
       "plugins/lifecycle/pi/roles.ts",
-      "plugins/tickets/pi/roles.ts"
+      "plugins/tickets/pi/roles.ts",
+      "plugins/backend/pi/roles.ts"
     ],
     [
       "plugins/toolkit/skills/agent-dispatch/scripts/mux.py",
@@ -126,7 +129,8 @@
       "plugins/doc-convert/references/harness-terms.md",
       "plugins/tickets/references/harness-terms.md",
       "plugins/discovery/references/harness-terms.md",
-      "plugins/delivery/references/harness-terms.md"
+      "plugins/delivery/references/harness-terms.md",
+      "plugins/backend/references/harness-terms.md"
     ],
     [
       "plugins/delivery/references/annotate-spec.md",

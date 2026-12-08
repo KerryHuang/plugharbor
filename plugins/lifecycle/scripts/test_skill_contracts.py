@@ -302,7 +302,7 @@ class SkillContracts(unittest.TestCase):
                      "**Spec:**", "## Global Constraints", "## Review Focus", "**Interfaces:**",
                      "- [ ]", "自審"):
             self.assertIn(want, t, want)
-        self.assertNotIn("lifecycle:reviewer", t)
+        self.assertNotIn("backend:reviewer", t)
 
     def test_both_paths_run_plan_review(self):
         for rel in ("skills/implement/SKILL.md", "skills/implement/references/fallback.md"):

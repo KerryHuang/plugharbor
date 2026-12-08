@@ -31,7 +31,7 @@ claude plugin install frontend@plugharbor
 
 ## 搭配（皆可選）
 
-- `lifecycle:reviewer`／`lifecycle:tester`：審查與測試；沒裝就用 general-purpose subagent 附角色說明。
+- `backend:reviewer`／`backend:tester`：審查與測試；沒裝 backend 就用 general-purpose subagent 附角色說明。
 - `workspace:convention-first`：沒有附錄時找既有樣板；沒裝就自己 grep。
 
 ## License

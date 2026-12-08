@@ -1,5 +1,5 @@
 ---
-name: lifecycle-architect
+name: backend-architect
 description: 架構顧問（不綁技術棧）。複雜需求需要技術選型（ORM vs micro-ORM、快取／訊息元件、自建 vs 現成套件等）、既有系統／舊資料庫需設計共存策略、既有架構錯誤需補救路線、跨模組設計決策、新元件引入評估時，由 skill 派發（如 backend 的 layered-architecture、data-access）。輸出 ADR，不寫實作程式碼。
 thinking: high
 tools: read, find, ls, grep, bash
@@ -9,8 +9,8 @@ session-mode: standalone
 auto-exit: true
 ---
 
-（由 plugins/lifecycle/agents/architect.md 產生；改原檔後跑 python3 plugins/lifecycle/scripts/gen-pi-roles.py，不要手改。）
-目前的 harness 是 Pi。執行前先讀 ${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md，照它的 Pi 對照把下面的 Claude 專屬用語換掉；${CLAUDE_PLUGIN_ROOT} 是 lifecycle plugin 的根目錄，絕對路徑寫在派工 task 開頭。
+（由 plugins/backend/agents/architect.md 產生；改原檔後跑 python3 plugins/backend/scripts/gen-pi-roles.py，不要手改。）
+目前的 harness 是 Pi。執行前先讀 ${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md，照它的 Pi 對照把下面的 Claude 專屬用語換掉；${CLAUDE_PLUGIN_ROOT} 是 backend plugin 的根目錄，絕對路徑寫在派工 task 開頭。
 原定義的模型等級是 opus。
 原定義另有 WebSearch、WebFetch，Pi 沒有對應工具；需要時回報呼叫端代查。
 
