@@ -350,7 +350,7 @@ def check_shared_copies() -> None:
 
 CONFIG_DOC = "plugins/lifecycle/references/config.md"
 # 先抓出每一個 get 呼叫（含缺引數的），再判斷引數；只抓合法外形會讓空值漏過
-CONFIG_GET = re.compile(r"""config\.py["']?[ \t]+get(?![\w-])[ \t]*([^\n]*)""")
+CONFIG_GET = re.compile(r"""config\.py["']?[ \t]+get(?![\w-])[ \t]*""")
 CONFIG_ARG = re.compile(r"""(["'])(.*?)\1|([^\s`"'；;，,。、：）)}|&#]*)""")
 CONFIG_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*")
 
@@ -382,7 +382,10 @@ def config_key_errors(root: Path) -> list[str]:
     out = []
     for sub_dir in ("skills", "agents", "references"):
         for f in sorted(root.glob(f"plugins/*/{sub_dir}/**/*.md")):
-            for rest in CONFIG_GET.findall(f.read_text(encoding="utf-8")):
+            text = f.read_text(encoding="utf-8")
+            for m in CONFIG_GET.finditer(text):  # 逐個呼叫取到行尾，同一行有多個呼叫也各驗一次
+                end = text.find("\n", m.end())
+                rest = text[m.end(): end if end != -1 else len(text)]
                 problem = _config_key_problem(rest, keys)
                 if problem:
                     out.append(f"{f.relative_to(root).as_posix()}: {problem}")

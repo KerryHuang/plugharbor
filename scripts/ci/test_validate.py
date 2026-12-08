@@ -367,6 +367,13 @@ class ConfigKeyErrors(unittest.TestCase):
     def test_key_outside_key_section_does_not_count(self):
         self.assertEqual(len(self.errs("config.py get not.a.key\n")), 1)
 
+    def test_second_call_on_same_line_checked(self):
+        for line in ('config.py get ticket.tool; config.py get ""\n',
+                     "config.py get ticket.tool; config.py get ticket.nope\n",
+                     "config.py get ticket.tool; config.py get\n"):
+            with self.subTest(line=line):
+                self.assertEqual(len(self.errs(line)), 1, line)
+
     def test_empty_key_reported(self):
         for body in ('config.py get ""\n', "`python3 x/config.py get ''`\n", 'config.py" get ""；退出碼 2\n'):
             with self.subTest(body=body):
