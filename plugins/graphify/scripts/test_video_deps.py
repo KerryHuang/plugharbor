@@ -32,18 +32,48 @@ class VideoDeps(unittest.TestCase):
             self.assertEqual((d["kind"], d["tier"], d["optional"]), (kind, "ask", True), name)
             self.assertIn("跳過影音", d["fallback"])
 
+    def fake_upstream(self):
+        """假的 faster_whisper.utils：照上游做名稱映射，只做離線查找。"""
+        pkg = self.tmp / "fake" / "faster_whisper"
+        pkg.mkdir(parents=True, exist_ok=True)
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        (pkg / "utils.py").write_text(
+            "import os\n"
+            "_MODELS = {'base': 'base', 'large': 'large-v3', 'turbo': 'large-v3-turbo'}\n"
+            "def download_model(name, local_files_only=False):\n"
+            "    assert local_files_only, '檢查不得連網下載'\n"
+            "    path = os.path.join(os.environ['FAKE_CACHE'], _MODELS[name])\n"
+            "    if not os.path.isdir(path):\n"
+            "        raise FileNotFoundError(path)\n"
+            "    return path\n", encoding="utf-8")
+        return str(pkg.parent)
+
     def model_rc(self, **env):
         cmd = shlex.split(item("whisper 模型（影音轉錄）")["check"])
         cmd[0] = sys.executable
-        return subprocess.run(cmd, env={**self.env, **env}, capture_output=True).returncode
+        env = {**self.env, "PYTHONPATH": self.fake_upstream(), "FAKE_CACHE": str(self.tmp / "cache"), **env}
+        return subprocess.run(cmd, env=env, capture_output=True).returncode
 
-    def test_model_check_looks_at_the_selected_model(self):
-        self.assertEqual(self.model_rc(), 1)
-        snap = self.tmp / "hub" / "models--Systran--faster-whisper-base" / "snapshots" / "abc"
-        snap.mkdir(parents=True)
-        (snap / "model.bin").write_bytes(b"x")
+    def cached(self, name):
+        path = self.tmp / "cache" / name
+        path.mkdir(parents=True)
+        (path / "model.bin").write_bytes(b"x")
+        return path
+
+    def test_model_check_uses_upstream_name_resolution(self):
+        self.assertNotEqual(self.model_rc(), 0)
+        self.cached("base")
         self.assertEqual(self.model_rc(), 0)
-        self.assertEqual(self.model_rc(GRAPHIFY_WHISPER_MODEL="small"), 1)
+        for alias, real in (("large", "large-v3"), ("turbo", "large-v3-turbo")):
+            self.assertNotEqual(self.model_rc(GRAPHIFY_WHISPER_MODEL=alias), 0, alias)
+            self.cached(real)
+            self.assertEqual(self.model_rc(GRAPHIFY_WHISPER_MODEL=alias), 0, alias)
+
+    def test_model_check_rejects_incomplete_snapshot_and_accepts_local_dir(self):
+        (self.tmp / "cache" / "base").mkdir(parents=True)
+        self.assertNotEqual(self.model_rc(), 0)
+        local = self.cached("my-model")
+        self.assertEqual(self.model_rc(GRAPHIFY_WHISPER_MODEL=str(local)), 0)
 
     def packages_rc(self, *modules):
         site = self.tmp / ("site-" + "-".join(modules))

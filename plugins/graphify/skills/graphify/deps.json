@@ -22,7 +22,7 @@
       "kind": "model",
       "tier": "ask",
       "optional": true,
-      "check": "python3 -c \"import os, sys, pathlib; root = pathlib.Path(os.environ.get('HF_HUB_CACHE') or os.path.join(os.environ.get('HF_HOME') or os.path.expanduser('~/.cache/huggingface'), 'hub')); name = os.environ.get('GRAPHIFY_WHISPER_MODEL') or 'base'; sys.exit(0 if any(root.glob('models--*--faster-whisper-' + name + '/snapshots/*/model.bin')) else 1)\"",
+      "check": "python3 -c \"import os, sys; from faster_whisper.utils import download_model; n = os.environ.get('GRAPHIFY_WHISPER_MODEL') or 'base'; p = n if os.path.isdir(n) else download_model(n, local_files_only=True); sys.exit(0 if os.path.isfile(os.path.join(p, 'model.bin')) else 1)\"",
       "install": "faster-whisper 的 base 模型（約 150 MB；下載指令見 references/pipeline.md Step 2.5）",
       "fallback": "只有偵測到影音檔才需要，沒有影音就直接繼續。有影音而不裝（或無人值守）：跳過影音、只處理文字／程式碼／圖片，回報寫明哪些影音沒轉。"
     }
