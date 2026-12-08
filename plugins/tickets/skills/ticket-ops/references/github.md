@@ -35,7 +35,7 @@
 
 1. 取對照：`python3 ${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py project-option <stage>` → `{"owner","number","field","option"}`；退出碼 2（缺對照）→ 停下回報，不自行對映。
 2. 查 id（每次查，不快取）：`gh project view <number> --owner <owner> --format json -q .id` 取 project id；`gh project field-list <number> --owner <owner> --format json` 找 `name` 等於 `field` 的欄位 id 與 `option` 的選項 id。看板上找不到該選項 → 停下，列出看板實際有的選項。
-3. `create` 後加入看板：`gh project item-add <number> --owner <owner> --url <issue url> --format json -q .id` 取 item id，再做第 4 步。
+3. `create` 後加入看板：`gh project item-add <number> --owner <owner> --url <issue url> --format json -q .id` 取 item id，再做第 4 步。回「Content already exists in this project」不算失敗（看板內建 auto-add 可能先加入了）：改從 `gh project item-list <number> --owner <owner> --format json --limit 1000` 在 `.items[]` 以 `.content.url` 精確比對 issue URL、取該項的 `.id`（不是 issue 編號），照常做第 4 步；item-list 失敗、找不到或找到多筆就停下回報，不推論票不在看板。
 4. 改欄位：`gh project item-edit --id <item> --project-id <pid> --field-id <fid> --single-select-option-id <oid>`。`set_stage` 時 item id 從 `gh project item-list <number> --owner <owner> --format json --limit 1000` 以 issue URL 找；票不在看板上就先做第 3 步，回報寫明補加了。
 5. 讀回：同一份 `item-list` 取該 issue 的欄位值（JSON 鍵是欄位名的小寫開頭，如 `status`），和第 1 步的 `option` 不同就回 `board_mismatch: true`；`get`、`query` 也照這樣回 `board_status`。
 

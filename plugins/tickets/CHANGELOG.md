@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.7.2] - 2026-12-08
+
+起因：建票後加看板偶發「Content already exists in this project」（xiaoxiao #19、plugharbor #109 各一次，疑為看板內建 auto-add 先加入），照字面當失敗會讓看板 Status 留空（plugharbor #117）。
+- fix：`ticket-ops/references/github.md` 看板第 3 步：遇到這個錯誤改從 `item-list` 以 issue URL 找 item id，照常設 Status。
+
 ## [1.7.1] - 2026-12-08
 
 起因：formwright 回饋，功能清單寫 `（段 pb2、pb3）`、`（段 kr1–kr3）` 時，`--check` 把整串當一個段號，誤報 roadmap 沒有段。
