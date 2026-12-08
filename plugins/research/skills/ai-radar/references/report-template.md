@@ -5,7 +5,7 @@
 ```markdown
 # AI 情報雷達 — YYYY-MM-DD（回溯 N 天）
 
-> 掃描區間：YYYY-MM-DD ~ YYYY-MM-DD ｜ 引擎：輕量 / 含 --deep <區塊>
+> 掃描區間：YYYY-MM-DD ~ YYYY-MM-DD
 
 ## 1. 大廠更新與教學
 | 主題 | 來源（連結 + 日期） | 可信度 | 重點 / 對本專案的影響 |

@@ -1,11 +1,11 @@
 # 採納待辦（adoption backlog）對帳規則
 
-ai-radar（區塊 1–5 的建議）與 plugin-harvest（評估卡、提案裁決）共用這份規則：如何進 backlog、評分、去重、分流、記狀態。
+ai-radar（區塊 1–4 的建議）與 plugin-harvest（評估卡、提案裁決）共用這份規則：如何進 backlog、評分、去重、分流、記狀態。
 living 檔：`<OUT>/adoption-backlog.md`（`<OUT>` 見兩個 SKILL.md 的「輸出位置」，兩者相同）。
 
-## 對帳流程（ai-radar 跑完區塊 1–5、plugin-harvest 跑完深讀與核准後，各執行一次）
+## 對帳流程（ai-radar 跑完區塊 1–4、plugin-harvest 跑完深讀與核准後，各執行一次）
 
-1. **收集**：ai-radar 收區塊 1–3、5 產出的每條「建議 / 行動草案 / 漂移項」；評估卡由 plugin-harvest 對帳（含 `--lean`），ai-radar 不重複收。
+1. **收集**：ai-radar 收區塊 1–3 產出的每條「建議 / 行動草案」；評估卡由 plugin-harvest 對帳（含 `--lean`），ai-radar 不重複收。
 2. **Triage 評分**：影響 × 可行性 × 契合度（各 高3 / 中2 / 低1，乘積 1–27）。
    - **影響**：對工作流品質 / 效率的幫助有多大。
    - **可行性**：接入 / 套用的難度（低成本＝高分）。
@@ -34,7 +34,6 @@ living 檔：`<OUT>/adoption-backlog.md`（`<OUT>` 見兩個 SKILL.md 的「輸�
 | 建議類型 | 交棒 |
 |---|---|
 | 改 skill / rule / hook（區塊3 類） | `superpowers:writing-skills` |
-| 知識庫內容 / 漂移（區塊5 類，專案有該 skill 時） | `update-knowledge-base` |
 | 新工具 / MCP / plugin 接入（區塊1/4 類） | 手動（backlog 記接入方式草案）→ 視情況 `update-config`（settings/MCP）|
 | 借鑒外部 plugin 做法（plugin-harvest 評估卡） | `plugin-harvest <repo 網址>` 產提案、逐條核准後套用 |
 | 最佳實踐流程（區塊2 類） | 視標的：skill → `superpowers:writing-skills`、慣例 → 手動改 rule |
