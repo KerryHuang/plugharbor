@@ -5,9 +5,7 @@
     },
     "discovery": {
       "scout": "discovery-scout",
-      "domain-advisor": "discovery-domain-advisor",
-      "report-writer": "discovery-report-writer",
-      "silent-failure-hunter": "discovery-silent-failure-hunter"
+      "report-writer": "discovery-report-writer"
     }
   },
   "groups": [
@@ -267,16 +265,8 @@
       "plugins/tickets/skills/feedback-triage/references/second-opinion.md"
     ],
     [
-      "plugins/lifecycle/agents/domain-advisor.md",
-      "plugins/discovery/agents/discovery-domain-advisor.md"
-    ],
-    [
       "plugins/tickets/agents/report-writer.md",
       "plugins/discovery/agents/discovery-report-writer.md"
-    ],
-    [
-      "plugins/tickets/agents/silent-failure-hunter.md",
-      "plugins/discovery/agents/discovery-silent-failure-hunter.md"
     ],
     [
       "plugins/toolkit/skills/handoff/scripts/self-rotate.sh",

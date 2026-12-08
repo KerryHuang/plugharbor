@@ -1,6 +1,6 @@
 # 顧問桌（唯一定義處）
 
-> `discovery-domain-advisor` 的觸發時機、編制（單顧問／同一支開兩個視角的雙顧問）、流程。
+> `domain-advisor` 的觸發時機、編制（單顧問／同一支開兩個視角的雙顧問）、流程。
 > `spec`、`survey-existing-system` 直接引用本檔；其他 skill 經 `shared-preludes.md` 間接適用。一律引用本檔，不各自定義。
 
 ## 核心規則：一份規格只開一次顧問桌
@@ -23,7 +23,7 @@
 方向一開始就歪了，寫完再整份審只會告訴你「要重做」。
 
 因此在 `spec` **蒐證與收決策過程中**，一旦命中下列訊號，
-**當場派一次單點諮詢**（`discovery-domain-advisor`，只問命中的那一個點），不等規格寫完。
+**當場派一次單點諮詢**（`domain-advisor`，只問命中的那一個點），不等規格寫完。
 
 | 訊號 | 為什麼不能等 |
 |------|------------|
@@ -35,7 +35,7 @@
 **做法**（單點、便宜、不打斷主線）：
 
 ```
-subagent_type: "discovery:discovery-domain-advisor"
+subagent_type: "lifecycle:domain-advisor"
 prompt: |
   mode: review
   scope: single-point            # 只回答這一個問題，不做整體審查
@@ -50,7 +50,7 @@ prompt: |
 任何流程要問使用者設計題時（superpowers 腦力激盪／寫計畫、`spec` 解決策樹），先把這一輪要問的題一起交顧問分流（只有一題也送），只把轉交的問使用者。只送單一設計取捨題：實證已解的題（`shared-preludes.md` 問題漏斗第 1 層）不送；核可類關卡（核可整份設計、開工、合併、發版）不送，照常問使用者。
 
 ```
-subagent_type: "discovery:discovery-domain-advisor"
+subagent_type: "lifecycle:domain-advisor"
 prompt: |
   mode: triage
   questions: {每題的題目、選項與後果、主線推薦、證據摘要}
@@ -62,7 +62,7 @@ prompt: |
 - **decided**：照答案往下做；寫進設計文件「決定」，拍板寫 `（拍板：顧問，待使用者確認）`並附理由，**不寫成使用者**（只有分流定的才加「待使用者確認」，開桌與單點諮詢的照舊寫顧問）；追加到 `consultant-notes.md`；請使用者審設計那一步（或回報）列出「顧問裁決（待使用者確認）」清單。使用者確認或推翻都改成 `（拍板：使用者）`，推翻的先改設計。
 - **escalate**：用顧問補的背景與推薦問使用者，照 `shared-preludes.md`「互動詢問規範」一次一題。
 - **無人值守**（`workspace:unattended` 等）：escalate 不阻塞，照該 skill 的規則處置並列進回來報告「待決」；decided 照做並記進該 skill 的帳本。
-- 沒有 `discovery-domain-advisor` 可派 → 跳過分流照常問使用者，回報一行告知。
+- 沒有 `domain-advisor` 可派 → 跳過分流照常問使用者，回報一行告知。
 - 已分流的題（decided 或 escalate）不重送（查證推翻依據的例外見下）；分流不算開桌。
 
 ### 查證外部事實（主線做）
@@ -83,10 +83,10 @@ prompt: |
 
 | 編制 | 用時機 |
 |------|--------|
-| **單顧問（預設）** | 一般需求，一個 `discovery-domain-advisor` 整份審 |
+| **單顧問（預設）** | 一般需求，一個 `domain-advisor` 整份審 |
 | **雙顧問（同一支開兩個視角）** | 業務流程與資料／系統邊界可能互相牽制（狀態機牽動聚合根、跨模組或外部系統的 SoT 爭議、權限與稽核和流程綁在一起），或單顧問自陳「另一面向證據不足」 |
 
-兩個視角是同一支 `discovery-domain-advisor` 的兩個實例，派工時以 `lens` 區分：`business-flow`（業務流程）與 `data-boundary`（資料與系統邊界）。不另建 agent。
+兩個視角是同一支 `domain-advisor` 的兩個實例，派工時以 `lens` 區分：`business-flow`（業務流程）與 `data-boundary`（資料與系統邊界）。不另建 agent。
 
 以 `AskUserQuestion` 讓使用者選，**推薦選項置首**：
 `單顧問（推薦）` / `雙顧問（流程與資料邊界互相牽制時）` / `跳過`。
@@ -96,7 +96,7 @@ prompt: |
 ### 單顧問（預設路徑，1 個 agent 回合）
 
 ```
-subagent_type: "discovery:discovery-domain-advisor"
+subagent_type: "lifecycle:domain-advisor"
 prompt: |
   mode: review
   context: {蒐證摘要＋待決事項清單＋規格草稿路徑（有的話）}

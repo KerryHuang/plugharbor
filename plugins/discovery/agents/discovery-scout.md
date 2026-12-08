@@ -1,6 +1,6 @@
 ---
 name: discovery-scout
-description: 證據蒐集：codebase／DB／文件勘察結果，供 discovery-domain-advisor 與規格撰寫共用。只列證據不解讀。由需要蒐證的 skill 派發，不主動觸發。
+description: 證據蒐集：codebase／DB／文件勘察結果，供 domain-advisor 與規格撰寫共用。只列證據不解讀。由需要蒐證的 skill 派發，不主動觸發。
 model: sonnet
 maxTurns: 100
 ---
