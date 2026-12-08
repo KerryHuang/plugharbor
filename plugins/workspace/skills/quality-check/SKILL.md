@@ -9,8 +9,8 @@ description: 程式碼品質檢查——建置、測試、覆蓋率、問題排�
 
 .NET 專案（有 `*.csproj`／`*.sln`）另讀 backend 附錄 `<backend 根>/references/quality-dotnet.md`（指令與覆蓋率門檻；專案自帶的仍優先）。有沒有裝：可用 skill 清單有 `backend:` 開頭的，或（Pi 名稱不帶前綴）有 `layered-architecture`、`unit-testing` 這類 backend skill。`<backend 根>` 照所用工具找，不猜版號：
 
-- Claude Code：`~/.claude/plugins/installed_plugins.json` 裡 `backend@plugharbor` 的 `installPath`（先取 `projectPath` 等於目前專案的那筆，沒有才取 `scope` 為 `user` 的）。
-- Codex／agy：專案的 `.agents/plugharbor/backend/`。
+- Claude Code：本 session 用 `--plugin-dir` 載入 backend 就用那個目錄；否則取 `~/.claude/plugins/installed_plugins.json` 裡鍵名 `backend@` 開頭（不限 marketplace 名）的 `installPath`，順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`。
+- Codex／agy：專案的 `.agents/plugharbor/backend/`；複製模式沒有這個目錄，改找 `.agents/skills/*/.plugharbor-root` 內容以 `/plugins/backend` 結尾的那個路徑。
 - Pi：該 backend skill 的 SKILL.md 所在目錄往上兩層（symlink 先取實體路徑；同目錄有 `.plugharbor-root` 以它的內容為準）。
 
 沒裝或找不到檔就照專案自帶 script 與本頁原則。
