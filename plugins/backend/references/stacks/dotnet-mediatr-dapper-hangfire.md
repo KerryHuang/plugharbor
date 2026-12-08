@@ -1,6 +1,7 @@
-# .NET 附錄（共用）
+# .NET 附錄（MediatR＋Dapper＋Hangfire，共用）
 
-> backend 各 skill 與 `lifecycle` 通用 agent 共用的 .NET 寫法：專案結構、依賴規則、DI 註冊、各層範本、指令、agent 補充。技術專屬的長範例在各 skill 自己 references 目錄裡的 dotnet.md（見下表）。
+> backend 各 skill 與 `lifecycle` 通用 agent 共用的 .NET 寫法：專案結構、依賴規則、DI 註冊、各層範本、指令、agent 補充。技術專屬的長範例在各 skill 自己 references 目錄裡的 `dotnet-*.md`（見下表）。
+> 適用條件：.NET 專案，範例假設 EF Core、MediatR、Dapper、Hangfire；專案沒用到的框架，那幾段不套用，照既有程式。
 > 偵測線索：`*.csproj`／`*.sln`。範例以中性領域 `Order`（訂單）示範，namespace `MyApp.*` 為示意，請對齊專案實際命名。
 
 ## 各 skill 的 .NET 附錄索引
@@ -8,12 +9,12 @@
 | Skill | 附錄 |
 |---|---|
 | `layered-architecture` | 本檔（下方「Clean Architecture 分層範本」） |
-| `cqrs` | `skills/cqrs/references/dotnet.md`（MediatR Handler、Notification、TransactionBehavior） |
-| `data-access` | `skills/data-access/references/dotnet.md`（BaseRepository、Dapper 分頁） |
-| `domain-model` | `skills/domain-model/references/dotnet.md`（EF Core Entity、Ext 表） |
-| `api-endpoint` | `skills/api-endpoint/references/dotnet.md`（Controller、版本控制） |
-| `background-job` | `skills/background-job/references/dotnet.md`（Hangfire） |
-| `unit-testing` | `skills/unit-testing/references/dotnet.md`、`dotnet-templates.md`（xUnit／Moq） |
+| `cqrs` | `skills/cqrs/references/dotnet-mediatr.md`（MediatR Handler、Notification、TransactionBehavior） |
+| `data-access` | `skills/data-access/references/dotnet-efcore-dapper.md`（BaseRepository、Dapper 分頁） |
+| `domain-model` | `skills/domain-model/references/dotnet-efcore.md`（EF Core Entity、Ext 表） |
+| `api-endpoint` | `skills/api-endpoint/references/dotnet-aspnetcore-controller.md`（Controller、版本控制） |
+| `background-job` | `skills/background-job/references/dotnet-hangfire.md`（Hangfire） |
+| `unit-testing` | `skills/unit-testing/references/dotnet-xunit-moq.md`、`dotnet-templates.md`（xUnit／Moq） |
 
 # Clean Architecture 分層範本
 

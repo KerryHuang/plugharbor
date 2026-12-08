@@ -154,6 +154,12 @@
       "plugins/delivery/references/config.md"
     ],
     [
+      "plugins/backend/references/appendix-rules.md",
+      "plugins/frontend/references/appendix-rules.md",
+      "plugins/database/references/appendix-rules.md",
+      "plugins/desktop/references/appendix-rules.md"
+    ],
+    [
       "plugins/lifecycle/references/shared-preludes.md",
       "plugins/tickets/references/shared-preludes.md",
       "plugins/discovery/references/shared-preludes.md",

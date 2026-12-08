@@ -10,8 +10,10 @@
 
 | 偵測到 | 附錄 |
 |---|---|
-| `vue` | `references/stacks/vue.md`（Vue 3＋TypeScript＋Quasar＋Pinia＋TanStack Query） |
+| `vue` | `references/stacks/vue-quasar-pinia.md`（Vue 3＋TypeScript＋Quasar＋Pinia＋TanStack Query） |
 | `react`、`svelte`、`@angular/core` | 目前沒有；照通用方法加專案既有寫法，做完可請 skill 整理成新附錄 |
+
+偵測表在 `references/stack-detect.md`；專案的 `AGENTS.md` 或 `.claude/rules/` 指定了附錄路徑時，以專案指定的為準。
 
 ## 安裝
 

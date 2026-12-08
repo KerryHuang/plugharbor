@@ -1,6 +1,8 @@
 # CQRS .NET 附錄（MediatR）
 
-> 給 `cqrs` skill 的 .NET 寫法：MediatR Command／Query／Notification Handler、TransactionBehavior 管線、檔案結構。共用的專案結構與 DI 見 `${CLAUDE_PLUGIN_ROOT}/references/stacks/dotnet.md`。
+> 給 `cqrs` skill 的 .NET 寫法：MediatR Command／Query／Notification Handler、TransactionBehavior 管線、檔案結構。共用的專案結構與 DI 見 `${CLAUDE_PLUGIN_ROOT}/references/stacks/dotnet-mediatr-dapper-hangfire.md`。
+>
+> 適用條件：`*.csproj` 引用 MediatR。不符合的段落不套用，照既有程式。
 
 
 

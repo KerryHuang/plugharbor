@@ -12,14 +12,7 @@ triggers: ["同步 Entity", "re-scaffold", "efcpt", "重新產生 Entity"]
 
 ## 0. 偵測技術棧與附錄
 
-先看專案的 `*.csproj`／`package.json`／`pyproject.toml`、產生工具設定檔（`efcpt-config.json`、`efpt.config.json`、`prisma/schema.prisma`、`sqlacodegen` 設定）、DB 連線字串，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| `Microsoft.EntityFrameworkCore*`、`efcpt-config.json`／`efpt.config.json`、自動產生檔頭 `EF Core Power Tools` | `${CLAUDE_PLUGIN_ROOT}/references/orm/ef-core.md`（「efcpt scaffold」一節） |
-| SQL Server／PostgreSQL／MySQL／SQLite 連線線索 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/<sqlserver｜postgresql｜mysql｜sqlite>.md`（型別對照、連線字串、常見坑） |
-
-沒有對應附錄（Prisma、SQLAlchemy、TypeORM 等）：照本 skill 的通用流程，加上專案既有程式的寫法（先找 2–3 個既有 entity 當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/orm/<工具>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
 ## 1. DB-first 順序（絕不 migration-first）
 

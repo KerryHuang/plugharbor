@@ -12,16 +12,7 @@ triggers: ["資料表描述", "TableDescription", "文件化檢視表", "view �
 
 ## 0. 偵測技術棧與附錄
 
-先看 view 檔的語法與專案的 DB 線索（`CREATE OR ALTER VIEW`、`WITH(NOLOCK)` → SQL Server；`CREATE OR REPLACE VIEW`、`::` 型別轉換 → PostgreSQL；反引號、`IF(`、`IFNULL(` → MySQL；`strftime(`、`julianday(` → SQLite；連線字串、provider 套件亦同），對照下表載入附錄（讀其「View 計算欄位關鍵字」節），並在回報第一行寫「附錄：<檔名>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| SQL Server 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlserver.md` |
-| PostgreSQL 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/postgresql.md` |
-| MySQL 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/mysql.md` |
-| SQLite 語法／連線 | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlite.md` |
-
-沒有對應附錄：照本 skill 的通用方法，加上專案既有程式的寫法（先找 2–3 份既有說明文件當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/dialects/<方言>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
 view 的欄位註解格式（`-- 中文說明 (原始欄位) [關聯表] {選項值}`）由 `schema-conventions` 規範；註解缺漏時，說明欄留白並在回報列出。
 

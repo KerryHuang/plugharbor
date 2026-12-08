@@ -1,6 +1,8 @@
 # 單元測試 .NET 附錄（xUnit + Moq）
 
-> 給 `unit-testing` skill 的 .NET 寫法。完整測試範本見 [dotnet-templates.md](dotnet-templates.md)（Command / Query / Update / Delete / Validator / Paged Query / GlobalUsings / InMemory 基底）。共用指令與覆蓋率目標見 `${CLAUDE_PLUGIN_ROOT}/references/stacks/dotnet.md`。
+> 給 `unit-testing` skill 的 .NET 寫法。完整測試範本見 [dotnet-templates.md](dotnet-templates.md)（Command / Query / Update / Delete / Validator / Paged Query / GlobalUsings / InMemory 基底）。共用指令與覆蓋率目標見 `${CLAUDE_PLUGIN_ROOT}/references/stacks/dotnet-mediatr-dapper-hangfire.md`。
+>
+> 適用條件：.NET 測試專案用 xUnit＋Moq。不符合的段落不套用，照既有程式。
 
 ## 工具與慣例
 

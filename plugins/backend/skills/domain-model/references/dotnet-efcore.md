@@ -1,6 +1,8 @@
 # Domain Model .NET 附錄（EF Core Entity）
 
 > 給 `domain-model` skill 的 .NET 寫法：Data Annotations、legacy 欄位映射、型別對照、擴充表。
+>
+> 適用條件：`*.csproj` 引用 EF Core。不符合的段落不套用，照既有程式。
 
 
 

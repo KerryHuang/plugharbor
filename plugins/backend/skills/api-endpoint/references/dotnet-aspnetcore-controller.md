@@ -1,6 +1,8 @@
 # API Endpoint .NET 附錄（ASP.NET Core Controller）
 
 > 給 `api-endpoint` skill 的 .NET 寫法：完整 CRUD Controller、版本控制、回應模型、分頁契約。
+>
+> 適用條件：ASP.NET Core 且用 Controller（非 Minimal API）。不符合的段落不套用，照既有程式。
 
 
 

@@ -8,14 +8,7 @@ triggers: ["建立 Entity", "映射舊資料庫欄位", "domain model", "擴充�
 
 ## 0. 偵測技術棧與附錄
 
-先看專案的 `*.csproj`（EF Core）、`go.mod`、`pyproject.toml`、`package.json`（ORM schema）、`pom.xml`、migration 目錄、既有 Entity 目錄，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| `*.csproj`／`*.sln`（.NET） | `${CLAUDE_PLUGIN_ROOT}/references/stacks/dotnet.md`（共用）＋ `references/dotnet.md`（Data Annotations、legacy 欄位映射、Ext 表） |
-| `go.mod`、`pyproject.toml`、node 後端的 `package.json`、`pom.xml` 等 | 目前沒有附錄，走下方退路 |
-
-沒有對應附錄：照本 skill 的通用方法，加上專案既有程式的寫法（先找 2–3 個同類檔當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/stacks/<stack>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
 ## 1. 做法
 

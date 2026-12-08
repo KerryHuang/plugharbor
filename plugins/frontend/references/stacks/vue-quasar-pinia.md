@@ -1,6 +1,6 @@
 # 附錄：Vue 3 + TypeScript + Quasar + Pinia + TanStack Query
 
-偵測線索：`package.json` dependencies 有 `vue`。以下寫法由舊 `frontend-vue` plugin 搬來，供 `frontend-architecture`、`component-logic`、`i18n`、`runtime-debug` 與審查共用。
+偵測線索：`package.json` dependencies 有 `vue`。適用條件：Vue 3；Quasar、Pinia、TanStack Query 的段落只在專案有裝時套用，沒裝就照既有程式。以下寫法由舊 `frontend-vue` plugin 搬來，供 `frontend-architecture`、`component-logic`、`i18n`、`runtime-debug` 與審查共用。
 
 ## 架構（frontend-architecture）
 

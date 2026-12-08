@@ -1,6 +1,8 @@
 # 資料存取 .NET 附錄（EF Core + Dapper）
 
 > 給 `data-access` skill 的 .NET 寫法。Part 1 Repository（BaseRepository、SqlGenerator、Expression→SQL），Part 2 Dapper 複雜查詢（CTE 分頁、排序白名單、動態 WHERE）。
+>
+> 適用條件：.NET 專案用 EF Core 或 Dapper 存取資料庫。不符合的段落不套用，照既有程式。
 
 ## Part 1：Repository 介面與實作
 

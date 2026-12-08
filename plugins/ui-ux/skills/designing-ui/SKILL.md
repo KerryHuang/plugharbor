@@ -10,14 +10,8 @@ triggers: ["設計畫面", "新增頁面", "UI 規範", "design a screen", "配�
 
 ## 0. 偵測受眾
 
-先判斷這個畫面的使用者是誰，並在回報第一行寫「受眾：<名稱>」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 判斷受眾並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行照該檔寫。
 
-| 偵測到 | 附錄 |
-|---|---|
-| 使用者明確說兒童，或專案 README／設定標明兒童受眾 | `${CLAUDE_PLUGIN_ROOT}/references/audience-kids.md` |
-
-- 一般專案不套兒童規範。
-- 沒有對應附錄：照本 skill 的通用規範，加上專案既有畫面的寫法（先找 2–3 個同類畫面當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這個受眾的規範整理成新附錄 `references/audience-<名稱>.md`，回報寫「受眾：一般」。
 - 專案若有自己的 UI 規則（`.claude/rules/`、設計系統文件），優先於本 skill 的通用值。
 
 ## 核心原則

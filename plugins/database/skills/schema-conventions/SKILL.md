@@ -10,16 +10,7 @@ triggers: ["怎麼建表", "資料表慣例", "table 命名", "CREATE TABLE"]
 
 ## 0. 偵測技術棧與附錄
 
-先看專案的 DB 連線字串（appsettings、`.env`、docker-compose）、`*.csproj` 的 provider 套件、migration 目錄、既有 `Table/**/*.sql`，對照下表載入附錄，並在回報第一行寫「附錄：<檔名>」。
-
-| 偵測到 | 附錄 |
-|---|---|
-| `Server=`／`Data Source=` 加 `Initial Catalog`、`Microsoft.EntityFrameworkCore.SqlServer`、mssql image | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlserver.md` |
-| `Host=`、`postgres://`、`Npgsql`、postgres image | `${CLAUDE_PLUGIN_ROOT}/references/dialects/postgresql.md` |
-| `mysql://`、`Uid=`、`Pomelo`／`MySql`、mysql／mariadb image | `${CLAUDE_PLUGIN_ROOT}/references/dialects/mysql.md` |
-| `.db`／`.sqlite`、`Data Source=*.db`、`Microsoft.EntityFrameworkCore.Sqlite` | `${CLAUDE_PLUGIN_ROOT}/references/dialects/sqlite.md` |
-
-沒有對應附錄（例如 Oracle）：照本 skill 的通用方法，加上專案既有程式的寫法（先找 2–3 個同類檔當樣板；有裝 workspace 就照 `workspace:convention-first`（可選））。做完問使用者要不要把這次的寫法整理成新附錄 `references/dialects/<方言>.md`，回報寫「附錄：無（照既有程式）」。
+照 `${CLAUDE_PLUGIN_ROOT}/references/stack-detect.md` 偵測並載入附錄（專案 AGENTS.md／`.claude/rules/` 指定的附錄優先），回報第一行寫「附錄：<檔名>」。
 
 postgresql／mysql／sqlite 附錄標有「未實戰驗證」，依其建議寫完要在測試環境跑過再交。
 

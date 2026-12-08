@@ -1,6 +1,8 @@
 # 背景作業 .NET 附錄（Hangfire）
 
 > 給 `background-job` skill 的 .NET 寫法：Job 類別、DI 註冊、Cron 排程、自動重排。
+>
+> 適用條件：`*.csproj` 引用 Hangfire。不符合的段落不套用，照既有程式。
 
 
 
