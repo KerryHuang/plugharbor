@@ -65,7 +65,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 | `operation-manual`、`demo-video` | `delivery:` 同名 |
 | `manual-explorer`、`manual-reviewer`、`manual-writer`（agent） | `delivery:` 同名 |
 | `plugin-healthcheck` | 本 repo 的 `.claude/skills/plugin-healthcheck`（`/plugin-healthcheck <plugin>`，只給維護者） |
-| `scout`、`domain-advisor` | 留在 lifecycle；副本為 `tickets-scout`、`discovery-scout`、`discovery-domain-advisor`（tickets 沒有 domain-advisor 副本） |
+| `scout`、`domain-advisor` | 留在 lifecycle；副本為 `tickets-scout`、`discovery-scout`（`domain-advisor` 只有 lifecycle 這一份） |
 
 安裝：`setup/install-project.sh <專案根> tickets`（或 `discovery`、`delivery`，可與 `lifecycle` 一起列）。
 
