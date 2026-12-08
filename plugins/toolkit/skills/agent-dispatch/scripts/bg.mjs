@@ -13,7 +13,7 @@ import { join, dirname, resolve } from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { resolveBin, buildArgs, cliEnv, run, blockInfo, quotaInfo, launchError } from '../../agent-mesh-check/scripts/clis.mjs'
+import { resolveBin, buildArgs, cliEnv, run, blockInfo, quotaInfo, launchError, modelUnsupported } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { loadRouting, statePath, readState, writeState, blockCli, parallelLimit, sleepSync, candidates, readMesh } from './route.mjs'
 import { diffWarning } from './diff-size.mjs'
@@ -95,7 +95,9 @@ export const routeLine = (c, reason) => `[bg] 交給 ${c.cli}（${c.model ?? '�
 function pickCandidates({ cli, type, model, effort, stateFile, mesh, inherit }) {
   const ov = c => {
     const h = inherit?.cli === c.cli ? inherit : {}
-    return { ...c, ...((model ?? h.model) && { model: model ?? h.model }), ...((effort ?? h.effort) && { effort: effort ?? h.effort }) }
+    const dropped = !model && h.modelNote  // 上一輪因帳號不支援而改用預設模型：沿用，不再先被拒一次
+    return { ...c, ...((model ?? h.model) && { model: model ?? h.model }), ...((effort ?? h.effort) && { effort: effort ?? h.effort }),
+      ...(dropped && { model: undefined, modelNote: h.modelNote }) }
   }
   if (cli) {
     if (!resolveBin(cli)) throw new Error(missing(cli))
@@ -122,7 +124,7 @@ export function prepare({ repo, name, cli, type, model, effort, agent, promptFil
     if (!pj || !ps) throw new Error(`--continue 讀不到上一輪的 job.json／status.json：${continueFrom}`)
     if (ps.state === 'running') throw new Error(`上一輪還在跑（${continueFrom}），等它結束再續派`)
     existing ??= pj.worktree
-    if (!cli && !type) { cli = pj.to ?? (pj.type ? undefined : pj.cli); type = pj.type; inherit = { cli: ps.cli, model: ps.model, effort: ps.effort } }  // 舊版 job.json 只有 cli
+    if (!cli && !type) { cli = pj.to ?? (pj.type ? undefined : pj.cli); type = pj.type; inherit = { cli: ps.cli, model: ps.model, effort: ps.effort, modelNote: ps.modelNote } }  // 舊版 job.json 只有 cli
     const changed = agent !== undefined && agent !== (pj.agent ?? undefined)
     agent ??= pj.agent ?? undefined  // 沿用上一輪的 Agent 定義，--agent 可覆寫
     // resume 時 claude 不重新套 --agent：session 沿用上一輪的定義，帶了不存在的名稱也不報錯（實測）。換 agent 就開新 session
@@ -197,6 +199,7 @@ const NO_SESSION = /no conversation found/i
 
 // 監督者：依序跑候選 CLI、等它結束、依結果檔寫最終狀態、發通知。start 以 detached 方式起這個模式。
 // 結果檔存在就是 done（輸出裡碰巧談到 429 不算額度錯誤）；額度用盡、key 失效、啟動參數錯誤（launchError）就封鎖那一家、改派下一個候選（--to 指定的不改派）。
+// codex 回「帳號不支援這個模型」時拿掉 -m、同一家重跑一次（status.json 的 modelNote 與 line 記下），不封鎖。
 // 續派（job.resumeSession）：claude 系接續上一輪的 session；session 不見了就同一家開新 session 重跑一次。
 // 監督程序自己出錯也寫 failed，不留 running。
 export async function supervise(ws) {
@@ -225,8 +228,9 @@ export async function supervise(ws) {
       const agentApplied = resume ? !!(agent && job.resumeAgentApplied) : agentNative
       const started = attempts.findLast(a => a.outcome !== 'launch')  // 啟動參數錯誤的那家沒開工，worktree 沒有它的殘留
       const prompt = (started ? job.prompt + RETRY_NOTE(started.cli) : job.prompt) + (agent && !agentApplied && !resume ? AGENT_NOTE(agent) : '')
-      const line = attempts.length ? `${routeLine(c, job.reason)}；改派自 ${attempts.map(a => `${a.cli}（${a.outcome}）`).join('、')}` : status.line
-      status = { ...status, cli: c.cli, model: c.model, effort: c.effort, line, sessionId: resume ?? sessionId, resumed: !!resume, attempts, agent, agentApplied, agentNote: !agent || agentApplied ? undefined : resume ? '接續上一輪 session，上一輪未套上定義' : `${c.cli} ${claude ? '找不到該 Agent 定義（plugin 未啟用？）' : '不支援 --agent'}，已改在 prompt 叫它讀定義檔`, startedAt: new Date().toISOString() }
+      const moved = attempts.length ? `；改派自 ${attempts.map(a => `${a.cli}（${a.outcome}）`).join('、')}` : ''
+      const line = moved || c.modelNote ? `${routeLine(c, job.reason)}${moved}${c.modelNote ? `；${c.modelNote}` : ''}` : status.line
+      status = { ...status, cli: c.cli, model: c.model, effort: c.effort, line, sessionId: resume ?? sessionId, resumed: !!resume, attempts, modelNote: c.modelNote, agent, agentApplied, agentNote: !agent || agentApplied ? undefined : resume ? '接續上一輪 session，上一輪未套上定義' : `${c.cli} ${claude ? '找不到該 Agent 定義（plugin 未啟用？）' : '不支援 --agent'}，已改在 prompt 叫它讀定義檔`, startedAt: new Date().toISOString() }
       writeJson(job.statusFile, status)
       const r = await run(resolveBin(c.cli), buildArgs(c.cli, 'worker', prompt, { ...c, resultFile: job.resultFile, sessionId, resume, agent: agentNative ? agent : undefined }), {
         cwd: job.worktree, timeoutMs: job.timeout * 1000, env })
@@ -235,6 +239,11 @@ export async function supervise(ws) {
       const done = existsSync(job.resultFile)
       if (!done && agentNative && r.code !== 0 && !r.timedOut && AGENT_MISSING.test(r.out.slice(0, 2000))) { agentOffCli = c.cli; i--; continue }
       if (!done && resume && NO_SESSION.test(r.out.slice(-2000))) { resumable = false; i--; continue }  // 同一家改開新 session
+      if (!done && c.model && r.code !== 0 && !r.timedOut && modelUnsupported(c.cli, r.out, c.model)) {
+        list[i] = { ...c, model: undefined, modelNote: `${c.cli} 不支援模型 ${c.model}，改用預設模型` }
+        i--
+        continue
+      }
       const q = !done && r.code !== 0 && !r.timedOut ? blockInfo(c.cli, r.out) : null
       last = { state: done ? 'done' : q ? 'quota' : 'failed', code: r.code, timedOut: r.timedOut, ...(!done && { tail: r.out.slice(-2000) }) }
       if (r.timedOut) contention = true

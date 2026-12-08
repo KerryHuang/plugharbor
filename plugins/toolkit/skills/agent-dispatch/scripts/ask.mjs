@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // 派工短問答：把 prompt 檔交給另一個 agent CLI 以唯讀模式跑一輪。
 // 對象：--to 指定，或 --type／--tier 查 ../references/routing.json 依序挑；額度用盡就封鎖該家、改派下一家。
+// codex 回「帳號不支援這個模型」時拿掉 -m、同一家重試一次（stderr 會說明），不封鎖。
 // 第一行固定印「[ask] 交給 <cli>（<模型>／<等級>），理由：…」；輸出超過 16000 字元時全文寫進結果檔，只印摘要；codex 另把最終答案存 *.answer.md。
 // exit：目標 CLI 的 exit code；逾時（含無輸出逾時）124；PATH 上找不到 127；用法錯誤 2；所有候選都不能用 75。
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CLIS, resolveBin, buildArgs, cliEnv, run, quotaInfo, blockInfo, launchError } from '../../agent-mesh-check/scripts/clis.mjs'
+import { CLIS, resolveBin, buildArgs, cliEnv, run, quotaInfo, blockInfo, launchError, modelUnsupported } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { loadRouting, statePath, readState, blockCli, readMesh, candidates } from './route.mjs'
 import { diffWarning } from './diff-size.mjs'
@@ -73,6 +74,7 @@ async function main(argv) {
   const guarded = `唯讀任務：不要建立、修改或刪除任何檔案，不要執行有副作用的指令；只讀取與回答；結果直接在回覆中交付（不能寫檔，呼叫端會存檔）。\n\n${prompt}`
   for (let i = 0; i < list.length; i++) {
     const c = { ...list[i], ...(o.model && { model: o.model }), ...(o.effort && { effort: o.effort }) }
+    if (c.defaultModel) delete c.model  // 帳號不支援指定模型的重試（--model 也一併拿掉）
     const bin = resolveBin(c.cli)
     if (!bin) {
       console.error(missing(c.cli))
@@ -92,6 +94,12 @@ async function main(argv) {
     const r = await run(bin, buildArgs(c.cli, 'ask', guarded, { ...c, lastFile }), { cwd: o.cwd, timeoutMs: o.timeout * 1000, idleMs: o.idleTimeout * 1000, env })
     let last = ''
     if (tmp) { try { last = readFileSync(lastFile, 'utf8').trim() } catch {} rmSync(tmp, { recursive: true, force: true }) }
+    if (c.model && r.code !== 0 && !r.timedOut && !last && modelUnsupported(c.cli, r.out, c.model)) {
+      console.error(`[ask] ${c.cli} 不支援模型 ${c.model}（登入帳號的方案沒有），改用預設模型重試；能力可能較低，回報要寫明`)
+      list[i] = { ...list[i], defaultModel: true }
+      i--
+      continue
+    }
     const q = r.code !== 0 && !r.timedOut ? blockInfo(c.cli, r.out) : null
     if (q) {
       const why = quotaInfo(r.out) ? 'quota' : 'auth'  // blockInfo 非 null 而 quotaInfo 是 null＝claude-api 的 key 失效
