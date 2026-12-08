@@ -37,4 +37,4 @@ def test_guardrails_evaluates_user_layer(tmp_path):
     r = subprocess.run([sys.executable, str(HOOK)], capture_output=True, text=True, encoding="utf-8", env=env,
                        input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo user-layer-marker"}}))
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] in ("deny", "ask")
+    assert json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"

@@ -17,10 +17,14 @@ claude plugin install toolkit@plugharbor
 |------|------|------|
 | PreToolUse `Agent` | `agent-model-guard.py` | 檢查派 subagent 時的 model 參數 |
 | PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 plugin 自己的 guard 規則檔攔截（deny／ask）；有 `guards/.plugin-only`，不讀 user 層與專案層 |
+| PreToolUse `.*`、PostToolUse `Edit\|Write\|MultiEdit`、UserPromptSubmit、Stop | `tower-track.py` | 塔台心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的租約續約與被接手提示 |
+| PreToolUse `Bash` | `tower-landing.py` | commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問 |
 | Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
 | Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
 | SessionStart | `herdr-env-context.py` | 在 herdr 或 Herdr.app 內時注入一行狀態，agent 不必再檢查能否開 worker；Herdr.app 內另記錄 session id 供 `mux.py session` 取用 |
+| SessionStart | `tower-context.py` | 摘要在飛航班 |
 | SessionStart | `team-context.py` | Session 團隊：`/clear` 後同一個 pane 的新 session 接續持有原本的工作卡；本 repo 有卡時印一行摘要（卡數、可認領空缺、收件匣件數） |
+| PostToolUse `SendMessage` | `send-retry-hint.py` | 收件人找不到（改名後）時提示用 ListAgents 找回目前名稱、重送一次 |
 
 回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin；暫存區 hook（`scratch-ledger`、`rm-scratch-allow`）在 `workspace`，`implement-gate` 在 implement 所屬的 plugin，transcribe skill 在 `transcribe` plugin。
 

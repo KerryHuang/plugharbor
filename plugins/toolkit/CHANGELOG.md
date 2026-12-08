@@ -11,6 +11,7 @@
 - refactor：`config-doctor`、`context-diet`、`tidy-memory`、`feedback-review`、`retrospective` 五個 skill、improvement-loop 參考檔、5 支 reviewer agents、`pi/memory.ts` 與 `feedback-capture`、`disabled-skills`、`memory-context`、`feedback-reminder`、`retro-due-reminder` 五支 hook（含測試）搬到新 plugin `governance`，toolkit 的 `hooks.json` 刪對應 6 條、`package.json` 的 `pi.extensions` 拿掉 `memory.ts`。這些 skill 與 agents 的叫用名前綴改為 governance；`.plugharbor/toolkit.yml` 檔名不變。
 - refactor：`scratch-ledger`、`rm-scratch-allow`（含測試）搬到 `workspace`，`implement-gate`（含測試）搬到 `lifecycle`，`transcribe` skill（含腳本與測試）搬到新 plugin `transcribe`；toolkit 的 `hooks.json` 刪對應 5 條，`test_agent_model_guard.py` 的 python hook 數 18 → 13。toolkit 的非測試檔不再引用 lifecycle。
 - refactor：plugin.json、marketplace.json、根 README 的 description 改成派工與多 session 協作，README 只列留下的 skill、hook 與 herdr guard，並寫明沒裝 guardrails 時 user 層與專案層 guard（含 git 紅線）不會被評估。同步副本清單新增 `self-rotate.sh`、`worker_ctx.py` 與 workspace `unattended` 的兩組副本（搬動前已 cmp 相同）。
+- docs：README 的 Hooks 表補列 `tower-track.py`、`tower-landing.py`、`tower-context.py`、`send-retry-hint.py`，與 hooks.json 一致（審查指出漏列）。
 
 ## [0.50.3] - 2026-12-08
 
