@@ -56,10 +56,10 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [database](./plugins/database/README.md) | 1.1.1 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
 | [ui-ux](./plugins/ui-ux/README.md) | 2.0.0 | UI/UX 畫面規範——風格與版面細節規則、互動慣例、設計新畫面、唯讀審查；受眾（如兒童）規範以附錄載入 |
 | [desktop](./plugins/desktop/README.md) | 1.1.1 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
-| [guardrails](./plugins/guardrails/README.md) | 0.1.0 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣 |
+| [guardrails](./plugins/guardrails/README.md) | 0.1.1 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣 |
 | [governance](./plugins/governance/README.md) | 0.1.0 | agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.1.0 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
-| [toolkit](./plugins/toolkit/README.md) | 0.51.0 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接，與派工類 hook 及 herdr guard |
+| [toolkit](./plugins/toolkit/README.md) | 0.51.1 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接，與派工類 hook 及 herdr guard |
 | [transcribe](./plugins/transcribe/README.md) | 0.1.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
 | [research](./plugins/research/README.md) | 0.8.0 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.1 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |

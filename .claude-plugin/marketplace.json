@@ -101,7 +101,7 @@
       "name": "guardrails",
       "source": "./plugins/guardrails",
       "description": "通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "KerryHuang"
       }
@@ -128,7 +128,7 @@
       "name": "toolkit",
       "source": "./plugins/toolkit",
       "description": "agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接，與派工類 hook 及 herdr guard",
-      "version": "0.51.0",
+      "version": "0.51.1",
       "author": {
         "name": "KerryHuang"
       }

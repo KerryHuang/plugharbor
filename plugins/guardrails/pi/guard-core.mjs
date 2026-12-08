@@ -1,5 +1,6 @@
 // pi 用的 guard 轉接：把 pi 的工具呼叫換成 Claude 形狀，交給 hooks/guard.py 判定（guard 只維護一份）。
 // fail-open 與 Claude 端一致：找不到 python、逾時、輸出看不懂，一律放行。
+// guard.py 正常一律 exit 0；非零代表這個 python 不能用（如 Windows Store 的 python3 別名回 9009），改試下一個。
 import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,7 +42,7 @@ export async function judge(toolName, input, cwd, { pythons = ["python3", "pytho
   const env = { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT, CLAUDE_PROJECT_DIR: cwd };
   for (const py of pythons) {
     const r = await run(py, ["-X", "utf8", GUARD], JSON.stringify({ ...payload, cwd }), env, timeoutMs);
-    if (r.spawnFailed) continue;
+    if (r.spawnFailed || (r.code !== null && r.code !== 0)) continue;
     if (r.code !== 0 || !r.stdout?.trim()) return undefined;
     try {
       const o = JSON.parse(r.stdout).hookSpecificOutput;
