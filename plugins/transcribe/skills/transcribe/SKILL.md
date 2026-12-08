@@ -10,14 +10,22 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 
 ## 執行
 
-1. **相依檢查**（轉錄、錄音、小小都要先做這步）：先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py transcribe`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+1. **選直譯器與相依檢查**（轉錄、錄音、小小都要先做這步）。先單獨跑一次：
+
+   ```bash
+   for p in python3 python; do "$p" -c "import sys" 2>/dev/null && { echo "$p"; break; }; done
+   ```
+
+   Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才算。印出的就是 `<PY>`：下面相依檢查那行的 `python3` 換成 `<PY>`，之後跑本 plugin 的腳本也都用它。兩個都沒印出就停下回報。文中簡寫的 `transcribe.py …` 指 `<PY> ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py …`。
+
+   接著做相依檢查：先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py transcribe`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
    - Python 套件缺件會自動裝進 plugin venv，不必問；ffmpeg、BlackHole、whisper 模型這類系統工具與大檔**問過才裝**，不自行安裝。
-   - whisper 模型缺件且使用者同意下載（約 1.6 GB）：`python3 ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py download-model`。改用其他 `--model` 時同樣先問，那個模型相依檢查查不到。
+   - whisper 模型缺件且使用者同意下載（約 1.6 GB）：`<PY> ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py download-model`。改用其他 `--model` 時同樣先問，那個模型相依檢查查不到。
    - 只缺選配項（exit 12）時照各項 fallback 判斷：這次用不到的直接繼續。
 2. **轉錄**：
 
    ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
+   <PY> ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
    ```
 
    - 輸出檔預設放在音檔旁、同名 `.md`；已存在時腳本會拒絕，要覆寫先問使用者再加 `--force`。
@@ -38,7 +46,7 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 
 ## 線上會議（對方聲音＋邊錄邊轉）
 
-目前只支援 Mac（macOS 14.2 以上、`python3` 3.11 以上；`catap` 由相依檢查裝）。Windows 尚未驗證，腳本會直接拒絕，請改用麥克風模式。
+目前只支援 Mac（macOS 14.2 以上、`<PY>` 3.11 以上；`catap` 由相依檢查裝）。Windows 尚未驗證，腳本會直接拒絕，請改用麥克風模式。
 
 1. **開錄前先問使用者是否已告知所有與會者（含線上的對方）要錄音**，沒確認就不開錄。建議戴耳機：不戴的話喇叭聲會再被麥克風收一次，逐字稿可能出現重複句（已知限制）。
 2. 開錄前把系統錄音授權步驟轉述給使用者（查不到權限，只能提醒）：系統設定 → 隱私權與安全性 → 螢幕與系統錄音 → 「僅限系統錄音」，勾選啟動 Claude Code 的那個 App（終端機或 IDE），不必重開；沒授權時錄到的是全零靜音、不會報錯。

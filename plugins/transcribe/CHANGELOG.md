@@ -7,7 +7,7 @@
 起因：skill 相依檢查第 3 批（spec 2026-12-04-skill-deps-preflight-design）
 - feat：接上相依檢查（`deps.json`、`scripts/ensure-deps.py`）。轉錄套件缺件自動裝進 plugin venv、不再問；ffmpeg、BlackHole、whisper 模型（標為大檔）照舊問過才裝。
 - feat：移除 `transcribe.py doctor`（由相依檢查取代），新增 `download-model` 子指令；`advisor.py doctor` 的安裝類項目改問 `ensure-deps.py`，保留聲音、裝置、迴路的實測。
-- fix：指令改用 `python3`（與相依檢查同一支直譯器）；`record start --source system|both` 自己檢查 macOS 版本並印出系統錄音授權步驟。
+- fix：指令改用同一支直譯器（先實跑挑出 `python3` 或 `python`，相依檢查、下載模型、後續腳本沿用，Windows 的 `python3` 空殼不會中招）；`record start --source system|both` 自己檢查 macOS 版本並印出系統錄音授權步驟。
 - fix：錄音的相依項同時查 `ffmpeg` 與 `ffprobe`（停錄合併要用後者）。
 
 ## [0.1.0] - 2026-12-08

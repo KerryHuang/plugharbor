@@ -39,10 +39,18 @@ $ARGUMENTS → <PDF路徑> [--to word|excel] [--template] [--output <路徑>]
 
 ## 執行環境
 
+先單獨跑一次，挑出能執行的直譯器：
+
+```bash
+for p in python3 python; do "$p" -c "import sys" 2>/dev/null && { echo "$p"; break; }; done
+```
+
+Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才算。印出的就是 `<PY>`：下面相依檢查那行的 `python3` 換成 `<PY>`，之後跑本 plugin 的腳本也都用它。兩個都沒印出就停下回報。
+
 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py pdf-converter`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 - Python 套件（`pymupdf`、`python-docx`、`openpyxl`、`pillow`、`numpy`）缺件會自動裝進 plugin venv，不必問、不碰系統 Python。
-- `<PY>`：preflight 有印 `venv python: <路徑>` 就用那支（含你自己寫的生成腳本）；沒印就用 `python3`。
+- `<PY>`：preflight 有印 `venv python: <路徑>` 就改用那支（含你自己寫的生成腳本）；沒印就維持上面選的。
 - LibreOffice（`soffice`）缺件是 exit 10：問過才裝；不裝時照 fallback，Step 5 加 `--allow-degraded`。只轉 Excel 用不到，直接繼續。
 
 ## 執行流程（六步）

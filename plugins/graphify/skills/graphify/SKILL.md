@@ -58,14 +58,22 @@ Use it for:
 
 ## 第一步：相依檢查與選直譯器
 
+先單獨跑一次，挑出能執行的直譯器：
+
+```bash
+for p in python3 python; do "$p" -c "import sys" 2>/dev/null && { echo "$p"; break; }; done
+```
+
+Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才算。印出的就是 `<PY>`：下面相依檢查那行的 `python3` 換成 `<PY>`，之後跑本 plugin 的腳本也都用它。兩個都沒印出就停下回報。
+
 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py graphify`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
-缺 `graphifyy` 會自動裝進 plugin venv，不必問。graphifyy 需要 Python 3.10 以上：`python3` 太舊會回 exit 1，把訊息轉述給使用者，請對方用 `uv tool install graphifyy` 裝好或把 `GRAPHIFY_PYTHON` 設成已裝的直譯器，再重跑。
+缺 `graphifyy` 會自動裝進 plugin venv，不必問。graphifyy 需要 Python 3.10 以上：`<PY>` 太舊會回 exit 1，把訊息轉述給使用者，請對方用 `uv tool install graphifyy` 裝好或把 `GRAPHIFY_PYTHON` 設成已裝的直譯器，再重跑。
 
 接著挑直譯器（`<venv python>` 換成 preflight 印的路徑，沒印就拿掉那一項）：
 
 ```bash
-for p in "$GRAPHIFY_PYTHON" "<venv python>" python3 "$(uv tool dir 2>/dev/null)/graphifyy/bin/python" "$(uv tool dir 2>/dev/null)/graphifyy/Scripts/python.exe"; do
+for p in "$GRAPHIFY_PYTHON" "<venv python>" python3 python "$(uv tool dir 2>/dev/null)/graphifyy/bin/python" "$(uv tool dir 2>/dev/null)/graphifyy/Scripts/python.exe"; do
   [ -n "$p" ] && "$p" -c "import graphify" 2>/dev/null && { echo "$p"; break; }
 done
 ```
