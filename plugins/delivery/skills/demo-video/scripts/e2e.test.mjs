@@ -14,7 +14,7 @@ import { checkStreams } from './lib/media.mjs'
 
 const ENGINE = fileURLToPath(new URL('./demo-video.mjs', import.meta.url))
 const has = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8' })
-// 與引擎、ensure-tools.sh 一致：CHROME_PATH 有設只認它，否則認系統安裝的 Google Chrome
+// 與引擎、deps.json 的 chrome 檢查一致：CHROME_PATH 有設只認它，否則認系統安裝的 Google Chrome
 const CHROMES = process.env.CHROME_PATH ? [process.env.CHROME_PATH] : ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/opt/google/chrome/chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe']
 
 function skipReason() {

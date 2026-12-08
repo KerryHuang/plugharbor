@@ -34,5 +34,5 @@
 ## 環境
 
 - 找不到 playwright-core：引擎讀的是**目前目錄**的 `node_modules`，要在工作目錄下執行。
-- 找不到 Chrome：安裝 Google Chrome，或把 `CHROME_PATH` 設成 Chrome／Chromium 執行檔（有設就一律用它，且 `ensure-tools.sh` 只認它）。沒設時引擎用系統安裝的 Chrome（`channel: 'chrome'`），單獨裝的 Chromium 不在 PATH 上被自動採用。不下載瀏覽器、不用 Playwright 的 recordVideo。
+- 找不到 Chrome：安裝 Google Chrome，或把 `CHROME_PATH` 設成 Chrome／Chromium 執行檔（有設就一律用它，且相依檢查只認它）。沒設時引擎用系統安裝的 Chrome（`channel: 'chrome'`），單獨裝的 Chromium 不在 PATH 上被自動採用。不下載瀏覽器、不用 Playwright 的 recordVideo。
 - `uvx edge-tts` 失敗：多半是沒有網路或服務暫時拒絕，重跑；持續失敗改用 `tts` 換語音來源。

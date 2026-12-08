@@ -1,0 +1,65 @@
+{
+  "deps": [
+    {
+      "name": "chrome",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "python3 -c \"import os, sys; e = os.environ.get('CHROME_PATH'); c = [e] if e else ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/opt/google/chrome/chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe']; sys.exit(0 if any(os.path.exists(p) for p in c) else 1)\"",
+      "install": {
+        "darwin": "brew install --cask google-chrome",
+        "win32": "winget install --id Google.Chrome",
+        "linux": "https://www.google.com/chrome/"
+      }
+    },
+    {
+      "name": "node",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "node --version",
+      "install": {
+        "darwin": "brew install node",
+        "win32": "winget install --id OpenJS.NodeJS.LTS",
+        "linux": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "name": "npm",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "npm --version",
+      "install": {
+        "darwin": "brew install node",
+        "win32": "winget install --id OpenJS.NodeJS.LTS",
+        "linux": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "name": "ffmpeg",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "python3 -c \"import shutil, sys; sys.exit(0 if shutil.which('ffmpeg') and shutil.which('ffprobe') else 1)\"",
+      "install": {
+        "darwin": "brew install ffmpeg",
+        "win32": "winget install --id Gyan.FFmpeg",
+        "linux": "https://ffmpeg.org/download.html"
+      }
+    },
+    {
+      "name": "uvx",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "uvx --version",
+      "install": {
+        "darwin": "brew install uv",
+        "win32": "winget install --id astral-sh.uv",
+        "linux": "https://docs.astral.sh/uv/getting-started/installation/"
+      },
+      "fallback": "預設語音 edge-tts 經 uvx 取用；不裝 uv 就在影片腳本用 tts 換掉語音來源（見 references/script-format.md），沒有可換的來源就停。"
+    }
+  ]
+}

@@ -16,7 +16,8 @@ ${CLAUDE_PLUGIN_ROOT}/scripts/build-deck.sh <簡報.md> <.tmp 下的輸出目錄
 ```
 
 `--brand` 優先；未給則讀設定 `manual-brand`（`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get manual-brand`，鍵說明見 `${CLAUDE_PLUGIN_ROOT}/references/config.md`）；都沒有就不印品牌。
-`python3` 需要 markdown 與 PyMuPDF，缺的由 `ensure-tools.sh` 檢查與安裝。
+markdown、PyMuPDF 等套件由 S1 的相依檢查補進 plugin venv，腳本照樣用 `python3` 跑（會自己轉進 venv）。
+缺 pandoc 且使用者不裝時，不給 Office 系列選項，也不改用其他工具轉 Word。
 
 **產出一律落 `.tmp/`，不進版控。** 使用者只要 PDF 時，`build-deck.sh` 仍會一起產 PPTX，產完刪掉即可。
 

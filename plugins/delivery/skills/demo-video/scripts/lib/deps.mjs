@@ -12,6 +12,6 @@ export function findPlaywright() {
 
 export function loadPlaywright() {
   const pw = findPlaywright()
-  if (!pw) throw new Error('找不到 playwright-core：在工作目錄執行 npm install playwright-core（或跑 ensure-tools.sh --dir <工作目錄>），並在該目錄下執行引擎。')
+  if (!pw) throw new Error('找不到 playwright-core：在工作目錄執行 npm install playwright-core（或跑 prepare-workdir.sh --dir <工作目錄>），並在該目錄下執行引擎。')
   return pw
 }

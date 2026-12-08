@@ -36,14 +36,17 @@ argument-hint: "<影片名稱> <要示範的網址>"
 
 ### 0. 工作目錄、錄影環境與工具
 
+先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py demo-video`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+（查 Chrome、node、npm、ffmpeg、uvx。）
+
 1. **先看專案有沒有既有慣例**（例如已有 `video/pilot`），有就沿用。沒有就用 `video/`（進版控）：`video/env.mjs`（錄影環境配方）、`video/<影片名稱>/video.mjs`、`files/`（上傳素材）、`out/`（成品，不進版控）。
-2. 裝工具並檢查 gitignore（依賴裝在 `video/`，共用一份）；缺的 `.gitignore` 行只提示，補不補由使用者定：
+2. 備妥工作目錄並檢查 gitignore（Node 依賴裝在 `video/`，共用一份）；缺的 `.gitignore` 行只提示，補不補由使用者定：
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/skills/demo-video/scripts/ensure-tools.sh" --dir "<video 目錄>"
+bash "${CLAUDE_PLUGIN_ROOT}/skills/demo-video/scripts/prepare-workdir.sh" --dir "<video 目錄>"
 ```
 
-   檢查 Chrome、node、ffmpeg、uvx，安裝 `playwright-core`（用系統 Chrome，或 `CHROME_PATH`；不下載瀏覽器）。缺工具而無法自動裝時，把缺什麼告訴使用者。
+   安裝 `playwright-core`（不必問；用系統 Chrome，或 `CHROME_PATH`，不下載瀏覽器）。非 0 結束時把訊息告訴使用者。
 3. **沒有 `video/env.mjs` 就起草**（依 README、Dockerfile、既有 run 腳本；欄位見 [script-format.md](references/script-format.md)），跑 `node "$ENGINE/demo-video.mjs" env-check <video.mjs 或 video 目錄>`（要印「env-check 通過」），給使用者看過再 commit。配方管起站、reset、空埠、就緒與收站，不用再手寫。
 4. **起站前確認本機程式碼是不是要錄的版本**（分支、有沒有未合併的變更）。不是就用 AskUserQuestion 問：開 worktree 或切分支，由使用者決定；引擎不自己動工作區，成品也不要放在可能被刪的 worktree 裡。
 

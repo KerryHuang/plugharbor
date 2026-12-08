@@ -1,0 +1,74 @@
+{
+  "include": [
+    "plugin"
+  ],
+  "deps": [
+    {
+      "name": "chrome",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "python3 -c \"import os, shutil, sys; c = [os.environ.get('CHROME_PATH'), '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', shutil.which('google-chrome'), shutil.which('chromium'), shutil.which('chrome'), 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe']; sys.exit(0 if any(p and os.path.exists(p) for p in c) else 1)\"",
+      "install": {
+        "darwin": "brew install --cask google-chrome",
+        "win32": "winget install --id Google.Chrome",
+        "linux": "https://www.google.com/chrome/"
+      }
+    },
+    {
+      "name": "npx",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "npx --version",
+      "install": {
+        "darwin": "brew install node",
+        "win32": "winget install --id OpenJS.NodeJS.LTS",
+        "linux": "https://nodejs.org/en/download"
+      },
+      "fallback": "不產簡報的 PDF／PPTX（S8 只給手冊的選項），其他流程照常；回報寫明因缺 npx 沒產簡報檔。"
+    },
+    {
+      "name": "pandoc",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "pandoc --version",
+      "install": {
+        "darwin": "brew install pandoc",
+        "win32": "winget install --id JohnMacFarlane.Pandoc",
+        "linux": "https://pandoc.org/installing.html"
+      },
+      "fallback": "不產 Word（S8 不給 Office 系列的選項），其他流程照常；回報寫明因缺 pandoc 沒產 Word。不改用其他工具硬轉。"
+    },
+    {
+      "name": "markdown＋PyMuPDF＋Pillow",
+      "kind": "python",
+      "tier": "auto",
+      "optional": false,
+      "check": "import markdown, fitz, PIL, yaml",
+      "install": "markdown pymupdf pillow pyyaml"
+    },
+    {
+      "name": "pdftoppm",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "pdftoppm -v",
+      "install": {
+        "darwin": "brew install poppler",
+        "win32": "https://github.com/oschwartz10612/poppler-windows",
+        "linux": "https://poppler.freedesktop.org/"
+      },
+      "fallback": "簡報溢出檢查優先用 PyMuPDF，缺 pdftoppm 直接繼續，不必安裝。"
+    },
+    {
+      "name": "chrome-devtools",
+      "kind": "mcp",
+      "tier": "ask",
+      "optional": false,
+      "check": "ToolSearch 查得到 mcp__chrome-devtools__list_pages 且呼叫有回應；MCP 以 --isolated 註冊",
+      "install": "claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers"
+    }
+  ]
+}

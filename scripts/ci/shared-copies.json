@@ -59,7 +59,8 @@
       "plugins/backend/scripts/ensure-deps.py",
       "plugins/database/scripts/ensure-deps.py",
       "plugins/desktop/scripts/ensure-deps.py",
-      "plugins/workspace/scripts/ensure-deps.py"
+      "plugins/workspace/scripts/ensure-deps.py",
+      "plugins/delivery/scripts/ensure-deps.py"
     ],
     [
       "plugins/toolkit/scripts/deps_bootstrap.py",
@@ -82,7 +83,8 @@
       "plugins/backend/references/deps-preflight.md",
       "plugins/database/references/deps-preflight.md",
       "plugins/desktop/references/deps-preflight.md",
-      "plugins/workspace/references/deps-preflight.md"
+      "plugins/workspace/references/deps-preflight.md",
+      "plugins/delivery/references/deps-preflight.md"
     ],
     [
       "plugins/lifecycle/scripts/gen-pi-roles.py",

@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
 done
 set -- "${POS[@]}"
 [ -z "$1" ] && { echo "用法: $0 <手冊.md> [輸出.docx] [--brand <品牌文字>]"; exit 1; }
-command -v pandoc >/dev/null || { echo "❌ 需要 pandoc，請先跑 ensure-tools.sh"; exit 1; }
+command -v pandoc >/dev/null || { echo "❌ 需要 pandoc：照 operation-manual 的相依檢查安裝，不要改用其他工具轉"; exit 1; }
 
 SRC=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 SRC_DIR=$(dirname "$SRC")

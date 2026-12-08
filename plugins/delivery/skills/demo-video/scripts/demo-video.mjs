@@ -72,7 +72,7 @@ export async function build(scriptPath, { out, base } = {}) {
   }
   try {
   const { chromium } = loadPlaywright()
-  // 與 ensure-tools.sh 一致：CHROME_PATH 有設就用它（任何 Chromium 系），否則用系統安裝的 Google Chrome
+  // 與 skills/demo-video/deps.json 的 chrome 檢查一致：CHROME_PATH 有設就用它（任何 Chromium 系），否則用系統安裝的 Google Chrome
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: true } : { channel: 'chrome', headless: true })
   const closeBrowser = () => browser.close().catch(() => {})
   activeStops.add(closeBrowser) // Ctrl+C 時由信號處理器收掉 browser
