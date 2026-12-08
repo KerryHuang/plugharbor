@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.8.0] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- feat：新增 `qa-sweep`（自 `lifecycle:qa-verify --sweep` 獨立）。
+- feat：新增 `feedback-triage` 處理批次回饋分流；`triage` 只處理單票。共用原則與分類放 `references/`。
+- refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
+
 ## [1.7.2] - 2026-12-08
 
 起因：建票後加看板偶發「Content already exists in this project」（xiaoxiao #19、plugharbor #109 各一次，疑為看板內建 auto-add 先加入），照字面當失敗會讓看板 Status 留空（plugharbor #117）。

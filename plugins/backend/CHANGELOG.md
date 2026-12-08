@@ -2,6 +2,16 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.2.0] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- feat：接收 `architect`、`developer`、`reviewer`、`tester` 四個 agent（自 `lifecycle`），含 pi 角色。
+- refactor：各 skill 的技術棧偵測表與「沒有對應附錄」的退路抽成 `references/stack-detect.md`＋`references/appendix-rules.md`，SKILL.md 只留一行指向。
+- feat：專案的 `AGENTS.md` 或 `.claude/rules/` 指定的附錄路徑優先於內建偵測。
+- refactor：.NET 附錄改名為看得出框架的檔名（如 `dotnet-mediatr-dapper-hangfire.md`）並寫明適用條件。
+- refactor：舊資料庫映射與擴充表移到 `domain-model/references/legacy-ext-table.md`；cqrs 的領域服務與檔案結構、data-access 的軟刪除只留在 .NET 附錄；`domain-model` 補 DB-first 改走 `database:orm-sync`。
+- feat：接收 .NET 品質工作流與覆蓋率門檻（`references/quality-dotnet.md`，自 `workspace:quality-check`）。
+
 ## [1.1.1] - 2026-12-08
 
 起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。

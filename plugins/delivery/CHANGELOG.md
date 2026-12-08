@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.6.6] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- refactor：`operation-manual` 的 S4 做法與事故敘事移到 `references/`。
+- refactor：`manual-explorer` 的唯讀與按鍵規則以 `browser-docs` 的 `safety.md` 為準，保留最小內嵌版本；瀏覽器收尾的 debug port 與 profile 名改成啟動時用的值。
+- refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
+
 ## [1.6.5] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

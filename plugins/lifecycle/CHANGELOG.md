@@ -2,6 +2,15 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [5.0.0] - 2026-12-08
+
+起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
+- BREAKING：`architect`、`developer`、`reviewer`、`tester` 搬到 `backend`（改叫 `backend:<名稱>`；pi 角色同步改為 `backend-<名稱>`）。只裝 lifecycle 沒裝 backend 的專案，改用 general-purpose＋角色說明的退路。
+- BREAKING：`cleanup-audit` 搬到 `workspace`（改叫 `workspace:cleanup-audit`）。
+- BREAKING：`qa-verify` 只處理單張驗收；`--sweep` 批次模式獨立成 `tickets:qa-sweep`。
+- refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
+- refactor：`qa-runner-ui` 的唯讀與按鍵規則以 `browser-docs` 的 `safety.md` 為準，保留最小內嵌版本；瀏覽器收尾的 debug port 改成啟動時用的值。
+
 ## [4.8.1] - 2026-12-08
 
 起因：formwright 回饋，功能清單寫 `（段 pb2、pb3）`、`（段 kr1–kr3）` 時，`--check` 把整串當一個段號，誤報 roadmap 沒有段。
