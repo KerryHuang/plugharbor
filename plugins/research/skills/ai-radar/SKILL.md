@@ -65,7 +65,7 @@ repo）；專案要讓週報進版控，就由專案自己宣告 `ai-radar-outpu
   - **當下專案**：`.claude/skills/`、`.claude/rules/`、`.claude/agents/`、`CLAUDE.md`、`.claude/settings.json`
   - 專案 `CLAUDE.md` 有 `ai-radar-extra-scan: <目錄>`（例如自家 plugin 的 skills 目錄）就一併掃；沒宣告就不掃 plugin。
 - 改 user 層的檔時，指向它的版控來源（若 `~/.claude` 由某個 repo 安裝而來），不要直接改 `~/.claude`。
-- 跨層一致性與時效性健檢交給 `config-doctor`（toolkit plugin 提供；先 `/doctor` 再 `/config-doctor`）；本區塊只做「本週新發現 → 現行設定」的對照。
+- 跨層一致性與時效性健檢交給 `config-doctor`（governance plugin 提供；先 `/doctor` 再 `/config-doctor`）；本區塊只做「本週新發現 → 現行設定」的對照。
 - 反查重點維度（依本週發現動態調整，至少涵蓋）：
   - **派工 model 紀律**：skill 內文動態派 subagent/Task/Agent 時有無指定
     model；web/機械/摘要類是否該降 sonnet/haiku（agents/*.md 定義檔已 pin

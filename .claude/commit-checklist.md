@@ -22,4 +22,4 @@
 ## 測試
 
 - `python3 scripts/ci/validate.py`（pre-commit 也會跑），看 exit code。
-- 改到腳本就跑該 plugin 的 `test_*.py` 與 `plugins/toolkit/hooks/tests`；push 後 `gh run watch --exit-status` 確認 CI。
+- 改到腳本就跑該 plugin 的 `test_*.py` 與 `plugins/*/hooks/tests`；push 後 `gh run watch --exit-status` 確認 CI。

@@ -6,6 +6,7 @@
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
 - fix(meeting-minutes)：transcribe skill 搬到獨立 plugin，對 toolkit 的 transcribe 引用全改為 transcribe plugin 的 `transcribe:transcribe`，「沒裝 toolkit plugin」改「沒裝 transcribe plugin」；退路不變（改請使用者貼文字走 §2B）。description 的「（需 toolkit plugin）」改「（需 transcribe）」，字數反而少 4 字。
+- docs：README「可選依賴」的 `toolkit`（錄音轉逐字稿）改為 `transcribe`。
 - fix：`references/shared-preludes.md`、`shared-preludes-details.md` 的 PDF 轉檔叫用改為 `doc-convert:pdf-converter`（沒裝時請使用者裝 doc-convert）；`references/graphify-integration.md` 註明 graphify skill 來自 graphify plugin；`references/harness-terms.md` 的 `disabled-skills.py` 改指 governance（各副本同步）。
 - docs：`references/config.md` 的跨 plugin 叫用說明改為 PDF 轉檔歸 doc-convert（四份副本同步）。
 - docs：`references/config.md` 加 `ticket.gitea.url` 與 Gitea 範例（四份副本同步，隨 tickets 1.7.0）。

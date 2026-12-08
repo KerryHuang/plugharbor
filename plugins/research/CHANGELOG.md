@@ -6,6 +6,7 @@
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
 - BREAKING：`graphify` skill 搬到獨立的 graphify plugin（叫用名由 `research:graphify` 改為 `graphify:graphify`）。
+- docs(ai-radar)：config-doctor 的提供者改寫為 governance plugin（原寫 toolkit，搬家後的語意型孤兒引用）。
 - docs：README 與 `plugin.json` description 拿掉 graphify。
 
 ## [0.7.0] - 2026-12-04
