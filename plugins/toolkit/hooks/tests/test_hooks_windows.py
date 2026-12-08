@@ -14,7 +14,9 @@ import unittest
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parents[1]
+PLUGIN_ROOT = HOOKS_DIR.parent
 REPO = HOOKS_DIR.parents[2]
+PLUGIN_NAME = json.loads((PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["name"]
 # 安裝快取只有 plugin 目錄；在 repo 內缺檔仍要失敗，所以用 marketplace.json 判斷而不是目標檔在不在
 IN_REPO = (REPO / ".claude-plugin" / "marketplace.json").is_file()
 
@@ -45,6 +47,42 @@ def windows_command(command):
     )
 
 
+# ---- 探針：每個 plugin 挑一支有固定可觀察輸出的 hook，Windows 上實跑 commandWindows ----
+# 本檔在各 plugin 是逐位元組相同的副本，依 plugin.json 的 name 查表；查不到就失敗（新 plugin 必須登記）。
+# 值：(腳本, 準備函式 tmp -> (payload, 額外環境變數), stdout 必含字串)
+
+def _plain(payload):
+    return lambda tmp: (payload, {})
+
+
+def _lifecycle_probe(tmp):
+    repo = tmp / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".plugharbor").mkdir()
+    (repo / ".plugharbor" / "lifecycle.yml").write_text("spec:\n  dir: docs\n", encoding="utf-8")
+    transcript = tmp / "t.jsonl"
+    transcript.write_text("", encoding="utf-8")
+    payload = {"tool_name": "Skill", "tool_input": {"skill": "superpowers:writing-plans"}, "cwd": str(repo),
+               "transcript_path": str(transcript), "session_id": "probe-1"}
+    return payload, {"IMPLEMENT_GATE_STATE_DIR": str(tmp / "state")}
+
+
+def _workspace_probe(tmp):
+    (tmp / "repo" / ".tmp").mkdir(parents=True)
+    payload = {"hook_event_name": "PermissionRequest", "tool_name": "Bash", "cwd": str(tmp / "repo"),
+               "tool_input": {"command": "rm -f .tmp/x"}}
+    return payload, {}
+
+
+PROBES = {
+    "toolkit": ("agent-model-guard.py", _plain({"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "prompt": "中文"}}), "sonnet"),
+    "guardrails": ("guard.py", _plain({"tool_name": "Bash", "tool_input": {"command": "git add -A"}}), "deny"),
+    "session-style": ("ask-question-guard.py", _plain({"tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "太短", "options": []}]}}), "deny"),
+    "workspace": ("rm-scratch-allow.py", _workspace_probe, "allow"),
+    "lifecycle": ("implement-gate.py", _lifecycle_probe, "lifecycle:implement"),
+}
+
+
 class WindowsCommand(unittest.TestCase):
     def test_every_hook_has_windows_command(self):
         for h in hook_entries():
@@ -64,6 +102,26 @@ class WindowsCommand(unittest.TestCase):
                 with self.subTest(cmd=h["command"]):
                     self.assertIn("bin\\bash.exe", h["commandWindows"])
                     self.assertNotIn("sh.exe", h["commandWindows"].replace("bash.exe", ""))
+
+
+class Probe(unittest.TestCase):
+    def test_plugin_registered(self):
+        self.assertIn(PLUGIN_NAME, PROBES, "新 plugin 必須在 PROBES 登記探針")
+
+    def test_probe_script_is_a_hook_of_this_plugin(self):
+        script = PROBES[PLUGIN_NAME][0]
+        self.assertTrue(any(h["command"].endswith(f" {script}") for h in hook_entries()), script)
+
+    @unittest.skipIf(sys.platform == "win32", "Windows 由 WindowsRun 實跑 commandWindows")
+    def test_probe_has_observable_output(self):
+        script, prepare, needle = PROBES[PLUGIN_NAME]
+        with tempfile.TemporaryDirectory() as d:
+            payload, extra = prepare(Path(d))
+            env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(PLUGIN_ROOT), HOME=d, **extra)
+            p = subprocess.run(["sh", str(HOOKS_DIR / "run-py.sh"), script], input=json.dumps(payload).encode("utf-8"),
+                               capture_output=True, env=env, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        self.assertIn(needle, p.stdout.decode("utf-8"))
 
 
 class LineEndings(unittest.TestCase):
@@ -94,18 +152,22 @@ class WindowsRun(unittest.TestCase):
         return subprocess.run([shell, "-NoProfile", "-Command", script], input=json.dumps(payload).encode("utf-8"),
                               capture_output=True, env=env, timeout=60)
 
-    def agent_guard_cmd(self):
-        return next(h["commandWindows"] for h in hook_entries() if "agent-model-guard.py" in h["command"])
+    def probe(self):
+        script, prepare, needle = PROBES[PLUGIN_NAME]
+        cmd = next(h["commandWindows"] for h in hook_entries() if h["command"].endswith(f" {script}"))
+        return cmd, prepare, needle
 
     def test_python_hook_runs(self):
         self.assertTrue(self.shells, "找不到 powershell 或 pwsh")
-        payload = {"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "prompt": "中文"}}
+        cmd, prepare, needle = self.probe()
         for shell in self.shells:
-            with self.subTest(shell=shell):
-                p = self.run_cmd(shell, self.agent_guard_cmd(), payload)
+            with self.subTest(shell=shell), tempfile.TemporaryDirectory() as d:
+                payload, extra = prepare(Path(d))
+                p = self.run_cmd(shell, cmd, payload, {"HOME": d, "USERPROFILE": d, **extra})
                 self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
-                self.assertIn(b"sonnet", p.stdout)
+                self.assertIn(needle.encode("utf-8"), p.stdout)
 
+    @unittest.skipUnless((HOOKS_DIR / "notification.sh").is_file(), "本 plugin 沒有 notification.sh")
     def test_notification_exits_zero(self):
         cmd = next(h["commandWindows"] for h in hook_entries() if h["command"].endswith("notification.sh\""))
         for shell in self.shells:
@@ -117,11 +179,12 @@ class WindowsRun(unittest.TestCase):
         # Windows 會替每個新程序重設 ProgramFiles，從外面覆寫不了，所以把候選路徑換成不存在的目錄
         system = os.environ.get("SystemRoot", r"C:\Windows")
         nowhere = {"PATH": f"{system}\\System32;{system}\\System32\\WindowsPowerShell\\v1.0"}
-        script = self.agent_guard_cmd().replace("\\Git\\bin\\", "\\NoSuchGit\\bin\\")
-        self.assertNotEqual(script, self.agent_guard_cmd())
+        cmd = self.probe()[0]
+        script = cmd.replace("\\Git\\bin\\", "\\NoSuchGit\\bin\\")
+        self.assertNotEqual(script, cmd)
         for shell in self.shells:
             with self.subTest(shell=shell):
-                p = self.run_cmd(shell, script, {"tool_name": "Agent", "tool_input": {}}, nowhere)
+                p = self.run_cmd(shell, script, {"tool_name": "Bash", "tool_input": {}}, nowhere)
                 self.assertEqual((p.returncode, p.stdout), (0, b""), p.stderr)
 
 
