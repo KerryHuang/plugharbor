@@ -1,6 +1,6 @@
 # governance
 
-agent 設定治理：設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer。安裝後自動註冊 hook，不需改 `settings.json`。
+agent 設定治理：設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer。安裝後自動註冊 hook，不需改 `settings.json`。
 
 ## 安裝
 
@@ -20,6 +20,7 @@ claude plugin install governance@plugharbor
 | `tidy-memory` | 整理 auto-memory 目錄：結構問題、索引體積、過時與重複記憶 |
 | `feedback-review` | 處理 hook 收集的「使用者糾正 agent」佇列：分群、逐群提增量改動、人審後套用並記帳 |
 | `retrospective` | 檢討 agent 工作流程或 plugin：先驗上一輪指標、歸併根因、記指標帳本 |
+| `context-hygiene` | 長對話何時 compact／rewind／clear／派 subagent；含搬對話到別的專案、設定分層 |
 
 與 `feedback-review` 並列的 `retrospective` 共用 `references/improvement-loop.md`「先驗上一輪、人審、記帳」原則。
 帳本 `metrics.yml` 與報告放專案內的版控目錄，路徑設在專案的 `.plugharbor/toolkit.yml`（檔名沿用，不改）：

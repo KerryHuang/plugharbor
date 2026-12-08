@@ -50,14 +50,14 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [tickets](./plugins/tickets/README.md) | 1.9.1 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
 | [discovery](./plugins/discovery/README.md) | 2.2.1 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
 | [delivery](./plugins/delivery/README.md) | 1.8.1 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
-| [workspace](./plugins/workspace/README.md) | 3.0.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、context 治理、品質檢查、跨平台、無人值守 |
+| [workspace](./plugins/workspace/README.md) | 3.0.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、品質檢查、跨平台 |
 | [backend](./plugins/backend/README.md) | 1.3.0 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
 | [frontend](./plugins/frontend/README.md) | 1.1.0 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
 | [database](./plugins/database/README.md) | 1.3.0 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
 | [ui-ux](./plugins/ui-ux/README.md) | 2.1.0 | UI/UX 畫面規範——風格與版面細節規則、互動慣例、設計新畫面、唯讀審查；受眾（如兒童）規範以附錄載入 |
 | [desktop](./plugins/desktop/README.md) | 1.3.0 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
 | [guardrails](./plugins/guardrails/README.md) | 0.1.1 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣 |
-| [governance](./plugins/governance/README.md) | 0.1.0 | agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
+| [governance](./plugins/governance/README.md) | 0.2.0 | agent 設定治理——設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.1.1 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
 | [agent-ops](./plugins/agent-ops/README.md) | 0.53.0 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard |
 | [transcribe](./plugins/transcribe/README.md) | 0.3.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
@@ -75,7 +75,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | tickets | `qa-sweep` `ticket-create` `ticket-ops` `ticket-reply` `ticket-report` `triage` `feedback-triage` | `report-writer` `silent-failure-hunter` `tickets-scout` |
 | discovery | `interview-prep` `meeting-minutes` `prototype-html` `survey-existing-system` | `discovery-report-writer` `discovery-scout` |
 | delivery | `demo-video` `operation-manual` | `manual-explorer` `manual-reviewer` `manual-writer` |
-| workspace | `commit` `quality-check` `convention-first` `agent-orchestration` `context-hygiene` `worktree` `triage-branch-cleanup` `submodule-relay` `tmp-scratch` `cross-platform` `cleanup-audit` | — |
+| workspace | `commit` `quality-check` `convention-first` `worktree` `triage-branch-cleanup` `submodule-relay` `tmp-scratch` `cross-platform` `cleanup-audit` | — |
 | backend | `layered-architecture` `cqrs` `data-access` `domain-model` `api-endpoint` `background-job` `unit-testing` | `architect` `developer` `reviewer` `tester` |
 | frontend | `frontend-architecture` `component-logic` `i18n` `runtime-debug` | — |
 | database | `schema-conventions` `migration` `orm-sync` `schema-docs` | — |
@@ -83,7 +83,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | desktop | `mvvm` `build-publish` | — |
 | guardrails | — | — |
 | session-style | — | — |
-| governance | `config-doctor` `context-diet` `feedback-review` `retrospective` `tidy-memory` | `claudemd-reviewer` `hook-reviewer` `rule-reviewer` `skill-reviewer` `subagent-reviewer` |
+| governance | `config-doctor` `context-diet` `feedback-review` `retrospective` `context-hygiene` `tidy-memory` | `claudemd-reviewer` `hook-reviewer` `rule-reviewer` `skill-reviewer` `subagent-reviewer` |
 | agent-ops | `agent-dispatch` `agent-mesh-check` `handoff` `team` `tower` `unattended` `project-setup` | — |
 | transcribe | `transcribe` | — |
 | research | `ai-radar` `plugin-harvest` | — |

@@ -8,6 +8,8 @@
 - refactor：`toolkit` 改名 `agent-ops`，本 plugin 的引用一起改（行為不變）。
 - **BREAKING**：`unattended` skill 與 `autopilot.py` hook 搬到 `agent-ops`（原 `toolkit`）。自動駕駛進行中的 session 先收尾再升級；專案的 `.plugharbor/unattended.md`、`autopilot.json` 照舊讀取。
 - **BREAKING**：`project-setup`、`dual-tool-mirror` 搬到 agent-ops（合併為 `agent-ops:project-setup`）。
+- **BREAKING**：移除 `agent-orchestration`（派工判準已在 user 層規則與 `agent-ops:agent-dispatch`）。
+- **BREAKING**：`context-hygiene` 搬到 governance（`governance:context-hygiene`）。
 
 ## [2.9.0] - 2026-12-09
 

@@ -24,7 +24,7 @@ claude plugin install workspace@plugharbor
 
 各 skill 驗證時一律跑專案自帶的 script（README、CI、`package.json`、`Makefile` 找得到的那支）。
 
-## Skills（11）
+## Skills（9）
 
 ### git 與工作區
 | Skill | 用途 |
@@ -35,17 +35,11 @@ claude plugin install workspace@plugharbor
 | `submodule-relay` | 子模組 commit→push→上層 pointer bump 接力 |
 | `tmp-scratch` | 暫存分層：session scratchpad 與專案 `.tmp/<YYYYMMDD>-<slug>/` |
 
-### context 與協作
-| Skill | 用途 |
-|-------|------|
-| `context-hygiene` | 長對話 context 衛生 |
-| `convention-first` | 慣例優先：先 grep 既有樣板，不擅自引入新模式 |
-| `agent-orchestration` | 派工判準與多階段 agent chain 交棒 |
-
 ### 輕量開發核心
 | Skill | 用途 |
 |-------|------|
 | `quality-check` | 建置、測試、覆蓋率、問題排序 |
+| `convention-first` | 慣例優先：先 grep 既有樣板，不擅自引入新模式 |
 | `cross-platform` | 跨平台路徑、換行、大小寫、shell 差異 |
 | `cleanup-audit` | 清理盤點：找重複實作、擴散的壞寫法、沒在用的程式、超大檔，每類附守衛建議；只盤點不改碼，可開成票 |
 

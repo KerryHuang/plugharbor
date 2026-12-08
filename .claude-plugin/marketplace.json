@@ -109,8 +109,8 @@
     {
       "name": "governance",
       "source": "./plugins/governance",
-      "description": "agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer",
-      "version": "0.1.0",
+      "description": "agent 設定治理——設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer",
+      "version": "0.2.0",
       "author": {
         "name": "KerryHuang"
       }

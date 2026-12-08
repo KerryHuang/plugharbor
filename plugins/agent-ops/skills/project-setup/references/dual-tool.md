@@ -79,4 +79,4 @@ Claude Code 自動載入 `AGENTS.md` 有前提：從專案根往上整條路徑�
 
 ## 規則該放哪一層
 
-鏡像只解決「讀同一份」，不解決「該寫在哪」。分層判準在 `workspace:context-hygiene` 的 config-layering（有裝 workspace 才讀；沒裝就照一句話：只在這個專案成立的寫專案層，跨專案都成立的寫 user 層）。
+鏡像只解決「讀同一份」，不解決「該寫在哪」。分層判準在 `governance:context-hygiene` 的 config-layering（有裝 governance 才讀；沒裝就照一句話：只在這個專案成立的寫專案層，跨專案都成立的寫 user 層）。
