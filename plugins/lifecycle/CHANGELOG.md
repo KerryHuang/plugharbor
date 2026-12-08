@@ -8,6 +8,7 @@
 - refactor：`implement-gate` 自 toolkit 搬入（`hooks/implement-gate.py`、`hooks/tests/test_implement_gate.py`），新增 `hooks/hooks.json`（PreToolUse `Skill` 1 條，含 `commandWindows`）與 `hooks/run-py.sh`、`hooks/tests/test_hooks_windows.py` 副本（由共用副本檢查守同步）。它管的是 `lifecycle:implement`，跟著 lifecycle 走；toolkit 不再引用 lifecycle。
 - fix：`references/shared-preludes.md`、`shared-preludes-details.md` 的 PDF 轉檔叫用改為 `doc-convert:pdf-converter`（沒裝時請使用者裝 doc-convert）；`references/graphify-integration.md` 註明 graphify skill 來自 graphify plugin；`references/harness-terms.md` 的 `disabled-skills.py` 改指 governance（各副本同步）。
 - docs：`references/config.md` 的跨 plugin 叫用說明改為 PDF 轉檔歸 doc-convert（四份副本同步）。 README 的可選依賴說明同步。
+- docs：`references/config.md` 加 `ticket.gitea.url` 與 Gitea 範例（四份副本同步，隨 tickets 1.7.0）。
 
 ## [4.7.0] - 2026-12-08
 

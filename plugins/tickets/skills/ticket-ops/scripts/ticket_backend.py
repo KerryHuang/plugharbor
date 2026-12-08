@@ -44,7 +44,18 @@ def stage_to_native(cfg: dict, stage: str) -> dict:
         if close:
             result["reason"] = CLOSING[name]
         return result
-    raise ValueError(f"不支援的 ticket.tool：{tool}（linear、github；jira 僅有設定範例）")
+    if tool == "gitea":
+        # 沒有關閉理由：done 只關閉；canceled 關閉並掛 ticket.states.canceled 對照的 label
+        target = require(cfg, f"ticket.states.{name}")
+        labels = {s: states[s] for s in STAGES if s != "done" and states.get(s)}
+        close = name in CLOSING
+        add = [] if name == "done" else [target]
+        return {
+            "labels_add": add,
+            "labels_remove": [v for s, v in labels.items() if s != name],
+            "close": close,
+        }
+    raise ValueError(f"不支援的 ticket.tool：{tool}（linear、github、gitea；jira 僅有設定範例）")
 
 
 def project_option(cfg: dict, stage: str):

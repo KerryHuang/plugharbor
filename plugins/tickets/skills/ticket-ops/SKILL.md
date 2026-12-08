@@ -21,7 +21,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool
 
 退出碼 3（只找到舊檔 `.plugharbor/delivery-flow.yml`）→ 停下，請使用者改名為 `lifecycle.yml`（或經同意代為 `git mv`），不問鍵、不寫檔。
 退出碼 6（沒裝 PyYAML）→ 停下，把 stderr 的安裝指令交給使用者，不問鍵、不寫檔；下面 `ticket_backend.py stage` 也一樣。
-退出碼 2（缺檔、缺鍵或格式錯誤）→ 依 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md` 的提問方式問使用者：`ticket.tool`，以及對應的 `ticket.team`（Linear）或 `ticket.repo`（GitHub），再逐階段問 `ticket.states` 對照（格式與範例見 `${CLAUDE_PLUGIN_ROOT}/references/config.md`），寫入 `.plugharbor/lifecycle.yml`。不自行猜值。
+退出碼 2（缺檔、缺鍵或格式錯誤）→ 依 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md` 的提問方式問使用者：`ticket.tool`，以及對應的 `ticket.team`（Linear）、`ticket.repo`（GitHub）或 `ticket.gitea.url`＋`ticket.repo`（Gitea），再逐階段問 `ticket.states` 對照（格式與範例見 `${CLAUDE_PLUGIN_ROOT}/references/config.md`），寫入 `.plugharbor/lifecycle.yml`。不自行猜值。
 
 ## 1. 載入對應 reference
 
@@ -29,6 +29,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool
 |---|---|
 | `linear` | `${CLAUDE_SKILL_DIR}/references/linear.md` |
 | `github` | `${CLAUDE_SKILL_DIR}/references/github.md` |
+| `gitea` | `${CLAUDE_SKILL_DIR}/references/gitea.md` |
 | `jira` | **先告知「Jira 只有設定對照範例（`${CLAUDE_SKILL_DIR}/references/jira-example.md`），沒有實測過的實作」，使用者明確確認要繼續才往下**；確認後依範例與 Jira MCP／REST 自行對映，結果標「未實測」 |
 | 其他值 | 停下，列出合法值請使用者更正設定 |
 
@@ -43,15 +44,15 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool
    python3 ${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py stage <stage>
    ```
 
-   輸出 JSON（Linear：`{"state": 名稱}`；GitHub：`labels_add`／`labels_remove`／`close`／`reason`）。退出碼 2 → 階段名不合法或 `ticket.states` 缺該階段，把 stderr 回報給叫用端，不自行補值。
+   輸出 JSON（Linear：`{"state": 名稱}`；GitHub：`labels_add`／`labels_remove`／`close`／`reason`，Gitea 無 `reason`）。退出碼 2 → 階段名不合法或 `ticket.states` 缺該階段，把 stderr 回報給叫用端，不自行補值。
 3. **外洩檢查**：`create`、`comment`、改標題或描述、`attach` 的 caption 送出前，把要送的標題與內文一起寫進暫存檔再跑：
 
    ```bash
    python3 ${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py leak <檔>
    ```
 
-   退出碼 4 → 停下，把命中列給叫用端，不送出、不自動改寫。退出碼 5（依序找 `$LEAK_DENYLIST` 指的檔、`~/.config/plugharbor/leak-denylist`、repo 根目錄與主 checkout 的 `.leak-denylist`，都找不到）→ GitHub 先查 `gh repo view <repo> --json visibility -q .visibility`，`PUBLIC` 就停下請使用者建 denylist，建議放 `~/.config/plugharbor/leak-denylist`（一行一個字串，`regex:` 開頭為正規式），否則警告後繼續；Linear 警告後繼續。
-4. 照 reference 的對應步驟呼叫工具（Linear MCP 或 `gh`）。
+   退出碼 4 → 停下，把命中列給叫用端，不送出、不自動改寫。退出碼 5（依序找 `$LEAK_DENYLIST` 指的檔、`~/.config/plugharbor/leak-denylist`、repo 根目錄與主 checkout 的 `.leak-denylist`，都找不到）→ GitHub 先查 `gh repo view <repo> --json visibility -q .visibility`，`PUBLIC` 就停下請使用者建 denylist，建議放 `~/.config/plugharbor/leak-denylist`（一行一個字串，`regex:` 開頭為正規式），否則警告後繼續；Gitea 先查 `GET <url>/api/v1/repos/<repo>` 的 `.private`，為 false 就停下請使用者建 denylist，否則警告後繼續；Linear 警告後繼續。
+4. 照 reference 的對應步驟呼叫工具（Linear MCP、`gh` 或 Gitea REST）。
 5. 回傳票 ID／URL 與實際做了什麼；工具降級（例如舊版 gh 沒有 `--parent`，父子票退回內文慣例）時明講落差。
 
 ## 對帳（雙軌時）

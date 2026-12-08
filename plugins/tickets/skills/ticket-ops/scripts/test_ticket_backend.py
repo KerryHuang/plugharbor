@@ -22,6 +22,9 @@ LINEAR = {"ticket": {"tool": "linear", "team": "Platform", "states": {
 GITHUB = {"ticket": {"tool": "github", "repo": "example-org/example-repo", "states": {
     "backlog": "stage:backlog", "todo": "stage:todo", "in-progress": "stage:in-progress",
     "in-review": "stage:in-review", "done": "closed", "canceled": "closed: not planned"}}}
+GITEA = {"ticket": {"tool": "gitea", "repo": "example-org/example-repo", "states": {
+    "backlog": "stage:backlog", "todo": "stage:todo", "in-progress": "stage:in-progress",
+    "in-review": "stage:in-review", "done": "closed", "canceled": "canceled"}}}
 
 
 class StageToNative(unittest.TestCase):
@@ -49,6 +52,26 @@ class StageToNative(unittest.TestCase):
         r = tb.stage_to_native(GITHUB, "canceled")
         self.assertTrue(r["close"])
         self.assertEqual(r["reason"], "not planned")
+
+    def test_gitea_stage_open(self):
+        r = tb.stage_to_native(GITEA, "todo")
+        self.assertEqual(r["labels_add"], ["stage:todo"])
+        self.assertEqual(sorted(r["labels_remove"]),
+                         ["canceled", "stage:backlog", "stage:in-progress", "stage:in-review"])
+        self.assertFalse(r["close"])
+
+    def test_gitea_stage_done_closes(self):
+        r = tb.stage_to_native(GITEA, "done")
+        self.assertTrue(r["close"])
+        self.assertEqual(r["labels_add"], [])
+        self.assertNotIn("reason", r)
+
+    def test_gitea_stage_canceled_label(self):
+        r = tb.stage_to_native(GITEA, "canceled")
+        self.assertTrue(r["close"])
+        self.assertEqual(r["labels_add"], ["canceled"])
+        self.assertNotIn("reason", r)
+        self.assertEqual(len(r["labels_remove"]), 4)
 
     def test_unknown_stage_lists_valid_values(self):
         with self.assertRaises(ValueError) as cm:

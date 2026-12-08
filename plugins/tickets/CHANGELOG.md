@@ -7,6 +7,7 @@
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
 - fix：`references/shared-preludes.md`、`shared-preludes-details.md` 的 PDF 轉檔叫用改為 `doc-convert:pdf-converter`（沒裝時請使用者裝 doc-convert）；`references/graphify-integration.md` 註明 graphify skill 來自 graphify plugin；`references/harness-terms.md` 的 `disabled-skills.py` 改指 governance（各副本同步）。
 - docs：`references/config.md` 的跨 plugin 叫用說明改為 PDF 轉檔歸 doc-convert（四份副本同步）。
+- feat：`ticket-ops` 加 Gitea 後端（`references/gitea.md`，以 `curl` 呼叫 REST API，Windows 免裝 `tea`）；`stage_to_native` 支援 `tool: gitea`（無關閉理由，canceled 以 label 表示）；父子票降級為 label `parent:#<n>`，dependencies 沒開（404）降級為留言；`config.md` 加 `ticket.gitea.url` 與範例（四份副本同步）。起因：公司使用自架 Gitea。
 
 ## [1.6.2] - 2026-12-08
 
