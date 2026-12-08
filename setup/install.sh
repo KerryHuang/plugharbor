@@ -344,6 +344,17 @@ stale_remove() {
   else note_diff "STALE: ${cli} ${p}（專案層 plugin 裝在 user 層，install 會移除；改用 setup/install-project.sh）"; fi
 }
 
+# 卸舊名前：新名要裝在 user 層（在 PLUGINS）而這個 CLI 沒裝成功，就保留舊名，免得兩邊都沒有。
+# $1=CLI $2=舊名 $3=這個 CLI 裝好（或已是最新）的清單；回 0＝保留。--check 只報不改，一律照常列 RENAME
+keep_old() {
+  local new
+  [ "$CHECK" -eq 0 ] || return 1
+  new="$(ph_rename_new "$2")" || return 1
+  case " $(echo $PLUGINS) " in *" $new "*) ;; *) return 1 ;; esac
+  case " $3 " in *" $new "*) return 1 ;; esac
+  echo "KEEP: $1 $2（新名 ${new} 沒裝成功，先保留舊名；排除失敗原因後重跑 install.sh）"
+}
+
 # ---------- 5、6) 各 CLI 註冊 plugin；版號相同就不重裝 ----------
 REFRESHED=" "
 refresh_marketplace() {  # 安裝或更新前先更新 marketplace 目錄（每個 CLI 一次）；失敗只警告
@@ -386,9 +397,6 @@ if command -v claude >/dev/null 2>&1; then
     if [ "$CHECK" -eq 1 ]; then note_diff "MISSING: claude marketplace plugharbor"; else run claude plugin marketplace add "$PH_REPO_URL"; fi
   fi
   out="$(claude plugin list --json 2>/dev/null | tr -d '\r')" || out=""
-  for p in $REMOVE; do
-    [ -z "$(printf '%s\n' "$out" | ph_claude_ver "$p")" ] || stale_remove claude "$p" claude plugin uninstall "$p@plugharbor" --scope user
-  done
   for p in $PLUGINS; do
     cur="$(printf '%s\n' "$out" | ph_claude_ver "$p")"
     if [ -n "$cur" ]; then
@@ -397,6 +405,10 @@ if command -v claude >/dev/null 2>&1; then
       sync_plugin claude "$p" "" claude plugin install "$p@plugharbor" --scope user
     fi
     [ "$LAST_OK" -ne 1 ] || OK_PLUGINS="$OK_PLUGINS $p"
+  done
+  for p in $REMOVE; do
+    [ -n "$(printf '%s\n' "$out" | ph_claude_ver "$p")" ] || continue
+    keep_old claude "$p" "$OK_PLUGINS" || stale_remove claude "$p" claude plugin uninstall "$p@plugharbor" --scope user
   done
 else
   echo "SKIP: claude（未安裝）"
@@ -415,15 +427,17 @@ if command -v codex >/dev/null 2>&1; then
     find "$REPO_DIR/plugins/$1" \( -name .pytest_cache -type d -prune -exec rm -rf {} + \) -o \( -name .DS_Store -type f -exec rm -f {} + \)
     codex plugin add "$1@plugharbor"
   }
+  ok=""
   for p in $PLUGINS; do
     sync_plugin codex "$p" "$(printf '%s\n' "$out" | ph_codex_ver "$p")" codex_add "$p"
+    [ "$LAST_OK" -ne 1 ] || ok="$ok $p"
   done
   # marketplace 移除舊名後 plugin list 就不列它，但 config.toml 的登記與快取還在
   codex_cfg="${CODEX_HOME:-$HOME/.codex}/config.toml"
   for p in $REMOVE; do
     if [ -n "$(printf '%s\n' "$out" | ph_codex_ver "$p")" ] \
       || { [ -f "$codex_cfg" ] && grep -qF "[plugins.\"$p@plugharbor\"]" "$codex_cfg"; }; then
-      stale_remove codex "$p" codex plugin remove "$p@plugharbor"
+      keep_old codex "$p" "$ok" || stale_remove codex "$p" codex plugin remove "$p@plugharbor"
     fi
   done
 else
@@ -432,11 +446,14 @@ fi
 
 if command -v agy >/dev/null 2>&1; then
   out="$(agy plugin list 2>/dev/null | tr -d '\r')" || out=""
+  ok=""
   for p in $PLUGINS; do
     sync_plugin agy "$p" "$(printf '%s\n' "$out" | ph_agy_ver "$p")" agy plugin install "$REPO_DIR/plugins/$p"
+    [ "$LAST_OK" -ne 1 ] || ok="$ok $p"
   done
   for p in $REMOVE; do
-    [ -z "$(printf '%s\n' "$out" | ph_agy_ver "$p")" ] || stale_remove agy "$p" agy plugin uninstall "$p"
+    [ -n "$(printf '%s\n' "$out" | ph_agy_ver "$p")" ] || continue
+    keep_old agy "$p" "$ok" || stale_remove agy "$p" agy plugin uninstall "$p"
   done
   # Windows（有 cygpath）：agy 安裝時丟掉 commandWindows，cmd 找不到 sh → 每個 hook 失敗；改成絕對路徑。macOS／Linux 不動
   if command -v cygpath >/dev/null 2>&1 && [ -n "$PY" ]; then

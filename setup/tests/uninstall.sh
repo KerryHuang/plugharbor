@@ -27,11 +27,14 @@ mkdir -p "$C/projects/demo/memory"
 echo "自己的" > "$H/.codex/my-note.md"
 # stub 回報已安裝，uninstall 才會呼叫移除
 cat > "$STUB_STATE/claude-list" <<'J'
-[{"id": "agent-ops@plugharbor", "version": "0.1.0", "scope": "user"}, {"id": "other@x", "version": "1", "scope": "user"}]
+[{"id": "agent-ops@plugharbor", "version": "0.1.0", "scope": "user"}, {"id": "toolkit@plugharbor", "version": "0.1.0", "scope": "user"}, {"id": "other@x", "version": "1", "scope": "user"}]
 J
 echo '[{"name": "plugharbor", "source": "directory"}]' > "$STUB_STATE/claude-mkt"
 printf 'PLUGIN  STATUS  VERSION  SOURCE\nresearch@plugharbor  installed, enabled  0.1.0  /x\nagent-ops@plugharbor  not installed    /x\n' > "$STUB_STATE/codex-list"
-printf 'Installed plugins:\n- agent-ops (enabled, 0.1.0)\n' > "$STUB_STATE/agy-list"
+printf 'Installed plugins:\n- agent-ops (enabled, 0.1.0)\n- browser-docs (enabled, 0.1.0)\n' > "$STUB_STATE/agy-list"
+# 改名前裝的舊名：marketplace 不再列它時 codex 只剩 config.toml 的登記；pi 的 packages 指向已不存在的目錄
+printf '[plugins."toolkit@plugharbor"]\nenabled = true\n' >> "$H/.codex/config.toml"
+python3 -c 'import json,os,sys;h,r=sys.argv[1],sys.argv[2];d=os.path.join(h,".pi","agent");p=os.path.join(d,"settings.json");j=json.load(open(p,encoding="utf-8"));j["packages"].append(os.path.relpath(os.path.join(r,"plugins","toolkit"),d).replace(os.sep,"/"));json.dump(j,open(p,"w",encoding="utf-8"))' "$H" "$REPO_DIR"
 printf -- '- plugharbor.sidebar (Sidebar) enabled [local:/x]\n' > "$STUB_STATE/herdr-list"
 : > "$STUB_LOG"
 # Git Bash（有 cygpath）：從 stdin 交給 python 的 plugin 路徑不會被 MSYS 自動轉換，要先轉成 C:/ 形式
@@ -77,5 +80,11 @@ grep -qx 'codex plugin remove research@plugharbor' "$STUB_LOG" || fail "codex �
 if grep -q 'codex plugin remove agent-ops@plugharbor' "$STUB_LOG"; then fail "codex not installed 的不該移除"; fi
 grep -qx 'agy plugin uninstall agent-ops' "$STUB_LOG" || fail "agy 未移除 agent-ops"
 grep -qx 'herdr plugin unlink plugharbor.sidebar' "$STUB_LOG" || fail "herdr 未 unlink plugharbor.sidebar"
+
+# 改名前的舊名一起卸
+grep -qx 'claude plugin uninstall toolkit@plugharbor --scope user' "$STUB_LOG" || fail "claude 未移除舊名 toolkit"
+grep -qx 'codex plugin remove toolkit@plugharbor' "$STUB_LOG" || fail "codex 未移除舊名 toolkit（只剩 config.toml 登記）"
+grep -qx 'agy plugin uninstall browser-docs' "$STUB_LOG" || fail "agy 未移除舊名 browser-docs"
+if grep -q 'plugins/toolkit' "$H/.pi/agent/settings.json"; then fail "pi packages 的舊名項目未移除"; fi
 
 echo "PASS: uninstall.sh"

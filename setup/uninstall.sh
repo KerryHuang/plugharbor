@@ -7,7 +7,9 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET="$HOME/.claude"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$TARGET/backups/plugharbor-uninstall-$STAMP"
-PLUGINS="$(ph_all_plugins)"
+# 含改名前的舊名：pull 後沒跑 install.sh 就解除安裝時，裝著的還是舊名
+OLD_NAMES="$(ph_rename_pairs | awk '{print $1}')"
+PLUGINS="$(ph_all_plugins; printf '%s\n' $OLD_NAMES)"
 FAILS=0
 run() {
   echo "RUN:  $*"
@@ -50,6 +52,13 @@ if command -v codex >/dev/null 2>&1; then
   out="$(codex plugin list 2>/dev/null | tr -d '\r')" || out=""
   for p in $PLUGINS; do
     [ -z "$(printf '%s\n' "$out" | ph_codex_ver "$p")" ] || run codex plugin remove "$p@plugharbor"
+  done
+  # marketplace 移除舊名後 plugin list 就不列它，但 config.toml 的登記還在
+  codex_cfg="${CODEX_HOME:-$HOME/.codex}/config.toml"
+  for p in $OLD_NAMES; do
+    if [ -z "$(printf '%s\n' "$out" | ph_codex_ver "$p")" ] && [ -f "$codex_cfg" ] && grep -qF "[plugins.\"$p@plugharbor\"]" "$codex_cfg"; then
+      run codex plugin remove "$p@plugharbor"
+    fi
   done
   if printf '%s\n' "$out" | ph_codex_has_marketplace; then run codex plugin marketplace remove plugharbor; fi
 fi

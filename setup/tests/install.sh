@@ -545,7 +545,28 @@ grep -q '"toolkit:handoff": "off"' "$H/.claude/settings.json" || fail "(28) 舊�
 OUT="$(PLUGINS="toolkit" run "$TMP/h28" --check || true)"
 echo "$OUT" | grep -q "^NOTE: PLUGHARBOR_PLUGINS 的 toolkit 已改名為 agent-ops" || fail "(28) 舊名應提示改用新名：$OUT"
 rm "$STUB/pi"
+
+# ---------- 29) 新名沒裝成功就保留舊名（claude／codex／agy 各自判定）；裝成功的那組照常卸舊 ----------
+printf '%s\n' "claude plugin install agent-ops@plugharbor --scope user" "codex plugin add agent-ops@plugharbor" \
+  "agy plugin install $REPO_DIR/plugins/agent-ops" > "$STUB_STATE/fail"
+H="$TMP/h29"; mkdir -p "$H"; : > "$STUB_LOG"
+rc=0; OUT="$(PLUGINS="" run "$H")" || rc=$?
+[ "$rc" -eq 1 ] || fail "(29) 有安裝失敗應 exit 1，實際 ${rc}：$OUT"
+if grep -qE '(plugin uninstall|plugin remove) toolkit(@| |$)' "$STUB_LOG"; then fail "(29) agent-ops 沒裝成功卻卸了 toolkit：$(cat "$STUB_LOG")"; fi
+for x in claude codex agy; do
+  echo "$OUT" | grep -q "^KEEP: $x toolkit（新名 agent-ops 沒裝成功" || fail "(29) 應報 KEEP: $x toolkit：$OUT"
+done
+grep -qx "claude plugin uninstall browser-docs@plugharbor --scope user" "$STUB_LOG" || fail "(29) browser 裝成功，claude 應卸 browser-docs"
+grep -qx "codex plugin remove browser-docs@plugharbor" "$STUB_LOG" || fail "(29) browser 裝成功，codex 應卸 browser-docs"
+grep -qx "agy plugin uninstall browser-docs" "$STUB_LOG" || fail "(29) browser 裝成功，agy 應卸 browser-docs"
+# claude：先裝新名才卸舊名
+[ "$(grep -nx "claude plugin install browser@plugharbor --scope user" "$STUB_LOG" | cut -d: -f1)" -lt \
+  "$(grep -nx "claude plugin uninstall browser-docs@plugharbor --scope user" "$STUB_LOG" | cut -d: -f1)" ] || fail "(29) claude 應先裝新名再卸舊名"
+# 新名不在要裝的清單（只裝別的）：舊名照舊卸掉
+rm "$STUB_STATE/fail"; : > "$STUB_LOG"
+OUT="$(PLUGINS="research" run "$H")" || fail "(29) 只裝 research exit 非 0：$OUT"
+grep -qx "claude plugin uninstall toolkit@plugharbor --scope user" "$STUB_LOG" || fail "(29) 新名不在清單時維持原行為：$(cat "$STUB_LOG")"
 export STUB_STATE="$TMP/state"
 
-echo "PASS: install.sh（28 組）"
+echo "PASS: install.sh（29 組）"
 

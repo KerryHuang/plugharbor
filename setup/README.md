@@ -46,7 +46,7 @@
 - 專案層移除：在專案根 `claude plugin uninstall <p>@plugharbor --scope local`（或 `project`），pi 從 `.pi/settings.json` 刪掉對應項，Codex／agy 刪掉 `.agents/skills/` 下對應的 link 與 `.agents/plugharbor/<p>`。
 - **改名對照**：plugin 改名時在 `lib.sh` 的 `PH_RENAMES_DEFAULT` 加 `舊名:新名`（空白分隔）。目前開放：`backend-dotnet→backend`、`frontend-vue→frontend`、`database-sqlserver→database`、`desktop-avalonia→desktop`、`kid-ui→ui-ux`、
   `sa-flow→lifecycle`、`delivery-flow→lifecycle`、`dev-flow→workspace`、`toolkit→agent-ops`、`browser-docs→browser`。
-  install.sh 把 user 層的舊名從四個 CLI 卸掉、新名照常安裝（已是最新就不重裝）；install-project.sh 對本專案裝著的舊名先卸再裝新名，命令列給舊名會自動換新名。
+  install.sh 把 user 層的舊名從四個 CLI 卸掉、新名照常安裝（已是最新就不重裝）。claude、codex、agy 要新名裝好才卸舊名，沒裝成功就印 `KEEP:` 保留，排除原因後重跑；`uninstall.sh` 也會卸舊名。install-project.sh 對本專案裝著的舊名先卸再裝新名，命令列給舊名會自動換新名。
   多個舊名對同一新名時各卸一次、新名只裝一次（例如專案同時裝著 sa-flow 與 delivery-flow，只裝一次 lifecycle）。
   dev-flow 原本在 user 層，通用部分已併進 user 層的 workspace，由 install.sh 處理；sa-flow、delivery-flow 是專案層，要在各專案跑 install-project.sh。
   `--check` 以 `RENAME: <cli> <舊> → <新>` 列出待處理的舊名。
@@ -103,7 +103,7 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 
 ## install.sh 的升級與舊 hook
 
-- **toolkit 0.51.0 起必須重跑一次 install.sh**：git 紅線、通知、語言／提問 guard、feedback 收集等 hook 搬到 guardrails、session-style、governance，只升 agent-ops 這些 hook 會消失。升級後立刻跑 `setup/install.sh`（或手動 `claude plugin install guardrails@plugharbor`，再裝 session-style、governance、transcribe）；marketplace 開著 autoUpdate 或 pi 直接讀 clone 的機器，pull 後馬上跑，中間別開新 session。
+- **toolkit 0.51.0 起必須重跑一次 install.sh**：git 紅線、通知、語言／提問 guard、feedback 收集等 hook 搬到 guardrails、session-style、governance，只升 toolkit 這些 hook 會消失。升級後立刻跑 `setup/install.sh`（或手動 `claude plugin install guardrails@plugharbor`，再裝 session-style、governance、transcribe）；marketplace 開著 autoUpdate 或 pi 直接讀 clone 的機器，pull 後馬上跑，中間別開新 session。
 - 版號不同才重裝；claude 重裝前先 `plugin marketplace update plugharbor`，失敗只印 WARN。codex 的 marketplace 是本機 clone 目錄，`plugin add` 直接讀，不需要（也無法）`marketplace upgrade`。
 - pi 的路徑交給 python 前，Git Bash 上（有 `cygpath`）先轉成 `C:/...`，Windows 原生 python 才認得。
   這段只用 stub 測過，真 CLI 的升級行為在切換（cutover）步驟實機驗證。
