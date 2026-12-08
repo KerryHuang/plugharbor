@@ -273,6 +273,7 @@ LIMIT_REASON = {
     "panes": "團隊開的 pane 已有 {n} 個還活著（上限 {max}）：排隊，只寫收件匣",
     "daily": "今天已喚醒 {n} 次（上限 {max}）：排隊，只寫收件匣",
     "cooldown": "卡 {id} 在 {mins} 分鐘內才喚醒過：只寫收件匣，等它處理",
+    "no_wake": "--no-wake：不喚醒，只寫收件匣；要處理時跑 wake {id}",
 }
 
 
@@ -391,6 +392,7 @@ WAKE_PROMPT = """你是工作卡 {id}（{title}）的接手人，由 team wake �
 4. 沒有人會回答你的提問：照你標「（推薦）」的選項做，題目與選擇用 `team.py card update {id} --section 進度 --append --text <內容>` 記下並標「待確認」。
 5. 卡住時：`team.py card update {id} --status blocked --reason <原因>`{report_blocked}
 6. 收件匣清空、進度與下一步更新完：`team.py card release {id}`（整件事做完用 --done）{report_done}，然後停止，不要再找別的事做。
+7. 停止前（做完、設成 blocked、認領失敗都算）把一行結果寫進收尾訊號檔 {done}；還沒寫就停會被 Stop hook 攔下。
 """
 
 
@@ -428,6 +430,19 @@ def _queue(state, card, d, src, text, now):
     return out
 
 
+def _send(state, card, d, src, text, now):
+    """持有者在線：記一行 send，回輸出（要送的訊息與推播文字）。呼叫端持鎖。"""
+    cid = card["id"]
+    head = f"收件匣有新事項：{text.rstrip('。．. ')}" if text else "收件匣有待處理事項"
+    message = f"{head}，詳見卡 {T.card_path(state, cid)}"
+    out = {"card": cid, **d, "message": message, "notify": f"已派卡 {cid} 處理：{text[:40] or '收件匣'}"}
+    if d["via"] == "mux":
+        out["mux_send"] = [sys.executable, mux_script(), "send", d["pane"]["id"], "--text", message]
+    T.ledger_append(state, {"action": "send", "from": src, "to": cid, "text": text[:80],
+                            "via": d["via"]}, now=now)
+    return out
+
+
 def _run_mux(*args):
     try:
         r = subprocess.run([sys.executable, mux_script(), *args], capture_output=True, text=True,
@@ -455,7 +470,8 @@ def _my_name(state, src, who):
 
 
 def do_wake(state, cid, who, now, src, text):
-    """鎖內重判並預約（帳本 wake），鎖外 spawn＋送 prompt；不是 wake 就記 queued 回傳。"""
+    """鎖內重判並預約（帳本 wake），鎖外 spawn＋送 prompt；
+    重判不是 wake：limit／untrusted 記 queued、send 照一般 send、self 原樣回。"""
     with T.Lock(state):
         T.ensure_limits_file(state)
         card = T.load_card(state, cid)
@@ -463,6 +479,8 @@ def do_wake(state, cid, who, now, src, text):
         if d["action"] != "wake":
             if d["action"] in ("limit", "untrusted"):
                 return _queue(state, card, d, src, text, now)
+            if d["action"] == "send":
+                return _send(state, card, d, src, text, now)
             return {"card": cid, **d}
         depth = T.own_depth() + 1
         model, effort = T.wake_model(ROUTING)
@@ -475,7 +493,9 @@ def do_wake(state, cid, who, now, src, text):
         T.save_card(state, card)
         T.rebuild_roster(state)
     path = T.card_path(state, cid)
-    envs = [f"AGENT_DISPATCH_RESULT={path}", "AGENT_DISPATCH_INTERACTIVE=1",
+    done = Path(state) / "wake" / f"{wid}.done"  # Stop hook 靠它不存在來攔沒收尾的 worker
+    done.parent.mkdir(parents=True, exist_ok=True)
+    envs = [f"AGENT_DISPATCH_RESULT={done}", "AGENT_DISPATCH_INTERACTIVE=1",
             "AGENT_DISPATCH_UNATTENDED=1", f"AGENT_TEAM_DEPTH={depth}"]
     if os.environ.get("AGENT_TEAM_DIR"):  # pane 的環境來自 core，不繼承呼叫端
         envs.append(f"AGENT_TEAM_DIR={os.environ['AGENT_TEAM_DIR']}")
@@ -495,7 +515,7 @@ def do_wake(state, cid, who, now, src, text):
     waker = who.get("name") or _my_name(state, src, who)
     report = (f"，再用 SendMessage 告訴「{waker}」一句話" if waker else "（派工方名稱不明，只更新卡）")
     prompt = WAKE_PROMPT.format(id=cid, title=card.get("title") or cid, card_path=path, python=sys.executable,
-                                team=HERE / "team.py", report_blocked=report,
+                                team=HERE / "team.py", report_blocked=report, done=done,
                                 report_done=(f"，再用 SendMessage 告訴「{waker}」一句話加卡檔路徑" if waker else ""))
     code, sent = _run_mux("send", pane, "--text", prompt)
     status = sent.get("status") if code == 0 else "error"
@@ -524,24 +544,20 @@ def cmd_deliver(a, state, now):
         T.save_card(state, card)
         T.rebuild_roster(state)
     d = decide(state, card, who, now)
-    if d["action"] == "wake" and not a.no_wake:
-        emit(do_wake(state, a.id, who, now, src, text))
-        return
+    if d["action"] == "wake":
+        if not a.no_wake:
+            emit(do_wake(state, a.id, who, now, src, text))
+            return
+        d = _limit("no_wake", id=a.id)
     if d["action"] in ("limit", "untrusted"):
         with T.Lock(state):
             emit(_queue(state, card, d, src, text, now))
         return
-    out = {"card": a.id, **d}
     if d["action"] == "send":
-        message = f"收件匣有新事項：{text.rstrip('。．. ')}，詳見卡 {T.card_path(state, a.id)}"
-        out["message"] = message
-        out["notify"] = f"已派卡 {a.id} 處理：{text[:40]}"
-        if d["via"] == "mux":
-            out["mux_send"] = [sys.executable, mux_script(), "send", d["pane"]["id"], "--text", message]
         with T.Lock(state):
-            T.ledger_append(state, {"action": "send", "from": src, "to": a.id, "text": text[:80],
-                                    "via": d["via"]}, now=now)
-    emit(out)
+            emit(_send(state, card, d, src, text, now))
+        return
+    emit({"card": a.id, **d})
 
 
 def cmd_wake(a, state, now):

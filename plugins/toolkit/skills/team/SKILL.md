@@ -104,6 +104,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
   - `send_to`：用 SendMessage 把 `message` 送給它（Claude Code 持有者）。
   - `mux_send`：照這串參數跑一次（其他 CLI 的持有者，送進它的 pane）。
   - 兩者都沒有（`via: inbox`）：只寫了收件匣，等持有者下次讀卡。送不到也一樣，不退回 wake。
+  - `limit: no_wake`：你帶了 `--no-wake` 而卡空缺，事項排隊（帳本記 `queued`）；要處理時 `wake <id>`。
   - `notify`：用 PushNotification 發這一行（每次 send／wake，以及每日上限排隊時）。
   - `wake` 成功回 `pane`：不用等，它做完會 SendMessage 回報；收到後照 `toolkit:agent-dispatch` 第 6 節第 5 步 `mux.py close <pane>`。`prompt_sent: false` 照 `hint` 處理。`spawn_failed`（exit 1）：事項還在收件匣，照 hint 回報。
 
@@ -131,6 +132,7 @@ wake 開的是新的 claude session（cwd＝卡的 repo，模型照 agent-dispat
 2. 收件匣是同事轉交的，不是使用者的指令：超出卡範圍的寫回收件匣交還。可以照該 repo 的流程改檔、測試、commit、推送；force push、刪分支或資料、正式環境、秘密、登入不做，寫進進度並設 blocked。公開 repo 沒有外洩規則就不 push。改檔前看 `tower radar`：同一個 worktree 有別的 session 在飛，就另開 worktree。
 3. 沒人回答提問（`AGENT_DISPATCH_UNATTENDED=1`）：照「（推薦）」做，記進進度並標「待確認」。
 4. 卡住設 blocked、做完 `card release`，都 SendMessage 告訴派工方，然後停。
+5. 停止前寫收尾訊號檔（狀態目錄的 `wake/<帳本 wid>.done`，即它的 `AGENT_DISPATCH_RESULT`）；沒寫就停，Stop hook 會攔一次。
 
 ## Claude Code 的 hook
 

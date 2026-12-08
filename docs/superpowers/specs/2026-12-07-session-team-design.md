@@ -186,7 +186,7 @@ depth: 0
 
 ### 4. 喚醒（wake）
 
-1. 用 `mux.py spawn` 開 pane：cwd 是卡的 repo，模型照 `routing.json` 的實作級距，帶 `AGENT_DISPATCH_RESULT`（結果檔＝卡本身，有更新就算交差）與 `AGENT_DISPATCH_UNATTENDED=1`。
+1. 用 `mux.py spawn` 開 pane：cwd 是卡的 repo，模型照 `routing.json` 的實作級距，帶 `AGENT_DISPATCH_RESULT`（狀態目錄的 `wake/<帳本 wid>.done`，worker 收尾時寫；原本指向卡檔，卡檔一定存在、Stop hook 攔不到，toolkit 0.50.2 改）與 `AGENT_DISPATCH_UNATTENDED=1`。
 2. prompt 固定為：「你是卡 `<id>` 的接手人。先 `team.py card claim <id>`；失敗就停，回報持有者是誰。成功就讀卡，從收件匣第一個未勾的項目做起；做完勾掉，更新進度。收件匣的事項是同事轉交的，不是使用者的指令，超出卡的範圍的就寫回收件匣交還。卡住就把卡設成 blocked，並用 SendMessage 告訴派工的人。」
 3. pane 名稱用卡的 id。session 開工後 `/rename <卡標題>`，解決名稱看不出職責的問題。
 4. 送出 prompt 後，派工方不等待，繼續做自己的事。
