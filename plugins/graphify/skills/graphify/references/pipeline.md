@@ -53,7 +53,7 @@ Video and audio files cannot be read directly. Transcribe them to text first, th
 
 - 套件缺件：問使用者要不要裝。同意：`uv pip install --python <py> faster-whisper yt-dlp`（`<py>` 是 uv tool 環境時改用 `uv tool install --force "graphifyy[video]"`）。`<py>` 是系統或使用者自己的 Python 時不要往裡裝，請使用者決定裝哪裡。
 - 模型缺件：問使用者要不要下載（base 約 150 MB）。同意：`<py> -c "from faster_whisper.utils import download_model; download_model('base')"`（換模型就改名稱）。
-- 裝完確認：`<py> -c "import faster_whisper, yt_dlp"` 成功、相依檢查的模型項是 `ok`，才往下轉錄。
+- 轉錄前確認（相依檢查顯示 `ok`、沒裝任何東西也要做）：`<py> -c "import faster_whisper, yt_dlp"` 成功、相依檢查的模型項是 `ok`，才往下轉錄。
 - 不裝、裝不起來或無人值守：跳過本步，只處理文字／程式碼／圖片，回報寫明哪些影音沒轉。
 
 **Strategy:** Read the god nodes from the detect output or analysis file. You are already a language model - write a one-sentence domain hint yourself from those labels. Then pass it to Whisper as the initial prompt. No separate API call needed.
