@@ -12,7 +12,7 @@ import re
 import sys
 
 MAX_LINES = 200
-HEAD = ("[toolkit] 以下是 Claude Code 為這個專案記下的 auto-memory 索引（唯讀，來源 {path}）。"
+HEAD = ("[governance] 以下是 Claude Code 為這個專案記下的 auto-memory 索引（唯讀，來源 {path}）。"
         "每行指向同目錄的一個 topic 檔，跟當前工作相關時再讀原檔；"
         "記憶是寫下當時的觀察，動手前先對照現況。不要新增、修改或刪除這些記憶檔。\n\n")
 

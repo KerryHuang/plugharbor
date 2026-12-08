@@ -128,7 +128,7 @@ def main():
                 hits.append(f"- {entry_id}（{metric}）：{reason}")
         if not hits:
             return 0
-        msg = (f"[toolkit] retrospective 指標帳本（{settings['path']}/metrics.yml）有 {len(hits)} 條待驗指標已到期：\n"
+        msg = (f"[governance] retrospective 指標帳本（{settings['path']}/metrics.yml）有 {len(hits)} 條待驗指標已到期：\n"
                + "\n".join(hits)
                + "\n在回應使用者第一個請求時，用一句話提議跑 `governance:retrospective` 驗收（它的 Step 0 會逐條判定並記進 checks）；"
                  "使用者婉拒就本 session 不再提，不要自行開跑。")

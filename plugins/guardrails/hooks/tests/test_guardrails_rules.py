@@ -22,3 +22,19 @@ def decide(tmp_path, command):
 
 def test_blocks_git_add_all(tmp_path):
     assert decide(tmp_path, "git add -A") == "deny"
+
+
+def test_guardrails_evaluates_user_layer(tmp_path):
+    """對照 toolkit 的 .plugin-only：guardrails 不設標記檔，user 層 guard 要被評估。"""
+    assert not (PLUGIN / "guards" / ".plugin-only").exists()
+    home = tmp_path / "home"
+    (home / ".claude" / "guards").mkdir(parents=True)
+    (home / ".claude" / "guards" / "user-marker.md").write_text(
+        "---\ntool: Bash\npattern: 'user-layer-marker'\naction: deny\nevidence: 測試用 user 層 guard\n---\n說明\n",
+        encoding="utf-8")
+    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "CLAUDE_PLUGIN_ROOT": str(PLUGIN),
+           "CLAUDE_PROJECT_DIR": str(tmp_path / "project")}
+    r = subprocess.run([sys.executable, str(HOOK)], capture_output=True, text=True, encoding="utf-8", env=env,
+                       input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo user-layer-marker"}}))
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] in ("deny", "ask")

@@ -308,7 +308,7 @@ ASK_RULES = (
 
 def propose_text(cands, root):
     shown, rest = cands[:MAX_PROPOSE], cands[MAX_PROPOSE:]
-    lines = [f"[toolkit] 這個專案有 {len(cands)} 個 agent 暫存已過期（期限從最後使用起算；刪不刪由使用者決定）："]
+    lines = [f"[workspace] 這個專案有 {len(cands)} 個 agent 暫存已過期（期限從最後使用起算；刪不刪由使用者決定）："]
     lines += [describe(c) for c in shown]
     lines.append(
         "處理完使用者第一個請求、回合收尾前，" + ASK_RULES +
@@ -372,7 +372,7 @@ def on_post_tool(p):
         marked.append(u)
     if not marked:
         return None
-    return ("[toolkit] 新暫存已記到本 session：" + "、".join(f"`{u}`" for u in marked) +
+    return ("[workspace] 新暫存已記到本 session：" + "、".join(f"`{u}`" for u in marked) +
             "。期限預設 7 天（從最後使用起算）。你依任務自己判斷、不必問使用者，用一行補上用途與期限："
             f"`{PY} {shlex.quote(SCRIPT)} mark \"<資料夾>\" --purpose \"<一句話>\" --ttl 7d`"
             "（`--ttl` 擇一填 1d、7d、handoff；交接檔用 handoff）。")
@@ -414,7 +414,7 @@ def on_session_start(p):
     reason = sweep_reason(state, at)
     if reason:
         parts.append(
-            f"[toolkit] {reason}：處理完使用者第一個請求（與上面的暫存提議）後，用一題 AskUserQuestion 問要不要跑全區暫存掃描"
+            f"[workspace] {reason}：處理完使用者第一個請求（與上面的暫存提議）後，用一題 AskUserQuestion 問要不要跑全區暫存掃描"
             "（掃各專案的 .tmp／.superpowers，可能要數十秒，只讀不刪）。同意就跑 "
             f"`{PY} {shlex.quote(SCRIPT)} sweep`，照輸出依大小問前 4 個，" + ASK_RULES +
             f"沒勾的跑 `{PY} {shlex.quote(SCRIPT)} keep \"<路徑>\"…`。"

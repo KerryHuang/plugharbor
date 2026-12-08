@@ -9,3 +9,4 @@
 - feat：`hooks/hooks.json` 6 條（UserPromptSubmit 的 feedback-capture 與 disabled-skills；SessionStart 的 disabled-skills 與 memory-context；SessionStart `startup` 的 feedback-reminder 與 retro-due-reminder），皆有 `commandWindows`。
 - feat(disabled-skills)：新增 `own_marketplace(plugin_root, home)`，依 `known_marketplaces.json` 的 `installLocation`、安裝快取路徑 `plugins/cache/<marketplace>/…`、預設 `plugharbor` 的順序決定本 plugin 所屬 marketplace，取代寫死的 `plugharbor`（`enabledPlugins`／啟用指令／`skillOverrides` 判斷都用它），公司 marketplace 收進 governance 後也能運作。
 - refactor：叫用名前綴由 `toolkit:` 改為 `governance:`（`config-doctor` 派 reviewer、`retro-due-reminder` 提示、`harvest-lock.json` 的 tidy-memory 對照）。`.plugharbor/toolkit.yml` 檔名不改（使用者專案已有此檔）。
+- fix：輸出前綴 `[toolkit]` 改 `[governance]`（disabled-skills、memory-context、retro-due-reminder、pi/memory.ts）；disabled-skills 提示文字的「plugharbor」改用 `own_marketplace()` 的值，公司 marketplace 下顯示自己的名稱。起因：Task 2～5 審查指出搬出 toolkit 後前綴與名稱仍指向舊 plugin。

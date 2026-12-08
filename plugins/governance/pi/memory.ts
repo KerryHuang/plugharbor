@@ -28,7 +28,7 @@ export function memorySection(cwd: string, home = homedir()): string | undefined
   if (!f) return undefined;
   const lines = readFileSync(f, "utf8").split(/\r?\n/).slice(0, MAX_LINES);
   if (!lines.some((l) => l.trim())) return undefined;
-  return `[toolkit] 以下是 Claude Code 為這個專案記下的 auto-memory 索引（唯讀，來源 ${f.replace(/\\/g, "/")}）。` +
+  return `[governance] 以下是 Claude Code 為這個專案記下的 auto-memory 索引（唯讀，來源 ${f.replace(/\\/g, "/")}）。` +
     "每行指向同目錄的一個 topic 檔，跟當前工作相關時再讀原檔；記憶是寫下當時的觀察，動手前先對照現況。" +
     "不要新增、修改或刪除這些記憶檔。\n\n" + lines.join("\n");
 }

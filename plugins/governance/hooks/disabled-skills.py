@@ -234,7 +234,7 @@ def ignore_command(cwd, key):
 def write_details(home, cwd, plugins_dir, items):
     path = state_dir(home) / (hashlib.sha1(project_key(cwd).encode("utf-8")).hexdigest()[:12] + ".md")
     names = labels(plugins_dir.parent)
-    out = [f"# 停用中的 plugharbor 項目（{project_key(cwd)}）", "",
+    out = [f"# 停用中的 {own_name(home)} 項目（{project_key(cwd)}）", "",
            "用之前先用 AskUserQuestion 問使用者：「用它並重開」（讀 SKILL.md 照做並跑重開指令）、"
            "「只這次用」（讀 SKILL.md 照做，不改設定）、「不要」（跑忽略指令，不用）。"
            "SKILL.md 裡的 `${CLAUDE_PLUGIN_ROOT}` 換成該 plugin 目錄。", ""]
@@ -256,12 +256,16 @@ def emit(event, text):
     sys.stdout.buffer.write(out.encode("utf-8"))
 
 
+def own_name(home):
+    return own_marketplace(Path(__file__).resolve().parents[1], home)
+
+
 def on_session_start(home, cwd):
     plugins_dir, items = disabled_items(home, cwd)
     if not items:
         return
     details = write_details(home, cwd, plugins_dir, items)
-    emit("SessionStart", f"[toolkit] plugharbor 停用中：{'、'.join(i.key for i in items)}"
+    emit("SessionStart", f"[governance] {own_name(home)} 停用中：{'、'.join(i.key for i in items)}"
                          f"（用到前先問使用者；細節見 `{details}`）")
 
 
@@ -320,14 +324,15 @@ def on_prompt(home, cwd, prompt, session_id):
         shown = {f"{s.plugin}:{s.name}" for _, s in hits}
         record.write_text(json.dumps(sorted(seen | shown), ensure_ascii=False), encoding="utf-8")
     lines = [f"- {s.plugin}:{s.name}：`{s.path}`；重開 `{i.fix}`；忽略 `{ignore_command(cwd, i.key)}`" for i, s in hits]
+    mp_name = own_name(home)
     if no_human(prompt):
         emit("UserPromptSubmit",
-             "[toolkit] 這則不是使用者訊息（subagent 交回或無人值守），沒人能回答提問：不要用 AskUserQuestion，不要啟用。"
-             "若確實需要下列停用的 plugharbor skill，記進回來報告的「待決」，附該 skill 名稱。\n"
+             "[governance] 這則不是使用者訊息（subagent 交回或無人值守），沒人能回答提問：不要用 AskUserQuestion，不要啟用。"
+             f"若確實需要下列停用的 {mp_name} skill，記進回來報告的「待決」，附該 skill 名稱。\n"
              + "\n".join(f"- {s.plugin}:{s.name}" for _, s in hits))
         return
     emit("UserPromptSubmit",
-         "[toolkit] 這則訊息可能用得上被停用的 plugharbor skill。用之前先用 AskUserQuestion 問使用者："
+         f"[governance] 這則訊息可能用得上被停用的 {mp_name} skill。用之前先用 AskUserQuestion 問使用者："
          "「用它並重開」（讀 SKILL.md 照做並跑重開指令）、「只這次用」（讀 SKILL.md 照做，不改設定）、"
          "「不要」（跑忽略指令，不用）。SKILL.md 裡的 `${CLAUDE_PLUGIN_ROOT}` 換成該 plugin 目錄。\n" + "\n".join(lines))
 
