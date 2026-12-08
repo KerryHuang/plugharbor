@@ -9,6 +9,11 @@
 - docs(tmp-scratch)：「裝了 toolkit 時」改成「workspace 的 hook」（2 處，行數不變）。
 - fix：scratch-ledger 輸出前綴 `[toolkit]` 改 `[workspace]`（起因：hook 已搬出 toolkit）。
 
+## [2.6.1] - 2026-12-08
+
+起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。
+- fix：`scripts/ensure-deps.py` 安裝或檢查失敗的訊息在 Windows 是亂碼：子程序輸出改讀 bytes 後逐行解碼，先試 UTF-8、不是才用 OEM code page（`errors="replace"`），安裝行為不變。
+
 ## [2.6.0] - 2026-12-08
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。

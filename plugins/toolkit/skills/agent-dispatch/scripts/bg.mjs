@@ -19,8 +19,17 @@ import { loadRouting, statePath, readState, writeState, blockCli, parallelLimit,
 import { diffWarning } from './diff-size.mjs'
 
 const self = fileURLToPath(import.meta.url)
-const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
-const writeJson = (f, v) => writeFileSync(f, JSON.stringify(v, null, 2) + '\n')
+// status.json 由 start、監督程序、wait／status 三方並行讀寫：寫一律走 writeState（暫存檔＋rename）。
+// 讀到不完整內容或檔案暫時被占用就重試，不能當成「沒有狀態」讓 wait 提早結束；重試用完或檔案不存在回 null
+export function readJson(f, { read = readFileSync } = {}) {
+  for (let i = 0; ; i++) {
+    try { return JSON.parse(read(f, 'utf8')) } catch (e) {
+      if (i >= 5 || !(e instanceof SyntaxError || ['EPERM', 'EBUSY', 'EACCES'].includes(e.code))) return null
+      sleepSync(20 * (i + 1))
+    }
+  }
+}
+export const writeJson = writeState
 
 // 能力偵測：herdr → Ghostty 分割（spike 結論見 references/background-worker.md）→ 背景
 export function detectEnv(env = process.env, { ghostty = false } = {}) {

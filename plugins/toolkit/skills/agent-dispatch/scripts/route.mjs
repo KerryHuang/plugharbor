@@ -30,7 +30,7 @@ export function readState(file) {
 
 export const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
-// 先寫暫存檔再 rename：並行的 worker 同時改也不會讀到半個檔。
+// 先寫暫存檔再 rename：並行的 worker 同時改也不會讀到半個檔（bg.mjs 的 job.json／status.json 也走這裡）。
 // Windows 上目標檔正被別的程序開著時 rename 會 EPERM／EBUSY，短暫重試幾次。
 export function writeState(file, state, { rename = renameSync } = {}) {
   mkdirSync(dirname(file), { recursive: true })

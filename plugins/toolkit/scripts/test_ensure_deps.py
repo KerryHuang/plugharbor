@@ -255,6 +255,29 @@ class EnsureDepsCli(unittest.TestCase):
                 self.assertIn("deps_bootstrap.py", r.stderr)
 
 
+class RunOutputEncoding(unittest.TestCase):
+    """失敗訊息：cmd.exe 輸出 OEM code page（繁中是 cp950），pip／uv 等可能輸出 UTF-8。"""
+
+    def run_failing(self, stderr: bytes):
+        mod = load()
+        mod.FALLBACK_ENCODING = "cp950"  # 固定下來，非 Windows 的 CI 也驗得到
+        code = f"import sys; sys.stderr.buffer.write({stderr!r}); sys.exit(3)"
+        return mod._run([sys.executable, "-c", code])
+
+    def test_oem_output_is_readable(self):
+        self.assertEqual(self.run_failing("不是內部或外部命令\r\n".encode("cp950")),
+                         (False, "exit 3\n不是內部或外部命令"))
+
+    def test_mixed_utf8_and_oem_lines(self):
+        stderr = "找不到套件\n".encode("utf-8") + "存取被拒\n".encode("cp950")
+        self.assertEqual(self.run_failing(stderr), (False, "exit 3\n找不到套件\n存取被拒"))
+
+    def test_undecodable_bytes_are_replaced(self):
+        ok, detail = self.run_failing(b"bad \xff\n")
+        self.assertFalse(ok)
+        self.assertEqual(detail, "exit 3\nbad �")
+
+
 class SchemaErrors(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

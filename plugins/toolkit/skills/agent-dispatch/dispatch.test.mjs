@@ -551,9 +551,9 @@ test('ask：長輸出寫進結果檔，stdout 只放摘要', () => {
 })
 
 // ── 背景 worker ──
-import { detectEnv, prepare, supervise, running, ghosttyAvailable, ghosttySplitScript, start, statusOf, wait, workerEnv } from './scripts/bg.mjs'
+import { detectEnv, prepare, supervise, running, ghosttyAvailable, ghosttySplitScript, start, statusOf, wait, workerEnv, readJson, writeJson } from './scripts/bg.mjs'
 import { parallelLimit } from './scripts/route.mjs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 
 test('detectEnv：herdr 優先，其次 ghostty，最後背景', () => {
   assert.equal(detectEnv({ HERDR_ENV: '1', HERDR_PANE_ID: 'w:p1' }, { ghostty: true }), 'herdr')
@@ -825,6 +825,44 @@ test('start：狀態檔立刻記監督程序的 pid，不是 start 自己的', a
     process.env.PATH = old
     oldN === undefined ? delete process.env.AGENT_DISPATCH_NO_NOTIFY : (process.env.AGENT_DISPATCH_NO_NOTIFY = oldN)
   }
+})
+
+// start、監督程序、wait 並行讀寫同一個 status.json：寫到一半被讀到會讓 wait 提早回 null
+test('writeJson：另一個程序反覆覆寫時，讀的人看不到寫一半的檔', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'ad race ')), 'status.json')
+  const status = { state: 'running', pid: process.pid, line: 'x'.repeat(200) }
+  writeFileSync(file, JSON.stringify(status))
+  const bg = new URL('./scripts/bg.mjs', import.meta.url).href
+  const writer = spawn(process.execPath, ['--input-type=module', '-e',
+    // 讀的人不停讀時，Windows 的 rename 可能連續被擋到重試用完；這裡只驗原子性，占用錯誤略過，但至少要寫成功過
+    `import { writeJson } from ${JSON.stringify(bg)}; let ok = 0
+    for (const end = Date.now() + 1500; Date.now() < end;) {
+      try { writeJson(${JSON.stringify(file)}, ${JSON.stringify(status)}); ok++ } catch (e) { if (!['EPERM', 'EBUSY'].includes(e.code)) throw e }
+    }
+    if (!ok) throw new Error('一次都沒寫成功')`],
+  { stdio: ['ignore', 'ignore', 'pipe'] })
+  let err = '', code
+  writer.stderr.on('data', d => { err += d })
+  writer.on('close', c => { code = c })
+  let reads = 0, partial = 0
+  while (code === undefined) {
+    for (let i = 0; i < 50; i++) {
+      try { JSON.parse(readFileSync(file, 'utf8')); reads++ } catch (e) { if (e instanceof SyntaxError) partial++ }
+    }
+    await new Promise(r => setTimeout(r, 1))
+  }
+  assert.equal(code, 0, err)
+  assert.ok(reads > 100, `只讀到 ${reads} 次`)
+  assert.equal(partial, 0)
+})
+
+test('readJson：讀到不完整內容或檔案被占用就重試；檔案不存在直接回 null', () => {
+  const seq = ['', '{"state": "runn', Object.assign(new Error('busy'), { code: 'EPERM' }), '{"state":"running"}']
+  const read = () => { const v = seq.shift(); if (v instanceof Error) throw v; return v }
+  assert.deepEqual(readJson('x', { read }), { state: 'running' })
+  let calls = 0
+  assert.equal(readJson('x', { read: () => { calls++; throw Object.assign(new Error('none'), { code: 'ENOENT' }) } }), null)
+  assert.equal(calls, 1)
 })
 
 test('start 指令：最後一行印下一步的 wait 指令，帶絕對路徑的 ws 與 timeout＋300', async () => {

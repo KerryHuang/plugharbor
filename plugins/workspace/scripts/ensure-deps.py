@@ -34,6 +34,8 @@ NOT_LOCAL = re.compile(
 SHELL_CHAIN = re.compile(r"[;&|<>`\r\n]|\$\(")
 LOCK_TIMEOUT = 300  # 秒；PLUGHARBOR_DEPS_LOCK_TIMEOUT 覆寫
 LOCK_STALE = 600
+# 子程序輸出不是 UTF-8 時用：Windows 的 cmd.exe 照 OEM code page 輸出（繁中是 cp950）
+FALLBACK_ENCODING = "oem" if sys.platform == "win32" else "utf-8"
 
 
 def _installs_locally(command: str) -> bool:
@@ -157,16 +159,26 @@ def load_items(root: Path, skill: str) -> list:
     return items
 
 
+def _decode(data: bytes) -> str:
+    """逐行解碼：先試 UTF-8，不是才用平台的退路編碼（同一段輸出可能混兩種）。"""
+    lines = []
+    for line in data.split(b"\n"):
+        try:
+            lines.append(line.decode("utf-8"))
+        except UnicodeDecodeError:
+            lines.append(line.decode(FALLBACK_ENCODING, errors="replace"))
+    return "\n".join(lines)
+
+
 def _run(cmd, **kwargs):
     """回傳（成功與否, 失敗訊息）。"""
     try:
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           errors="replace", **kwargs)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, **kwargs)
     except (OSError, ValueError) as e:
         return False, str(e)
     if r.returncode == 0:
         return True, ""
-    tail = (r.stderr.strip() or r.stdout.strip()).splitlines()[-5:]
+    tail = (_decode(r.stderr).strip() or _decode(r.stdout).strip()).splitlines()[-5:]
     return False, "\n".join([f"exit {r.returncode}", *tail])
 
 

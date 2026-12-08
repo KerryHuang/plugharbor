@@ -9,6 +9,11 @@
 - BREAKING：`pdf-converter` skill 與 `doc-fidelity-reviewer` agent 搬到獨立的 doc-convert plugin（叫用名改為 `doc-convert:pdf-converter`）。
 - docs：README 的 pdf-converter 相依與清單列移到 doc-convert；`plugin.json` description 拿掉 PDF 轉檔；`references/harness-terms.md` 的 `disabled-skills.py` 改指 governance。
 
+## [0.4.1] - 2026-12-08
+
+起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。
+- fix：`scripts/ensure-deps.py` 安裝或檢查失敗的訊息在 Windows 是亂碼：子程序輸出改讀 bytes 後逐行解碼，先試 UTF-8、不是才用 OEM code page（`errors="replace"`），安裝行為不變。
+
 ## [0.4.0] - 2026-12-04
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。

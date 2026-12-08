@@ -10,6 +10,11 @@
 - feat：`ticket-ops` 加 Gitea 後端（`references/gitea.md`，以 `curl` 呼叫 REST API，Windows 免裝 `tea`）；`stage_to_native` 支援 `tool: gitea`（無關閉理由，canceled 以 label 表示）；父子票降級為 label `parent:#<n>`，dependencies 沒開（404）降級為留言；`config.md` 加 `ticket.gitea.url` 與範例（四份副本同步）。起因：公司使用自架 Gitea。
 - fix：`gitea.md` 補 query 的 label 不存在防護與 `filter.stage` 對映、link_blocked_by 降級前先確認兩票存在、curl 看狀態碼、Git Bash 說明；contract.md 能力表補 403；SKILL.md description 納入 Gitea 且字數不增。
 
+## [1.6.3] - 2026-12-08
+
+起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。
+- fix：`scripts/ensure-deps.py` 安裝或檢查失敗的訊息在 Windows 是亂碼：子程序輸出改讀 bytes 後逐行解碼，先試 UTF-8、不是才用 OEM code page（`errors="replace"`），安裝行為不變。
+
 ## [1.6.2] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。

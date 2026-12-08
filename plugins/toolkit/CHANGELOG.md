@@ -13,6 +13,14 @@
 - refactor：plugin.json、marketplace.json、根 README 的 description 改成派工與多 session 協作，README 只列留下的 skill、hook 與 herdr guard，並寫明沒裝 guardrails 時 user 層與專案層 guard（含 git 紅線）不會被評估。同步副本清單新增 `self-rotate.sh`、`worker_ctx.py` 與 workspace `unattended` 的兩組副本（搬動前已 cmp 相同）。
 - docs：README 的 Hooks 表補列 `tower-track.py`、`tower-landing.py`、`tower-context.py`、`send-retry-hint.py`，與 hooks.json 一致（審查指出漏列）。
 
+## [0.50.4] - 2026-12-08
+
+起因：CI run 47965535291 第一次失敗（`start` 測試的 `wait` 回 `null`），重跑通過。實測 `writeFileSync` 覆寫時，另一個程序約四分之一的讀取讀到被截斷的檔。
+- fix(agent-dispatch)：`bg.mjs` 的 `job.json`／`status.json` 改用 `route.mjs` 的 `writeState`（暫存檔＋rename）寫入；`readJson` 讀到不完整內容或檔案被占用時重試，不再當成沒有狀態讓 `wait` 提早回傳。
+
+起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。
+- fix：`scripts/ensure-deps.py` 安裝或檢查失敗的訊息在 Windows 是亂碼：子程序輸出改讀 bytes 後逐行解碼，先試 UTF-8、不是才用 OEM code page（`errors="replace"`），安裝行為不變。
+
 ## [0.50.3] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。

@@ -48,14 +48,14 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 |------|------|------|
 | [lifecycle](./plugins/lifecycle/README.md) | 4.8.0 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
 | [tickets](./plugins/tickets/README.md) | 1.7.0 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
-| [discovery](./plugins/discovery/README.md) | 1.4.2 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
+| [discovery](./plugins/discovery/README.md) | 1.4.3 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
 | [delivery](./plugins/delivery/README.md) | 1.6.5 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
 | [workspace](./plugins/workspace/README.md) | 2.7.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、context 治理、品質檢查、跨平台、無人值守 |
-| [backend](./plugins/backend/README.md) | 1.1.0 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
+| [backend](./plugins/backend/README.md) | 1.1.1 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
 | [frontend](./plugins/frontend/README.md) | 1.0.2 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
-| [database](./plugins/database/README.md) | 1.1.0 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
+| [database](./plugins/database/README.md) | 1.1.1 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
 | [ui-ux](./plugins/ui-ux/README.md) | 2.0.0 | UI/UX 畫面規範——風格與版面細節規則、互動慣例、設計新畫面、唯讀審查；受眾（如兒童）規範以附錄載入 |
-| [desktop](./plugins/desktop/README.md) | 1.1.0 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
+| [desktop](./plugins/desktop/README.md) | 1.1.1 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
 | [guardrails](./plugins/guardrails/README.md) | 0.1.0 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣 |
 | [governance](./plugins/governance/README.md) | 0.1.0 | agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.1.0 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
