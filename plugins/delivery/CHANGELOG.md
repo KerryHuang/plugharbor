@@ -7,6 +7,7 @@
 起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
 - refactor：`operation-manual` 的 S4 做法與事故敘事移到 `references/`。
 - refactor：`manual-explorer` 的唯讀與按鍵規則以 `browser-docs` 的 `safety.md` 為準，保留最小內嵌版本；瀏覽器收尾的 debug port 與 profile 名改成啟動時用的值。
+- fix：`manual-explorer` 改指 `safety.md` §5 例外 3，拿掉「兩邊不同時照本檔」。
 - refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
 
 ## [1.6.5] - 2026-12-08

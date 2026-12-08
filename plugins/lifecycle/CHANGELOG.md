@@ -10,6 +10,7 @@
 - BREAKING：`qa-verify` 只處理單張驗收；`--sweep` 批次模式獨立成 `tickets:qa-sweep`。
 - refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
 - refactor：`qa-runner-ui` 的唯讀與按鍵規則以 `browser-docs` 的 `safety.md` 為準，保留最小內嵌版本；瀏覽器收尾的 debug port 改成啟動時用的值。
+- fix：`qa-runner-ui` 改指 `safety.md` §5 例外 1、2，拿掉籠統的優先序；明寫正式站一律視同不可寫。
 
 ## [4.8.1] - 2026-12-08
 

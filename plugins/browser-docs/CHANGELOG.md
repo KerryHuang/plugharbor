@@ -8,6 +8,7 @@
 起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）
 - feat：`live-drive`／`browser-surveyor` 的可寫環境標記可由專案指定、視窗尺寸可由派工指定，預設不變。
 - refactor：`live-drive/references/safety.md` 成為唯讀與按鍵規則的單一來源，寫明引用方可有的差異。
+- fix：角色例外改成 §5 的編號條目（誰、什麼環境、可以做什麼、仍禁止什麼）；正式站與判不準的環境一律唯讀。
 
 ## [0.5.0] - 2026-12-08
 

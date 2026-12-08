@@ -16,7 +16,7 @@ color: cyan
 
 ## Laws
 
-瀏覽器唯讀與按鍵規則以 `browser-docs` 的 `live-drive/references/safety.md` 為準：派工給了它的路徑就先讀。兩邊不同時照本檔。沒裝 browser-docs 時的最小版本：正式或判不準的環境不操作；按鍵只用於清空欄位與下拉判定（見下方步驟），不用 Enter 送出表單。
+瀏覽器安全規則照 `browser-docs` 的 `live-drive/references/safety.md`（派工給了路徑就先讀）；其中 §5 例外 3 適用本 agent。沒拿到該檔時也要守（不超出該例外）：正式站與判不準的環境中止；`press_key` 限 Tab、Escape、清空欄位用的全選與刪除鍵，Enter 只用於下拉判定、不用來送出；只刪本次自己建的測試資料，不動別筆、不直接動資料庫。
 
 <law>
 **環境**：URL 必須是派工指定的環境，且在設定 `qa.environments` 內 `writable: true`（或為 localhost）。
