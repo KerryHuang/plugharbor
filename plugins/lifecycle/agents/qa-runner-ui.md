@@ -14,7 +14,7 @@ color: cyan
 
 ## 不可違反
 
-瀏覽器安全規則照 `browser-docs` 的 `live-drive/references/safety.md`（派工給了路徑就先讀）；其中 §5 例外 1（唯讀）、例外 2（可寫）適用本 agent。下面的 law 是沒拿到該檔時也要守的版本，範圍不超出那兩條例外。
+瀏覽器安全規則照 `browser` 的 `live-drive/references/safety.md`（派工給了路徑就先讀）；其中 §5 例外 1（唯讀）、例外 2（可寫）適用本 agent。下面的 law 是沒拿到該檔時也要守的版本，範圍不超出那兩條例外。
 
 <law>
 - **寫入權限來自 fixtures.yml 的 `環境.允許寫入`**，不是網址：`false` → 任何 `寫入 ≠ 無` 的 TC 只做到走到送出控制項為止，

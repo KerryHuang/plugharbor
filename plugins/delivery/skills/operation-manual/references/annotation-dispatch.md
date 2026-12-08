@@ -10,7 +10,7 @@
 ### 這一棒不做量測，也不回 live 重拍
 
 **預設在 clean PNG 上用 PIL 疊**：agent 跑 `${CLAUDE_PLUGIN_ROOT}/scripts/annotate.py <spec.json>`
-（spec 格式見 `${CLAUDE_PLUGIN_ROOT}/references/annotate-spec.md`；與 browser-docs 各放一份，內容相同）。spec 的座標欄位是 `box: [x0, y0, x1, y1]`，單位是影像 px，
+（spec 格式見 `${CLAUDE_PLUGIN_ROOT}/references/annotate-spec.md`；與 browser 各放一份，內容相同）。spec 的座標欄位是 `box: [x0, y0, x1, y1]`，單位是影像 px，
 DPR 2 的截圖要把 inventory 的 `rect`（CSS px）每個數字乘 2。座標來自 inventory 的
 `可標註元素` 或 live DOM，**不從 PNG 目測、不用等距推算**；派工時把該組要用到的
 `rect` 一併貼進去。只有兩種情況要回 live——inventory 沒記到那個元素，

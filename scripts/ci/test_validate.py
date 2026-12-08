@@ -34,7 +34,7 @@ class SharedCopyErrors(unittest.TestCase):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
 
-    def manifest(self, aliases=None, copy="browser-docs"):
+    def manifest(self, aliases=None, copy="browser"):
         return {
             "aliases": aliases or {},
             "groups": [["plugins/lifecycle/references/x.md", f"plugins/{copy}/references/x.md"]],
@@ -42,15 +42,15 @@ class SharedCopyErrors(unittest.TestCase):
 
     def test_identical_copies_pass(self):
         self.write("plugins/lifecycle/references/x.md", "a\n")
-        self.write("plugins/browser-docs/references/x.md", "a\n")
+        self.write("plugins/browser/references/x.md", "a\n")
         self.assertEqual(validate.shared_copy_errors(self.root, self.manifest()), [])
 
     def test_drift_names_both_files(self):
         self.write("plugins/lifecycle/references/x.md", "a\n")
-        self.write("plugins/browser-docs/references/x.md", "a\nb\n")
+        self.write("plugins/browser/references/x.md", "a\nb\n")
         errs = validate.shared_copy_errors(self.root, self.manifest())
         self.assertEqual(len(errs), 1)
-        self.assertIn("plugins/browser-docs/references/x.md", errs[0])
+        self.assertIn("plugins/browser/references/x.md", errs[0])
         self.assertIn("plugins/lifecycle/references/x.md", errs[0])
 
     def test_missing_copy_reported(self):

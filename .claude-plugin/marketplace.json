@@ -161,10 +161,10 @@
       }
     },
     {
-      "name": "browser-docs",
-      "source": "./plugins/browser-docs",
+      "name": "browser",
+      "source": "./plugins/browser",
       "description": "瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "author": {
         "name": "KerryHuang"
       }

@@ -1,4 +1,4 @@
-"""browser-docs 的 package.json 不放 version：版本只在 plugin.json／marketplace.json／README 三處同步。"""
+"""browser 的 package.json 不放 version：版本只在 plugin.json／marketplace.json／README 三處同步。"""
 import json
 import unittest
 from pathlib import Path

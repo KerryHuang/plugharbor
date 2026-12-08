@@ -55,7 +55,7 @@
       "plugins/lifecycle/scripts/ensure-deps.py",
       "plugins/tickets/scripts/ensure-deps.py",
       "plugins/discovery/scripts/ensure-deps.py",
-      "plugins/browser-docs/scripts/ensure-deps.py",
+      "plugins/browser/scripts/ensure-deps.py",
       "plugins/backend/scripts/ensure-deps.py",
       "plugins/database/scripts/ensure-deps.py",
       "plugins/desktop/scripts/ensure-deps.py",
@@ -70,7 +70,7 @@
       "plugins/lifecycle/scripts/deps_bootstrap.py",
       "plugins/tickets/scripts/deps_bootstrap.py",
       "plugins/discovery/scripts/deps_bootstrap.py",
-      "plugins/browser-docs/scripts/deps_bootstrap.py",
+      "plugins/browser/scripts/deps_bootstrap.py",
       "plugins/backend/scripts/deps_bootstrap.py",
       "plugins/database/scripts/deps_bootstrap.py",
       "plugins/desktop/scripts/deps_bootstrap.py",
@@ -85,7 +85,7 @@
       "plugins/lifecycle/references/deps-preflight.md",
       "plugins/tickets/references/deps-preflight.md",
       "plugins/discovery/references/deps-preflight.md",
-      "plugins/browser-docs/references/deps-preflight.md",
+      "plugins/browser/references/deps-preflight.md",
       "plugins/backend/references/deps-preflight.md",
       "plugins/database/references/deps-preflight.md",
       "plugins/desktop/references/deps-preflight.md",
@@ -134,7 +134,7 @@
     ],
     [
       "plugins/lifecycle/references/harness-terms.md",
-      "plugins/browser-docs/references/harness-terms.md",
+      "plugins/browser/references/harness-terms.md",
       "plugins/doc-convert/references/harness-terms.md",
       "plugins/tickets/references/harness-terms.md",
       "plugins/discovery/references/harness-terms.md",
@@ -144,19 +144,19 @@
     ],
     [
       "plugins/delivery/references/annotate-spec.md",
-      "plugins/browser-docs/references/annotate-spec.md"
+      "plugins/browser/references/annotate-spec.md"
     ],
     [
       "plugins/delivery/references/anonymize-before-capture.md",
-      "plugins/browser-docs/references/anonymize-before-capture.md"
+      "plugins/browser/references/anonymize-before-capture.md"
     ],
     [
       "plugins/delivery/scripts/annotate.py",
-      "plugins/browser-docs/scripts/annotate.py"
+      "plugins/browser/scripts/annotate.py"
     ],
     [
       "plugins/delivery/scripts/anonymize-page.js",
-      "plugins/browser-docs/scripts/anonymize-page.js"
+      "plugins/browser/scripts/anonymize-page.js"
     ],
     [
       "plugins/lifecycle/references/config.md",

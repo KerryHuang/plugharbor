@@ -22,7 +22,7 @@ cd <專案> && claude plugin install tickets@plugharbor --scope local
 
 ## 可選依賴
 
-`lifecycle`（triage、feedback-triage、ticket-create 建議的下一步 `spec`、`spec-check`、`implement`）、`superpowers`、`browser-docs`、`agent-ops` 都是可選（`qa-sweep` 的畫面驗收叫 `lifecycle:qa-verify`，沒裝時該類票記待人工），沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
+`lifecycle`（triage、feedback-triage、ticket-create 建議的下一步 `spec`、`spec-check`、`implement`）、`superpowers`、`browser`、`agent-ops` 都是可選（`qa-sweep` 的畫面驗收叫 `lifecycle:qa-verify`，沒裝時該類票記待人工），沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
 
 ## Skills（7）
 

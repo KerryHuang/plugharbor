@@ -13,7 +13,7 @@
 
 ## plugin 分層
 
-- **user 層**（`lib.sh` 的 `PH_USER_PLUGINS`：guardrails、agent-ops、session-style、governance、transcribe、research、graphify、browser-docs、doc-convert、workspace）：install.sh 裝進四個 CLI。`PLUGHARBOR_PLUGINS` 可覆寫要裝哪些。從只裝 agent-ops 的舊機器升級，guardrails 等新增項目一律隨 `PH_USER_PLUGINS` 補裝。
+- **user 層**（`lib.sh` 的 `PH_USER_PLUGINS`：guardrails、agent-ops、session-style、governance、transcribe、research、graphify、browser、doc-convert、workspace）：install.sh 裝進四個 CLI。`PLUGHARBOR_PLUGINS` 可覆寫要裝哪些。從只裝 agent-ops 的舊機器升級，guardrails 等新增項目一律隨 `PH_USER_PLUGINS` 補裝。
 - **專案層**（其餘的 plugin）：install.sh 發現它們裝在 user 層會自動移除（`PLUGHARBOR_PLUGINS` 明確指定的除外；`--check` 只報 `STALE:`），改用：
 
   ```bash
@@ -45,7 +45,7 @@
   舊版曾在 `<專案>/.claude/settings.local.json` 寫入 `superpowers@…: false` 的專案，重跑不會自動改回；要恢復就手動刪掉那幾個鍵。
 - 專案層移除：在專案根 `claude plugin uninstall <p>@plugharbor --scope local`（或 `project`），pi 從 `.pi/settings.json` 刪掉對應項，Codex／agy 刪掉 `.agents/skills/` 下對應的 link 與 `.agents/plugharbor/<p>`。
 - **改名對照**：plugin 改名時在 `lib.sh` 的 `PH_RENAMES_DEFAULT` 加 `舊名:新名`（空白分隔）。目前開放：`backend-dotnet→backend`、`frontend-vue→frontend`、`database-sqlserver→database`、`desktop-avalonia→desktop`、`kid-ui→ui-ux`、
-  `sa-flow→lifecycle`、`delivery-flow→lifecycle`、`dev-flow→workspace`、`toolkit→agent-ops`。
+  `sa-flow→lifecycle`、`delivery-flow→lifecycle`、`dev-flow→workspace`、`toolkit→agent-ops`、`browser-docs→browser`。
   install.sh 把 user 層的舊名從四個 CLI 卸掉、新名照常安裝（已是最新就不重裝）；install-project.sh 對本專案裝著的舊名先卸再裝新名，命令列給舊名會自動換新名。
   多個舊名對同一新名時各卸一次、新名只裝一次（例如專案同時裝著 sa-flow 與 delivery-flow，只裝一次 lifecycle）。
   dev-flow 原本在 user 層，通用部分已併進 user 層的 workspace，由 install.sh 處理；sa-flow、delivery-flow 是專案層，要在各專案跑 install-project.sh。
@@ -53,16 +53,16 @@
 
 ## 從舊名升級（邊界重整階段三）
 
-`toolkit` 改名 `agent-ops`。pull 後跑一次 `setup/install.sh`：四個 CLI 卸掉舊名、裝上新名（`--check` 先看 `RENAME:` 清單）。
+`toolkit` 改名 `agent-ops`、`browser-docs` 改名 `browser`。pull 後跑一次 `setup/install.sh`：四個 CLI 卸掉舊名、裝上新名（`--check` 先看 `RENAME:` 清單）。
 marketplace 開著 autoUpdate、或 pi 直接讀 clone 的機器，pull 後馬上跑，中間別開新 session。
 
 install.sh 不替你搬 plugin 名寫在設定檔鍵裡的偏好，自己加過的要手動改：
 
 | 設定 | 位置 | 怎麼改 |
 |---|---|---|
-| `skillOverrides` | `~/.claude/settings.json`、各專案 `.claude/settings*.json` | `toolkit:<skill>` 改成 `agent-ops:<skill>`，舊鍵可刪。範本只會補上 `agent-ops:handoff: off`；原本把 `toolkit:handoff` 開著的，要把新鍵改回 `on` |
-| `enabledPlugins` | 同上 | `toolkit@plugharbor` 改成 `agent-ops@plugharbor`。原本停用（`false`）的要在新鍵再寫一次，否則新名是啟用的 |
-| 權限規則、自己的 hook 或腳本 | 提到 `toolkit:` 或 `plugins/toolkit/` 的地方 | 換成新名 |
+| `skillOverrides` | `~/.claude/settings.json`、各專案 `.claude/settings*.json` | 鍵裡冒號前的 plugin 名換成新名（skill 名不變），舊鍵可刪。範本只會補上 `agent-ops:handoff: off`；原本把舊名的 handoff 開著的，要把新鍵改回 `on` |
+| `enabledPlugins` | 同上 | `toolkit@plugharbor` 改成 `agent-ops@plugharbor`、`browser-docs@plugharbor` 改成 `browser@plugharbor`。原本停用（`false`）的要在新鍵再寫一次，否則新名是啟用的 |
+| 權限規則、自己的 hook 或腳本 | 提到舊 plugin 名的地方（skill／agent 全名、MCP 工具白名單、`plugins/<舊名>/` 路徑） | 換成新名 |
 
 另外：Codex 要重新跑 `/hooks` 信任；開著的舊 session 要 `/reload-plugins`（pi 用 `/reload`）或重開。
 專案的 `.plugharbor/toolkit.yml`（governance 的 retrospective 設定）檔名不變，不用改。
@@ -75,7 +75,7 @@ install.sh 不替你搬 plugin 名寫在設定檔鍵裡的偏好，自己加過�
 - workspace：commit、worktree、品質檢查等工作流
 - governance：設定健檢、context 瘦身、記憶整理、回饋佇列
 - transcribe：本機錄音與語音轉逐字稿
-- browser-docs：瀏覽器實機操作與截圖標註
+- browser：瀏覽器實機操作與截圖標註
 - doc-convert：PDF 轉 Word／Excel
 - graphify：資料夾轉知識圖譜（上游授權已確認為 Apache-2.0，需保留 NOTICE）
 

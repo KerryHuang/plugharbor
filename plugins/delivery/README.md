@@ -25,8 +25,8 @@ Chrome、node、pandoc、ffmpeg、uv 等系統工具問過才裝。demo-video �
 
 ## 可選依賴
 
-`browser-docs`（實機操作與截圖標註）、`agent-ops`、`superpowers`、`lifecycle`、`tickets` 都是可選，沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
-截圖標註與換假資料工具（`annotate.py`、`anonymize-page.js` 等）本 plugin 為 canonical，browser-docs 帶副本（validate 的共用副本檢查驗內容相同）。
+`browser`（實機操作與截圖標註）、`agent-ops`、`superpowers`、`lifecycle`、`tickets` 都是可選，沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
+截圖標註與換假資料工具（`annotate.py`、`anonymize-page.js` 等）本 plugin 為 canonical，browser 帶副本（validate 的共用副本檢查驗內容相同）。
 
 ## Skills（2）
 

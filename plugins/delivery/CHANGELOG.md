@@ -6,6 +6,7 @@
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
 - refactor：`toolkit` 改名 `agent-ops`，本 plugin 的引用一起改（行為不變）。
+- refactor：`browser-docs` 改名 `browser`，本 plugin 的引用一起改（行為不變）。
 
 ## [1.8.0] - 2026-12-09
 

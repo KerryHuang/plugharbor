@@ -1,4 +1,4 @@
-# browser-docs
+# browser
 
 瀏覽器實機操作。提供 Chrome 實機驅動、畫面勘察與截圖標註。
 
@@ -6,7 +6,7 @@
 
 ```bash
 claude plugin marketplace add https://github.com/KerryHuang/plugharbor.git
-claude plugin install browser-docs@plugharbor
+claude plugin install browser@plugharbor
 ```
 
 ## 環境需求

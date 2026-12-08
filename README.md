@@ -3,7 +3,7 @@
 公開的 Claude Code plugin marketplace，也是 Claude Code、Codex、pi、agy 共用的 AI 工作模式唯一來源：plugin 加上 user 層設定（`setup/`）。
 只要 Claude Code 的 plugin 就走 marketplace；要 user 層設定或用其他 CLI，跑 `setup/install.sh`（各 CLI 差異見 [docs/agent-parity.md](./docs/agent-parity.md)）。
 
-plugin 依安裝範圍分兩層：user 層（guardrails、agent-ops、session-style、governance、transcribe、research、graphify、browser-docs、doc-convert、workspace）每個專案都有；其餘是專案層，用 `setup/install-project.sh` 依專案安裝。另依「公司要不要裝」分通用層與個人層（見 [setup/README.md](./setup/README.md)「公司只裝通用層」），與安裝範圍是兩件事。
+plugin 依安裝範圍分兩層：user 層（guardrails、agent-ops、session-style、governance、transcribe、research、graphify、browser、doc-convert、workspace）每個專案都有；其餘是專案層，用 `setup/install-project.sh` 依專案安裝。另依「公司要不要裝」分通用層與個人層（見 [setup/README.md](./setup/README.md)「公司只裝通用層」），與安裝範圍是兩件事。
 
 ## 安裝
 
@@ -63,7 +63,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [transcribe](./plugins/transcribe/README.md) | 0.3.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
 | [research](./plugins/research/README.md) | 0.8.0 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.2 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
-| [browser-docs](./plugins/browser-docs/README.md) | 0.7.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
+| [browser](./plugins/browser/README.md) | 0.8.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
 | [doc-convert](./plugins/doc-convert/README.md) | 0.3.0 | PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查 |
 | [graphify](./plugins/graphify/README.md) | 0.3.0 | 把任何資料夾建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0） |
 
@@ -88,7 +88,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | transcribe | `transcribe` | — |
 | research | `ai-radar` `plugin-harvest` | — |
 | blog | `blog-capture` `publish-check` `write-post` | — |
-| browser-docs | `annotate-screenshot` `live-drive` | `browser-surveyor` |
+| browser | `annotate-screenshot` `live-drive` | `browser-surveyor` |
 | doc-convert | `pdf-converter` | `doc-fidelity-reviewer` |
 | graphify | `graphify` | — |
 

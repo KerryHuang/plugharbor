@@ -116,7 +116,7 @@ S2a 收件跑 `check-inventory-rects.py` 機械驗收。
 ### 跨平台
 
 腳本寫死單一平台的路徑（字型、Chrome 位置）換平台直接失效，第一次在新平台跑要預留時間。
-MCP 註冊若是附掛模式，要先有 Chrome 在監聽該 port（`--isolated` 標準見 `browser-docs` 的 browser-setup.md）。
+MCP 註冊若是附掛模式，要先有 Chrome 在監聽該 port（`--isolated` 標準見 `browser` 的 browser-setup.md）。
 
 ### 工具缺陷（已修，留作檢查點）
 

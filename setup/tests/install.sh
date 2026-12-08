@@ -174,7 +174,7 @@ mv "$TMP/herdr.off" "$STUB/herdr"
 H="$TMP/h4"; mkdir -p "$H"; : > "$STUB_LOG"
 PLUGINS="" run "$H" >/dev/null || fail "預設 plugin 清單 install exit 非 0"
 [ "$(grep -c '^claude plugin install ' "$STUB_LOG")" = 10 ] || fail "預設應只裝 user 層 10 個：$(grep '^claude plugin install ' "$STUB_LOG")"
-for p in guardrails agent-ops session-style governance transcribe research graphify browser-docs doc-convert workspace; do
+for p in guardrails agent-ops session-style governance transcribe research graphify browser doc-convert workspace; do
   grep -qx "claude plugin install $p@plugharbor --scope user" "$STUB_LOG" || fail "預設應裝 user 層 $p"
 done
 if grep -q '^claude plugin install lifecycle' "$STUB_LOG"; then fail "專案層 lifecycle 不該裝到 user 層"; fi
@@ -501,7 +501,7 @@ echo "$OUT" | grep -q '^NOTE: ~/.claude/CLAUDE.md 與 setup/home 一致' || fail
 bash "$REPO_DIR/setup/tests/lib/stub-cli.sh" "$STUB" "$TOOLS" pi
 export STUB_STATE="$TMP/state-b3"; mkdir -p "$STUB_STATE"
 echo '[{"name": "plugharbor", "source": "git"}]' > "$STUB_STATE/claude-mkt"
-B3_PAIRS="toolkit:agent-ops"
+B3_PAIRS="toolkit:agent-ops browser-docs:browser"
 H="$TMP/h28"; mkdir -p "$H/.pi/agent" "$H/.claude"
 printf '{"enabledPlugins":{"toolkit@plugharbor":true},"skillOverrides":{"toolkit:handoff":"off"}}\n' > "$H/.claude/settings.json"
 { printf '['; sep=""; for pair in $B3_PAIRS; do printf '%s{"id": "%s@plugharbor", "version": "0.1.0", "scope": "user"}' "$sep" "${pair%%:*}"; sep=","; done; printf ']\n'; } > "$STUB_STATE/claude-list"

@@ -36,7 +36,7 @@ $ARGUMENTS → <mode> [目標/URL]
 3. 若 TodoWrite 可用,建任務清單:1. 安全判定 2. 派工 3. 判讀與交棒。
 
 > **主 session 不載入瀏覽器工具、不開瀏覽器。** 連線、登入、操作、截圖全部由
-> `browser-docs:browser-surveyor` 執行——畫面快照與 network 封包對「判讀與交棒」毫無用處,
+> `browser:browser-surveyor` 執行——畫面快照與 network 封包對「判讀與交棒」毫無用處,
 > 卻會把主 context 擠爆,那正是這支 agent 存在的理由。
 
 ## 流程
@@ -73,7 +73,7 @@ $ARGUMENTS → <mode> [目標/URL]
 | `explore` | `survey` | 給要探的流程;要求記邊界、隱含規則、非預期行為 |
 
 ```
-subagent_type: "browser-docs:browser-surveyor"
+subagent_type: "browser:browser-surveyor"
 prompt: |
   mode: {對照上表}
   url: {目標 URL}

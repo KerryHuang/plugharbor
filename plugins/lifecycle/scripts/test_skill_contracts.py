@@ -71,7 +71,7 @@ class SkillContracts(unittest.TestCase):
     def test_pointer_survives_symlink_and_copy_install(self):
         # .agents/skills/<skill> 是 symlink 或複製：../../ 要從實體路徑算，否則解到 .agents/references（試用 pi 實測 ENOENT）
         files = []
-        for plugin in ["lifecycle", "browser-docs", "tickets", "discovery", "delivery"]:
+        for plugin in ["lifecycle", "browser", "tickets", "discovery", "delivery"]:
             self.assertTrue((ROOT.parent / plugin / "skills").is_dir(), plugin)
             files += (ROOT.parent / plugin / "skills").glob("*/SKILL.md")
         for f in sorted(files):

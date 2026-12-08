@@ -3,6 +3,11 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.8.0] - 2026-12-09
+
+起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- **BREAKING**：plugin `browser-docs` 改名 `browser`，skill／agent 叫用前綴 `browser-docs:` 改為 `browser:`。升級要跑一次 `setup/install.sh`（卸舊裝新）；`skillOverrides`、`enabledPlugins` 的舊鍵要自己改，見 `setup/README.md`「從舊名升級」。本檔以下的舊版條目是改名前的紀錄。
+
 ## [0.7.0] - 2026-12-09
 
 起因：skill 相依檢查第 4 批（spec 2026-12-04-skill-deps-preflight-design）
