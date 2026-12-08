@@ -413,6 +413,9 @@ function shimDir() {
     writeShim(f, `
 const mode = process.env['SHIM_${name.toUpperCase()}']
 if (mode === 'quota') { console.log('Error: usage limit reached, try again in 2 hours'); process.exit(1) }
+const asked = process.argv[process.argv.indexOf('-m') + 1]
+if (mode === 'nomodel' && process.argv.includes('-m') || mode === 'nomodel-always') { console.log("ERROR: The '" + asked + "' model is not supported when using Codex with a ChatGPT account."); process.exit(1) }
+if (mode === 'nomodel-quoted' && process.argv.includes('-m')) { console.log("ERROR: The 'other' model is not supported when using Codex with a ChatGPT account.\\nstream disconnected"); process.exit(1) }
 if (mode === 'badlaunch') { console.log('error: invalid model selection (--model "m" --effort "low"): --effort is not supported for model "m"'); process.exit(1) }
 if (mode === 'stall') { console.log('plan: reading files'); setTimeout(() => {}, 30000); return }
 if (mode === 'chatty') { let n = 0; const t = setInterval(() => { console.log('tick ' + (++n)); if (n === 5) { clearInterval(t) } }, 300); return }
@@ -599,6 +602,7 @@ if (process.env.SHIM_RESULT === 'env') {
   fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, JSON.stringify(Object.fromEntries(keys.map(k => [k, process.env[k] ?? null]))))
   process.exit(0)
 }
+if (process.env.SHIM_RESULT === 'no-model' && process.argv.includes('-m')) { console.log("ERROR: The '" + process.argv[process.argv.indexOf('-m') + 1] + "' model is not supported when using Codex with a ChatGPT account."); process.exit(1) }
 if (process.env.SHIM_RESULT === 'late-launch-text') { console.log('x'.repeat(3000) + '\\nerror: invalid model selection (quoted from the task)'); process.exit(1) }
 if (process.env.SHIM_RESULT === '0') { console.log('crashed before writing result'); process.exit(1) }
 if (process.env.SHIM_RESULT === 'quota') { console.log('Error: usage limit reached'); process.exit(1) }
@@ -623,7 +627,7 @@ function noAgyMesh() {
   return f
 }
 
-async function runJob(env, { state, setup, cli = 'claude', type, mesh, agent, withAgy } = {}) {
+async function runJob(env, { state, setup, cli = 'claude', type, mesh, agent, model, withAgy } = {}) {
   const repo = tmpRepo()
   setup?.(repo)
   const root = mkdtempSync(join(tmpdir(), 'ad ws '))
@@ -632,7 +636,7 @@ async function runJob(env, { state, setup, cli = 'claude', type, mesh, agent, wi
   // shim 放最前面：蓋過真的 claude，git 仍找得到
   Object.assign(process.env, { PATH: driverShim(withAgy) + delimiter + process.env.PATH, AGENT_DISPATCH_NO_NOTIFY: '1', ...env })
   try {
-    const job = prepare({ repo, name: 't1', cli: type ? undefined : cli, type, agent, mesh: mesh ?? join(root, 'no-mesh.json'), promptFile: prompt, ws: join(root, 't1'), state: state ?? join(root, 'state.json') })
+    const job = prepare({ repo, name: 't1', cli: type ? undefined : cli, type, agent, model, mesh: mesh ?? join(root, 'no-mesh.json'), promptFile: prompt, ws: join(root, 't1'), state: state ?? join(root, 'state.json') })
     await supervise(job.ws)
     return { repo, root, job, status: JSON.parse(readFileSync(job.statusFile, 'utf8')) }
   } finally {
@@ -1321,4 +1325,51 @@ test('背景 worker --agent：claude 找不到該 Agent 定義 → 同一家去�
   const [first, second] = readArgs(f)
   assert.ok(first.includes('--agent') && !second.includes('--agent'))
   assert.match(second[1], /Agent 定義是 x:y/)
+})
+
+test('ask：帳號不支援指定模型 → 拿掉 -m 用預設模型重試一次並說明，不封鎖', () => {
+  const r = ask(['--to', 'codex', '--model', 'gpt-x', '--effort', 'high'], { SHIM_CODEX: 'nomodel' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /codex 不支援模型 gpt-x.*改用預設模型重試/)
+  assert.match(r.stdout, /\[ask\] 交給 codex（預設模型／high）/)
+  assert.match(r.stdout, /answer from codex .*model_reasoning_effort=high/)
+  assert.ok(!r.stdout.includes('gpt-x'))
+  assert.equal(r.state.blocks.codex, undefined)
+})
+
+test('ask：預設模型也不支援 → 只重試一次，回非零', () => {
+  const r = ask(['--to', 'codex', '--model', 'gpt-x'], { SHIM_CODEX: 'nomodel-always' })
+  assert.equal(r.status, 1)
+  assert.equal(r.stderr.match(/改用預設模型重試/g)?.length, 1)
+  assert.match(r.stdout, /model is not supported/)
+})
+
+test('bg：帳號不支援指定模型 → 同一家改用預設模型重跑，status 記 modelNote', async () => {
+  const { status, job } = await runJob({ SHIM_RESULT: 'no-model' }, { cli: 'codex', model: 'gpt-x' })
+  assert.equal(status.state, 'done', JSON.stringify(status))
+  assert.equal(status.model, undefined)
+  assert.match(status.modelNote, /不支援模型 gpt-x/)
+  assert.match(status.line, /預設模型.*不支援模型 gpt-x/)
+  assert.match(readFileSync(join(job.ws, 'log.txt'), 'utf8'), /model is not supported/)
+  assert.deepEqual(status.attempts, [])
+  assert.equal(readState(job.stateFile).blocks.codex, undefined)
+})
+
+test('ask：輸出裡引用到別的模型的同款錯誤 → 不降級', () => {
+  const r = ask(['--to', 'codex', '--model', 'gpt-x'], { SHIM_CODEX: 'nomodel-quoted' })
+  assert.equal(r.status, 1)
+  assert.ok(!r.stderr.includes('改用預設模型'))
+})
+
+test('bg：--continue 接在降級之後 → 直接用預設模型、保留 modelNote，不再先被拒一次', async t => {
+  const first = await runJob({ SHIM_RESULT: 'no-model' }, { cli: 'codex', model: 'gpt-x' })
+  const prompt = join(first.root, 'p2.md'); writeFileSync(prompt, 'fix')
+  const oldPath = process.env.PATH
+  process.env.PATH = driverShim() + delimiter + oldPath
+  t.after(() => { process.env.PATH = oldPath })
+  const next = prepare({ continueFrom: first.job.ws, name: 't2', promptFile: prompt, ws: join(first.root, 't2'),
+    state: join(first.root, 'state.json'), mesh: join(first.root, 'no-mesh.json') })
+  const saved = JSON.parse(readFileSync(join(next.ws, 'job.json'), 'utf8')).candidates[0]
+  assert.equal(saved.model, undefined)
+  assert.match(saved.modelNote, /不支援模型 gpt-x/)
 })

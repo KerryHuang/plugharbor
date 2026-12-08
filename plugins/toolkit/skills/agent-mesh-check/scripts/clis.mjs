@@ -114,6 +114,11 @@ export function blockInfo(cli, out, now = Date.now()) {
 const LAUNCH_ERR = /^\s*(error:\s*)?(invalid model selection|flags? provided but not defined|unknown (option|flag)|unrecognized (option|arguments?)|model \S+ is not recognized as a known model)/im
 export const launchError = out => out.length < 2000 && LAUNCH_ERR.test(out)
 
+// codex 的模型清單依登入帳號的方案而定（如 ChatGPT free 帳號沒有路由表指定的模型）：伺服器拒收時呼叫端拿掉 -m、用 codex 預設模型重試一次。
+// 只看尾段、只認行首、引號內要是這次帶的模型：回顯的 prompt 可能引用同款錯誤。呼叫端只在非零 exit、非逾時、沒有結果時呼叫。
+export const modelUnsupported = (cli, out, model) => cli === 'codex' && out.slice(-2000).split('\n')
+  .some(l => l.startsWith(`ERROR: The '${model}' model is not supported when using Codex`))
+
 // 從某個 CLI 裡再叫 CLI 時，留著外層的標記會被當成巢狀 session 擋下或誤判。
 // 推送用 token 一律不傳（被派的 CLI 不該 push）；真的要傳就列在 AGENT_DISPATCH_KEEP_ENV（逗號分隔）。
 const PUSH_TOKENS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GITLAB_TOKEN', 'GLAB_TOKEN']

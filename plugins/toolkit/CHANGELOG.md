@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.50.5] - 2026-12-08
+
+起因：formwright 自動駕駛的跨家族審查依路由表派 `--to codex --model gpt-6.1-sol`，Windows（codex 0.172.0、ChatGPT free 帳號）一律 exit 1：`model is not supported when using Codex with a ChatGPT account`。實測原因是模型清單依帳號方案而定（free 帳號只有 luna／terra 系），不是名稱打錯；macOS 曾以同名實測可用，所以路由表不改。
+- fix(agent-dispatch)：`ask.mjs`、`bg.mjs` 遇到這個錯誤時拿掉 `-m`、用 codex 預設模型重試一次，不封鎖；`ask.mjs` 印在 stderr，`bg.mjs` 記在 `status.json` 的 `modelNote` 與 `line`。`--continue` 沿用降級後的預設模型與註記。預設模型的能力可能低於路由表指定的。開 pane 的長任務不在此列，`cli-notes.md` 寫明要自己拿掉 `-m`。
+
 ## [0.50.4] - 2026-12-08
 
 起因：CI run 47965535291 第一次失敗（`start` 測試的 `wait` 回 `null`），重跑通過。實測 `writeFileSync` 覆寫時，另一個程序約四分之一的讀取讀到被截斷的檔。
