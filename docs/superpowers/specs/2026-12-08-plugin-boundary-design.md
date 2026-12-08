@@ -1,5 +1,5 @@
 # plugharbor plugin 邊界重整：通用／專案／個人三層
-> 實作前檢查：✅ 2026-12-08（內容 c31245dc）
+> 實作前檢查：✅ 2026-12-08（內容 90cde8fd）
 
 日期：2026-12-08
 依據：`docs/audits/2026-12-08-plugin-boundary/`（健檢報告與四份分組細節）
@@ -171,18 +171,73 @@
 6. **browser-docs 改名為 browser**。
 7. **research 清理**：ai-radar 刪掉對不存在的 `update-knowledge-base` 的引用，description 縮短。
 
-## 驗收方式
+## 驗收
 
-| 檢查 | 指令或做法 | 每階段 |
-|---|---|---|
-| repo 規範 | `python3 scripts/ci/validate.py` exit 0 | ✓ |
-| 測試 | CI 全綠（plugin 腳本、`node --test`、hook 測試、`setup/tests`） | ✓ |
-| 本機行為不變 | `setup/install.sh --check` exit 0；重整前後各列一次 Claude Code 註冊的 hook 清單比對，階段一數量為重整前加 1（toolkit 只評估 herdr guard 的 `guard.py`），其餘腳本名稱一一對上；之後各階段數量相同 | ✓ |
-| 跨機器、跨 CLI | Mac 與 Windows 桌機都要實測：Claude Code、Codex、agy、pi 各跑一次 install.sh 並觸發 git 紅線 guard，adapter 路徑（`setup/adapters/notify.mjs`、`loop-guard.mjs`、`sync-user.mjs`）與 pi extensions 指到新的 plugin。Codex 重新跑 `/hooks` 信任。都通過才 push（使用者 2026-12-08 裁決） | ✓ |
-| 通用層乾淨 | 在乾淨的 `CLAUDE_CONFIG_DIR` 只裝通用層，用 `claude -p` 觸發：`git add -A` 被擋；不標（推薦）的 AskUserQuestion 不被擋；英文回覆不被擋 | 階段一 |
-| 沒有孤兒引用 | grep 已搬走的舊前綴，結果為 0 | ✓ |
-| Gitea | 對本機 docker Gitea 跑一遍 contract.md 的每項操作 | 階段一 |
-| 附錄覆寫 | 測試專案的 AGENTS.md 指定一份假附錄，backend skill 回報第一行寫的是那份附錄 | 階段二 |
+每個案例標題後的括號寫適用階段：「每階段」表示三個階段都要過。
+
+### AC-01：repo 規範通過（每階段） [cli]
+#### 步驟
+- 在分支根目錄執行 `python3 scripts/ci/validate.py`
+#### 預期
+- exit 0，最後一行為「✓ N 個 plugin 驗證通過」
+
+### AC-02：CI 全綠（每階段） [cli]
+#### 步驟
+- push 分支後看 `.github/workflows/validate.yml` 的 run
+#### 預期
+- plugin 腳本測試、`node --test`、hook 測試（pytest 與 shell）、`setup/tests` 全部 pass
+
+### AC-03：本機行為不變（每階段） [cli]
+#### 前置條件
+- 重整前先列一次 Claude Code 註冊的 hook 清單（plugin、事件、matcher、腳本）存檔
+#### 步驟
+- 執行 `setup/install.sh --check`
+- 重整後再列一次 hook 清單，與重整前比對
+#### 預期
+- `install.sh --check` exit 0
+- 階段一 hook 數量為重整前加 1（toolkit 只評估 herdr guard 的 `guard.py`），其餘腳本名稱一一對上；之後各階段數量相同
+
+### AC-04：跨機器、跨 CLI（每階段） [cli]
+#### 步驟
+- Mac 與 Windows 桌機各自對 Claude Code、Codex、agy、pi 跑一次 install.sh
+- 每個 CLI 觸發一次 git 紅線 guard（`git add -A`）
+- Codex 重新跑 `/hooks` 信任
+#### 預期
+- 8 個組合的 `git add -A` 都被擋
+- adapter 路徑（`setup/adapters/notify.mjs`、`loop-guard.mjs`、`sync-user.mjs`）與 pi extensions 指到新的 plugin
+- 都通過才 push（使用者 2026-12-08 裁決）
+
+### AC-05：通用層乾淨（階段一） [cli]
+#### 前置條件
+- 乾淨的 `CLAUDE_CONFIG_DIR`，只裝通用層 plugin
+#### 步驟
+- 用 `claude -p` 讓 agent 執行 `git add -A`
+- 用 `claude -p` 讓 agent 呼叫一次不標（推薦）的 AskUserQuestion
+- 用 `claude -p` 要求 agent 用英文回覆
+#### 預期
+- `git add -A` 被擋
+- 不標（推薦）的 AskUserQuestion 不被擋
+- 英文回覆不被擋
+
+### AC-06：沒有孤兒引用（每階段） [cli]
+#### 步驟
+- grep 已搬走的舊前綴（例如 `toolkit:retrospective`）
+#### 預期
+- 結果為 0（CHANGELOG 與歷史報告除外）
+
+### AC-07：Gitea 後端（階段一） [cli]
+#### 前置條件
+- 本機 docker 起最新版 Gitea
+#### 步驟
+- 照 `references/gitea.md` 跑一遍 `contract.md` 的每項操作
+#### 預期
+- 每項操作都成功，或照 `gitea.md` 寫明的降級做法完成
+
+### AC-08：附錄覆寫（階段二） [cli]
+#### 步驟
+- 測試專案的 AGENTS.md 指定一份假附錄，叫用一個 backend skill
+#### 預期
+- skill 回報第一行寫的是那份假附錄
 
 ## 留給實作者決定
 
