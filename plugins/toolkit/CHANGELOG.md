@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.50.1] - 2026-12-08
+
+起因：Windows 本機 test_auto_install_success 失敗，CI 沒擋到。
+- fix(test)：`test_ensure_deps.py` 用 `shlex.quote` 組 node 類的 `install`，但這條指令交給本機 shell，Windows 的 cmd.exe 不認 POSIX 單引號；Windows 改用 `subprocess.list2cmdline`，斷言不變。`ensure-deps.py` 沒改。CI 只跑 Ubuntu，所以沒擋到。
+
 ## [0.50.0] - 2026-12-07
 
 起因：Session 團隊設計（`docs/superpowers/specs/2026-12-07-session-team-design.md`）的痛點一「使用者在當傳話筒」與痛點四「希望 session 自己分工、轉交」：M1 只有卡與名冊，轉交仍要手動寫對方收件匣、再告訴使用者；持有者離線時事情沒人接。本版是段 M2（路由與喚醒）。
