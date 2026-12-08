@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.2.0] - 2026-12-08
+
+起因：skill 相依檢查第 3 批（spec 2026-12-04-skill-deps-preflight-design）
+- feat：接上相依檢查（`deps.json`、`scripts/ensure-deps.py`）。缺 `graphifyy` 時自動裝進 plugin venv，不再用 `pip install` 裝進使用者的直譯器；`GRAPHIFY_PYTHON` 或 `uv tool` 已裝好的照樣沿用。
+- feat：直譯器改在 skill 第一步挑定（`GRAPHIFY_PYTHON` → plugin venv → `python3` → `uv tool` 環境），不再退回裸 `python`。
+
 ## [0.1.0] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

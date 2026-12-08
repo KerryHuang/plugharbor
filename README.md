@@ -34,7 +34,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
    **專案層**：在常用專案各跑一次 `bash ~/plugharbor/setup/install-project.sh <專案根> lifecycle backend …`（預設只自己用，`--shared` 寫進專案設定與團隊共用）。
 3. **其他 marketplace**（Claude Code 登入後）：`claude plugin install superpowers@claude-plugins-official`；其餘依需要。
 4. **通用 MCP**（金鑰與登入各自處理，不入版控）：例如 `claude mcp add --scope user chrome-devtools -- npx -y chrome-devtools-mcp@latest`。
-5. **終端工具**（macOS，選用）：`brew install herdr`（有裝 herdr，install.sh 會連結側欄 plugin）；用 graphify skill 才需要 `uv tool install graphifyy`。
+5. **終端工具**（macOS，選用）：`brew install herdr`（有裝 herdr，install.sh 會連結側欄 plugin）。
 6. **herdr 設定**：`setup/herdr/config.toml` 不會自動覆蓋，對照後手動改 `~/.config/herdr/config.toml`（`new_cwd` 等各機器不同）。有用 pi 的話，把 `setup/herdr/pi/herdr-tree.ts` 加進 `~/.pi/agent/settings.json` 的 `extensions`。
 7. **pi 的 user 層規則**（有用 pi 才需要）：adapter 只產生 `APPEND_SYSTEM.md`，`~/.claude/rules` 要靠外部的 pi-code 套件（其 `claude-rules.ts`）載入。依該套件文件，把 pi-code 加進 `~/.pi/agent/settings.json` 的 `packages`，否則 pi 讀不到 rules。
 8. **Codex**：第一次跑完 install 後，在 Codex 執行 `/hooks` 信任新註冊的 hook，否則不會執行。
@@ -65,7 +65,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [blog](./plugins/blog/README.md) | 0.2.1 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
 | [browser-docs](./plugins/browser-docs/README.md) | 0.6.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
 | [doc-convert](./plugins/doc-convert/README.md) | 0.2.0 | PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查 |
-| [graphify](./plugins/graphify/README.md) | 0.1.0 | 把任何資料夾建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0） |
+| [graphify](./plugins/graphify/README.md) | 0.2.0 | 把任何資料夾建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0） |
 
 ### skills 與 agents
 

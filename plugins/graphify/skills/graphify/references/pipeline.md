@@ -10,14 +10,7 @@ Follow these steps in order. Do not skip steps.
 
 ### Step 1 - Ensure graphify is installed
 
-```bash
-# 直譯器一律用 ${GRAPHIFY_PYTHON:-python}：想指定特定直譯器就設這個環境變數，
-# 未設時退回 python。缺套件就裝進同一顆直譯器，不要用裸 pip。
-${GRAPHIFY_PYTHON:-python} -c "import graphify" 2>/dev/null \
-  || ${GRAPHIFY_PYTHON:-python} -m pip install graphifyy -q 2>&1 | tail -3
-```
-
-If the import succeeds, print nothing and move straight to Step 2.
+照 SKILL.md「第一步：相依檢查與選直譯器」做完（已做過就直接往下）。下面指令的 `${GRAPHIFY_PYTHON:-python}` 換成選定的路徑。
 
 ### Step 2 - Detect files
 
@@ -574,7 +567,7 @@ To configure in Claude Desktop, add to `claude_desktop_config.json`:
 {
   "mcpServers": {
     "graphify": {
-      "command": "python",
+      "command": "/absolute/path/to/selected/python",
       "args": ["-m", "graphify.serve", "/absolute/path/to/graphify-out/graph.json"]
     }
   }
