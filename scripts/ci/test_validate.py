@@ -187,6 +187,25 @@ class DepsGuard(unittest.TestCase):
         self.decl()
         self.assertEqual(self.errs(), [])
 
+    def test_cli_alias_covered_by_declared_name(self):
+        self.write(f"{self.SKILL}/scripts/x.sh", "command -v google-chrome\ncommand -v chromium\n")
+        self.decl()
+        self.assertEqual(len(self.errs()), 2)
+        self.decl(self.item("chrome", "cli"))
+        self.assertEqual(self.errs(), [])
+
+    def test_os_builtin_cli_not_flagged(self):
+        self.write(f"{self.SKILL}/scripts/x.py", 'import subprocess\nsubprocess.run(["taskkill"])\nsubprocess.run(["ps"])\n')
+        self.decl()
+        self.assertEqual(self.errs(), [])
+
+    def test_undeclared_ok_is_per_file(self):
+        self.write(f"{self.SKILL}/scripts/x.py", "import soundcard\n")
+        self.decl()
+        self.assertEqual(len(self.errs()), 1)  # 例外只對列名的那個檔
+        with mock.patch.object(validate, "UNDECLARED_OK", {(f"{self.SKILL}/scripts/x.py", "soundcard")}):
+            self.assertEqual(self.errs(), [])
+
     def test_node_imports(self):
         self.write(f"{self.SKILL}/scripts/x.mjs",
                    'import "side-pkg";\nimport y from "@s/pkg/sub";\nimport fs from "node:fs";\nimport z from "./z.mjs";\n')
@@ -276,7 +295,7 @@ class DepsGuard(unittest.TestCase):
 
     def test_stdlib_fallback(self):
         names = validate._stdlib_fallback()
-        for name in ("json", "math", "os"):
+        for name in ("json", "math", "os", "msvcrt", "winreg"):
             self.assertIn(name, names)
         self.assertNotIn("yaml", names)
 

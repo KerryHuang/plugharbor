@@ -397,7 +397,12 @@ def config_key_errors(root: Path) -> list[str]:
 PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，"
              "單獨一次呼叫：不串接其他指令、不與其他工具並行，"
              "看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。")
-CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl"}
+CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl",
+                 "ps", "tasklist", "taskkill", "say", "system_profiler"}  # 後五個是作業系統內建，裝不了也不必裝
+# 同一個工具的其他執行檔名：宣告右邊那個就涵蓋左邊
+CLI_ALIASES = {"google-chrome": "chrome", "chromium": "chrome", "libreoffice": "soffice"}
+# 程式裡有、但那條路徑尚未開放而刻意不宣告的 import（逐檔逐名列，不做整類豁免）
+UNDECLARED_OK = {("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard")}  # Windows 系統聲音
 CLI_CALL = re.compile(
     r"""shutil\.which\(\s*["']([^"'\s]+)["']
     | \bcommand\s+-v\s+["']?([A-Za-z0-9_][\w.+-]*)
@@ -428,7 +433,7 @@ def preflight_line(skill: str) -> str:
 
 
 def _stdlib_fallback() -> set[str]:
-    names = set(sys.builtin_module_names)
+    names = set(sys.builtin_module_names) | {"msvcrt", "winreg"}  # Windows 專屬，別的平台的 stdlib 目錄裡沒有
     lib = Path(sysconfig.get_paths()["stdlib"])
     for p in lib.iterdir():
         if p.suffix == ".py":
@@ -564,7 +569,9 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
                      if not any((d / f"{m}.py").is_file() or (d / m).is_dir() for d in local_dirs)}
         elif f.suffix in (".js", ".mjs"):
             used |= {(m, "node") for m in node_imports(f) - declared_node}
-        used |= {(c, "cli") for c in cli_calls(f) - CLI_WHITELIST - declared_cli}
+        used |= {(c, "cli") for c in cli_calls(f) - CLI_WHITELIST
+                 if c not in declared_cli and CLI_ALIASES.get(c) not in declared_cli}
+        used = {(n, k) for n, k in used if (rel, n) not in UNDECLARED_OK}
         out += [f"{where}: {rel} 用到 {name} 未宣告：在 {skill_dir.name}/deps.json 加上 {name}"
                 + DEPS_HINT[kind].replace("<name>", name) for name, kind in sorted(used)]
     return out
