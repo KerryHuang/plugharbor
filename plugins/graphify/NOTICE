@@ -1,0 +1,12 @@
+Graphify
+Copyright 2026 Safi Shamsi and the Graphify contributors.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Portions of this software were contributed under the MIT License prior to the
+relicensing and remain available under those terms. The original MIT license
+text is retained in LICENSE-MIT.
+
+---
+
+本 plugin 的 `skills/graphify/` 改寫自 Graphify-Labs/graphify（v8 分支）的 skill：直譯器改為 `${GRAPHIFY_PYTHON:-python}`、PowerShell 專屬語法改為 shell 中立寫法。

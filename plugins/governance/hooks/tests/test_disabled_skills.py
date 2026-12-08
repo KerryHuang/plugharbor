@@ -346,10 +346,10 @@ class PromptMatch(Base):
         self.assertIn("browser-docs:annotate-screenshot", self.prompt("set up a hangfire job", session="b"))
 
     def test_single_ascii_word_from_description_not_used(self):
-        self.skill("browser-docs", "pdf-converter", "description: Use when 使用者說「commit」「提交這次改動」。")
+        self.skill("browser-docs", "annotate-screenshot", "description: Use when 使用者說「commit」「提交這次改動」。")
         self.disable()
         self.assertEqual(self.prompt("please commit this", session="a"), "")
-        self.assertIn("browser-docs:pdf-converter", self.prompt("幫我提交這次改動", session="b"))
+        self.assertIn("browser-docs:annotate-screenshot", self.prompt("幫我提交這次改動", session="b"))
 
     def test_two_skills_of_same_plugin_both_prompted(self):
         self.skill("browser-docs", "annotate-screenshot", 'description: x\ntriggers: ["截圖加紅框"]')

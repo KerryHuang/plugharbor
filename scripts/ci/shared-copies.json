@@ -123,6 +123,7 @@
     [
       "plugins/lifecycle/references/harness-terms.md",
       "plugins/browser-docs/references/harness-terms.md",
+      "plugins/doc-convert/references/harness-terms.md",
       "plugins/tickets/references/harness-terms.md",
       "plugins/discovery/references/harness-terms.md",
       "plugins/delivery/references/harness-terms.md"

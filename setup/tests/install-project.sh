@@ -190,10 +190,10 @@ OUT="$(PLUGHARBOR_LINK_MODE=copy run --check "$P9f" lifecycle)" || [ $? -eq 3 ] 
 echo "$OUT" | grep -q '^DIFF: .*release' || fail "(f) 內容不同應報 DIFF：$OUT"
 PLUGHARBOR_LINK_MODE=copy run "$P9f" lifecycle >/dev/null || fail "(f) 重跑 exit 非 0"
 if grep -q '^changed$' "$D/SKILL.md"; then fail "(f) 重跑應更新複本"; fi
-# (f2) 複製模式遇到完全不含 ${CLAUDE_PLUGIN_ROOT} 的 skill（ui-ux-pro-max）不能中止（grep 沒命中＋pipefail）
+# (f2) 複製模式遇到完全不含 ${CLAUDE_PLUGIN_ROOT} 的 skill（blog 的 write-post）不能中止（grep 沒命中＋pipefail）
 P9f2="$(newproj p9f2)"
-OUT="$(PLUGHARBOR_LINK_MODE=copy run "$P9f2" ui-ux)" || fail "(f2) 不含 plugin 根的 skill 讓複製模式中止：$OUT"
-[ -f "$P9f2/.agents/skills/ui-ux-pro-max/SKILL.md" ] || fail "(f2) 應複製 ui-ux-pro-max"
+OUT="$(PLUGHARBOR_LINK_MODE=copy run "$P9f2" blog)" || fail "(f2) 不含 plugin 根的 skill 讓複製模式中止：$OUT"
+[ -f "$P9f2/.agents/skills/write-post/SKILL.md" ] || fail "(f2) 應複製 write-post"
 OUT="$(PLUGHARBOR_LINK_MODE=copy run --check "$P9f" lifecycle)" || [ $? -eq 3 ] || fail "(f) --check exit 不是 0／3"
 echo "$OUT" | grep -q '^UP-TO-DATE: link release' || fail "(f) 換過路徑的複本應視為一致：$OUT"
 # (g) 複製模式：clone 搬家後 .plugharbor-root 過期 → --check 報 DIFF、實跑修正；root 指的 plugin 不存在 → BROKEN、實跑移除
