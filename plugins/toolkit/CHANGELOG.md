@@ -2,10 +2,17 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [0.50.2] - 2026-12-08
+## [0.50.3] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。
 - fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
+## [0.50.2] - 2026-12-08
+
+起因：Session 團隊 M2（0.50.0）自審時延後的三個小問題。
+- fix(team)：wake 出的 worker 把卡檔當 `AGENT_DISPATCH_RESULT`，卡檔一定存在，沒回報就停也不會被 Stop hook 攔。改指向 spawn 時還不存在的 `<狀態目錄>/wake/<wid>.done`，喚醒 prompt 要求停止前寫它（做完、blocked、認領失敗都算）。
+- fix(team)：`deliver --no-wake` 對空缺卡仍回 `action: wake`、不記帳。改回 `action: limit`、`limit: no_wake`，並記 `queued`。
+- fix(team)：`do_wake` 鎖內重判成 send 時缺 `message`／`notify`／`mux_send`、不記 `send`。改成和一般 send 共用同一段；`wake` 指令打到有持有者的卡也一樣。
 
 ## [0.50.1] - 2026-12-08
 

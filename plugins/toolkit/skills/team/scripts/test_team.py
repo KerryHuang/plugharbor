@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -861,7 +862,6 @@ class DeliverWakeTest(TeamM2Base):
         for part in ("--name web--leave", "--kind claude", f"--cwd {self.repo.as_posix()}",
                      "AGENT_TEAM_DEPTH=1", "AGENT_DISPATCH_UNATTENDED=1", "AGENT_DISPATCH_INTERACTIVE=1",
                      f"AGENT_TEAM_DIR={self.state}",
-                     f"AGENT_DISPATCH_RESULT={teamlib.card_path(self.state, 'web--leave')}",
                      "-- --model sonnet --effort medium"):
             self.assertIn(part, joined)
         send, = self.mux_calls("send")
@@ -876,6 +876,54 @@ class DeliverWakeTest(TeamM2Base):
         self.assertEqual(acts[0][1], acts[1][1])
         c = self.card("web--leave")
         self.assertEqual((c["depth"], c["parent"]), (1, "web--src"))
+
+    def test_wake_result_file_arms_stop_guard(self):
+        self.vacant()
+        self.trust(self.repo)
+        self.j("B", "deliver", "web--leave", "--text", "x")
+        spawn, = self.mux_calls("spawn")
+        env = dict(spawn[i + 1].split("=", 1) for i, v in enumerate(spawn) if v == "--env")
+        result = Path(env["AGENT_DISPATCH_RESULT"])
+        wid = self.ledger()[0]["wid"]
+        self.assertEqual(result, self.state / "wake" / f"{wid}.done")
+        self.assertFalse(result.exists())
+        self.assertTrue(result.parent.is_dir())
+        send, = self.mux_calls("send")
+        self.assertIn(str(result), send[3])
+        guard = HERE.parents[2] / "hooks" / "dispatch-stop-guard.py"
+
+        def stop():
+            return subprocess.run([sys.executable, str(guard)], input=b"{}", env=dict(self.env("W"), **env),
+                                  capture_output=True, check=True).stdout.decode("utf-8")
+
+        self.assertEqual(json.loads(stop())["decision"], "block")
+        result.write_text("done", encoding="utf-8")
+        self.assertEqual(stop(), "")
+
+    def test_do_wake_rechecked_send(self):
+        # deliver 判成 wake 之後、do_wake 拿到鎖之前卡被認領：行為要和一般 send 一樣
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t", "--cli", "codex", HC_TERMINAL_ID="t1")
+        import team
+        who = {"sid": "B", "name": "", "pane": "", "mux": "", "cli": "claude"}
+        with mock.patch.dict(os.environ, self.env("B"), clear=True):
+            r = team.do_wake(self.state, "web--leave", who, datetime.now(timezone.utc), "web--src", "看一下。")
+        self.assertEqual((r["action"], r["card"], r["via"]), ("send", "web--leave", "mux"))
+        self.assertEqual(r["message"],
+                         f"收件匣有新事項：看一下，詳見卡 {teamlib.card_path(self.state, 'web--leave')}")
+        self.assertEqual(r["notify"], "已派卡 web--leave 處理：看一下。")
+        self.assertEqual(r["mux_send"][2:], ["send", "t1", "--text", r["message"]])
+        last = self.ledger()[-1]
+        self.assertEqual((last["action"], last["from"], last["to"], last["via"], last["text"]),
+                         ("send", "web--src", "web--leave", "mux", "看一下。"))
+        self.assertEqual(self.mux_calls("spawn"), [])
+
+    def test_wake_cmd_on_held_card_sends(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t", "--name", "web-A")
+        r = self.j("B", "wake", "web--leave")
+        self.assertEqual((r["action"], r["send_to"]), ("send", "web-A"))
+        self.assertTrue(r["message"].startswith("收件匣有待處理事項，詳見卡 "))
+        self.assertIn("web--leave", r["notify"])
+        self.assertEqual(self.ledger()[-1]["action"], "send")
 
     def test_wake_long_id_pane_name(self):
         self.vacant(slug="a-very-long-slug-name-for-pane-test")
@@ -935,9 +983,12 @@ class DeliverWakeTest(TeamM2Base):
         self.vacant()
         self.trust(self.repo)
         r = self.j("B", "deliver", "web--leave", "--text", "x", "--no-wake")
-        self.assertEqual(r["action"], "wake")
+        self.assertEqual((r["card"], r["action"], r["limit"]), ("web--leave", "limit", "no_wake"))
+        self.assertIn("收件匣", r["reason"])
         self.assertEqual(self.mux_calls("spawn"), [])
-        self.assertEqual(self.ledger(), [])
+        self.assertEqual([(e["action"], e["to"], e["limit"]) for e in self.ledger()],
+                         [("queued", "web--leave", "no_wake")])
+        self.assertEqual(len(self.inbox()), 1)
         self.assertEqual(self.j("B", "wake", "web--leave")["pane"], "t9")
 
     def test_no_mux_degrades(self):

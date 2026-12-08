@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 41／共 64（另有 3 項決定不做）；進行中 1、已規劃 10、構想 12；待確認 0 項。更新於 2026-12-08。
+總計：完成 42／共 64（另有 3 項決定不做）；進行中 1、已規劃 10、構想 11；待確認 0 項。更新於 2026-12-08。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -39,14 +39,14 @@
 
 ## toolkit：Session 團隊（2026-12-07 規劃）
 
-完成 2／共 4。
+完成 3／共 4。
 
 跨 repo 的多個 session 互相不知道誰負責什麼，使用者要當傳話筒、追進度、防撞檔。做法是把擁有權綁在工作卡上，session 靠租約持有卡；有事要轉交時自動路由給持有者，持有者不在線就開 pane 接手（全自動、權限完整，使用者 2026-12-07 裁決）。設計見 `docs/superpowers/specs/2026-12-07-session-team-design.md`。
 
 - [x] M1 名冊與工作卡：卡、roster、claim 與租約、board、SessionStart 一行摘要、塔台加 `card` 欄位、skill 雛形（toolkit 0.49.0）
 - [x] M2 路由與喚醒：route、deliver、send／wake、防失控上限、帳本、推播；xdispatch 廢掉改走 team；規則同步（toolkit 0.50.0）
 - [ ] 📋 M3 討論串與範圍提示：threads、UserPromptSubmit 與 PostToolUse 提示（使用者 2026-12-07 決定先用 M1、M2 一陣子，依帳本與回饋再定）
-- [ ] 💡 M2 延後的小問題：wake 出的 worker 結果檔＝卡檔，stop-guard 失效；`deliver --no-wake` 對空缺卡仍回 `wake`、不記 `queued`；`do_wake` 鎖內重判成 send 時沒有 message／notify、不記 send 帳本（真 hook 實測 2026-12-07 已過：續約、stale 拒搶、被接手提示、`/clear` 接續、開場摘要）
+- [x] M2 延後的小問題：wake 的結果檔改成收尾訊號檔讓 stop-guard 生效；`deliver --no-wake` 對空缺卡記 `queued`；`do_wake` 鎖內重判成 send 補齊 message／notify 與帳本（toolkit 0.50.2；真 hook 實測 2026-12-07 已過：續約、stale 拒搶、被接手提示、`/clear` 接續、開場摘要）
 
 ## lifecycle：ticket skill 雙軌示範（2026-11-14 規劃） #27
 
