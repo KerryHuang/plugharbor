@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 42／共 64（另有 3 項決定不做）；進行中 2、已規劃 9、構想 11；待確認 0 項。更新於 2026-12-08。
+總計：完成 43／共 64（另有 3 項決定不做）；進行中 1、已規劃 9、構想 11；待確認 0 項。更新於 2026-12-08。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -176,10 +176,10 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 ## plugin 邊界重整：通用／專案／個人三層（2026-12-08 規劃）
 
-完成 0／共 3。
+完成 1／共 3。
 
 設計：`docs/superpowers/specs/2026-12-08-plugin-boundary-design.md`；健檢：`docs/audits/2026-12-08-plugin-boundary/`。起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08）。
 
-- [ ] 🚧 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux 的舊知識庫 skill；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push — 已實作、AC-01／02／05／06／07 驗過、PR #85 CI 綠；待合併，合併後補驗：模型實際觸發 `git add -A` 被擋、AC-03 實際載入日誌、Windows Codex 真實安裝（使用者 2026-12-08 裁決）
+- [x] 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux 的舊知識庫 skill；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push — PR #85 合併；Mac、Windows 兩台的 Claude、agy、Codex、pi 實測模型觸發 `git add -A` 被擋（pi 在 Windows 經 #86／PR #90 修正）；AC-03 實際載入日誌未另驗
 - [ ] 📋 階段二：專案層收斂——工程 agent 搬 backend、cleanup-audit 搬 workspace、qa-sweep 搬 tickets、triage 拆分、技術棧附錄可由專案指定、設定鍵擁有者表與檢查
 - [ ] 📋 階段三：個人層改名——toolkit 改名 agent-ops、unattended／project-setup 搬入、刪 agent-orchestration、browser-docs 改名 browser
