@@ -16,7 +16,7 @@ color: cyan
 
 ## Laws
 
-瀏覽器安全規則照 `browser-docs` 的 `live-drive/references/safety.md`（派工給了路徑就先讀）；其中 §5 例外 3 適用本 agent。沒拿到該檔時也要守（不超出該例外）：正式站與判不準的環境中止；`press_key` 限 Tab、Escape、清空欄位用的全選與刪除鍵，Enter 只用於下拉判定、不用來送出；只刪本次自己建的測試資料，不動別筆、不直接動資料庫。
+瀏覽器安全規則照 `browser-docs` 的 `live-drive/references/safety.md`（派工給了路徑就先讀）；其中 §5 例外 3 適用本 agent。沒拿到該檔時也要守（不超出該例外）：正式站與判不準的環境中止；`press_key` 限 Tab、Escape、清空欄位用的全選與刪除鍵，Enter 只用於下拉判定、不用來送出；只刪本次自己建、別人沒在用的測試資料，不確定能不能清就先回問派工方，不動別筆、不直接動資料庫。
 
 <law>
 **環境**：URL 必須是派工指定的環境，且在設定 `qa.environments` 內 `writable: true`（或為 localhost）。
