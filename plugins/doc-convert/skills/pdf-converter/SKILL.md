@@ -50,7 +50,7 @@ Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才�
 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py pdf-converter`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 - Python 套件（`pymupdf`、`python-docx`、`openpyxl`、`pillow`、`numpy`）缺件會自動裝進 plugin venv，不必問、不碰系統 Python。
-- 相依檢查處置完，跑 `<PY> -B {skill_dir}/scripts/pick_python.py`：它實測整組套件後印出可用的直譯器路徑，之後的 `<PY>`（含你自己寫的生成腳本）改用這個路徑（加引號）。exit 1 就停下回報；不要只因 preflight 印了 `venv python:` 就改用那支。
+- 相依檢查處置完，跑 `"<PY>" -B "{skill_dir}/scripts/pick_python.py"`：它實測整組套件後印出可用的直譯器路徑，之後的 `<PY>`（含你自己寫的生成腳本）改用這個路徑（保留引號）。exit 1 就停下回報；不要只因 preflight 印了 `venv python:` 就改用那支。
 - LibreOffice（`soffice`）缺件是 exit 10：問過才裝；不裝時照 fallback，Step 5 加 `--allow-degraded`。只轉 Excel 用不到，直接繼續。
 
 ## 執行流程（六步）
@@ -58,7 +58,7 @@ Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才�
 ### Step 1：來源盤點
 
 ```bash
-<PY> -B {skill_dir}/scripts/pdf_extract.py <PDF> --probe
+"<PY>" -B "{skill_dir}/scripts/pdf_extract.py" <PDF> --probe
 ```
 
 檢查項：`encrypted`（加密 → 提示解密後終止）、`verdict`：
@@ -75,7 +75,7 @@ Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才�
 ### Step 3：完整萃取
 
 ```bash
-<PY> -B {skill_dir}/scripts/pdf_extract.py <PDF> --out {工作目錄}/layout.json --images-dir {工作目錄}/imgs
+"<PY>" -B "{skill_dir}/scripts/pdf_extract.py" <PDF> --out {工作目錄}/layout.json --images-dir {工作目錄}/imgs
 ```
 
 工作目錄用 `.tmp/pdf-converter/{檔名}/`（gitignored，用完可刪）。layout.json 含每頁：文字 span（文字/座標/字型/字級/粗斜體/色彩）、表格結構（格線儲存格＋文字）、線條與矩形（邊框樣式還原用）、圖片（檔案＋座標）。
@@ -94,9 +94,9 @@ Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才�
 ```bash
 # Word：回轉三軸比對（Windows 有 Word 用 Word COM，否則 LibreOffice；皆無 → 退出碼 3 並印安裝指引）
 # 加 --allow-degraded 可改為只驗文字軸並明告
-<PY> -B {skill_dir}/scripts/verify_roundtrip.py word --original <PDF> --docx <輸出> --outdir {工作目錄}/verify
+"<PY>" -B "{skill_dir}/scripts/verify_roundtrip.py" word --original <PDF> --docx <輸出> --outdir {工作目錄}/verify
 # Excel：逐儲存格值比對
-<PY> -B {skill_dir}/scripts/verify_roundtrip.py excel --layout {工作目錄}/layout.json --xlsx <輸出> --outdir {工作目錄}/verify
+"<PY>" -B "{skill_dir}/scripts/verify_roundtrip.py" excel --layout {工作目錄}/layout.json --xlsx <輸出> --outdir {工作目錄}/verify
 ```
 
 | verdict | 處理 |

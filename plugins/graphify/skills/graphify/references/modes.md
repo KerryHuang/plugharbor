@@ -5,7 +5,7 @@
 Use when you've added or modified files since the last run. Only re-extracts changed files - saves tokens and time.
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.detect import detect_incremental, save_manifest
 from pathlib import Path
@@ -24,7 +24,7 @@ print(f'{new_total} new/changed file(s) to re-extract.')
 If new files exist, first check whether all changed files are code files:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from pathlib import Path
 
@@ -44,7 +44,7 @@ If `code_only` is False (any changed file is a doc/paper/image): run the full St
 Then:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.export import to_json
@@ -71,7 +71,7 @@ Then run Steps 4–8 on the merged graph as normal.
 After Step 4, show the graph diff:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from graphify.analyze import graph_diff
 from graphify.build import build_from_json
@@ -105,7 +105,7 @@ Clean up after: `rm -f .graphify_old.json`
 Skip Steps 1–3. Load the existing graph from `graphify-out/graph.json` and re-run clustering:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.cluster import cluster, score_all
 from graphify.analyze import god_nodes, surprising_connections
@@ -149,7 +149,7 @@ Then run Steps 5–9 as normal (label communities, generate viz, benchmark, clea
 Start a background watcher that monitors a folder and auto-updates the graph when files change.
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -m graphify.watch INPUT_PATH --debounce 3
+"${GRAPHIFY_PYTHON:-python}" -m graphify.watch INPUT_PATH --debounce 3
 ```
 
 Replace INPUT_PATH with the folder to watch. Behavior depends on what changed:
@@ -170,9 +170,9 @@ For agentic workflows: run `--watch` in a background terminal. Code changes from
 Install a post-commit hook that auto-rebuilds the graph after every commit. No background process needed - triggers once per commit, works with any editor.
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -m graphify hook install    # install
-${GRAPHIFY_PYTHON:-python} -m graphify hook uninstall  # remove
-${GRAPHIFY_PYTHON:-python} -m graphify hook status     # check
+"${GRAPHIFY_PYTHON:-python}" -m graphify hook install    # install
+"${GRAPHIFY_PYTHON:-python}" -m graphify hook uninstall  # remove
+"${GRAPHIFY_PYTHON:-python}" -m graphify hook status     # check
 ```
 
 After every `git commit`, the hook detects which code files changed (via `git diff HEAD~1`), re-runs AST extraction on those files, and rebuilds `graph.json` and `GRAPH_REPORT.md`. Doc/image changes are ignored by the hook - run `/graphify --update` manually for those.
@@ -186,13 +186,13 @@ If a post-commit hook already exists, graphify appends to it rather than replaci
 Run once per project to make graphify always-on in Claude Code sessions:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -m graphify claude install
+"${GRAPHIFY_PYTHON:-python}" -m graphify claude install
 ```
 
 This writes a `## graphify` section to the local `CLAUDE.md` that instructs Claude to check the graph before answering codebase questions and rebuild it after code changes. No manual `/graphify` needed in future sessions.
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -m graphify claude uninstall  # remove the section
+"${GRAPHIFY_PYTHON:-python}" -m graphify claude uninstall  # remove the section
 ```
 
 ---

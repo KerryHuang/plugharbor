@@ -9,6 +9,7 @@
 - fix：`pdf_extract.py` 在 Python 3.9（macOS 內建 `python3`）因型別註記起不來；共用 venv 用 `python3` 的版本建立，所以一併修。
 - fix：先實跑挑出能執行的直譯器（`python3`，不行再 `python`），相依檢查與腳本沿用。
 - fix：相依檢查後由 `pick_python.py` 實測整組套件挑直譯器，不再因 plugin venv 存在（可能空的或裝一半）就改用它。
+- fix：指令裡的直譯器與腳本路徑加引號，路徑含空白也能執行。
 - chore：舊的專用環境 `~/.venvs/pdf-converter` 不再使用，不自動搬移或刪除，可自行刪掉。
 
 ## [0.1.0] - 2026-12-08

@@ -62,7 +62,7 @@ class VideoDeps(unittest.TestCase):
     def test_gate_comes_before_transcription_and_blocks_silent_download(self):
         step = PIPELINE[PIPELINE.index("### Step 2.5"):PIPELINE.index("### Step 3 ")]
         self.assertLess(step.index("相依處置"), step.index("transcribe_all"))
-        self.assertIn("HF_HUB_OFFLINE=1 ${GRAPHIFY_PYTHON:-python}", step)
+        self.assertIn('HF_HUB_OFFLINE=1 "${GRAPHIFY_PYTHON:-python}"', step)
 
 
 if __name__ == "__main__":

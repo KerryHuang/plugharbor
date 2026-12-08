@@ -10,6 +10,7 @@
 - fix：指令改用同一支直譯器（先實跑挑出 `python3` 或 `python`，相依檢查、下載模型、後續腳本沿用，Windows 的 `python3` 空殼不會中招）；`record start --source system|both` 自己檢查 macOS 版本並印出系統錄音授權步驟。
 - fix：錄音相依加上獨立宣告的 `ffprobe`（停錄合併要用），缺 `ffmpeg` 或 `ffprobe` 任一支都不算就緒。
 - fix：腳本決定要不要改用 plugin venv 時，直接跑 `deps.json` 的 python check；系統 Python 缺 `av` 等套件不再被當成就緒。
+- fix：指令裡的直譯器與腳本路徑加引號，路徑含空白也能執行。
 
 ## [0.1.0] - 2026-12-08
 

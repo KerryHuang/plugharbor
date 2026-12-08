@@ -15,7 +15,7 @@ Follow these steps in order. Do not skip steps.
 ### Step 2 - Detect files
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from graphify.detect import detect
 from pathlib import Path
@@ -51,9 +51,9 @@ Video and audio files cannot be read directly. Transcribe them to text first, th
 
 **相依處置（轉錄前一定要做完）**：看第一步相依檢查的「影音轉錄套件」「whisper 模型（影音轉錄）」兩項；使用者給了 `--whisper-model <name>` 時，前面加 `GRAPHIFY_WHISPER_MODEL=<name>` 重跑一次相依檢查。下面的 `<py>` 是第一步選定的直譯器。
 
-- 套件缺件：問使用者要不要裝。同意：`uv pip install --python <py> faster-whisper yt-dlp`（`<py>` 是 uv tool 環境時改用 `uv tool install --force "graphifyy[video]"`）。`<py>` 是系統或使用者自己的 Python 時不要往裡裝，請使用者決定裝哪裡。
-- 模型缺件：問使用者要不要下載（base 約 150 MB）。同意：`<py> -c "from faster_whisper.utils import download_model; download_model('base')"`（換模型就改名稱）。
-- 轉錄前確認（相依檢查顯示 `ok`、沒裝任何東西也要做）：`<py> -c "import faster_whisper, yt_dlp"` 成功、相依檢查的模型項是 `ok`，才往下轉錄。
+- 套件缺件：問使用者要不要裝。同意：`uv pip install --python "<py>" faster-whisper yt-dlp`（`<py>` 是 uv tool 環境時改用 `uv tool install --force "graphifyy[video]"`）。`<py>` 是系統或使用者自己的 Python 時不要往裡裝，請使用者決定裝哪裡。
+- 模型缺件：問使用者要不要下載（base 約 150 MB）。同意：`"<py>" -c "from faster_whisper.utils import download_model; download_model('base')"`（換模型就改名稱）。
+- 轉錄前確認（相依檢查顯示 `ok`、沒裝任何東西也要做）：`"<py>" -c "import faster_whisper, yt_dlp"` 成功、相依檢查的模型項是 `ok`，才往下轉錄。
 - 不裝、裝不起來或無人值守：跳過本步，只處理文字／程式碼／圖片，回報寫明哪些影音沒轉。
 
 **Strategy:** Read the god nodes from the detect output or analysis file. You are already a language model - write a one-sentence domain hint yourself from those labels. Then pass it to Whisper as the initial prompt. No separate API call needed.
@@ -74,7 +74,7 @@ Set it as `$env:GRAPHIFY_WHISPER_PROMPT` before running the transcription comman
 `HF_HUB_OFFLINE=1` 讓缺模型時直接失敗，不會沒問就下載：
 
 ```bash
-HF_HUB_OFFLINE=1 ${GRAPHIFY_PYTHON:-python} -c "
+HF_HUB_OFFLINE=1 "${GRAPHIFY_PYTHON:-python}" -c "
 import json, os
 from pathlib import Path
 from graphify.transcribe import transcribe_all
@@ -111,7 +111,7 @@ Note: Parallelizing AST + semantic saves 5-15s on large corpora. AST is determin
 For any code files detected, run AST extraction in parallel with Part B subagents:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.extract import collect_files, extract
 from pathlib import Path
@@ -149,7 +149,7 @@ Before dispatching subagents, print a timing estimate:
 Before dispatching any subagents, check which files already have cached extraction results:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from graphify.cache import check_semantic_cache
 from pathlib import Path
@@ -251,7 +251,7 @@ If more than half the chunks failed or are missing, stop and tell the user to re
 
 Save new results to cache:
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from graphify.cache import save_semantic_cache
 from pathlib import Path
@@ -264,7 +264,7 @@ print(f'Cached {saved} files')
 
 Merge cached + new results into `.graphify_semantic.json`:
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from pathlib import Path
 
@@ -297,7 +297,7 @@ Clean up temp files: `rm -f .graphify_cached.json .graphify_uncached.txt .graphi
 #### Part C - Merge AST + semantic into final extraction
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from pathlib import Path
 
@@ -332,7 +332,7 @@ print(f'Merged: {total} nodes, {edges} edges ({len(ast[\"nodes\"])} AST + {len(s
 
 ```bash
 mkdir -p graphify-out
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.cluster import cluster, score_all
@@ -385,7 +385,7 @@ Read `.graphify_analysis.json`. For each community key, look at its node labels 
 Then regenerate the report and save the labels for the visualizer:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.cluster import score_all
@@ -427,7 +427,7 @@ If `--obsidian` was given:
 - If `--obsidian-dir <path>` was also given, use that path as the vault directory. Otherwise default to `graphify-out/obsidian`.
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.export import to_obsidian, to_canvas
@@ -460,7 +460,7 @@ print('  _COMMUNITY_* - overview notes with cohesion scores and dataview queries
 Generate the HTML graph (always, unless `--no-viz`):
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.export import to_html
@@ -487,7 +487,7 @@ else:
 **If `--neo4j`** - generate a Cypher file for manual import:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.export import to_cypher
@@ -502,7 +502,7 @@ print('cypher.txt written - import with: cypher-shell < graphify-out/cypher.txt'
 **If `--neo4j-push <uri>`** - push directly to a running Neo4j instance. Ask the user for credentials if not provided:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.cluster import cluster
@@ -524,7 +524,7 @@ Replace `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` with actual values. Default 
 ### Step 7b - SVG export (only if --svg flag)
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import sys, json
 from graphify.build import build_from_json
 from graphify.export import to_svg
@@ -546,7 +546,7 @@ print('graph.svg written - embeds in Obsidian, Notion, GitHub READMEs')
 ### Step 7c - GraphML export (only if --graphml flag)
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from graphify.build import build_from_json
 from graphify.export import to_graphml
@@ -566,7 +566,7 @@ print('graph.graphml written - open in Gephi, yEd, or any GraphML tool')
 ### Step 7d - MCP server (only if --mcp flag)
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -m graphify.serve graphify-out/graph.json
+"${GRAPHIFY_PYTHON:-python}" -m graphify.serve graphify-out/graph.json
 ```
 
 This starts a stdio MCP server that exposes tools: `query_graph`, `get_node`, `get_neighbors`, `get_community`, `god_nodes`, `graph_stats`, `shortest_path`. Add to Claude Desktop or any MCP-compatible agent orchestrator so other agents can query the graph live.
@@ -588,7 +588,7 @@ To configure in Claude Desktop, add to `claude_desktop_config.json`:
 If `total_words` from `.graphify_detect.json` is greater than 5,000, run:
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from graphify.benchmark import run_benchmark, print_benchmark
 from pathlib import Path
@@ -606,7 +606,7 @@ Print the output directly in chat. If `total_words <= 5000`, skip silently - the
 ### Step 9 - Save manifest, update cost tracker, clean up, and report
 
 ```bash
-${GRAPHIFY_PYTHON:-python} -c "
+"${GRAPHIFY_PYTHON:-python}" -c "
 import json
 from pathlib import Path
 from datetime import datetime, timezone

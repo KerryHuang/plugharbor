@@ -16,16 +16,16 @@ argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
    for p in python3 python; do "$p" -c "import sys" 2>/dev/null && { echo "$p"; break; }; done
    ```
 
-   Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才算。印出的就是 `<PY>`：下面相依檢查那行的 `python3` 換成 `<PY>`，之後跑本 plugin 的腳本也都用它。兩個都沒印出就停下回報。文中簡寫的 `transcribe.py …` 指 `<PY> ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py …`。
+   Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才算。印出的就是 `<PY>`：下面相依檢查那行的 `python3` 換成 `<PY>`，之後跑本 plugin 的腳本也都用它。兩個都沒印出就停下回報。文中簡寫的 `transcribe.py …` 指 `"<PY>" "${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py" …`（代入路徑時保留引號）。
 
    接著做相依檢查：先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py transcribe`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
    - Python 套件缺件會自動裝進 plugin venv，不必問；ffmpeg、BlackHole、whisper 模型這類系統工具與大檔**問過才裝**，不自行安裝。
-   - whisper 模型缺件且使用者同意下載（約 1.6 GB）：`<PY> ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py download-model`。改用其他 `--model` 時同樣先問，那個模型相依檢查查不到。
+   - whisper 模型缺件且使用者同意下載（約 1.6 GB）：`"<PY>" "${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py" download-model`。改用其他 `--model` 時同樣先問，那個模型相依檢查查不到。
    - 只缺選配項（exit 12）時照各項 fallback 判斷：這次用不到的直接繼續。
 2. **轉錄**：
 
    ```bash
-   <PY> ${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
+   "<PY>" "${CLAUDE_PLUGIN_ROOT}/skills/transcribe/scripts/transcribe.py" transcribe "<音檔>" --out "<輸出.md>" [--prompt-file "<術語檔>"] [--model large-v3-turbo] [--language zh]
    ```
 
    - 輸出檔預設放在音檔旁、同名 `.md`；已存在時腳本會拒絕，要覆寫先問使用者再加 `--force`。

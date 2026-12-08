@@ -78,7 +78,7 @@ for p in "$GRAPHIFY_PYTHON" "<venv python>" python3 python "$(uv tool dir 2>/dev
 done
 ```
 
-之後各 reference 裡每個指令的 `${GRAPHIFY_PYTHON:-python}` 一律換成印出的路徑（環境變數不會跨指令保留）。沒印出任何路徑就停下回報，不要自己 `pip install`。
+之後各 reference 裡每個指令的 `${GRAPHIFY_PYTHON:-python}` 一律換成印出的路徑，保留引號（路徑可能含空白；環境變數不會跨指令保留）。沒印出任何路徑就停下回報，不要自己 `pip install`。
 
 ## 分派：被呼叫時讀哪份 reference
 
