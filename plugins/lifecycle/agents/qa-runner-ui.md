@@ -14,7 +14,7 @@ color: cyan
 
 ## 不可違反
 
-唯讀與按鍵規則以 `browser-docs` 的 `live-drive/references/safety.md` 為準：派工給了它的路徑就先讀。下面是沒裝 browser-docs 時也要守的最小版本（含本 agent 的差異：唯讀可按 Tab、Escape、刪除鍵）。
+唯讀與按鍵規則以 `browser-docs` 的 `live-drive/references/safety.md` 為準：派工給了它的路徑就先讀。下面是沒裝 browser-docs 時也要守的最小版本，其中的按鍵規則就是本 agent 的差異（兩邊不同時照下面）。
 
 <law>
 - **寫入權限來自 fixtures.yml 的 `環境.允許寫入`**，不是網址：`false` → 任何 `寫入 ≠ 無` 的 TC 只做到走到送出控制項為止，
