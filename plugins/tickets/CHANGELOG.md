@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.7.1] - 2026-12-08
+
+起因：formwright 回饋，功能清單寫 `（段 pb2、pb3）`、`（段 kr1–kr3）` 時，`--check` 把整串當一個段號，誤報 roadmap 沒有段。
+- fix：`scripts/feature_checklist.py` 段號支援「、」「,」「，」分隔與同前綴範圍（`-`、`–`、`～`）；找不到時只列缺的段，全部段做完才算段完成，`--open` 排在第一個還沒做完的段。`references/feature-checklist.md` 補寫法。
+
 ## [1.7.0] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

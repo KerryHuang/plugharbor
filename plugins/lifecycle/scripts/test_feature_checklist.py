@@ -233,6 +233,79 @@ class TestFeatureChecklist(unittest.TestCase):
                                  capture_output=True, text=True, check=True).stdout
             self.assertNotIn("## 可合批", out)
 
+    def test_multi_segment_items(self):
+        roadmap = self.fc.parse_roadmap(
+            "| 工作段 | 狀態 |\n|---|---|\n"
+            "| pb2 | 已上線 |\n| pb3 | 完成 |\n| kr1、kr2、kr3 | 已完成 |\n"
+            "| s2e-b1 | 已完成 |\n| a09 | 完成 |\n| a10 | 完成 |\n")
+        done = "".join(f"- [x] {n}（段 {s}）\n" for n, s in (
+            ("頓號", "pb2、pb3"), ("半形逗號", "pb2,pb3"), ("全形逗號", "pb2，pb3"),
+            ("短破折號", "kr1–kr3"), ("連字號", "kr1-kr3"), ("波浪號", "kr1～kr3"),
+            ("帶連字號的段號", "s2e-b1"), ("補零", "a09–a10"), ("混用", "pb2、kr1–kr2")))
+        d = self.fc.deps(done, roadmap)
+        self.assertEqual(d, {"resolved": [], "unknown": [], "drift": []})
+        self.assertEqual([i["name"] for i in self.fc.items(done)][0], "頓號")
+
+    def test_multi_segment_unknown_lists_only_missing(self):
+        roadmap = self.fc.parse_roadmap("| 工作段 | 狀態 |\n|---|---|\n| kr1 | 完成 |\n| pb2 | 完成 |\n")
+        d = self.fc.deps("- [x] 缺一（段 pb2、pb9）\n- [x] 範圍缺（段 kr1–kr3）\n"
+                         "- [x] 前綴不同（段 kr1–pb2）\n- [x] 倒序（段 kr3–kr1）\n", roadmap)
+        self.assertEqual(d["unknown"], [
+            "缺一：roadmap 沒有段 pb9", "範圍缺：roadmap 沒有段 kr2、kr3",
+            "前綴不同：roadmap 沒有段 kr1–pb2", "倒序：roadmap 沒有段 kr3–kr1"])
+        self.assertEqual(d["drift"], [])
+
+    def test_multi_segment_drift_needs_all_done(self):
+        roadmap = self.fc.parse_roadmap("| 工作段 | 狀態 |\n|---|---|\n| m1 | 完成 |\n| m2 | 進行中 |\n")
+        d = self.fc.deps("- [x] 已勾（段 m1、m2）\n- [ ] 📋 未勾（段 m1、m2）\n- [ ] 📋 該勾（段 m1,m1）\n", roadmap)
+        self.assertEqual(d["drift"], [
+            "已勾：清單已勾，roadmap 段 m2 是「進行中」",
+            "該勾：roadmap 段 m1 是「完成」，清單未勾"])
+
+    def test_multi_segment_open_order(self):
+        roadmap = self.fc.parse_roadmap(
+            "| 工作段 | 狀態 |\n|---|---|\n| d0 | 完成 |\n| m1 | 進行中 |\n| x1 | 未開始 |\n| x2 | 未開始 |\n")
+        out = self.fc.open_items("- [ ] 📋 跨段（段 d0、m1）\n- [ ] 📋 後面（段 x1–x2）\n"
+                                 "- [ ] 📋 缺段（段 m1、zz）\n- [ ] 📋 等跨段（段 m1） — ⛔ 等：後面\n", roadmap)
+        ready, rest = out.split("## 依序等待")
+        queued, rest = rest.split("## 被擋")
+        self.assertIn("跨段", ready)  # 排在第一個還沒做完的段
+        self.assertIn("後面", queued)
+        self.assertIn("缺段", rest.split("## 未排段")[1].split("## 列序矛盾")[0])
+        self.assertIn("等跨段（段 m1）排在段 後面 前面", rest)
+
+    def test_segment_literal_in_roadmap_wins_over_split(self):
+        roadmap = self.fc.parse_roadmap("| 工作段 | 狀態 |\n|---|---|\n| kr1–kr3 | 進行中 |\n")
+        text = "- [ ] 📋 甲（段 kr1–kr3）\n"
+        self.assertEqual(self.fc.deps(text, roadmap)["unknown"], [])
+        self.assertTrue(self.fc.open_items(text, roadmap).startswith("## 可開工\n\n- [ ] 📋 甲"))
+
+    def test_segment_only_separators_or_huge_range_reported(self):
+        roadmap = self.fc.parse_roadmap("| 工作段 | 狀態 |\n|---|---|\n| d1 | 完成 |\n")
+        d = self.fc.deps("- [x] 空（段 、）\n- [x] 巨（段 d1-d2000000）\n", roadmap)
+        self.assertEqual(d["unknown"], ["空：roadmap 沒有段 、", "巨：roadmap 沒有段 d1-d2000000"])
+
+    def test_hyphenated_segments_and_ranges(self):
+        self.assertEqual(self.fc.split_segments("s2e-a、s2d-1g"), ["s2e-a", "s2d-1g"])
+        self.assertEqual(self.fc.split_segments("s2e-b1-s2e-b2"), ["s2e-b1", "s2e-b2"])
+        self.assertEqual(self.fc.split_segments("s2d-1–s2d-3"), ["s2d-1", "s2d-2", "s2d-3"])
+
+    def test_multi_segment_uses_first_unfinished_and_last_row_for_blockers(self):
+        roadmap = self.fc.parse_roadmap(
+            "| 工作段 | 狀態 |\n|---|---|\n| d0 | 完成 |\n| m1 | 進行中 |\n| w1 | 未開始 |\n| x2 | 未開始 |\n")
+        out = self.fc.open_items("- [ ] 📋 跳過完成段（段 d0、x2）\n- [ ] 📋 被等（段 m1、x2）\n"
+                                 "- [ ] 📋 等者（段 w1） — ⛔ 等：被等\n", roadmap)
+        queued = out.split("## 依序等待")[1].split("## 被擋")[0]
+        self.assertIn("跳過完成段", queued)
+        self.assertIn("等者（段 w1）排在段 被等 前面", out)  # 被等項目要到最後一段才算做完
+
+    def test_blocked_multi_segment_stops_batch(self):
+        roadmap = self.fc.parse_roadmap("| 工作段 | 狀態 | 設計 |\n|---|---|---|\n| m1 | 進行中 | [s](s.md) |\n"
+                                        "| b1 | 未開始 | [s](s.md) |\n")
+        out = self.fc.open_items("- [ ] 📋 主（段 m1）\n- [ ] 📋 合（段 b1）\n"
+                                 "- [ ] 📋 擋（段 m1、b1） — ⛔ 等：裁決 C1\n", roadmap)
+        self.assertNotIn("## 可合批", out)
+
     def test_default_sibling_roadmap(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)

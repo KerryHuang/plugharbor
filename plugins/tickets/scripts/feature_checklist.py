@@ -26,12 +26,15 @@ SUBTOTAL = re.compile(r"^完成 \d+／共 \d+。")
 SUMMARY = re.compile(r"總計：.*$")
 DATE = re.compile(r"更新於 (\d{4}-\d{2}-\d{2})。")
 SEGMENT = re.compile(r"（段 ([^）\s]+)）")
+# 同前綴的範圍；前綴非空且不以數字結尾，s2e-b1 這類帶連字號的段號才不會被拆
+SEGMENT_RANGE = re.compile(r"(.*?\D)(\d+)[-–～]\1(\d+)")
 ROADMAP_LINK = re.compile(r"^Roadmap：\[[^\]]*\]\(([^)#]+)", re.M)
 BLOCKED = re.compile(r"⛔ 等：([^。（]+)")
 DONE_STATUS = ("已上線", "已完成", "完成")
 LABELS = {"🚧": "doing", "📋": "planned", "💡": "idea"}
 KEYS = ("done", "doing", "planned", "idea", "unlabeled", "dropped")
 PARALLEL_WINDOW = 3  # 主線之後看幾個未完成段找可平行的；太大會把後期工作也列進來
+RANGE_MAX = 50  # 範圍最多展開幾段；超過多半是尾數打錯
 BATCH_MAX = 3  # 一批含主線最多幾段；再多審查看不仔細、一段卡住拖整批
 LINK = re.compile(r"\]\(([^)#]+)")
 TICKET = re.compile(r"\s+#(\d+)$")  # 行尾票號，見 references/feature-checklist.md「同步票」
@@ -134,7 +137,19 @@ def item_name(rest):
     return SEGMENT.sub("", TICKET.sub("", rest.rstrip()).split(" — ")[0]).strip()
 
 
-def items(text):
+def split_segments(value):
+    """「pb2、pb3」「kr1–kr3」拆成段號清單；展不開的範圍原樣保留，由比對回報找不到。"""
+    out = []
+    for part in re.split(r"[、,，]+", value):
+        m = SEGMENT_RANGE.fullmatch(part)
+        if m and 0 < int(m[3]) - int(m[2]) < RANGE_MAX:
+            out += [f"{m[1]}{str(n).zfill(len(m[2]))}" for n in range(int(m[2]), int(m[3]) + 1)]
+        elif part:
+            out.append(part)
+    return list(dict.fromkeys(out)) or [value]
+
+
+def items(text, roadmap=None):
     out, section, section_ticket = [], None, None
     for line in text.splitlines():
         if line.startswith("## "):
@@ -150,7 +165,9 @@ def items(text):
                     "stage": STAGES[classify(m.group(1), m.group(2))],
                     "done": m.group(1) in "xX", "open": m.group(1) == " ",
                     "idea": m.group(2).startswith("💡"),
-                    "segment": seg.group(1) if seg else None,
+                    "segment": seg.group(1) if seg else None,  # 原文，顯示用
+                    "segments": [] if not seg else  # 整串本身就是段號時不拆
+                    [seg.group(1)] if seg.group(1) in (roadmap or {}) else split_segments(seg.group(1)),
                     "blockers": [b.strip() for b in blk.group(1).split("、") if b.strip()] if blk else []})
     return out
 
@@ -212,7 +229,7 @@ def blocker_state(b, by_name, roadmap):
 
 def deps(text, roadmap=None):
     """阻擋與同步問題：可解除的阻擋、找不到的目標、清單勾選與 roadmap 段狀態不一致。"""
-    its = items(text)
+    its = items(text, roadmap)
     by_name = {i["name"]: i for i in its}
     resolved, unknown, drift = [], [], []
     if roadmap is not None:
@@ -225,14 +242,18 @@ def deps(text, roadmap=None):
                     resolved.append(f"{i['name']}：等「{b}」已完成，可刪 ⛔")
                 elif st == "unknown":
                     unknown.append(f"{i['name']}：找不到「{b}」（不是清單項名、段號或「裁決 X」）")
-        if roadmap is not None and i["segment"]:
-            st = roadmap.get(i["segment"])
-            if st is None:
-                unknown.append(f"{i['name']}：roadmap 沒有段 {i['segment']}")
-            elif i["done"] and not seg_done(st[1]):
-                drift.append(f"{i['name']}：清單已勾，roadmap 段 {i['segment']} 是「{st[1]}」")
-            elif i["open"] and seg_done(st[1]):
-                drift.append(f"{i['name']}：roadmap 段 {i['segment']} 是「{st[1]}」，清單未勾")
+        if roadmap is not None and i["segments"]:
+            segs = i["segments"]
+            missing = [s for s in segs if s not in roadmap]
+            if missing:
+                unknown.append(f"{i['name']}：roadmap 沒有段 {'、'.join(missing)}")
+                continue
+            undone = [s for s in segs if not seg_done(roadmap[s][1])]
+            if i["done"]:
+                drift += [f"{i['name']}：清單已勾，roadmap 段 {s} 是「{roadmap[s][1]}」" for s in undone]
+            elif i["open"] and not undone:
+                state = "、".join(dict.fromkeys(f"「{roadmap[s][1]}」" for s in segs))
+                drift.append(f"{i['name']}：roadmap 段 {'、'.join(segs)} 是{state}，清單未勾")
     return {"resolved": resolved, "unknown": unknown, "drift": drift}
 
 
@@ -261,11 +282,18 @@ def report_deps(d):
 
 
 def blocker_row(b, by_name, roadmap):
-    """阻擋目標所在的 roadmap 列序；目標是段號，或有段號的清單項名。找不到就 None。"""
+    """阻擋目標所在的 roadmap 列序；目標是段號，或有段號的清單項名（多段取最後一列）。找不到就 None。"""
     if b in roadmap:
         return roadmap[b][0]
-    seg = by_name.get(b, {}).get("segment")
-    return roadmap[seg][0] if seg in roadmap else None
+    return max((roadmap[s][0] for s in by_name.get(b, {}).get("segments", []) if s in roadmap), default=None)
+
+
+def item_segment(i, roadmap):
+    """項目排在哪一段：第一個還沒做完的段，全做完取第一段；沒段號或任一段找不到就 None。"""
+    segs = i["segments"]
+    if not roadmap or not segs or any(s not in roadmap for s in segs):
+        return None
+    return min((roadmap[s] for s in segs), key=lambda v: (seg_done(v[1]), v[0]))
 
 
 def open_items(text, roadmap=None):
@@ -274,7 +302,7 @@ def open_items(text, roadmap=None):
     可平行（其後 PARALLEL_WINDOW 個未完成段中有設計連結的段）、依序等待（更後面的段與佔位段）、
     被擋（附仍在等的目標）、未排段（沒段號或段號不在 roadmap，以及 💡）。
     另列「列序矛盾」：排在前面的段卻 ⛔ 等排在後面的段，照列序做一定會卡住。"""
-    its = items(text)
+    its = items(text, roadmap)
     by_name = {i["name"]: i for i in its}
     segs_by_row = {}
     for k, v in (roadmap or {}).items():
@@ -283,8 +311,8 @@ def open_items(text, roadmap=None):
     rows = sorted(segs_by_row, key=lambda x: x[0])
     current = min((r for r, st, _ in rows if not seg_done(st)), default=None)
     later = [(r, st, spec) for r, st, spec in rows if current is not None and r > current and not seg_done(st)]
-    blocked_segs = {i["segment"] for i in its if i["open"] and any(
-        blocker_state(b, by_name, roadmap) != "resolved" for b in i["blockers"])}
+    blocked_segs = {s for i in its if i["open"] and any(
+        blocker_state(b, by_name, roadmap) != "resolved" for b in i["blockers"]) for s in i["segments"]}
     batch_rows, main = set(), next(((r, st, sp) for r, st, sp in rows if r == current), None)
     if main and main[2]:
         count = len(segs_by_row[main])
@@ -298,18 +326,17 @@ def open_items(text, roadmap=None):
     ready, batch, parallel, queued, blocked, unplanned, conflicts = [], [], [], [], [], [], []
     for n, i in enumerate(x for x in its if x["open"]):
         still = [b for b in i["blockers"] if blocker_state(b, by_name, roadmap) != "resolved"]
-        if roadmap is not None and i["segment"] in roadmap:
-            mine = roadmap[i["segment"]][0]
+        seg = item_segment(i, roadmap)
+        if seg is not None:
             for b in still:
                 br = blocker_row(b, by_name, roadmap)
-                if br is not None and br > mine:
+                if br is not None and br > seg[0]:
                     conflicts.append(f"{i['name']}（段 {i['segment']}）排在段 {b} 前面，卻等 {b}："
                                      "把它移到後面，或確認 ⛔ 是否只是排序偏好")
         if still:
             blocked.append(f"{i['line']}\n    ← 等：{'、'.join(still)}")
             continue
         line = f"{i['line']}［{i['section']}］" if i["section"] else i["line"]
-        seg = roadmap.get(i["segment"]) if roadmap and i["segment"] else None
         if i["idea"] or (roadmap is not None and seg is None):
             unplanned.append(line)
         elif seg is None:
