@@ -1134,3 +1134,25 @@ def test_live_drops_partial_write_on_resume(live):
         head + "[00:00:01] seg-000 的內容\n<!-- seg-000 done -->\n[00:00:31] seg-001 的內容\n", encoding="utf-8")
     assert live["run"]() == 0
     assert live["text"]().count("seg-001 的內容") == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="用 shell 假執行檔")
+@pytest.mark.parametrize("present, ready", [((), False), (("ffmpeg",), False), (("ffprobe",), False), (("ffmpeg", "ffprobe"), True)])
+def test_record_dependency_needs_ffmpeg_and_ffprobe(tmp_path, present, ready):
+    import json
+    import shlex
+
+    deps = json.loads((Path(__file__).resolve().parent.parent / "deps.json").read_text(encoding="utf-8"))["deps"]
+    check = next(d["check"] for d in deps if d["name"] == "ffmpeg（錄音）")
+    for name in present:
+        exe = tmp_path / name
+        exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        exe.chmod(0o755)
+    cmd = shlex.split(check)
+    # ensure-deps.py 的做法：python3 換成目前直譯器，其他指令照 PATH 找
+    cmd[0] = sys.executable if cmd[0] == "python3" else str(tmp_path / cmd[0])
+    try:
+        rc = subprocess.run(cmd, env={**os.environ, "PATH": str(tmp_path)}, capture_output=True).returncode
+    except FileNotFoundError:
+        rc = 127
+    assert (rc == 0) is ready

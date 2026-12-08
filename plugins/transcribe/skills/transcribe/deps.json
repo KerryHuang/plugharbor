@@ -25,7 +25,7 @@
       "kind": "cli",
       "tier": "ask",
       "optional": true,
-      "check": "ffmpeg -version",
+      "check": "python3 -c \"import shutil, sys; sys.exit(0 if shutil.which('ffmpeg') and shutil.which('ffprobe') else 1)\"",
       "install": {
         "darwin": "brew install ffmpeg",
         "win32": "winget install ffmpeg",

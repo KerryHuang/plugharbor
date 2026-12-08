@@ -194,6 +194,15 @@ class DepsGuard(unittest.TestCase):
         self.decl(self.item("chrome", "cli"))
         self.assertEqual(self.errs(), [])
 
+    def test_companion_cli_needs_explicit_check(self):  # ffprobe 隨 ffmpeg 裝，但只查 ffmpeg 不代表它在
+        self.write(f"{self.SKILL}/scripts/x.py", 'import subprocess\nsubprocess.run(["ffprobe"])\n')
+        self.decl(self.item("ffmpeg", "cli"))
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("加上 ffprobe", errs[0])
+        self.decl(self.item("ffmpeg", "cli", check="python3 -c \"import shutil; shutil.which('ffprobe')\""))
+        self.assertEqual(self.errs(), [])
+
     def test_os_builtin_cli_not_flagged(self):
         self.write(f"{self.SKILL}/scripts/x.py", 'import subprocess\nsubprocess.run(["taskkill"])\nsubprocess.run(["ps"])\n')
         self.decl()
