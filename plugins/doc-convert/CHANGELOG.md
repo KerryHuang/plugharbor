@@ -8,6 +8,7 @@
 - feat：`pdf-converter` 接上相依檢查（`deps.json`、`scripts/ensure-deps.py`），取代 SKILL.md 裡手動的 import 驗證與安裝指令。Python 套件自動裝進 plugin venv（`~/.local/share/plugharbor/venv/doc-convert`；Windows 在 `%LOCALAPPDATA%`），不再用 `pip install --user`；LibreOffice 照舊問過才裝。
 - fix：`pdf_extract.py` 在 Python 3.9（macOS 內建 `python3`）因型別註記起不來；共用 venv 用 `python3` 的版本建立，所以一併修。
 - fix：先實跑挑出能執行的直譯器（`python3`，不行再 `python`），相依檢查與腳本沿用。
+- fix：相依檢查後由 `pick_python.py` 實測整組套件挑直譯器，不再因 plugin venv 存在（可能空的或裝一半）就改用它。
 - chore：舊的專用環境 `~/.venvs/pdf-converter` 不再使用，不自動搬移或刪除，可自行刪掉。
 
 ## [0.1.0] - 2026-12-08

@@ -50,7 +50,7 @@ Windows 的 `python3` 可能不存在或是商店空殼，所以要實跑過才�
 先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py pdf-converter`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 - Python 套件（`pymupdf`、`python-docx`、`openpyxl`、`pillow`、`numpy`）缺件會自動裝進 plugin venv，不必問、不碰系統 Python。
-- `<PY>`：preflight 有印 `venv python: <路徑>` 就改用那支（含你自己寫的生成腳本）；沒印就維持上面選的。
+- 相依檢查處置完，跑 `<PY> -B {skill_dir}/scripts/pick_python.py`：它實測整組套件後印出可用的直譯器路徑，之後的 `<PY>`（含你自己寫的生成腳本）改用這個路徑（加引號）。exit 1 就停下回報；不要只因 preflight 印了 `venv python:` 就改用那支。
 - LibreOffice（`soffice`）缺件是 exit 10：問過才裝；不裝時照 fallback，Step 5 加 `--allow-degraded`。只轉 Excel 用不到，直接繼續。
 
 ## 執行流程（六步）

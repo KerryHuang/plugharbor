@@ -40,5 +40,35 @@ class PickInterpreter(unittest.TestCase):
         self.assertEqual(re.findall(r"python3 \$\{CLAUDE_PLUGIN_ROOT\}/skills/", SKILL), [])
 
 
+class PickByPackages(unittest.TestCase):
+    """venv 存在不代表裝齊：用整組 import 檢查通過的那支。"""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pick_python
+        self.pick = pick_python.pick
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def python(self, name, ok):
+        exe = self.tmp / name
+        exe.write_text("#!/bin/sh\nexit %d\n" % (0 if ok else 1), encoding="utf-8")
+        exe.chmod(0o755)
+        return str(exe)
+
+    @unittest.skipIf(sys.platform == "win32", "用 shell 假執行檔")
+    def test_first_candidate_passing_the_check_wins(self):
+        good, bad, missing = self.python("good", True), self.python("bad", False), str(self.tmp / "none")
+        self.assertEqual(self.pick("import x", [good, bad]), good)
+        self.assertEqual(self.pick("import x", [bad, good]), good)
+        self.assertEqual(self.pick("import x", [missing, good]), good)
+        self.assertIsNone(self.pick("import x", [bad, missing]))
+
+    def test_skill_uses_it_after_preflight(self):
+        self.assertLess(SKILL.index("scripts/ensure-deps.py"), SKILL.index("scripts/pick_python.py"))
+        self.assertNotIn("preflight 有印 `venv python: <路徑>` 就改用那支", SKILL)
+
+
 if __name__ == "__main__":
     unittest.main()
