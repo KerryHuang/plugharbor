@@ -3,7 +3,7 @@
 公開的 Claude Code plugin marketplace，也是 Claude Code、Codex、pi、agy 共用的 AI 工作模式唯一來源：plugin 加上 user 層設定（`setup/`）。
 只要 Claude Code 的 plugin 就走 marketplace；要 user 層設定或用其他 CLI，跑 `setup/install.sh`（各 CLI 差異見 [docs/agent-parity.md](./docs/agent-parity.md)）。
 
-plugin 分兩層：通用工具類（guardrails、toolkit、session-style、governance、transcribe、research、graphify、browser-docs、doc-convert、workspace）裝在 user 層，每個專案都有；其餘是專案層，用 `setup/install-project.sh` 依專案安裝。
+plugin 依安裝範圍分兩層：user 層（guardrails、toolkit、session-style、governance、transcribe、research、graphify、browser-docs、doc-convert、workspace）每個專案都有；其餘是專案層，用 `setup/install-project.sh` 依專案安裝。另依「公司要不要裝」分通用層與個人層（見 [setup/README.md](./setup/README.md)「公司只裝通用層」），與安裝範圍是兩件事。
 
 ## 安裝
 
@@ -29,7 +29,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 `bootstrap.sh` 只管 plugharbor 本身；認證或機器特定的項目刻意不管，照順序手動做：
 
 1. **前置**：Git（Windows 用 Git for Windows，下列指令在 Git Bash 執行）；Python 3（各 plugin 的 hook（含 guardrails 的 git 紅線 guard）、pi packages 註冊與 `settings.json` 合併都需要；沒有的話 install.sh 會 WARN，但 hook 會靜默放行、guard 形同沒有，務必先裝）；Node（可選，Codex／pi／agy 的 user 層副本需要）；各 CLI 本身（Claude Code、Codex、pi、agy）自行安裝並登入。
-2. **一行安裝**：上面的 `curl … | bash`，裝 user 層 10 個 plugin（上列通用工具類）。可用環境變數 `PLUGHARBOR_SRC` 改 clone 位置、`PLUGHARBOR_PLUGINS="guardrails toolkit research"` 改 user 層要裝哪些；`install.sh --check` 只比對不改。
+2. **一行安裝**：上面的 `curl … | bash`，裝 user 層 10 個 plugin（上列）。可用環境變數 `PLUGHARBOR_SRC` 改 clone 位置、`PLUGHARBOR_PLUGINS="guardrails toolkit research"` 改 user 層要裝哪些；`install.sh --check` 只比對不改。
    `setup/home` 是作者的個人規則，預設不裝；要一起裝就在指令最後加 `-s -- --with-home`（見 [setup/README.md](./setup/README.md)）。
    **專案層**：在常用專案各跑一次 `bash ~/plugharbor/setup/install-project.sh <專案根> lifecycle backend …`（預設只自己用，`--shared` 寫進專案設定與團隊共用）。
 3. **其他 marketplace**（Claude Code 登入後）：`claude plugin install superpowers@claude-plugins-official`；其餘依需要。

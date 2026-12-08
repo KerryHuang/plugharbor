@@ -53,7 +53,7 @@
 
 ## 公司只裝通用層
 
-公司環境（不帶個人習慣）只裝這幾個，用 `PLUGHARBOR_PLUGINS` 指定：
+公司環境（不帶個人習慣）只裝這幾個。直接 `claude plugin install <p>@plugharbor` 最乾淨；用 `PLUGHARBOR_PLUGINS` 跑 install.sh 也行，但 install.sh 仍會合併作者的 settings 範本（statusLine、autoCompactWindow、`herdr-parent-tag` hook、skillOverrides 等），不想要就別用：
 
 - guardrails：git 紅線 guard、失敗迴圈提醒、通知
 - workspace：commit、worktree、品質檢查等工作流
@@ -81,6 +81,7 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 
 ## install.sh 的升級與舊 hook
 
+- **toolkit 0.51.0 起必須重跑一次 install.sh**：git 紅線、通知、語言／提問 guard、feedback 收集等 hook 搬到 guardrails、session-style、governance，只升 toolkit 這些 hook 會消失。升級後立刻跑 `setup/install.sh`（或手動 `claude plugin install guardrails@plugharbor`，再裝 session-style、governance、transcribe）；marketplace 開著 autoUpdate 或 pi 直接讀 clone 的機器，pull 後馬上跑，中間別開新 session。
 - 版號不同才重裝；claude 重裝前先 `plugin marketplace update plugharbor`，失敗只印 WARN。codex 的 marketplace 是本機 clone 目錄，`plugin add` 直接讀，不需要（也無法）`marketplace upgrade`。
 - pi 的路徑交給 python 前，Git Bash 上（有 `cygpath`）先轉成 `C:/...`，Windows 原生 python 才認得。
   這段只用 stub 測過，真 CLI 的升級行為在切換（cutover）步驟實機驗證。

@@ -239,6 +239,14 @@ echo "claude plugin marketplace update plugharbor" > "$STUB_STATE/fail"; : > "$S
 OUT="$(run "$H")" || fail "marketplace update 失敗不該讓 install 失敗：$OUT"
 echo "$OUT" | grep -q '^WARN: claude plugin marketplace update plugharbor' || fail "marketplace update 失敗應印 WARN"
 grep -qx 'claude plugin update research@plugharbor --scope user' "$STUB_LOG" || fail "marketplace update 失敗後仍應 update"
+# 全新安裝新 plugin（guardrails 未裝）前也要先更新 marketplace 快取，否則舊快取找不到它
+printf '[{"id": "toolkit@plugharbor", "version": "0.0.1", "scope": "user"}]\n' > "$STUB_STATE/claude-list"
+rm -f "$STUB_STATE/fail"; : > "$STUB_LOG"
+H="$TMP/h8b"; mkdir -p "$H/.claude"
+run "$H" >/dev/null || fail "guardrails 未裝的升級情境 exit 非 0"
+MU="$(grep -n '^claude plugin marketplace update plugharbor$' "$STUB_LOG" | head -1 | cut -d: -f1)"
+GI="$(grep -n '^claude plugin install guardrails@plugharbor' "$STUB_LOG" | head -1 | cut -d: -f1)"
+[ -n "$MU" ] && [ -n "$GI" ] && [ "$MU" -lt "$GI" ] || fail "全新安裝 guardrails 前應先 marketplace update（update 行 ${MU:-無}、install 行 ${GI:-無}）"
 export STUB_STATE="$TMP/state"
 
 # ---------- 13) python 偵測：先 python3、要 3.6 以上 ----------

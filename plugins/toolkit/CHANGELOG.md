@@ -5,7 +5,9 @@
 ## [0.51.0] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
-- feat(guard)：`hooks/guard.py` 的 `load_guards` 在 `<plugin_root>/guards/.plugin-only` 存在時只讀 plugin 自己的 guards，不讀 `~/.claude/guards` 與專案層，避免同一條 user／專案層 guard 被多個 plugin 的 guard.py 各評估一次。用標記檔而非參數，因 `run-py.sh` 不轉傳參數、pi 的 `guard-core.mjs` 也無傳參管道。本版不建標記檔。
+- **BREAKING**：git 紅線（`git-add-all`、`git-destructive`）、loop-guard、通知、語言／提問 guard、feedback 收集、memory 注入等 hook 與 skill 搬出 toolkit。升級後必須跑一次 `setup/install.sh` 裝 guardrails、session-style、governance（transcribe 一併），或手動 `claude plugin install guardrails@plugharbor` 等，否則這些 hook 會消失（沒有 guardrails 時 git 紅線完全不評估）。skill 叫用前綴 `toolkit:` 改為 `governance:`（config-doctor、context-diet、tidy-memory、feedback-review、retrospective）與 `transcribe:`。autoUpdate 或 pi 直接讀 clone 的機器，pull／更新後立刻跑 install.sh。
+- feat(guard)：`hooks/guard.py` 的 `load_guards` 在 `<plugin_root>/guards/.plugin-only` 存在時只讀 plugin 自己的 guards，不讀 `~/.claude/guards` 與專案層，避免同一條 user／專案層 guard 被多個 plugin 的 guard.py 各評估一次。用標記檔而非參數，因 `run-py.sh` 不轉傳參數、pi 的 `guard-core.mjs` 也無傳參管道。
+- fix(guard)：`.plugin-only` 與 plugin 層 guards 目錄只依 guard.py 自己的位置判斷，不再讀 `CLAUDE_PLUGIN_ROOT`（與 guardrails 的副本一起改，避免環境變數汙染時讀錯標記）。
 - refactor：`loop-guard`、`notification.sh`、`git-add-all`、`git-destructive` 搬到新 plugin `guardrails`，toolkit 的 `hooks.json` 刪對應 4 條；`guards/.plugin-only` 建立，toolkit 的 guard.py 只讀自己的 herdr guards（`herdr-tab-create`、`herdr-pane-run-agent`、`hc-run-agent`）。同時裝兩個 plugin 時 git 紅線只由 guardrails 評估一次。
 - refactor：`reply-language-guard`（2 條）、`ask-question-guard`、`context-size-reminder`、`text-question-guard`、`auto-session-title`、`compact-context` 搬到新 plugin `session-style`，toolkit 的 `hooks.json` 刪對應 7 條，相關測試一併搬走。
 - refactor：`config-doctor`、`context-diet`、`tidy-memory`、`feedback-review`、`retrospective` 五個 skill、improvement-loop 參考檔、5 支 reviewer agents、`pi/memory.ts` 與 `feedback-capture`、`disabled-skills`、`memory-context`、`feedback-reminder`、`retro-due-reminder` 五支 hook（含測試）搬到新 plugin `governance`，toolkit 的 `hooks.json` 刪對應 6 條、`package.json` 的 `pi.extensions` 拿掉 `memory.ts`。這些 skill 與 agents 的叫用名前綴改為 governance；`.plugharbor/toolkit.yml` 檔名不變。

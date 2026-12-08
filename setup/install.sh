@@ -346,7 +346,7 @@ stale_remove() {
 
 # ---------- 5、6) 各 CLI 註冊 plugin；版號相同就不重裝 ----------
 REFRESHED=" "
-refresh_marketplace() {  # 版號不同、重裝前先更新 marketplace 目錄（每個 CLI 一次）；失敗只警告
+refresh_marketplace() {  # 安裝或更新前先更新 marketplace 目錄（每個 CLI 一次）；失敗只警告
   case "$REFRESHED" in *" $1 "*) return 0 ;; esac
   REFRESHED="$REFRESHED$1 "
   case "$1" in
@@ -367,7 +367,7 @@ sync_plugin() {
   elif [ "$CHECK" -eq 1 ]; then
     if [ -n "$cur" ]; then note_diff "OUTDATED: $cli $p $cur → $want"; else note_diff "MISSING: $cli $p"; fi
   else
-    [ -z "$cur" ] || refresh_marketplace "$cli"
+    refresh_marketplace "$cli"  # 新裝也要：舊快取可能還沒有這個 plugin
     run "$@"
   fi
 }
