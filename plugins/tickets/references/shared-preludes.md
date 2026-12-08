@@ -72,7 +72,7 @@
 | `superpowers:writing-plans` | implement 的規劃到收尾 | 照 `lifecycle:implement` 的極簡退路，並建議安裝 superpowers |
 | `tickets:ticket-ops` 等票務 skill | implement 收尾同步票、qa-verify 開缺陷票、spec 回寫票、operation-manual 當場開票 | 只更新清單，把要開或要改的票列給使用者，不呼叫票務工具，並建議安裝 tickets（設定有 `ticket:` 區塊時，重跑 `setup/install-project.sh <專案根> lifecycle` 會自動補裝） |
 | `lifecycle:spec`、`spec-check`、`implement` | triage、survey-existing-system、ticket-reply、ticket-create 建議下一步 | 只給建議與要點（規格、驗證、實作），只印出建議的指令，不叫用 |
-| 顧問 `lifecycle:domain-advisor`、勘察 `tickets:tickets-scout` | triage 根因分析、顧問桌（consultant-desk） | 可用清單裡沒有該 agent 就跳過顧問層（勘察改由主 session 直接查），結論標 Likely、該題交使用者 |
+| 顧問 `lifecycle:domain-advisor`、勘察 `tickets:tickets-scout` | triage 根因分析、顧問桌（consultant-desk） | 顧問改派 general-purpose（`consultant-desk.md`「角色與退路」），不跳過；勘察改由主 session 查 |
 | `tickets:triage`、`feedback-triage` | meeting-minutes、interview-prep、survey-existing-system 建議分流 | 列出建議與要點，請使用者裝 tickets 或手動分流 |
 | `discovery:meeting-minutes` | feedback-triage、ticket-report 引用會議記錄 | 請使用者貼上會議內容或記錄檔路徑 |
 

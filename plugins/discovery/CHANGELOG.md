@@ -8,6 +8,7 @@
 - BREAKING：移除 `discovery-domain-advisor`、`discovery-silent-failure-hunter` 副本；改可選叫用 `lifecycle:domain-advisor`、`tickets:silent-failure-hunter`，沒裝時走 skill 寫明的退路。
 - refactor：`meeting-minutes` 的錄音段移到 `references/recording-flow.md`；分流引用改指 `tickets:feedback-triage`。
 - refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
+- fix：顧問桌所有分支（單點、分流、單顧問、雙顧問）沒裝 lifecycle 時改派 general-purpose＋角色說明（`consultant-desk.md`「角色與退路」），不再跳過。
 
 ## [1.4.3] - 2026-12-08
 

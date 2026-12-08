@@ -233,6 +233,27 @@ class SkillContracts(unittest.TestCase):
         for want in ("⚠️ 待查證", "建議查證後再問", "待查證清單", "WebSearch", "重送"):
             self.assertIn(want, dsec, want)
 
+    def test_advisor_fallback_never_skips(self):
+        # 起因：只裝 discovery／tickets／delivery 時顧問桌會叫不存在的 agent，或整層跳過
+        import re
+        if not IN_REPO:
+            self.skipTest("安裝快取只有本 plugin")
+        a = read("agents/domain-advisor.md")
+        sec = a[a.index("## Triage 模式"):a.index("## 限制")]
+        floor = re.findall(r"^[1-9]\. .+$", sec, re.M)
+        self.assertEqual(len(floor), 9)
+        for plugin in ("lifecycle", "tickets", "discovery", "delivery"):
+            refs = ROOT.parent / plugin / "references"
+            desk = (refs / "consultant-desk.md").read_text(encoding="utf-8")
+            role = desk[desk.index("## 角色與退路"):desk.index("## 核心規則")]
+            for want in ["general-purpose", "不跳過", "唯讀", "consult", "review", "discuss-open", "discuss-reply",
+                         "triage", *floor]:
+                self.assertIn(want, role, f"{plugin}: {want}")
+            self.assertNotIn("跳過分流", desk, plugin)
+            self.assertNotIn("跳過顧問", (refs / "shared-preludes.md").read_text(encoding="utf-8"), plugin)
+            run = (refs / "advisor-discussion.md").read_text(encoding="utf-8")
+            self.assertEqual(run.count("角色與退路"), 2, plugin)
+
     def test_shared_preludes_not_fatter(self):
         # 每個 skill 都載的常駐卡：加分流時不得變胖（4.2.4 為 9334 bytes）；要變長須在 CHANGELOG 寫明拿什麼換並調這個上限
         self.assertLessEqual(len(read("references/shared-preludes.md").encode("utf-8")), 9334)

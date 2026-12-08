@@ -8,6 +8,7 @@
 - feat：新增 `qa-sweep`（自 `lifecycle:qa-verify --sweep` 獨立）。
 - feat：新增 `feedback-triage` 處理批次回饋分流；`triage` 只處理單票。共用原則與分類放 `references/`。
 - refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
+- fix：顧問桌所有分支（單點、分流、單顧問、雙顧問）沒裝 lifecycle 時改派 general-purpose＋角色說明（`consultant-desk.md`「角色與退路」），不再跳過。
 
 ## [1.7.2] - 2026-12-08
 

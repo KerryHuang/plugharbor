@@ -28,8 +28,8 @@ SA 薄編排：用既有 agent 蒐集唯讀證據，再彙整成**現況分析�
 - **`tickets:silent-failure-hunter`**（可選）——勘察寫入鏈、或現況是「資料少了／欄位空了但沒錯誤」時。沒裝 tickets 就派
   general-purpose，prompt 帶角色說明：「你是靜默失敗獵手，唯讀；找錯誤被吞掉、資料悄悄流失的路徑，附 `file:line`，不改碼」。
 - **`lifecycle:domain-advisor`**（可選）——選用，對蒐集到的證據做業務領域解讀；有 domain 邊界時依
-  `${CLAUDE_PLUGIN_ROOT}/references/analysis-rigor.md` 是必經閘。沒裝 lifecycle 就派 general-purpose，prompt 帶角色說明：
-  「你是業務領域顧問，唯讀；只依給定證據解讀領域規則與邊界，分清有證據與推論，不改檔」。
+  `${CLAUDE_PLUGIN_ROOT}/references/analysis-rigor.md` 是必經閘。沒裝 lifecycle 就派 general-purpose，
+  角色說明照 `${CLAUDE_PLUGIN_ROOT}/references/consultant-desk.md`「角色與退路」。
 
 各自獨立的蒐集可並行。需要精確 `file:line` 溯源時直接讀關鍵原始碼。
 

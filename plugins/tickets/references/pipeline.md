@@ -11,7 +11,7 @@ triage／ticket-create → spec → spec-check → implement → release → qa-
 ## 架構：主 session 統整派工，agent 落檔
 
 - **主 session** 只做統整、派工、決策與使用者互動；大量讀碼、查 DB、開瀏覽器交 agent。
-- 勘察類 agent（`tickets-scout`、`browser-surveyor`…）把證據落進 `{spec.dir}/analysis/<feature>/`（DB 結構事實全站共用一份）；顧問 `domain-advisor` 的時機見 `consultant-desk.md`（沒有 `lifecycle:domain-advisor` 就跳過顧問層，見 `shared-preludes.md`「可選依賴」）。
+- 勘察類 agent（`tickets-scout`、`browser-surveyor`…）把證據落進 `{spec.dir}/analysis/<feature>/`（DB 結構事實全站共用一份）；顧問 `domain-advisor` 的時機見 `consultant-desk.md`（沒有 `lifecycle:domain-advisor` 就改派 general-purpose，見 `consultant-desk.md`「角色與退路」）。
 - 共通前置見 `shared-preludes.md`（常駐卡），派工慣例見 `dispatch-conventions.md`。
 
 ## 標準流程（新功能）
