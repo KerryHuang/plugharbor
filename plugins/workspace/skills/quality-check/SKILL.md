@@ -7,7 +7,13 @@ description: 程式碼品質檢查——建置、測試、覆蓋率、問題排�
 
 執行全面的品質驗證並產出詳細報告。本頁只寫通用原則；各工具鏈的指令與門檻照專案。
 
-.NET 專案且專案沒寫清楚時：可用清單有 `backend:` 開頭的 skill 才算有裝，用 Glob 找 `~/.claude/plugins/cache/*/backend/*/references/quality-dotnet.md`（取版號最新；pi／Codex 看 `.agents/plugharbor/backend/`）照做。沒裝就照專案自帶 script 與本頁原則。
+.NET 專案（有 `*.csproj`／`*.sln`）另讀 backend 附錄 `<backend 根>/references/quality-dotnet.md`（指令與覆蓋率門檻；專案自帶的仍優先）。有沒有裝：可用 skill 清單有 `backend:` 開頭的，或（Pi 名稱不帶前綴）有 `layered-architecture`、`unit-testing` 這類 backend skill。`<backend 根>` 照所用工具找，不猜版號：
+
+- Claude Code：`~/.claude/plugins/installed_plugins.json` 裡 `backend@plugharbor` 的 `installPath`（先取 `projectPath` 等於目前專案的那筆，沒有才取 `scope` 為 `user` 的）。
+- Codex／agy：專案的 `.agents/plugharbor/backend/`。
+- Pi：該 backend skill 的 SKILL.md 所在目錄往上兩層（symlink 先取實體路徑；同目錄有 `.plugharbor-root` 以它的內容為準）。
+
+沒裝或找不到檔就照專案自帶 script 與本頁原則。
 
 ## commit 前驗證原則
 

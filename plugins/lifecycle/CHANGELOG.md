@@ -12,6 +12,7 @@
 - refactor：`qa-runner-ui` 的唯讀與按鍵規則以 `browser-docs` 的 `safety.md` 為準，保留最小內嵌版本；瀏覽器收尾的 debug port 改成啟動時用的值。
 - fix：`qa-runner-ui` 改指 `safety.md` §5 例外 1、2，拿掉籠統的優先序；明寫正式站一律視同不可寫。
 - fix：顧問桌所有分支（單點、分流、單顧問、雙顧問）沒裝 lifecycle 時改派 general-purpose＋角色說明（`consultant-desk.md`「角色與退路」），不再跳過。
+- fix：`qa-verify` 找 `safety.md` 改讀安裝紀錄的 `installPath`，不取快取最高版號。
 
 ## [4.8.1] - 2026-12-08
 

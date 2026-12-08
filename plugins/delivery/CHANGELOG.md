@@ -10,6 +10,7 @@
 - fix：`manual-explorer` 改指 `safety.md` §5 例外 3，拿掉「兩邊不同時照本檔」。
 - refactor：`references/config.md` 鍵表加「擁有者 plugin」「讀取者」兩欄。
 - fix：顧問桌所有分支（單點、分流、單顧問、雙顧問）沒裝 lifecycle 時改派 general-purpose＋角色說明（`consultant-desk.md`「角色與退路」），不再跳過。
+- fix：`operation-manual` 找 `safety.md` 改讀安裝紀錄的 `installPath`，不取快取最高版號。
 
 ## [1.6.5] - 2026-12-08
 

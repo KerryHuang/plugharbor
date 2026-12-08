@@ -124,7 +124,7 @@ S4 拒產張數寫備註——不記就看不出趨勢。歷次紀錄與好模�
 > **瀏覽器工具**：agent 固定 `chrome-devtools`（`--isolated`）；`claude-in-chrome` 只給主 session
 > 人機互動，有裝 browser-docs 可參考它的 browser-tooling.md。截圖要**指定檔名**、**fullPage**、精確視窗尺寸。
 
-派工 prompt 附瀏覽器規則路徑：可用清單有 `browser-docs:` 開頭的 skill 才算有裝，用 Glob 找 `~/.claude/plugins/cache/*/browser-docs/*/skills/live-drive/references/safety.md`（取版號最新）；沒裝就不給，agent 照內嵌的最小版本。S4 派工同樣處理。
+派工 prompt 附瀏覽器規則的絕對路徑：讀 `~/.claude/plugins/installed_plugins.json`，取 `browser-docs@plugharbor` 的 `installPath`（先取 `projectPath` 等於目前專案的那筆，沒有才取 `scope` 為 `user` 的），路徑是 `<installPath>/skills/live-drive/references/safety.md`；不猜版號、不翻快取。沒有那筆或檔案不存在（含只用 `--plugin-dir`、非 Claude Code）就不給路徑，agent 照內嵌的版本。S4 派工同樣處理。
 
 輸入：URL、登入資訊、路由清單、**分支清單**、功能名稱、`isolated_context: manual-<功能碼>-<分組>`
 輸出：`.tmp/operation-manual/{功能}/inventory.yml`、`screenshots/`（clean）、`gaps.yml`

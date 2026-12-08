@@ -9,6 +9,7 @@
 - refactor：`quality-check` 只留通用驗證原則；.NET 指令與覆蓋率門檻移到 `backend`（有裝才載入），拿掉 dotnet 相依 preflight。
 - refactor：`unattended` 的 agent 引用改指 `backend`。
 - fix：`quality-check` 覆蓋率門檻改為專案設定 → 附錄門檻 → 只回報數字，.NET 附錄的預設門檻恢復生效。
+- fix：`quality-check` 找 backend 附錄時認 Pi 的無前綴 skill 名；位置改依安裝紀錄，不取快取最高版號。
 
 ## [2.7.0] - 2026-12-08
 
