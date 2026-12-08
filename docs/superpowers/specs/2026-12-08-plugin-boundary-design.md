@@ -1,4 +1,5 @@
 # plugharbor plugin 邊界重整：通用／專案／個人三層
+> 實作前檢查：✅ 2026-12-08（內容 c31245dc）
 
 日期：2026-12-08
 依據：`docs/audits/2026-12-08-plugin-boundary/`（健檢報告與四份分組細節）
@@ -86,7 +87,7 @@
 
 ## 階段一：通用層可以獨立安裝
 
-**完成條件**：在乾淨的設定目錄只裝通用層 plugin 時，git 紅線 guard 會作用，而 AskUserQuestion 不標（推薦）不會被擋。另外，使用者本機裝好全部 plugin 後，`install.sh --check` 回 0，hook 數量和重整前一樣。
+**完成條件**：在乾淨的設定目錄只裝通用層 plugin 時，git 紅線 guard 會作用，而 AskUserQuestion 不標（推薦）不會被擋。另外，使用者本機裝好全部 plugin 後，`install.sh --check` 回 0，hook 數量是重整前加 1（toolkit 為 herdr guard 自帶的 `guard.py` 多一條），其餘腳本一一對上。
 
 1. **guardrails**（新，user 層）：從 toolkit 搬出以下內容：
    - hook 腳本：`guard.py`、`loop-guard.py`、`notification.sh`、`run-py.sh`（副本）
@@ -95,6 +96,7 @@
    - hook 測試
    - `setup/install.sh` 裡「toolkit 裝好才移除舊 guard」的條件，改成看 guardrails。
    - **我的判斷**：三條 herdr guard（herdr-tab-create、herdr-pane-run-agent、hc-run-agent）留在 toolkit。toolkit 自帶一份 `guard.py` 副本，列進 `shared-copies.json`，並加一個參數，讓它只讀自己 plugin 的 `guards/`，不讀 `~/.claude/guards` 與專案層。這樣 user 層、專案層的 guard 只由 guardrails 評估一次，不會跳兩次確認。不搬到 setup 的 home 目錄 `guards/` 的理由：那個目錄要加 `--with-home` 才會安裝，沒加的機器會少三條 guard。
+   - pi 同理：`pi/guard.ts`、`guard-core.mjs` 搬到 guardrails 後，toolkit 也自帶一份（列進 `shared-copies.json`），只評估 toolkit 自己的 `guards/`，pi 上的 herdr guard 才不會消失。（spec-check 2026-12-08 補）
 2. **session-style**（新，user 層）：搬出以下 7 條 hook：
    - reply-language-guard（PreToolUse 與 Stop 各一條）
    - ask-question-guard
@@ -108,6 +110,7 @@
    - 搬出 skill：config-doctor、context-diet、tidy-memory、feedback-review、retrospective，以及 `references/improvement-loop.md`。
    - 搬出 5 個 reviewer agent。
    - 搬出 hook：feedback-capture、disabled-skills（兩條）、memory-context、feedback-reminder、retro-due-reminder。
+   - 搬出 pi 擴充 `pi/memory.ts`（與 memory-context 同一功能），`package.json` 的 `pi.extensions` 跟著改。（spec-check 2026-12-08 補）
    - 改寫 `disabled-skills.py` 裡寫死的 `MARKETPLACE = "plugharbor"`，改成讀 plugin 自己所屬的 marketplace（讀法由實作者決定）。
 4. **transcribe**（新，user 層）：搬出 skill 和測試。discovery:meeting-minutes 的引用跟著改，並保留退路。
 5. **暫存 hook 搬進 workspace**：scratch-ledger（三條）與 rm-scratch-allow。tmp-scratch 裡「裝了 toolkit 時」的說法同步改掉。
@@ -174,7 +177,7 @@
 |---|---|---|
 | repo 規範 | `python3 scripts/ci/validate.py` exit 0 | ✓ |
 | 測試 | CI 全綠（plugin 腳本、`node --test`、hook 測試、`setup/tests`） | ✓ |
-| 本機行為不變 | `setup/install.sh --check` exit 0；重整前後各列一次 Claude Code 註冊的 hook 清單比對，數量相同、腳本名稱一一對上 | ✓ |
+| 本機行為不變 | `setup/install.sh --check` exit 0；重整前後各列一次 Claude Code 註冊的 hook 清單比對，階段一數量為重整前加 1（toolkit 只評估 herdr guard 的 `guard.py`），其餘腳本名稱一一對上；之後各階段數量相同 | ✓ |
 | 跨機器、跨 CLI | Mac 與 Windows 桌機都要實測：Claude Code、Codex、agy、pi 各跑一次 install.sh 並觸發 git 紅線 guard，adapter 路徑（`setup/adapters/notify.mjs`、`loop-guard.mjs`、`sync-user.mjs`）與 pi extensions 指到新的 plugin。Codex 重新跑 `/hooks` 信任。都通過才 push（使用者 2026-12-08 裁決） | ✓ |
 | 通用層乾淨 | 在乾淨的 `CLAUDE_CONFIG_DIR` 只裝通用層，用 `claude -p` 觸發：`git add -A` 被擋；不標（推薦）的 AskUserQuestion 不被擋；英文回覆不被擋 | 階段一 |
 | 沒有孤兒引用 | grep 已搬走的舊前綴，結果為 0 | ✓ |
