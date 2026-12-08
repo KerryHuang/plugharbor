@@ -26,6 +26,7 @@ from typing import Callable, List, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import transcribe as tr  # noqa: E402
 
+ENSURE_DEPS = Path(__file__).resolve().parents[3] / "scripts" / "ensure-deps.py"
 RATE = 16000  # 錄音分段固定 16 kHz、單聲道、16-bit
 
 
@@ -557,15 +558,27 @@ def _probe_volume(device: str, seconds: float, say_text: Optional[str] = None) -
         return tr._max_volume(wav) if wav.exists() else None
 
 
+def _dep_checks() -> List[Tuple[str, bool, str]]:
+    """安裝類的相依（套件、模型、ffmpeg、BlackHole、claude）一律問 ensure-deps.py，不在這裡另寫一份。"""
+    r = subprocess.run([sys.executable, str(ENSURE_DEPS), "transcribe", "--check", "--json"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        checks = [(i["name"], i["status"] == "ok", i["install"]) for i in json.loads(r.stdout)["items"]]
+    except (ValueError, KeyError, TypeError):
+        checks = []
+    if not checks:
+        detail = (r.stderr or r.stdout).strip()[-300:] or f"exit {r.returncode}"
+        return [("相依檢查 ensure-deps.py", False, detail)]
+    return checks
+
+
 def cmd_doctor(device: str, meeting_mic: str) -> int:
     checks: List[Tuple[str, bool, str]] = [
         (f"say 中文聲音 {VOICE}", _has_voice(VOICE), f"系統設定 → 輔助使用 → 閱讀與朗讀 → 系統聲音旁的 ⓘ → 聲音，搜尋並下載「{VOICE}」（舊版 macOS 叫「朗讀內容 → 管理聲音」）"),
-        ("claude CLI", shutil.which("claude") is not None, "安裝 Claude Code，並確認 `claude` 在 PATH"),
-        ("ffmpeg", shutil.which("ffmpeg") is not None, "brew install ffmpeg"),
-    ]
-    devices = _list_input_devices() if checks[2][1] else []
+    ] + _dep_checks()
+    devices = _list_input_devices() if shutil.which("ffmpeg") else []
     has_dev = device in devices
-    checks.append((f"虛擬麥克風「{device}」", has_dev, "brew install --cask blackhole-2ch，裝完重啟音訊服務（sudo killall coreaudiod）"))
+    checks.append((f"虛擬麥克風「{device}」", has_dev, "裝好 BlackHole 2ch（安裝指令見上面的相依項），裝完重啟音訊服務（sudo killall coreaudiod）"))
     checks.append((f"聚合裝置「{meeting_mic}」", meeting_mic in devices, AGGREGATE_STEPS.format(name=meeting_mic)))
     if has_dev:
         v = _probe_volume(device, 4, "小小測試")
@@ -623,6 +636,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    tr._reexec_if_missing()
     for stream in (sys.stdout, sys.stderr):  # 與 transcribe.py 一致：輸出一律 UTF-8
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")

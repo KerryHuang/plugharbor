@@ -126,16 +126,6 @@ def on_windows(monkeypatch):
     monkeypatch.setattr(t.platform, "machine", lambda: "AMD64")
 
 
-def test_doctor_reports_missing(monkeypatch, capsys):
-    on_mac(monkeypatch)
-    monkeypatch.setattr(t.shutil, "which", lambda name: None)
-    rc = t.main(["doctor"])
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "ffmpeg" in out
-    assert "install ffmpeg" in out
-
-
 def test_missing_ffmpeg_message(audio, tmp_path, monkeypatch, capsys):
     on_mac(monkeypatch)
     monkeypatch.setattr(t.shutil, "which", lambda name: None)
@@ -143,7 +133,7 @@ def test_missing_ffmpeg_message(audio, tmp_path, monkeypatch, capsys):
     rc = t.main(["transcribe", str(audio), "--out", str(tmp_path / "o.md")], backend_runner=run)
     assert rc != 0
     assert run.calls == []
-    assert "doctor" in capsys.readouterr().err
+    assert "ensure-deps.py transcribe" in capsys.readouterr().err
 
 
 def test_mlx_model_mapping(monkeypatch):
@@ -173,23 +163,6 @@ def test_faster_whisper_skips_ffmpeg(audio, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(t.shutil, "which", lambda name: None)
     rc = t.main(["transcribe", str(audio), "--out", str(tmp_path / "o.md")], backend_runner=fake_backend([(0.0, "好")]))
     assert rc == 0
-    rc = t.main(["doctor"])
-    assert "ffmpeg" not in capsys.readouterr().out.split("逐字稿已寫入")[-1]
-
-
-def test_doctor_flags_incompatible_pyav(monkeypatch, capsys):
-    on_windows(monkeypatch)
-    monkeypatch.setattr(t, "_importable", lambda m: True)
-    monkeypatch.setattr(t, "_pkg_version", lambda name: "19.0.2" if name == "av" else "1.2.1")
-    assert t.main(["doctor"]) == 1
-    assert 'av<17' in capsys.readouterr().out
-
-
-def test_doctor_accepts_pyav_16(monkeypatch):
-    on_windows(monkeypatch)
-    monkeypatch.setattr(t, "_importable", lambda m: True)
-    monkeypatch.setattr(t, "_pkg_version", lambda name: "16.1.0" if name == "av" else "1.2.1")
-    assert t.main(["doctor"]) == 0
 
 
 SILENCEDETECT = """[Parsed_silencedetect_0 @ 0x1] silence_start: 0
@@ -454,16 +427,6 @@ def test_build_record_cmd_prevents_sample_drop(tmp_path):
         assert cmd[cmd.index("-af") + 1] == "aresample=async=1000"
 
 
-def test_doctor_record_requires_ffmpeg_on_windows(monkeypatch, capsys):
-    on_windows(monkeypatch)
-    monkeypatch.setattr(t, "_importable", lambda m: True)
-    monkeypatch.setattr(t, "_pkg_version", lambda name: "16.1.0")
-    monkeypatch.setattr(t.shutil, "which", lambda name: None)
-    assert t.main(["doctor"]) == 0
-    assert t.main(["doctor", "--record"]) == 1
-    assert "winget install ffmpeg" in capsys.readouterr().out
-
-
 def test_spawn_windows_breaks_away_from_job(monkeypatch, tmp_path):
     # 實測：Windows OpenSSH／終端機會把子程序放進 job，連線結束就一起被砍
     on_windows(monkeypatch)
@@ -513,7 +476,7 @@ def test_start_refuses_dir_with_recording(rec, name):
 def test_start_without_ffmpeg_fails_cleanly(rec, monkeypatch, capsys):
     monkeypatch.setattr(t.shutil, "which", lambda name: None)
     assert t.main(["record", "start", "--out", str(rec["dir"])]) == 3
-    assert "doctor --record" in capsys.readouterr().err
+    assert "ensure-deps.py transcribe" in capsys.readouterr().err
     assert rec["spawned"] == []
 
 
@@ -723,7 +686,7 @@ def test_start_system_refused_on_windows(rec, monkeypatch, capsys):
 def test_start_system_requires_py311_and_catap(rec, monkeypatch, capsys):
     monkeypatch.setattr(t, "_importable", lambda m: m != "catap")
     assert t.main(["record", "start", "--out", str(rec["dir"]), "--source", "system"]) == 3
-    assert "doctor --record --source system" in capsys.readouterr().err
+    assert "ensure-deps.py transcribe" in capsys.readouterr().err
     monkeypatch.setattr(t, "_importable", lambda m: True)
     monkeypatch.setattr(t.sys, "version_info", (3, 10, 0))
     assert t.main(["record", "start", "--out", str(rec["dir"]), "--source", "system"]) == 3
@@ -911,30 +874,42 @@ def test_status_shows_live_progress(rec, capsys):
     assert "逐字稿：已轉 1／4 段" in out and "落後" in out
 
 
-def test_doctor_system_checks_catap(monkeypatch, capsys):
+# ---- 相依檢查（ensure-deps.py）接手後 ----
+
+
+def test_start_system_requires_macos_14_2(rec, monkeypatch, capsys):
     on_mac(monkeypatch)
-    monkeypatch.setattr(t.shutil, "which", lambda name: "/usr/bin/" + name)
-    monkeypatch.setattr(t, "_importable", lambda m: m != "catap")
-    monkeypatch.setattr(t.platform, "mac_ver", lambda: ("27.0.1", ("", "", ""), "arm64"))
-    monkeypatch.setattr(t.sys, "version_info", (3, 12, 0))
-    assert t.main(["doctor", "--record", "--source", "system"]) == 1
-    out = capsys.readouterr().out
-    assert "NG  catap" in out and "pip install catap" in out
-    assert "僅限系統錄音" in out and "啟動 Claude Code 的那個 App" in out
     monkeypatch.setattr(t, "_importable", lambda m: True)
-    assert t.main(["doctor", "--record", "--source", "system"]) == 0
+    monkeypatch.setattr(t.sys, "version_info", (3, 12, 0))
     monkeypatch.setattr(t.platform, "mac_ver", lambda: ("14.1", ("", "", ""), "arm64"))
-    assert t.main(["doctor", "--record", "--source", "system"]) == 1
+    assert t.main(["record", "start", "--out", str(rec["dir"]), "--source", "system"]) == 3
+    assert "14.2" in capsys.readouterr().err
+    assert rec["spawned"] == []
 
 
-def test_doctor_system_windows_unverified(monkeypatch, capsys):
+def test_download_model_uses_backend_repo(monkeypatch, capsys):
+    import types
+
+    seen = []
+    on_mac(monkeypatch)
+    monkeypatch.setitem(sys.modules, "huggingface_hub",
+                        types.SimpleNamespace(snapshot_download=lambda repo: seen.append(repo) or "/cache"))
+    assert t.main(["download-model"]) == 0
+    assert seen == ["mlx-community/whisper-large-v3-turbo"]
+
+
+@pytest.mark.parametrize("av, reexec", [("16.1.0", False), ("19.0.2", True)])
+def test_reexec_only_when_packages_unusable(monkeypatch, av, reexec):
+    import types
+
+    calls = []
     on_windows(monkeypatch)
     monkeypatch.setattr(t, "_importable", lambda m: True)
-    monkeypatch.setattr(t, "_pkg_version", lambda name: "16.1.0")
-    monkeypatch.setattr(t.shutil, "which", lambda name: "C:/ffmpeg.exe")
-    assert t.main(["doctor", "--record", "--source", "system"]) == 1
-    assert "尚未驗證" in capsys.readouterr().out
-    assert t.main(["doctor", "--record"]) == 0
+    monkeypatch.setattr(t, "_pkg_version", lambda name: av)
+    monkeypatch.setitem(sys.modules, "deps_bootstrap", types.SimpleNamespace(reexec_in_venv=calls.append))
+    monkeypatch.setattr(t.sys, "path", list(sys.path))
+    t._reexec_if_missing()
+    assert bool(calls) is reexec
 
 
 # ---- 最終審閱修正 ----

@@ -1,6 +1,7 @@
 import array
 import math
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -500,7 +501,9 @@ def test_windows_not_supported(life, monkeypatch):
 
 @pytest.fixture
 def doc(monkeypatch):
-    env = {"devices": ["MacBook Air的麥克風", "BlackHole 2ch", "小小麥克風"], "vol": {"BlackHole 2ch": -12.0, "default": -40.0}}
+    env = {"devices": ["MacBook Air的麥克風", "BlackHole 2ch", "小小麥克風"], "vol": {"BlackHole 2ch": -12.0, "default": -40.0},
+           "deps": [("claude", True, ""), ("ffmpeg", True, "")]}
+    monkeypatch.setattr(a, "_dep_checks", lambda: env["deps"])
     monkeypatch.setattr(a.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(a, "_has_voice", lambda v: True)
     monkeypatch.setattr(a.shutil, "which", lambda n: f"/usr/bin/{n}")
@@ -535,9 +538,30 @@ def test_doctor_silent_mic_fails(doc, capsys):
     assert "麥克風" in capsys.readouterr().out
 
 
-def test_doctor_missing_claude_fails(doc, monkeypatch, capsys):
-    monkeypatch.setattr(a.shutil, "which", lambda n: None if n == "claude" else f"/usr/bin/{n}")
+def test_doctor_missing_dependency_fails(doc, capsys):
+    doc["deps"] = [("claude", False, "https://example.com/setup")]
     assert a.main(["doctor"]) == 1
+    assert "NG  claude" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("stdout", ["", "not json", '{"items": []}'])
+def test_dep_checks_without_result_is_not_a_pass(monkeypatch, stdout):
+    done = subprocess.CompletedProcess([], 2, stdout=stdout, stderr="boom")
+    monkeypatch.setattr(a.subprocess, "run", lambda *args, **kw: done)
+    assert [ready for _, ready, _ in a._dep_checks()] == [False]
+
+
+def test_dep_checks_reads_ensure_deps_items(monkeypatch):
+    out = '{"items": [{"name": "ffmpeg", "status": "ok", "install": "x"}, {"name": "claude", "status": "missing", "install": "y"}]}'
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, 10, stdout=out, stderr="")
+
+    monkeypatch.setattr(a.subprocess, "run", run)
+    assert a._dep_checks() == [("ffmpeg", True, "x"), ("claude", False, "y")]
+    assert Path(seen[0][1]).is_file() and seen[0][2:] == ["transcribe", "--check", "--json"]
 
 
 def test_answer_logs_latency(loop, capsys):

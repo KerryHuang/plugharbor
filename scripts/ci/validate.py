@@ -400,7 +400,7 @@ PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skil
 CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl",
                  "ps", "tasklist", "taskkill", "say", "system_profiler"}  # 後五個是作業系統內建，裝不了也不必裝
 # 同一個工具的其他執行檔名：宣告右邊那個就涵蓋左邊
-CLI_ALIASES = {"google-chrome": "chrome", "chromium": "chrome", "libreoffice": "soffice"}
+CLI_ALIASES = {"google-chrome": "chrome", "chromium": "chrome", "libreoffice": "soffice", "ffprobe": "ffmpeg"}
 # 程式裡有、但那條路徑尚未開放而刻意不宣告的 import（逐檔逐名列，不做整類豁免）
 UNDECLARED_OK = {("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard")}  # Windows 系統聲音
 CLI_CALL = re.compile(
