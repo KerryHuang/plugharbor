@@ -285,6 +285,10 @@
     [
       "plugins/toolkit/skills/agent-dispatch/scripts/worker_ctx.py",
       "plugins/workspace/skills/unattended/scripts/worker_ctx.py"
+    ],
+    [
+      "plugins/lifecycle/skills/qa-verify/references/environments.md",
+      "plugins/tickets/skills/qa-sweep/references/environments.md"
     ]
   ]
 }

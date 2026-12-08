@@ -34,9 +34,9 @@ triage／ticket-create → spec → spec-check → implement → release → qa-
 
 `spec-check --sample`：對照實際程式碼驗規格覆蓋度（逆向補規格或懷疑規格過期時）。
 
-### qa-verify 批次模式
+### 批次驗收
 
-`lifecycle:qa-verify --sweep`：撈指派給我的待測票、分類、逐張驗，依結果寫回階段與留言。單張流程的處置欄由人填，本 skill 不開 Bug 票。
+`tickets:qa-sweep`：撈指派給我的待測票、分類、逐張叫 `lifecycle:qa-verify` 驗，依結果寫回階段與留言。單張流程的處置欄由人填，不開 Bug 票。
 
 ## 入口：票驅動分流（triage）
 

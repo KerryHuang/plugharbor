@@ -73,6 +73,8 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 
 `cleanup-audit` 已搬到 workspace（`workspace:cleanup-audit`，user 層）。
 
+批次驗收（原 `qa-verify` 的 `--sweep`）已搬到 `tickets:qa-sweep`。
+
 ## 維護
 
 改 skill 或 agent 前對照 `references/skill-design.md`（設計慣例）。

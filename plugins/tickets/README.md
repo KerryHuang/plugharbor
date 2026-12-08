@@ -22,12 +22,13 @@ cd <專案> && claude plugin install tickets@plugharbor --scope local
 
 ## 可選依賴
 
-`lifecycle`（triage、ticket-create 建議的下一步 `spec`、`spec-check`、`implement`）、`superpowers`、`browser-docs`、`toolkit` 都是可選，沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
+`lifecycle`（triage、ticket-create 建議的下一步 `spec`、`spec-check`、`implement`）、`superpowers`、`browser-docs`、`toolkit` 都是可選（`qa-sweep` 的畫面驗收叫 `lifecycle:qa-verify`，沒裝時該類票記待人工），沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
 
-## Skills（5）
+## Skills（6）
 
 | Skill | 用途 |
 |-------|------|
+| `qa-sweep` | 批次驗收待測票：撈票、分類、逐張驗後寫回階段與留言；FAIL 經確認後開子票 |
 | `ticket-create` | 依自然語言描述開票：預設一張票，使用者要拆或已有父票時才建子票 |
 | `ticket-ops` | 票務工具層：對 Linear、GitHub Issues 或 Gitea 做建票（含父子）、改階段、留言、附圖、查詢、blocked-by，依 ticket.tool 設定 |
 | `ticket-reply` | 票上有 Dev 或 AI 的未回覆留言需 PM／SA 回應時使用：讀取未答留言、判角色、逐題預覽草稿確認後回票，並更新對應規格再建議跑 spec-check |

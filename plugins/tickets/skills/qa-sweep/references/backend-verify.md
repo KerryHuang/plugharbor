@@ -1,6 +1,6 @@
-# 後端驗證（批次模式類別 2）
+# 後端驗證（qa-sweep 類別 2）
 
-純後端／Job 的 Bug 票沒有畫面，`lifecycle:qa-verify` 不打 API（M3），由批次模式的主 session 驗。**結果一律進 S5 確認批，不自動改狀態。**
+純後端／Job 的 Bug 票沒有畫面，`lifecycle:qa-verify` 不打 API（M3），由 `tickets:qa-sweep` 的主 session 驗。**結果一律進 S5 確認批，不自動改狀態。**
 
 ## 1. 取 TC
 
@@ -25,7 +25,7 @@
 
 ## 3. 部署確認
 
-後端版本端點的版號常常**不能**對到 commit。能對到就照 `lifecycle:qa-verify` 的 environments.md「版本比對（後端）」判；對不到就改用行為證據：新端點打不存在的 id 看是否回 handler 的 JSON 404；Job 類看修正後才會出現的 DB 狀態。判不出 → 該票歸未部署。
+後端版本端點的版號常常**不能**對到 commit。能對到就照同目錄 `environments.md`「版本比對（後端）」判；對不到就改用行為證據：新端點打不存在的 id 看是否回 handler 的 JSON 404；Job 類看修正後才會出現的 DB 狀態。判不出 → 該票歸未部署。
 
 ## 4. 驗證
 

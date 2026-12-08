@@ -60,7 +60,7 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [x] lifecycle 改清單同步票（lifecycle 2.9.0；對帳腳本 reconcile.py 2.10.0）：任何流程改 feature.md／todo.md（新增、改標記、換節、刪除）都同步建票或改階段，行尾附 `#n` #30
 - [x] 查 GitHub 原生 sub-issue 與 blocked-by 能否取代內文慣例：都能用，已改為原生、內文慣例降為退路（lifecycle 2.11.0） #31
 - [ ] 🚧 第一階段（段 D1）：plugharbor、xiaoxiao 現有項目全部補開（完成的關閉）、跑兩週；過關條件：7 個操作加看板同步各實跑且讀回一致、各階段數量最後連續 5 天差異 0、外洩掃描 0、第二份週報對得上、發現的 bug 都處理（使用者 2026-11-14 裁決）。11/30 未判定；12/08 判不過關：plugharbor 11/19 起新項目沒開票、自編票號與回饋票／PR 撞號，差異最高 41；當天補開 #91～#116 歸零，再觀察 5 天（使用者 2026-12-08 裁決） #32
-- [ ] 📋 第二階段（段 D2）：條件達成後擴到 Formwright，補驗 qa-verify `--sweep` 與大量票的報表 ⛔ 等：D1 #33
+- [ ] 📋 第二階段（段 D2）：條件達成後擴到 Formwright，補驗 `tickets:qa-sweep` 與大量票的報表 ⛔ 等：D1 #33
 - [x] ticket-ops 建票後加看板偶發「Content already exists in this project」，改查既有 item 再設 Status，不當失敗（tickets 1.7.2；11/16 xiaoxiao #19、12/08 plugharbor #109 各一次，疑為看板內建 auto-add 先加入） #117
 
 ## lifecycle：簡化與拆分（2026-11-15 規劃） #34
