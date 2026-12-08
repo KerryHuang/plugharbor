@@ -114,7 +114,15 @@ def make_env(tmp: Path, *, plugin_root=None, project_files=None):
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}
     env.update(HOME=str(home), USERPROFILE=str(home), CLAUDE_PROJECT_DIR=str(project),
                CLAUDE_PLUGIN_ROOT=str(plugin_root or PLUGIN))
+    if plugin_root:  # guard.py 只認自己所在的 plugin：假 plugin 要放一份 guard.py 才會被當成「自己」
+        (Path(plugin_root) / "hooks").mkdir(parents=True, exist_ok=True)
+        shutil.copy(HOOK, Path(plugin_root) / "hooks" / "guard.py")
+        env["PH_TEST_HOOK"] = str(Path(plugin_root) / "hooks" / "guard.py")
     return env
+
+
+def hook_of(env):
+    return env.get("PH_TEST_HOOK", str(HOOK))
 
 
 def fake_plugin(tmp: Path, *, marker=False):
@@ -146,7 +154,7 @@ def real_env():
 
 
 def run(env, tool, **inp):
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
+    r = subprocess.run([sys.executable, hook_of(env)], input=json.dumps({"tool_name": tool, "tool_input": inp}),
                        capture_output=True, text=True, encoding="utf-8", env=env)
     assert r.returncode == 0, r.stderr
     assert "略過" not in r.stderr, r.stderr
@@ -214,7 +222,7 @@ def test_project_guard_only_in_its_project(env):
 
 
 def test_bad_stdin_fails_open(env):
-    r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True, env=env)
+    r = subprocess.run([sys.executable, hook_of(env)], input="not json", capture_output=True, text=True, env=env)
     assert r.returncode == 0 and r.stdout == ""
 
 
@@ -222,7 +230,7 @@ def test_guard_without_evidence_is_skipped(env, tmp_path):
     d = tmp_path / ".claude" / "guards"
     d.mkdir(parents=True)
     (d / "x.md").write_text("---\ntool: Bash\npattern: 'ls'\naction: deny\n---\n修法\n", encoding="utf-8")
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}}),
+    r = subprocess.run([sys.executable, hook_of(env)], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}}),
                        capture_output=True, text=True, encoding="utf-8", env={**env, "CLAUDE_PROJECT_DIR": str(tmp_path)})
     assert r.stdout == "" and "格式不完整" in r.stderr
 
@@ -263,7 +271,7 @@ def test_crlf_guard_file_parses(tmp_path):
 def run_agy(env, name, *, plugin_env=True, **args):
     e = dict(env) if plugin_env else {k: v for k, v in env.items() if k != "CLAUDE_PLUGIN_ROOT"}
     payload = {"toolCall": {"name": name, "args": args}, "workspacePaths": [e["CLAUDE_PROJECT_DIR"]]}
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload),
+    r = subprocess.run([sys.executable, hook_of(e)], input=json.dumps(payload),
                        capture_output=True, text=True, encoding="utf-8", env=e)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout) if r.stdout else None
@@ -328,3 +336,13 @@ def test_plugin_only_marker_skips_user_and_project(tmp_path, monkeypatch):
 def test_without_marker_reads_three_layers(tmp_path, monkeypatch):
     mod, project, root = _layers(tmp_path, monkeypatch, marker=False)
     assert {g["name"] for g in mod.load_guards(project, root)} == {"a", "b", "c"}
+
+
+def test_plugin_only_marker_ignores_leaked_plugin_root_env(tmp_path):
+    """CLAUDE_PLUGIN_ROOT 被別的 plugin（帶 .plugin-only）的值汙染時，本 plugin 的 git 紅線仍要生效。"""
+    other = tmp_path / "other"
+    (other / "guards").mkdir(parents=True)
+    (other / "guards" / ".plugin-only").write_text("", encoding="utf-8")
+    e = make_env(tmp_path)
+    e["CLAUDE_PLUGIN_ROOT"] = str(other)
+    assert run(e, "Bash", command=first_case("deny")) == "deny"

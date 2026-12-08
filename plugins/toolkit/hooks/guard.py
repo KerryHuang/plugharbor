@@ -2,10 +2,10 @@
 """PreToolUse hook：把寫成文字的紅線升級成程式攔截。
 
 分三層讀 guard，同名檔由後讀的覆寫：
-  1. `$CLAUDE_PLUGIN_ROOT/guards/*.md`（plugin 內建）
+  1. `<本檔所在 plugin>/guards/*.md`（plugin 內建）
   2. `~/.claude/guards/*.md`（user）
   3. `<專案>/.claude/guards/*.md`（專案）
-`$CLAUDE_PLUGIN_ROOT/guards/.plugin-only` 存在時只讀第 1 層（避免 user／專案層被多個 plugin 重複評估）。
+`<本檔所在 plugin>/guards/.plugin-only` 存在時只讀第 1 層（避免 user／專案層被多個 plugin 重複評估）。
 每個檔一條 guard：
 
     ---
@@ -124,8 +124,9 @@ def main() -> int:
     project = os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ""
     if not project and agy:
         project = (payload.get("workspacePaths") or [""])[0] or ""
-    # agy 不設 CLAUDE_PLUGIN_ROOT：退回本檔所在 plugin
-    plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
+    # 只認本檔所在 plugin，不讀 CLAUDE_PLUGIN_ROOT：環境變數可能從父程序繼承別的 plugin 的值（agy 也不設），
+    # 讀到別人的 .plugin-only 會讓本 plugin 的 guard 靜默失效
+    plugin_root = str(Path(__file__).resolve().parents[1])
     out = decide(payload, load_guards(project, plugin_root))
     if out and agy:
         json.dump({"decision": out["permissionDecision"], "reason": out["permissionDecisionReason"]},
