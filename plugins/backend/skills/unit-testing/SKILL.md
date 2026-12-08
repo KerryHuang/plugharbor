@@ -6,7 +6,7 @@ triggers: ["寫單元測試", "補單元測試", "unit test", "補測試缺口"]
 
 # 後端單元測試
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py unit-testing`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" unit-testing`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 ## 0. 偵測技術棧與附錄
 

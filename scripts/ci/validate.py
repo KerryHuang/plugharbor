@@ -11,7 +11,8 @@
      另讀本機黑名單逐行比對（$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、
      repo 根目錄 `.leak-denylist`、主 checkout 依序取第一個存在的；皆不進版控），
      commit 作者與提交者身分（name／email）也比對同一份黑名單
-  7. 相依宣告：SKILL.md 固定句型 ⇔ deps.json；腳本用到的套件／CLI 都有宣告
+  7. 相依宣告：SKILL.md 固定句型 ⇔ deps.json；所有 skill 的腳本用到的套件／CLI 都有宣告
+     （deps.json 或延後宣告檔 `<用途>-deps.json`）
 
 用法：python3 scripts/ci/validate.py
 """
@@ -394,11 +395,16 @@ def config_key_errors(root: Path) -> list[str]:
 
 # ---------- 7. 相依宣告 ----------
 
-PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，"
+PREFLIGHT = ("先跑 `python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py\" <skill>`，"
              "單獨一次呼叫：不串接其他指令、不與其他工具並行，"
              "看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。")
-CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl",
-                 "ps", "tasklist", "taskkill", "say", "system_profiler"}  # 後五個是作業系統內建，裝不了也不必裝
+CLI_WHITELIST = {
+    "python", "python3", "node", "git", "bash", "sh", "curl",
+    "ps", "tasklist", "taskkill", "say", "system_profiler",  # 作業系統內建，裝不了也不必裝
+    "osascript",    # macOS 內建
+    "cygpath",      # Git Bash／MSYS 附帶；只在那個環境裡用，別的平台沒有也不需要
+    "notify-send",  # Linux 桌面通知：腳本偵測到才發，沒有就不通知，不值得為它問人安裝
+}
 # 同一個工具的其他執行檔名：宣告右邊那個就涵蓋左邊
 CLI_ALIASES = {"google-chrome": "chrome", "chromium": "chrome", "libreoffice": "soffice"}
 # 程式裡有、但那條路徑尚未開放而刻意不宣告的 import（逐檔逐名列，不做整類豁免）
@@ -504,6 +510,23 @@ def _is_utf8(f: Path) -> bool:
     return True
 
 
+DEFERRED_GLOB = "*-deps.json"  # 延後宣告檔：skill 流程中途用到才檢查（命名見 references/deps-preflight.md）
+
+
+def _is_referenced(skill_dir: Path, name: str) -> bool:
+    """SKILL.md、references/、scripts/（不含測試）裡有沒有人提到這個檔名。"""
+    docs = [skill_dir / "SKILL.md", *(skill_dir / "references").rglob("*"), *(skill_dir / "scripts").rglob("*")]
+    return any(f.is_file() and f.suffix in TEXT_EXT | set(SCAN_EXT) and not f.name.startswith("test_")
+               and name in f.read_text(encoding="utf-8", errors="ignore") for f in docs)
+
+
+def _sibling_modules(pdir: Path, code: str) -> set[str]:
+    """改了 sys.path 的腳本可以匯入同 plugin 其他 skill 的腳本；沒改就匯入不到，不算本地模組。"""
+    if "sys.path" not in code:
+        return set()
+    return {p.stem for p in pdir.glob("skills/*/scripts/*.py")}
+
+
 def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
     root = pdir.parents[1]
     where = skill_dir.relative_to(root).as_posix()
@@ -513,12 +536,10 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
     has_line = skill_md.is_file() and preflight_line(skill_dir.name) in skill_md.read_text(encoding="utf-8")
     decl_file = skill_dir / "deps.json"
     has_decl = decl_file.is_file()
-    if not has_line and not has_decl:
-        return []
     out = []
-    if not has_decl:
+    if has_line and not has_decl:
         out.append(f"{where}: SKILL.md 有相依檢查句型但缺 {where}/deps.json（補宣告檔，或拿掉句型）")
-    elif not has_line:
+    elif has_decl and not has_line:
         out.append(f"{where}: 有 deps.json 但 SKILL.md 缺固定句型，加上這一行：{preflight_line(skill_dir.name)}")
 
     items = []
@@ -536,6 +557,22 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
             bad = [f"JSON 讀取失敗：{e}"]
         if bad:
             return out + [f"{where}/deps.json: {m}" for m in bad]
+        items += decl["deps"]
+
+    for extra in sorted(skill_dir.glob(DEFERRED_GLOB)):
+        label = f"{where}/{extra.name}"
+        try:
+            decl = json.loads(extra.read_text(encoding="utf-8"))
+            if isinstance(decl, dict) and "include" in decl:
+                bad = ["延後宣告檔不支援 include（只有讀它的腳本會用，併不到 plugin 層）"]
+            else:
+                bad = load_ensure_deps(root).schema_errors(decl, pdir)
+        except ValueError as e:
+            bad = [f"JSON 讀取失敗：{e}"]
+        if bad:
+            return out + [f"{label}: {m}" for m in bad]
+        if not _is_referenced(skill_dir, extra.name):
+            out.append(f"{label}: SKILL.md、references/、scripts/ 都沒有引用這個檔（沒人讀就等於沒檢查）")
         items += decl["deps"]
 
     declared_py, declared_cli, declared_node = set(), set(), set()
@@ -565,7 +602,8 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
             except SyntaxError as e:
                 out.append(f"{where}: {rel} 解析失敗（第 {e.lineno} 行：{e.msg}），無法檢查相依")
                 imports = set()
-            used |= {(m, "python") for m in imports - stdlib - declared_py
+            external = imports - stdlib - declared_py - _sibling_modules(pdir, f.read_text(encoding="utf-8"))
+            used |= {(m, "python") for m in external
                      if not any((d / f"{m}.py").is_file() or (d / m).is_dir() for d in local_dirs)}
         elif f.suffix in (".js", ".mjs"):
             used |= {(m, "node") for m in node_imports(f) - declared_node}

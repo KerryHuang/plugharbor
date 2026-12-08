@@ -235,13 +235,89 @@ class DepsGuard(unittest.TestCase):
         self.decl()
         self.assertEqual(len(self.errs()), 1)
 
-    def test_neither_not_scanned(self):
+    def test_undeclared_package_blocked_without_decl(self):  # 沒有 deps.json 也要偵測
         self.skill_md(line=False)
         self.write(f"{self.SKILL}/scripts/x.py", "import yaml\n")
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("deps.json 加上 yaml", errs[0])
+
+    def test_no_decl_no_external_deps_passes(self):
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/scripts/x.py", "import json\nimport subprocess\nsubprocess.run(['git'])\n")
         self.assertEqual(self.errs(), [])
 
+    def test_windows_only_stdlib_not_flagged(self):  # 本機 3.9 走內建清單的退路
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/scripts/x.py", "import msvcrt\nimport winreg\n")
+        with mock.patch.object(validate, "stdlib_names", validate._stdlib_fallback):
+            self.assertEqual(self.errs(), [])
+
+    def test_platform_cli_not_flagged(self):  # 平台附帶、腳本偵測到才用的指令
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/scripts/x.py", 'import shutil\nshutil.which("cygpath")\n')
+        self.write(f"{self.SKILL}/scripts/x.sh", "command -v osascript\ncommand -v notify-send\n")
+        self.assertEqual(self.errs(), [])
+
+    def test_sibling_skill_module_via_sys_path(self):
+        self.skill_md(line=False)
+        self.write("plugins/demo/skills/other/scripts/helper.py", "")
+        self.write(f"{self.SKILL}/scripts/x.py", "import sys\nsys.path.insert(0, 'x')\nimport helper\n")
+        self.assertEqual(self.errs(), [])
+
+    def test_sibling_skill_module_without_sys_path_blocked(self):  # 沒改 sys.path 就匯入不到別的 skill
+        self.skill_md(line=False)
+        self.write("plugins/demo/skills/other/scripts/helper.py", "")
+        self.write(f"{self.SKILL}/scripts/x.py", "import helper\n")
+        self.assertEqual(len(self.errs()), 1)
+
+    def deferred(self, *deps, **top):
+        self.write(f"{self.SKILL}/video-deps.json", json.dumps({**top, "deps": list(deps)}))
+
+    def test_deferred_decl_covers_usage_without_line(self):
+        self.skill_md("缺件時跑讀 video-deps.json 的腳本", line=False)
+        self.write(f"{self.SKILL}/scripts/x.py", "import yaml\n")
+        self.deferred(self.item("yaml"))
+        self.assertEqual(self.errs(), [])
+
+    def test_deferred_decl_still_needs_every_package(self):
+        self.skill_md("video-deps.json", line=False)
+        self.write(f"{self.SKILL}/scripts/x.py", "import yaml\nimport numpy\n")
+        self.deferred(self.item("yaml"))
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("加上 numpy", errs[0])
+
+    def test_deferred_decl_schema_checked(self):
+        self.skill_md("video-deps.json", line=False)
+        self.deferred(self.item("yaml", tier="maybe"))
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("video-deps.json", errs[0])
+        self.assertIn("maybe", errs[0])
+
+    def test_deferred_decl_rejects_include(self):
+        self.skill_md("video-deps.json", line=False)
+        self.write("plugins/demo/deps.json", json.dumps({"deps": []}))
+        self.deferred(include=["plugin"])
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("include", errs[0])
+
+    def test_deferred_decl_must_be_referenced(self):  # 沒人讀的宣告檔等於沒檢查
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/scripts/test_x.py", "F = 'video-deps.json'\n")
+        self.deferred(self.item("yaml"))
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("沒有引用", errs[0])
+
+    def test_preflight_line_survives_spaces_in_plugin_path(self):
+        command = validate.preflight_line("demo").split("`")[1]
+        self.assertEqual(command, 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" demo')
+
     def test_fragment_only_not_enough(self):
-        self.skill_md("`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py demo`", line=False)
+        self.skill_md('`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" demo`', line=False)
         self.decl()
         self.assertEqual(len(self.errs()), 1)
 

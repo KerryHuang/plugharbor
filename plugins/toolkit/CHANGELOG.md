@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.52.0] - 2026-12-09
+
+起因：skill 相依檢查第 4 批（spec 2026-12-04-skill-deps-preflight-design）
+- feat：`agent-dispatch` 接上相依檢查（`herdr`、`herdr-app`，皆選配；不在該終端裡屬正常、不詢問安裝）。
+- fix：相依檢查句型的腳本路徑加引號，plugin 路徑含空白時不再斷掉（實測原寫法回 exit 2）。
+- docs：`references/deps-preflight.md` 新增延後宣告檔 `<用途>-deps.json` 的規則。
+
 ## [0.51.2] - 2026-12-08
 
 起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）

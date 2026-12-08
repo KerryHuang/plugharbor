@@ -8,7 +8,7 @@ argument-hint: "[票號] [--dry-run]"
 
 > 非 Claude Code（如 Pi）執行時，先讀 `../../references/harness-terms.md`（相對本檔實體路徑：symlink 先 `realpath`，同目錄有 `.plugharbor-root` 就以其內容為 plugin 根；Claude Code 為 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`，照字面執行可略過），把 Claude 專屬工具與路徑換成對應項。
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py qa-sweep`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" qa-sweep`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 編排者：撈票、分類、測、寫回。**測試本身交單張流程**（叫用 `lifecycle:qa-verify`）或 `references/backend-verify.md`（純後端），本 skill 不判定 TC。
 沒裝 lifecycle：類別 3／4 不跑，逐張記待人工「未安裝 lifecycle」，不另想辦法驗；類別 2 照常。回報一行告知「未安裝 lifecycle」。

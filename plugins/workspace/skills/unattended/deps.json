@@ -1,0 +1,25 @@
+{
+  "deps": [
+    {
+      "name": "herdr",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "python3 -c \"import shutil, sys; sys.exit(shutil.which('herdr') is None)\"",
+      "install": {
+        "darwin": "brew install herdr",
+        "win32": "https://herdr.dev",
+        "linux": "https://herdr.dev"
+      },
+      "fallback": "只有主 session 在 herdr TUI 裡才用得到 herdr：不在裡面（含用 Herdr.app）屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。使用者明確要用 herdr TUI 而沒裝時，才用 AskUserQuestion 問要不要照 install 安裝；無人值守（AGENT_DISPATCH_UNATTENDED=1）時不裝。"
+    },
+    {
+      "name": "herdr-app",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "python3 -c \"import shutil, sys; sys.exit(shutil.which('herdr-app') is None)\"",
+      "fallback": "只有主 session 在 Herdr.app 裡才用得到 herdr-app（隨 Herdr.app 提供）：不在裡面屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。不詢問、不安裝。"
+    }
+  ]
+}

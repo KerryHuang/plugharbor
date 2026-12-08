@@ -27,6 +27,7 @@ $ARGUMENTS → <mode> [目標/URL]
 
 ## Task 0: 前置(每次必做)
 
+0. **相依檢查**：先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" live-drive`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 1. **定位登入設定檔**(**派工前必做**):依序試——① workspace `CLAUDE.md` 明文指定的路徑
    (如「先讀 `.claude/live-drive.local.md`」) → ② repo 根的 `CLAUDE.local.md`。
    **兩者都要實際 `ls` 驗存在**,不要憑慣例假設檔名。

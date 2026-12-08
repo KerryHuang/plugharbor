@@ -23,6 +23,10 @@ ask 類經同意安裝後，重跑一次 preflight，照新的碼處置。
 
 `mcp`、`plugin` 兩類腳本查不到，輸出列在「待 agent 確認」，不影響 exit code。照該項 `check` 寫的方法確認（例如用 ToolSearch）；缺了照 10 處置，optional 的照 12 處置。
 
+## 延後宣告檔 `<用途>-deps.json`
+
+流程走到某個分支才需要的相依（例如偵測到影音檔才要轉錄套件），放 `skills/<skill>/<用途>-deps.json`，由該 skill 自己的腳本或步驟在需要時讀取處置；`ensure-deps.py <skill>` 不讀它。格式同 `deps.json`，不支援 `include`；檔名要在 SKILL.md、references/ 或 scripts/ 被引用。CI 對它做同樣的格式與漏宣告檢查。
+
 ## 無人值守（`AGENT_DISPATCH_UNATTENDED=1`）
 
 - 碰到 10 不問，改走 `fallback`；沒有 fallback 就停下來，把缺件寫進結果檔。

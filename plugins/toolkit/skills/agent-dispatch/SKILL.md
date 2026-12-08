@@ -10,6 +10,12 @@ argument-hint: "[對象] <任務>"
 
 腳本都在本 SKILL.md 旁的 `scripts/`；在非 Claude 入口，`${CLAUDE_SKILL_DIR}` 換成本 SKILL.md 所在的目錄。context 壓縮後也照用 skill 開頭的 Base directory，不要 ls 或 glob 外掛快取找腳本：快取留著幾十個舊版，挑錯版本會缺子命令。
 
+## 0. 相依檢查
+
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" agent-dispatch`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
+非 Claude 入口的 `${CLAUDE_PLUGIN_ROOT}` 是本 SKILL.md 所在目錄往上兩層（plugin 根）。
+
 ## 1. 選對象
 
 - 使用者指定對象就照做（`--to`）。
