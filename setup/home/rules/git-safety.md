@@ -2,7 +2,7 @@
 
 ## 暫存（staging）
 
-- `git add -A` / `git add .` 由 guard `git-add-all` 擋下（理由見 guardrails plugin 的 `guards/`）；一律從 `git status --short` 清單**逐檔指名** add。
+- `git add -A` / `git add .` 由 guardrails 的 guard `git-add-all` 擋下（理由見其 `guards/`）；一律從 `git status --short` 清單**逐檔指名** add。
 - commit 前必驗 staged：`git status` 確認暫存區只含本次要提交的檔案；
   多出來的用 `git restore --staged <檔>` 移出，不要一起提交。
 - 逐檔 add 擋不住**同一個檔裡別人的 hunk**：add 前先 `git diff <檔>`，有不是自己的改動就只暫存自己那段

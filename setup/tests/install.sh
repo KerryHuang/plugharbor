@@ -30,7 +30,7 @@ old_settings() {  # $1=settings.json 路徑：含舊 claude-home hook，也含�
    {"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"python3 $HOME/.claude/hooks/ask-question-guard.py"}]},
    {"matcher":"Edit","hooks":[{"type":"command","command":"python3 ~/.claude/hooks/guard.pyx"},{"type":"command","command":"python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\""}]}],
   "Notification":[{"hooks":[{"type":"command","command":"bash ~/.claude/hooks/notification.sh notify"}]}],
-  "Stop":[{"hooks":[{"type":"command","command":"python3 \"$HOME/.claude/hooks/feedback-reminder.py\""}]},{"hooks":[{"type":"command","command":"python3 $HOME/.claude/hooks/feedback-capture.py"}]},{"hooks":[{"type":"command","command":"/opt/my/stop"}]}]}}
+  "Stop":[{"hooks":[{"type":"command","command":"python3 \"$HOME/.claude/hooks/feedback-reminder.py\""}]},{"hooks":[{"type":"command","command":"python3 $HOME/.claude/hooks/feedback-capture.py"}]},{"hooks":[{"type":"command","command":"python3 $HOME/.claude/hooks/context-size-reminder.py --via wrap.sh"}]},{"hooks":[{"type":"command","command":"/opt/my/stop"}]}]}}
 JSON
 }
 old_settings "$H/.claude/settings.json"
@@ -64,7 +64,7 @@ C="$H/.claude"
 [ -f "$C/subagent-statusline.sh" ]       || fail "subagent-statusline.sh 未安裝"
 [ -f "$C/hooks/herdr-parent-tag.py" ]    || fail "herdr-parent-tag.py 未安裝"
 # 舊 hook 移除、備份存在、本機自加的保留、herdr-parent-tag 補上
-for old in 'exec python3' agent-model-guard.py ask-question-guard.py notification.sh feedback-reminder.py feedback-capture.py; do
+for old in 'exec python3' context-size-reminder.py agent-model-guard.py ask-question-guard.py notification.sh feedback-reminder.py feedback-capture.py; do
   if grep -qF "$old" "$C/settings.json"; then fail "舊 hook $old 未移除"; fi
 done
 grep -q 'guard.pyx' "$C/settings.json" || fail "guard.pyx 不是舊 hook，不該移除"
@@ -179,7 +179,7 @@ for p in guardrails toolkit session-style governance transcribe research graphif
 done
 if grep -q '^claude plugin install lifecycle' "$STUB_LOG"; then fail "專案層 lifecycle 不該裝到 user 層"; fi
 
-# ---------- 9) 沒有 claude：舊 hook 保留並印 STALE（沒有 toolkit 替代就不拿掉 guard） ----------
+# ---------- 9) 沒有 claude：舊 hook 保留並印 STALE（沒有擁有者 plugin 替代就不拿掉 guard） ----------
 NOCLAUDE="$TMP/stub-noclaude"
 bash "$REPO_DIR/setup/tests/lib/stub-cli.sh" "$NOCLAUDE" "$TOOLS" codex agy herdr
 H="$TMP/h5"; mkdir -p "$H/.claude"; old_settings "$H/.claude/settings.json"
@@ -189,11 +189,11 @@ grep -q 'agent-model-guard.py' "$H/.claude/settings.json" || fail "沒有 claude
 echo "$OUT" | grep -q 'STALE: *settings.json hooks.PreToolUse agent-model-guard.py' || fail "沒有 claude 時應印 STALE：$OUT"
 if ls -d "$H"/.claude/backups/plugharbor-* >/dev/null 2>&1; then fail "沒清理就不該產生備份"; fi
 
-# ---------- 10) 沒選 toolkit：舊 hook 保留 ----------
+# ---------- 10) 沒選任何擁有者 plugin（只裝 research）：舊 hook 保留 ----------
 H="$TMP/h6"; mkdir -p "$H/.claude"; old_settings "$H/.claude/settings.json"
 OUT="$(PLUGINS="research" run "$H")" || fail "只裝 research 時 exit 非 0"
-grep -q 'agent-model-guard.py' "$H/.claude/settings.json" || fail "沒裝 toolkit 時不該移除舊 guard hook"
-echo "$OUT" | grep -q '^STALE: ' || fail "沒裝 toolkit 時應印 STALE"
+grep -q 'agent-model-guard.py' "$H/.claude/settings.json" || fail "沒裝擁有者 plugin 時不該移除舊 guard hook"
+echo "$OUT" | grep -q '^STALE: ' || fail "沒裝擁有者 plugin 時應印 STALE"
 
 # ---------- 11) 逐擁有者判定：guardrails 裝失敗 → 它擁有的 guard.py／notification.sh 保留，其他擁有者裝好的照移除 ----------
 export STUB_STATE="$TMP/state-fail"; mkdir -p "$STUB_STATE"
@@ -233,7 +233,7 @@ grep -qx 'claude plugin update research@plugharbor --scope user' "$STUB_LOG" || 
 [ "$(grep -n '^claude plugin marketplace update plugharbor$' "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n '^claude plugin update research' "$STUB_LOG" | cut -d: -f1)" ] \
   || fail "claude update 前應先 marketplace update"
 if grep -q 'agent-model-guard.py' "$H/.claude/settings.json"; then fail "toolkit 已是最新也算裝好，應移除舊 hook"; fi
-if grep -qE 'ask-question-guard|feedback-capture|feedback-reminder|notification\.sh|exec python3' "$H/.claude/settings.json"; then fail "各擁有者都裝好，舊 claude-home hook 應全移除"; fi
+if grep -qE 'ask-question-guard|context-size-reminder|feedback-capture|feedback-reminder|notification\.sh|exec python3' "$H/.claude/settings.json"; then fail "各擁有者都裝好，舊 claude-home hook 應全移除"; fi
 # marketplace 更新失敗：只警告，照樣 update
 echo "claude plugin marketplace update plugharbor" > "$STUB_STATE/fail"; : > "$STUB_LOG"
 OUT="$(run "$H")" || fail "marketplace update 失敗不該讓 install 失敗：$OUT"

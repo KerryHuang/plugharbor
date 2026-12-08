@@ -191,10 +191,10 @@ for event in list(hooks):
     new, touched = [], False
     for g in groups:
         hs = g.get("hooks", []) if isinstance(g, dict) else []
-        legacy = [h for h in hs if isinstance(h, dict) and LEGACY.search(h.get("command") or "")]
-        bad = [h for h in legacy if mode == "check" or LEGACY_OWNER[key(h.get("command"))] in ok_plugins]
-        stale += [f"hooks.{event} {key(h.get('command'))}" for h in bad]
-        kept += [(f"hooks.{event} {key(h.get('command'))}", LEGACY_OWNER[key(h.get("command"))]) for h in legacy if h not in bad]
+        legacy = [(h, LEGACY.search(h.get("command") or "").group(1)) for h in hs if isinstance(h, dict) and LEGACY.search(h.get("command") or "")]
+        bad = [h for h, n in legacy if mode == "check" or LEGACY_OWNER[n] in ok_plugins]
+        stale += [f"hooks.{event} {n}" for h, n in legacy if h in bad]
+        kept += [(f"hooks.{event} {n}", LEGACY_OWNER[n]) for h, n in legacy if h not in bad]
         touched = touched or bool(bad)
         if not bad:
             new.append(g)
