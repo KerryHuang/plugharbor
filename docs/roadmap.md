@@ -6,7 +6,7 @@
 |---|---|---|---|
 | D1 | 票務雙軌示範第一階段 | [ticket-dual-track](superpowers/specs/2026-11-14-ticket-dual-track-design.md) | 延長觀察：12/08 判不過關（plugharbor 漏開票、自編票號撞號，差異最高 41），同日補齊歸零；12/09～12/13 連續 5 天差異 0 才過關 |
 | B2 | plugin 邊界重整階段二：專案層收斂 | [plugin-boundary](superpowers/specs/2026-12-08-plugin-boundary-design.md) | ✅ 已完成（#119） |
-| B3 | plugin 邊界重整階段三：個人層改名 | [plugin-boundary](superpowers/specs/2026-12-08-plugin-boundary-design.md) | 未開始（設計：改名放在不改名的部分之後） |
+| B3 | plugin 邊界重整階段三：個人層改名 | [plugin-boundary](superpowers/specs/2026-12-08-plugin-boundary-design.md) | ✅ 已完成（#122） |
 | P3 | skill 相依檢查第 3 批：收編各 plugin 自帶的安裝檢查 | [skill-deps-preflight](superpowers/specs/2026-12-04-skill-deps-preflight-design.md) | ✅ 已完成（#120） |
 | P4 | skill 相依檢查第 4 批：漏宣告守衛全面開啟 | [skill-deps-preflight](superpowers/specs/2026-12-04-skill-deps-preflight-design.md) | ✅ 已完成（#121） |
 | D2 | 票務雙軌示範第二階段（擴到 Formwright） | [ticket-dual-track](superpowers/specs/2026-11-14-ticket-dual-track-design.md) | 未開始 ⛔ 等：D1 |
