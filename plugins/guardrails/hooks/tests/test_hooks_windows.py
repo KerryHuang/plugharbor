@@ -85,7 +85,7 @@ def _governance_probe(tmp):
 
 
 PROBES = {
-    "toolkit": ("agent-model-guard.py", _plain({"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "prompt": "中文"}}), "sonnet"),
+    "agent-ops": ("agent-model-guard.py", _plain({"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "prompt": "中文"}}), "sonnet"),
     "guardrails": ("guard.py", _plain({"tool_name": "Bash", "tool_input": {"command": "git add -A"}}), "deny"),
     "session-style": ("ask-question-guard.py", _plain({"tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "太短", "options": []}]}}), "deny"),
     "workspace": ("rm-scratch-allow.py", _workspace_probe, "allow"),

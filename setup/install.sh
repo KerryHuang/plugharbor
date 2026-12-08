@@ -154,7 +154,7 @@ HOME = os.path.expanduser("~")
 # 只認 HOME 底下 .claude/hooks/ 的舊 claude-home 腳本；專案層（$CLAUDE_PROJECT_DIR/.claude/hooks）不算
 HOME_PREFIX = r"(?:~|\$HOME|\$\{HOME\}|" + re.escape(HOME) + r"|" + re.escape(HOME.replace("\\", "/")) + r")"
 # 舊腳本 → 新擁有者；擁有者在 claude 裝好才移除，免得 guard 消失卻沒有替代
-LEGACY_OWNER = {"guard.py": "guardrails", "notification.sh": "guardrails", "agent-model-guard.py": "toolkit",
+LEGACY_OWNER = {"guard.py": "guardrails", "notification.sh": "guardrails", "agent-model-guard.py": "agent-ops",
                 "ask-question-guard.py": "session-style", "auto-session-title.py": "session-style",
                 "context-size-reminder.py": "session-style", "feedback-capture.py": "governance", "feedback-reminder.py": "governance"}
 LEGACY = re.compile(HOME_PREFIX + r"[/\\]+\.claude[/\\]+hooks[/\\]+(" + "|".join(re.escape(n) for n in LEGACY_OWNER) + r")(?![\w.])")

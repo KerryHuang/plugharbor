@@ -1,6 +1,6 @@
 # 派工：走 API 還是訂閱
 
-SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 session 的 process 裡、永遠扣主 session 的訂閱；pane worker 依 `toolkit:agent-dispatch` 一律走訂閱。要讓 `claude-api`（API key 計費）接得到工作，只能經 agent-dispatch 的背景 worker（`bg.mjs`）。
+SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 session 的 process 裡、永遠扣主 session 的訂閱；pane worker 依 `agent-ops:agent-dispatch` 一律走訂閱。要讓 `claude-api`（API key 計費）接得到工作，只能經 agent-dispatch 的背景 worker（`bg.mjs`）。
 
 ## 誰經背景 worker
 
@@ -13,7 +13,7 @@ SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 
 
 下列情況不走背景 worker，改用 Agent subagent（現行做法），帳本與回報寫 `退回訂閱：<原因>`：
 
-- 沒裝 `toolkit`（叫用不到 `toolkit:agent-dispatch`）→「沒裝 toolkit」。
+- 沒裝 `agent-ops`（叫用不到 `agent-ops:agent-dispatch`）→「沒裝 agent-ops」。
 - 環境沒有 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD` →「沒設 API key 來源」。
 - `start` exit 75（候選全被濾掉）→「候選全被濾掉」。
 - 工作要用 MCP（瀏覽器、DB）、要再開 subagent、要中途問人或 `git fetch` →「需要 <哪一項>」。背景 worker 只放行 Bash 與編輯，git 遠端傳輸被關掉。
@@ -22,7 +22,7 @@ SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 
 
 ## 怎麼派
 
-先叫用 `toolkit:agent-dispatch` 拿它的 Base directory，`BG=<該目錄>/scripts/bg.mjs` 記進帳本（context 壓縮後照用，不 glob 外掛快取）。工作目錄一律放帳本資料夾的 `bg/` 底下：同一層算並行上限。
+先叫用 `agent-ops:agent-dispatch` 拿它的 Base directory，`BG=<該目錄>/scripts/bg.mjs` 記進帳本（context 壓縮後照用，不 glob 外掛快取）。工作目錄一律放帳本資料夾的 `bg/` 底下：同一層算並行上限。
 
 1. 第一輪：在第 1 步開好的單元 worktree 跑，不另開分支：
 

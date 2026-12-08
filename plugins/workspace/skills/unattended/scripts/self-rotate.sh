@@ -1,7 +1,7 @@
 #!/bin/sh
 # 換新 session：等本終端閒置（呼叫它的回合結束）後送 /clear、/reload-plugins，再送接回訊息。
 # 後端（herdr TUI 或 Herdr.app）由 mux.py 判斷，這裡不分。
-# 副本：workspace/skills/unattended/scripts/self-rotate.sh 與 toolkit/skills/handoff/scripts/self-rotate.sh 必須一致（兩個 plugin 各自能單獨安裝）。
+# 副本：workspace/skills/unattended/scripts/self-rotate.sh 與 agent-ops/skills/handoff/scripts/self-rotate.sh 必須一致（兩個 plugin 各自能單獨安裝）。
 # 用法（在 herdr 或 Herdr.app 的終端內由 session 背景啟動）：
 #   nohup sh self-rotate.sh [接回訊息] [log] >/dev/null 2>&1 &
 # /clear 後立刻送的指令會在畫面重繪時被吞掉，所以每步都確認生效、最多試 3 次。
@@ -10,7 +10,7 @@
 set -u
 MSG="${1:-繼續自動駕駛}"; LOG="${2:-/dev/null}"; D="${ROTATE_DELAY:-3}"
 
-# mux.py：先找同目錄複本（workspace），再找 toolkit 的 agent-dispatch
+# mux.py：先找同目錄複本（workspace），再找 agent-ops 的 agent-dispatch
 MUX="$(dirname "$0")/mux.py"
 [ -f "$MUX" ] || MUX="$(dirname "$0")/../../agent-dispatch/scripts/mux.py"
 PY=""; SELF=""

@@ -5,7 +5,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 python3 - "$root" <<'PY'
 import json, sys, pathlib
 root = pathlib.Path(sys.argv[1])
-routing = json.loads((root / "plugins/toolkit/skills/agent-dispatch/references/routing.json").read_text())
+routing = json.loads((root / "plugins/agent-ops/skills/agent-dispatch/references/routing.json").read_text())
 rule = (root / "setup" / "home" / "rules" / "dispatch.md").read_text()
 line = next(l for l in rule.splitlines() if "派工帶模型" in l)
 pos = -1

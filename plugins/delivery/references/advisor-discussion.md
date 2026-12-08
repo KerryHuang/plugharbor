@@ -48,7 +48,7 @@ subagent 模式把 `id`／`session` 換成 `agent_id`。
 
 沒裝 lifecycle（沒有 `--agent lifecycle:domain-advisor` 可起）→ 不開 pane，走下方 subagent 模式（`consultant-desk.md`「角色與退路」）。
 
-前置判定：`mux.py env` 的 `backend` 不是 `none`，且 cwd（專案根）已被 claude 信任；`backend` 是 `none` 或 `mux.py` 回 `core_not_running` → 走 subagent 模式，並告訴使用者「本次無 pane，紀錄在 advisor-discussion/」。`mux.py` 與版面腳本都在本 plugin 的 `scripts/`，開 pane 不必裝 toolkit（hc 下取顧問 session id 需 toolkit 的 SessionStart hook，見下）；下面提到的 `toolkit:agent-dispatch` 長任務步驟只是補充說明，沒裝就照本檔做。cwd 一律專案根。
+前置判定：`mux.py env` 的 `backend` 不是 `none`，且 cwd（專案根）已被 claude 信任；`backend` 是 `none` 或 `mux.py` 回 `core_not_running` → 走 subagent 模式，並告訴使用者「本次無 pane，紀錄在 advisor-discussion/」。`mux.py` 與版面腳本都在本 plugin 的 `scripts/`，開 pane 不必裝 agent-ops（hc 下取顧問 session id 需 agent-ops 的 SessionStart hook，見下）；下面提到的 `agent-ops:agent-dispatch` 長任務步驟只是補充說明，沒裝就照本檔做。cwd 一律專案根。
 
 以下 `mux.py` 指 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/mux.py`；stdout 是 JSON（`read` 例外輸出純文字），失敗時是 `{"error":kind,"hint":…}`。
 
@@ -60,10 +60,10 @@ mux.py spawn --name advisor-data --kind claude --cwd "<專案根>" -- --agent li
 mux.py session <id>                                                                                       # 兩者各取 session 寫進 _run.json
 ```
 
-- `id` 與 `visible:false`、`spawn_failed` 等處理依 `toolkit:agent-dispatch` 長任務第 2 步。
+- `id` 與 `visible:false`、`spawn_failed` 等處理依 `agent-ops:agent-dispatch` 長任務第 2 步。
 - `--agent lifecycle:…` 會套用該 agent 的工具白名單與 model（顧問沒有 `AskUserQuestion`、沒有寫檔工具），不會自己停下來等人。
 - 每一則送題的開頭都寫 `lens:`，不只寫在開場——顧問 context 被壓縮後仍知道自己是哪個視角。
-- `session` 回 `null`：先 `mux.py read <id>` 確認顧問已起來，隔幾秒重取，最多 3 次，不用猜。仍為 `null` 且回傳帶 `hint`（hc 下沒裝 toolkit 的 SessionStart hook，讀不到顧問 transcript）→ 關掉已開的顧問 pane，改走 subagent 模式，並告訴使用者原因。
+- `session` 回 `null`：先 `mux.py read <id>` 確認顧問已起來，隔幾秒重取，最多 3 次，不用猜。仍為 `null` 且回傳帶 `hint`（hc 下沒裝 agent-ops 的 SessionStart hook，讀不到顧問 transcript）→ 關掉已開的顧問 pane，改走 subagent 模式，並告訴使用者原因。
 
 送題與取回應：
 
@@ -72,7 +72,7 @@ mux.py send <id> --file <絕對路徑>/r2-to-flow.md --wait --timeout 540   # ru
 python3 ${CLAUDE_PLUGIN_ROOT}/scripts/advisor_last_reply.py <session> > <絕對路徑>/r2-flow.md
 ```
 
-- 送題寫檔依 `toolkit:agent-dispatch` 長任務第 1 步（**不含結果檔**：顧問以 `--agent` 起、沒有寫檔工具），等待依第 3 步（`--timeout` 要搭 `--wait`，回傳 `status`）。
+- 送題寫檔依 `agent-ops:agent-dispatch` 長任務第 1 步（**不含結果檔**：顧問以 `--agent` 起、沒有寫檔工具），等待依第 3 步（`--timeout` 要搭 `--wait`，回傳 `status`）。
   完成判準是 `advisor_last_reply.py` exit 0 且取到文字，不是結果檔。
 - 同一輪兩位顧問的送題互不相依時，在同一則訊息平行送出；爭點進入循序回應（見 consultant-desk 第 3 步）時，先送 A、取回 A 的回應，再連同它送 B。
 - 開發中要用工作區未發布的 agent 定義：`spawn` 的 `--` 後面加 `--plugin-dir <plugins/lifecycle 的絕對路徑>`。
@@ -89,7 +89,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/advisor_last_reply.py <session> > <絕對�
 
 | 情境 | 處置 |
 |------|------|
-| `send --wait` 回 `timeout`，或顧問停在畫面上等輸入（`blocked`） | 依 `toolkit:agent-dispatch` 長任務第 4 步：逾時不重送不關 pane；等輸入就提醒使用者用 `mux.py attach-hint <id>` 給的指令接手，不代答 |
+| `send --wait` 回 `timeout`，或顧問停在畫面上等輸入（`blocked`） | 依 `agent-ops:agent-dispatch` 長任務第 4 步：逾時不重送不關 pane；等輸入就提醒使用者用 `mux.py attach-hint <id>` 給的指令接手，不代答 |
 | 顧問 pane 不見了（`mux.py alive <id>` 回 `false`、`status` 是 `gone`） | 重開 pane 起同一個 agent，送題附上 `lens` 與它先前所有 `open-*.md`／`r*-*.md`，輪數不重算 |
 | subagent 續接失敗 | 重派，prompt 附上 `lens` 與它先前所有回應檔 |
 | 主線 context 被壓縮 | 先讀 `_run.json` 與最後一輪的檔案再續，不重問已結案爭點 |
@@ -97,7 +97,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/advisor_last_reply.py <session> > <絕對�
 ## 收尾
 
 1. 所有爭點結案、交使用者的題目都答完並寫回 `consultant-notes.md` 之後，才關顧問。
-2. pane 模式逐個 `mux.py close <id>` 關顧問 pane（TUI 另需重排，見 `toolkit:agent-dispatch` 長任務第 5 步）。
+2. pane 模式逐個 `mux.py close <id>` 關顧問 pane（TUI 另需重排，見 `agent-ops:agent-dispatch` 長任務第 5 步）。
 3. `_run.json` 標 `"finished": true`。
 
 ## consultant-notes.md 追加格式

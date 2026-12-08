@@ -1,4 +1,4 @@
-// 本檔在 toolkit 與 guardrails 是逐位元組相同的副本（共用副本檢查）：
+// 本檔在 agent-ops 與 guardrails 是逐位元組相同的副本（共用副本檢查）：
 // 規則案例只跑所在 plugin 的 guards/ 裡有的那幾條，並斷言至少跑到一條。
 import { test } from "node:test";
 import assert from "node:assert/strict";

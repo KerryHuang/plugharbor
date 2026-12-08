@@ -1,6 +1,6 @@
 """guard hook 測試：引擎行為用暫存目錄的假 guard 測；規則案例依「所在 plugin」的 guards/ 跑。
 
-本檔在 toolkit 與 guardrails 是逐位元組相同的副本（共用副本檢查）：
+本檔在 agent-ops 與 guardrails 是逐位元組相同的副本（共用副本檢查）：
 PLUGIN 由檔案位置推出，RULES 表只跑所在 plugin guards/ 裡有的那幾條，並斷言至少跑到一條。
 三層 guard：plugin 層 → user 層（~/.claude/guards）→ 專案層（<專案>/.claude/guards），同名檔由後讀的覆寫；
 plugin 的 guards/.plugin-only 存在時只讀 plugin 層。測試一律用 tmp_path 組出各層，不碰真的 HOME。

@@ -109,7 +109,7 @@ def check_versions(market: dict, readme: str) -> None:
 # ---------- 2. frontmatter ----------
 
 def triggers_error(raw: str) -> str | None:
-    """SKILL.md 的 `triggers`：單行 JSON 字串陣列、每項至少 4 字（toolkit disabled-skills.py 比對用）。"""
+    """SKILL.md 的 `triggers`：單行 JSON 字串陣列、每項至少 4 字（governance 的 disabled-skills.py 比對用）。"""
     try:
         value = json.loads(raw)
     except ValueError:
@@ -410,7 +410,7 @@ CLI_ALIASES = {"google-chrome": "chrome", "chromium": "chrome", "libreoffice": "
 UNDECLARED_OK = {
     ("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard"),  # Windows 系統聲音，該路徑尚未開放
     # Linux 桌面通知：先 command -v 才發，沒有就不通知
-    ("plugins/toolkit/skills/handoff/scripts/self-rotate.sh", "notify-send"),
+    ("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "notify-send"),
     ("plugins/workspace/skills/unattended/scripts/self-rotate.sh", "notify-send"),
 }
 CLI_CALL = re.compile(
@@ -431,7 +431,7 @@ DEPS_HINT = {
 
 
 def load_ensure_deps(root: Path):
-    path = root / "plugins" / "toolkit" / "scripts" / "ensure-deps.py"
+    path = root / "plugins" / "agent-ops" / "scripts" / "ensure-deps.py"
     spec = importlib.util.spec_from_file_location(f"_validate_ensure_deps_{next(_module_serial)}", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

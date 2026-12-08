@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parents[1] / "disabled-skills.py"
-PLUGINS = {"toolkit": "通用 hooks——guard", "browser-docs": "瀏覽器實機操作——截圖", "lifecycle": "軟體交付生命週期——規格"}
-ALL_ON = {"toolkit@plugharbor": True, "browser-docs@plugharbor": True, "lifecycle@plugharbor": True}
+PLUGINS = {"agent-ops": "通用 hooks——guard", "browser-docs": "瀏覽器實機操作——截圖", "lifecycle": "軟體交付生命週期——規格"}
+ALL_ON = {"agent-ops@plugharbor": True, "browser-docs@plugharbor": True, "lifecycle@plugharbor": True}
 
 
 def write(path, data):
@@ -169,7 +169,7 @@ class SessionLine(Base):
 
     def test_never_enabled_plugin_is_not_listed(self):
         # 專案層 plugin 刻意只裝在特定專案（如公司 workspace 用自家 sdlc），沒寫 false 就不算被 /doctor 關掉
-        self.user({"enabledPlugins": {"toolkit@plugharbor": True, "browser-docs@plugharbor": True}})
+        self.user({"enabledPlugins": {"agent-ops@plugharbor": True, "browser-docs@plugharbor": True}})
         self.assertEqual(self.session(), "")
 
     def test_lists_skill_turned_off_by_override(self):
@@ -180,8 +180,8 @@ class SessionLine(Base):
         self.assertIn(".claude/settings.local.json", self.details(ctx).replace("\\", "/"))
 
     def test_manual_only_skill_override_is_not_listed(self):
-        self.skill("toolkit", "handoff", "description: x\ndisable-model-invocation: true")
-        self.user({"enabledPlugins": dict(ALL_ON), "skillOverrides": {"toolkit:handoff": "off"}})
+        self.skill("agent-ops", "handoff", "description: x\ndisable-model-invocation: true")
+        self.user({"enabledPlugins": dict(ALL_ON), "skillOverrides": {"agent-ops:handoff": "off"}})
         self.assertEqual(self.session(), "")
 
     def test_silent_without_marketplace_clone(self):

@@ -28,7 +28,7 @@
 
 - 主線＝步驟 1 取到的段。平行線（只一條）先從「可平行」（沒有 lifecycle 就自己看主線之後 3 個未完成段裡有設計、沒被 ⛔ 擋的段）依序挑符合的段：有設計、預計共用檔和主線都沒有交集（同檔不同段落也算交集）（判準見 SKILL.md 第 2 節的空檔表），開在另一個 worktree；沒有再從待辦檔「近期可開工」等空檔來源挑。挑不到就不開，帳本寫具體阻塞。
 - 工具線：只在發現工具或流程問題（skill、腳本、CI、設定），或派設計 worker 時開；改工具限專案設定「授權 repo」列的 repo；做完即關，不常駐。
-- 有裝 `toolkit:tower`：先 `tower.py radar --json`，他班 flying 航班持有的段號，或其 `paths`／`touched` 與本段 spec 預估檔案交集（扣共用跑道）的段，不列入可開工；記主控裁決。radar 只看得到有登記的 session：每次開工與合併前也 `git fetch`，預設分支出現不在帳本裡的 commit，就當他班改動，重讀 roadmap 與相關 spec 再排。
+- 有裝 `agent-ops:tower`：先 `tower.py radar --json`，他班 flying 航班持有的段號，或其 `paths`／`touched` 與本段 spec 預估檔案交集（扣共用跑道）的段，不列入可開工；記主控裁決。radar 只看得到有登記的 session：每次開工與合併前也 `git fetch`，預設分支出現不在帳本裡的 commit，就當他班改動，重讀 roadmap 與相關 spec 再排。
 - 同時最多三條線（交付 2＋工具 1）；重測試照 SKILL.md 第 3 節用測試鎖排隊，不靠 prompt 約定。平行線做完照常合併，下一次排線時主線若已前進，平行線改成新的主線之後的段。
 - `--open` 列出「列序矛盾」時不開平行線去繞過它，寫進報告「待決」並推播。
 - 排完把「下一步排線」寫進累積報告並推播，不等回覆就開工：主線是哪段、平行線是哪段與理由（或為什麼沒開）、其餘在等什麼。使用者回訊息改排線，就當插手處理。
@@ -72,12 +72,12 @@
 - **段收尾**：收尾 commit 進了主線、累積報告與下一步排線寫好後。
 - **context 超過門檻或發生過自動壓縮**：由本 plugin 的 hook（`hooks/autopilot.py`）在 `git commit`／`merge`／`push` 與 Agent subagent 交回後檢查，注入 `[autopilot hook]` 提醒；收到就在這個 commit 邊界換，段沒做完也換，任務推理中途不切。不用 `/compact` 代替：更耗額度，壓完仍停在高水位。
 
-換新要在 herdr 或 Herdr.app 內（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 toolkit 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 toolkit 就不換，照 `toolkit:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
+換新要在 herdr 或 Herdr.app 內（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 agent-ops 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 agent-ops 就不換，照 `agent-ops:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
 
 - **前提**：沒有還在跑的 subagent、背景工作（含 agent-dispatch 背景 worker，`bg.mjs status` 不是 running）或 pane worker；`/clear` 會讓它們變成孤兒。防睡眠的 `caffeinate` 不該佔背景工作（SKILL.md 第 0 節「電源」）；已經這樣開了，先停掉、改用 nohup 重開。平行線還在做就這次不換，帳本記 `換新：略過 — <理由>`，下一個時機再試。
 - **先記帳**：帳本寫 `換新：<段> 收尾後`；段中途換則寫 `換新：<段> 中途`，附 worktree／分支、已完成的 Task 與 commit。兩種都加上這段試過但排除的方向、下一步的第一個動作（具體到檔案或指令，且不得與本檔規則衝突，例如佔位段寫成「直接實作」；接回時發現衝突以本檔為準並記帳）、目前載入的各 plugin 版本；接回只靠帳本、roadmap、`git log`，沒寫進去的都會丟。帳本就是交接檔，不另跑 `/handoff`。
 - **啟動**：執行 `nohup sh <本 skill 的 Base directory>/scripts/self-rotate.sh 繼續自動駕駛 <帳本資料夾>/rotate.log >/dev/null 2>&1 &`，然後直接結束這一回合，不再呼叫工具。使用者規則若要求回報末尾附「建議 session 標題」，就寫在這一回合的結尾（此時沒有 subagent 在跑），標題取接下來要做的段；派出 subagent 後就錯過時機。腳本等這個 pane 閒置（後端回閒置，或畫面停在輸入框）後送 `/clear`、`/reload-plugins`、「繼續自動駕駛」，新 context 照「接回」接著做。
-- 有裝 `toolkit:tower`：新 session 沿用原航班（以 worktree 找到），不重新 takeoff；沒裝照舊。
+- 有裝 `agent-ops:tower`：新 session 沿用原航班（以 worktree 找到），不重新 takeoff；沒裝照舊。
 - **失敗時**：腳本跳系統通知（macOS／Linux；Windows 沒有），並往本 pane 送一則 `[self-rotate …]` 開頭的訊息；`rotate.log` 最後一行是「失敗：<步驟>」。那則訊息是腳本送的：不算插手，也不算使用者回來。收到後：
   1. 有推播工具就推播失敗步驟。
   2. 看 `rotate.log` 排除原因後最多重試一次；再失敗就帳本記 `換新：失敗 — <原因>`，同一個 session 接著做下一段，不停下來等。

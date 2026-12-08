@@ -14,7 +14,7 @@
  * 第一個 turn 時使用者訊息還沒進 branch，所以在 input 事件拿原文就產（不等回覆）；agent_end 再從 branch 補一次。
  * 已有名稱（含 /name）或子智慧體不做。
  * 版面（仿 Claude 的 herdr 派工版型）：pi-herdr-agents 設 panes.mode="split" 後子智慧體從 parent pane 切出，
- * 子智慧體啟動時重排（主 session 最大、標 ★）：跑 toolkit 的 herdr_layout.py（python3 <腳本> --main <parent pane>），
+ * 子智慧體啟動時重排（主 session 最大、標 ★）：跑 agent-ops 的 herdr_layout.py（python3 <腳本> --main <parent pane>），
  * 路徑由 layout-path.ts 解出，HERDR_TREE_LAYOUT 可覆寫；找不到腳本只印警告、不重排（沒有內建版型）；同 tab 超過 6 個就把自己搬到新 tab。
  * 平行啟動時以 lock 目錄排隊，避免兩支 layout 同時搬 pane。不在同一個 tab（worktree、grouped／tab 模式）就不動。
  * 掛載：~/.pi/agent/settings.json 的 "extensions"。不在 herdr 裡（HERDR_ENV≠1）什麼都不做。

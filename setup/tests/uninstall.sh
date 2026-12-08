@@ -11,7 +11,7 @@ mkdir -p "$STUB_STATE"
 H="$TMP/home"; C="$H/.claude"
 mkdir -p "$H/.pi/agent"
 printf '{"packages": ["npm:keep-me"]}\n' > "$H/.pi/agent/settings.json"
-run() { HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_PLUGINS="toolkit research" bash "$REPO_DIR/setup/$1" "${@:2}"; }
+run() { HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_PLUGINS="agent-ops research" bash "$REPO_DIR/setup/$1" "${@:2}"; }
 
 run install.sh --with-home >/dev/null || fail "install exit 非 0"
 [ -f "$H/.codex/AGENTS.md" ] || fail "前置：adapter 未產生 AGENTS.md"
@@ -27,11 +27,11 @@ mkdir -p "$C/projects/demo/memory"
 echo "自己的" > "$H/.codex/my-note.md"
 # stub 回報已安裝，uninstall 才會呼叫移除
 cat > "$STUB_STATE/claude-list" <<'J'
-[{"id": "toolkit@plugharbor", "version": "0.1.0", "scope": "user"}, {"id": "other@x", "version": "1", "scope": "user"}]
+[{"id": "agent-ops@plugharbor", "version": "0.1.0", "scope": "user"}, {"id": "other@x", "version": "1", "scope": "user"}]
 J
 echo '[{"name": "plugharbor", "source": "directory"}]' > "$STUB_STATE/claude-mkt"
-printf 'PLUGIN  STATUS  VERSION  SOURCE\nresearch@plugharbor  installed, enabled  0.1.0  /x\ntoolkit@plugharbor  not installed    /x\n' > "$STUB_STATE/codex-list"
-printf 'Installed plugins:\n- toolkit (enabled, 0.1.0)\n' > "$STUB_STATE/agy-list"
+printf 'PLUGIN  STATUS  VERSION  SOURCE\nresearch@plugharbor  installed, enabled  0.1.0  /x\nagent-ops@plugharbor  not installed    /x\n' > "$STUB_STATE/codex-list"
+printf 'Installed plugins:\n- agent-ops (enabled, 0.1.0)\n' > "$STUB_STATE/agy-list"
 printf -- '- plugharbor.sidebar (Sidebar) enabled [local:/x]\n' > "$STUB_STATE/herdr-list"
 : > "$STUB_LOG"
 # Git Bash（有 cygpath）：從 stdin 交給 python 的 plugin 路徑不會被 MSYS 自動轉換，要先轉成 C:/ 形式
@@ -46,7 +46,7 @@ printf '%s\n' "$1"
 SH
 chmod +x "$STUB/cygpath"
 OUT="$(run uninstall.sh)" || fail "uninstall exit 非 0：$OUT"
-grep -qx "cygpath -m $REPO_DIR/plugins/toolkit" "$STUB_LOG" || fail "pi package 路徑應先經 cygpath -m 轉換"
+grep -qx "cygpath -m $REPO_DIR/plugins/agent-ops" "$STUB_LOG" || fail "pi package 路徑應先經 cygpath -m 轉換"
 
 [ ! -e "$C/CLAUDE.md" ]               || fail "未移除與 repo 一致的 CLAUDE.md"
 [ ! -e "$H/.config/plugharbor/with-home" ] || fail "未移除 --with-home 標記"
@@ -61,7 +61,7 @@ grep -q '/opt/other/herdr-parent-tag.py' "$C/settings.json" || fail "別的路�
 ls "$C"/backups/plugharbor-uninstall-*/settings.json >/dev/null 2>&1 || fail "settings.json 改動前未備份"
 ls "$C"/backups/plugharbor-uninstall-*/codex/hooks.json >/dev/null 2>&1 || fail "Codex hooks.json 改動前未備份"
 PB="$(ls "$C"/backups/plugharbor-uninstall-*/pi/settings.json 2>/dev/null | head -1 || true)"
-[ -n "$PB" ] && grep -q 'plugins/toolkit' "$PB" || fail "pi settings 改動前未備份原檔"
+[ -n "$PB" ] && grep -q 'plugins/agent-ops' "$PB" || fail "pi settings 改動前未備份原檔"
 [ -f "$C/backups/plugharbor-20260101-000000/CLAUDE.md" ] || fail "既有備份不該被移除"
 [ -d "$C/projects/demo/memory" ] || fail "repo 不管的目錄不該被移除"
 [ ! -e "$H/.codex/AGENTS.md" ] || fail "adapter manifest 的檔案未移除"
@@ -69,13 +69,13 @@ PB="$(ls "$C"/backups/plugharbor-uninstall-*/pi/settings.json 2>/dev/null | head
 [ -f "$H/.codex/my-note.md" ] || fail "manifest 以外的檔案不該被移除"
 if grep -q 'plugharbor' "$H/.codex/hooks.json" 2>/dev/null; then fail "Codex hooks.json 的 plugharbor 條目未移除"; fi
 grep -q 'npm:keep-me' "$H/.pi/agent/settings.json" || fail "pi 的其他 packages 被移除"
-if grep -q 'plugins/toolkit' "$H/.pi/agent/settings.json"; then fail "pi packages 的 plugharbor 項目未移除"; fi
-grep -qx 'claude plugin uninstall toolkit@plugharbor --scope user' "$STUB_LOG" || fail "claude 未移除 toolkit"
+if grep -q 'plugins/agent-ops' "$H/.pi/agent/settings.json"; then fail "pi packages 的 plugharbor 項目未移除"; fi
+grep -qx 'claude plugin uninstall agent-ops@plugharbor --scope user' "$STUB_LOG" || fail "claude 未移除 agent-ops"
 if grep -q 'claude plugin uninstall research@plugharbor' "$STUB_LOG"; then fail "claude 沒裝的不該移除"; fi
 grep -qx 'claude plugin marketplace remove plugharbor' "$STUB_LOG" || fail "claude 未移除 marketplace"
 grep -qx 'codex plugin remove research@plugharbor' "$STUB_LOG" || fail "codex 未移除 research"
-if grep -q 'codex plugin remove toolkit@plugharbor' "$STUB_LOG"; then fail "codex not installed 的不該移除"; fi
-grep -qx 'agy plugin uninstall toolkit' "$STUB_LOG" || fail "agy 未移除 toolkit"
+if grep -q 'codex plugin remove agent-ops@plugharbor' "$STUB_LOG"; then fail "codex not installed 的不該移除"; fi
+grep -qx 'agy plugin uninstall agent-ops' "$STUB_LOG" || fail "agy 未移除 agent-ops"
 grep -qx 'herdr plugin unlink plugharbor.sidebar' "$STUB_LOG" || fail "herdr 未 unlink plugharbor.sidebar"
 
 echo "PASS: uninstall.sh"

@@ -37,7 +37,7 @@ class CompactContext(unittest.TestCase):
         (root / ".claude-plugin").mkdir(parents=True)
         (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "session-style"}), encoding="utf-8")
         if with_handoff:
-            skill = cache / "toolkit" / "0.23.0" / "skills" / "handoff" / "SKILL.md"
+            skill = cache / "agent-ops" / "0.23.0" / "skills" / "handoff" / "SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("# handoff", encoding="utf-8")
         env = {**env, "HOME": home, "USERPROFILE": home, "CLAUDE_PLUGIN_ROOT": str(root)}
@@ -58,7 +58,7 @@ class CompactContext(unittest.TestCase):
 
     def test_handoff_note_in_herdr_points_to_skill(self):
         ctx = self.run_with("0.23.0", "0.23.0", herdr=True)
-        self.assertIn(str(Path("toolkit", "0.23.0", "skills", "handoff", "SKILL.md")), ctx)
+        self.assertIn(str(Path("agent-ops", "0.23.0", "skills", "handoff", "SKILL.md")), ctx)
         self.assertIn("AskUserQuestion", ctx)
         self.assertIn("任務已完成就不換", ctx)
 
@@ -88,7 +88,7 @@ class CompactContext(unittest.TestCase):
         (root / ".claude-plugin").mkdir(parents=True)
         (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "session-style"}), encoding="utf-8")
         for v in ("0.9.0", "0.10.0"):
-            skill = cache / "toolkit" / v / "skills" / "handoff" / "SKILL.md"
+            skill = cache / "agent-ops" / v / "skills" / "handoff" / "SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("# handoff", encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID")}
@@ -98,7 +98,7 @@ class CompactContext(unittest.TestCase):
         ctx = json.loads(p.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
         self.assertIn(str(Path("0.10.0", "skills", "handoff", "SKILL.md")), ctx)
 
-    def test_repo_layout_finds_sibling_toolkit(self):
+    def test_repo_layout_finds_sibling_agent_ops(self):
         import tempfile
         import importlib.util
         spec = importlib.util.spec_from_file_location("cc", HOOK)
@@ -107,10 +107,26 @@ class CompactContext(unittest.TestCase):
         plugins = Path(tempfile.mkdtemp())
         (plugins / "session-style").mkdir()
         self.assertIsNone(mod.find_handoff(plugins / "session-style"))
-        skill = plugins / "toolkit" / "skills" / "handoff" / "SKILL.md"
+        skill = plugins / "agent-ops" / "skills" / "handoff" / "SKILL.md"
         skill.parent.mkdir(parents=True)
         skill.write_text("# handoff", encoding="utf-8")
         self.assertEqual(mod.find_handoff(plugins / "session-style"), skill)
+
+    def test_falls_back_to_old_name_only_when_new_missing(self):
+        import tempfile
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("cc", HOOK)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        plugins = Path(tempfile.mkdtemp())
+        (plugins / "session-style").mkdir()
+        old, new = (plugins / n / "skills" / "handoff" / "SKILL.md" for n in ("toolkit", "agent-ops"))
+        old.parent.mkdir(parents=True)
+        old.write_text("# handoff", encoding="utf-8")
+        self.assertEqual(mod.find_handoff(plugins / "session-style"), old)
+        new.parent.mkdir(parents=True)
+        new.write_text("# handoff", encoding="utf-8")
+        self.assertEqual(mod.find_handoff(plugins / "session-style"), new)
 
     def test_registered_on_compact_matcher(self):
         cfg = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]

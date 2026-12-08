@@ -329,7 +329,7 @@ class SkillContracts(unittest.TestCase):
         for rel in ("skills/implement/SKILL.md", "skills/implement/references/fallback.md"):
             self.assertIn("plan-review.md", read(rel), rel)
         t = read("skills/implement/references/plan-review.md")
-        for want in ("toolkit:agent-dispatch", "自審", "必修", "≥ 3"):
+        for want in ("agent-ops:agent-dispatch", "自審", "必修", "≥ 3"):
             self.assertIn(want, t, want)
 
     def test_plan_review_pinned_before_execution_handoff(self):

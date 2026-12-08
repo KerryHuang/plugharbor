@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.1.1] - 2026-12-09
+
+起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- refactor：`toolkit` 改名 `agent-ops`，本 plugin 的引用一起改（行為不變）。
+- fix：`compact-context`、`context-size-reminder` 找 handoff skill 時先找 `agent-ops`，找不到才回退舊目錄名 `toolkit`（只更新本 plugin、還沒換裝的機器仍指得到路）。
+
 ## [0.1.0] - 2026-12-08
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

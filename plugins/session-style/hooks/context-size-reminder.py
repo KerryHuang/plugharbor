@@ -28,22 +28,26 @@ def version_tuple(v):
 
 
 def find_handoff(root: Path):
-    """toolkit 的 handoff SKILL.md；找不到回 None（session-style 可單獨安裝）。與 compact-context.py 同一份判斷。
+    """agent-ops 的 handoff SKILL.md；找不到回 None（session-style 可單獨安裝）。與 compact-context.py 同一份判斷。
     repo／--plugin-dir 版面：plugins/<name> 並排；plugin 快取版面：cache/<marketplace>/<plugin>/<版本>。"""
     rel = Path("skills", "handoff", "SKILL.md")
-    sibling = root.parent / "toolkit" / rel
-    if sibling.is_file():
-        return sibling
-    best, best_v = None, None
-    try:
-        versions = list((root.parent.parent / "toolkit").iterdir())
-    except OSError:
-        return None
-    for d in versions:
-        v = version_tuple(d.name)
-        if v is not None and (d / rel).is_file() and (best_v is None or v > best_v):
-            best, best_v = d / rel, v
-    return best
+    # 新名讀不到才回退舊名 toolkit：只更新了本 plugin、還沒重跑 install.sh 換裝的機器
+    for name in ("agent-ops", "toolkit"):
+        sibling = root.parent / name / rel
+        if sibling.is_file():
+            return sibling
+        best, best_v = None, None
+        try:
+            versions = list((root.parent.parent / name).iterdir())
+        except OSError:
+            continue
+        for d in versions:
+            v = version_tuple(d.name)
+            if v is not None and (d / rel).is_file() and (best_v is None or v > best_v):
+                best, best_v = d / rel, v
+        if best:
+            return best
+    return None
 
 
 def last_context(transcript):

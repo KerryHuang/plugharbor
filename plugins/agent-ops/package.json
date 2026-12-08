@@ -1,0 +1,11 @@
+{
+  "name": "agent-ops",
+  "private": true,
+  "description": "agent-ops plugin as a Pi package. Version lives in .claude-plugin/plugin.json.",
+  "license": "MIT",
+  "keywords": ["pi-package", "agent-ops"],
+  "pi": {
+    "skills": ["./skills"],
+    "extensions": ["./pi/guard.ts"]
+  }
+}

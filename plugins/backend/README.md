@@ -47,7 +47,7 @@ claude plugin install backend@plugharbor
 
 ## 與其他 plugin 的銜接（皆可選）
 
-- 派 agent 審查／選型／測試：下節的 `backend:` agent；其他 plugin（frontend、workspace、toolkit）沒裝 backend 時用 general-purpose agent，prompt 帶角色說明。
+- 派 agent 審查／選型／測試：下節的 `backend:` agent；其他 plugin（frontend、workspace、agent-ops）沒裝 backend 時用 general-purpose agent，prompt 帶角色說明。
 - 慣例優先、TDD 循環：`workspace:convention-first`、`superpowers:test-driven-development`；沒裝就照專案既有程式與 Red-Green-Refactor 自行進行。
 
 ## License

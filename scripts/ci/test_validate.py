@@ -104,8 +104,8 @@ class DepsGuard(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
         self.pdir = self.root / "plugins" / "demo"
-        src = validate.ROOT / "plugins" / "toolkit" / "scripts"
-        for dest in (self.root / "plugins" / "toolkit" / "scripts", self.pdir / "scripts"):
+        src = validate.ROOT / "plugins" / "agent-ops" / "scripts"
+        for dest in (self.root / "plugins" / "agent-ops" / "scripts", self.pdir / "scripts"):
             dest.mkdir(parents=True)
             for name in ("ensure-deps.py", "deps_bootstrap.py"):
                 shutil.copy(src / name, dest / name)
@@ -311,7 +311,7 @@ class DepsGuard(unittest.TestCase):
         self.assertIn("scripts/y.py 用到 deep", errs[0])
 
     def test_real_team_imports_tower(self):
-        pdir = validate.ROOT / "plugins" / "toolkit"
+        pdir = validate.ROOT / "plugins" / "agent-ops"
         self.assertEqual(validate.skill_dep_errors(pdir, pdir / "skills" / "team"), [])
 
     def test_notify_send_not_globally_whitelisted(self):
@@ -322,7 +322,7 @@ class DepsGuard(unittest.TestCase):
         self.assertEqual(len(errs), 2, errs)
 
     def test_notify_send_exempt_only_for_self_rotate(self):
-        for plugin, skill in (("toolkit", "handoff"), ("workspace", "unattended")):
+        for plugin, skill in (("agent-ops", "handoff"), ("workspace", "unattended")):
             self.assertIn((f"plugins/{plugin}/skills/{skill}/scripts/self-rotate.sh", "notify-send"),
                           validate.UNDECLARED_OK)
 
