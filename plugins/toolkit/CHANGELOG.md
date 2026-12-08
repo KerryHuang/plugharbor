@@ -2,6 +2,14 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.50.4] - 2026-12-08
+
+起因：CI run 47965535291 第一次失敗（`start` 測試的 `wait` 回 `null`），重跑通過。實測 `writeFileSync` 覆寫時，另一個程序約四分之一的讀取讀到被截斷的檔。
+- fix(agent-dispatch)：`bg.mjs` 的 `job.json`／`status.json` 改用 `route.mjs` 的 `writeState`（暫存檔＋rename）寫入；`readJson` 讀到不完整內容或檔案被占用時重試，不再當成沒有狀態讓 `wait` 提早回傳。
+
+起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。
+- fix：`scripts/ensure-deps.py` 安裝或檢查失敗的訊息在 Windows 是亂碼：子程序輸出改讀 bytes 後逐行解碼，先試 UTF-8、不是才用 OEM code page（`errors="replace"`），安裝行為不變。
+
 ## [0.50.3] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。
