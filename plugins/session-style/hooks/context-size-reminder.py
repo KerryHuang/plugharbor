@@ -20,6 +20,32 @@ TAIL_BYTES = 512 * 1024
 STATE_DIR = Path(os.path.expanduser("~/.claude")) / "context-reminder"
 
 
+def version_tuple(v):
+    try:
+        return tuple(int(x) for x in v.split("."))
+    except ValueError:
+        return None
+
+
+def find_handoff(root: Path):
+    """toolkit 的 handoff SKILL.md；找不到回 None（session-style 可單獨安裝）。與 compact-context.py 同一份判斷。
+    repo／--plugin-dir 版面：plugins/<name> 並排；plugin 快取版面：cache/<marketplace>/<plugin>/<版本>。"""
+    rel = Path("skills", "handoff", "SKILL.md")
+    sibling = root.parent / "toolkit" / rel
+    if sibling.is_file():
+        return sibling
+    best, best_v = None, None
+    try:
+        versions = list((root.parent.parent / "toolkit").iterdir())
+    except OSError:
+        return None
+    for d in versions:
+        v = version_tuple(d.name)
+        if v is not None and (d / rel).is_file() and (best_v is None or v > best_v):
+            best, best_v = d / rel, v
+    return best
+
+
 def last_context(transcript):
     """transcript 尾端最後一筆主鏈 assistant 的 context 大小（input＋cache）。"""
     with open(transcript, "rb") as f:
@@ -62,8 +88,11 @@ def main():
         return
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     state.write_text(str(bucket), encoding="utf-8")
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+    cont = ("先跑 /handoff 落交接檔再 /clear" if root and find_handoff(Path(root))
+            else "先把進度與待辦寫進檔案再 /clear")
     msg = ("context %dK：每輪都會整份重送。要換主題就先 /rename 再 /clear"
-           "（之後可 /resume 找回）；同一件事還要接續，先跑 /handoff 落交接檔再 /clear。") % (ctx // 1000)
+           "（之後可 /resume 找回）；同一件事還要接續，%s。") % (ctx // 1000, cont)
     sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps({"systemMessage": msg}, ensure_ascii=False))
 

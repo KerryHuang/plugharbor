@@ -38,4 +38,13 @@ OUT="$(echo 'not json' | HOME="$H" USERPROFILE="$H" "$PY" "$HOOK")"; RC=$?
 OUT="$(printf '{"session_id":"s2","transcript_path":"%s/none.jsonl"}' "$TMP" | HOME="$H" USERPROFILE="$H" "$PY" "$HOOK")"
 [ -z "$OUT" ] || fail "transcript 不存在應靜默"
 
-echo "PASS: context-reminder（10 項）"
+# /handoff 建議只在找得到 toolkit 的 handoff skill 時才出現（session-style 可單獨安裝）
+runp() { printf '{"session_id":"%s","transcript_path":"%s","hook_event_name":"Stop"}' "$1" "$TJ" | CLAUDE_PLUGIN_ROOT="$2" HOME="$H" USERPROFILE="$H" "$PY" "$HOOK"; }
+turn 500000
+PL="$TMP/plugins"; mkdir -p "$PL/session-style"
+OUT="$(runp s3 "$PL/session-style")"; echo "$OUT" | grep -q 'systemMessage' || fail "500K 應提醒：$OUT"
+if echo "$OUT" | grep -q '/handoff'; then fail "沒有 toolkit handoff 不該建議 /handoff：$OUT"; fi
+mkdir -p "$PL/toolkit/skills/handoff"; echo "# handoff" > "$PL/toolkit/skills/handoff/SKILL.md"
+OUT="$(runp s4 "$PL/session-style")"; echo "$OUT" | grep -q '/handoff' || fail "有 toolkit handoff 應建議 /handoff：$OUT"
+
+echo "PASS: context-reminder（12 項）"
