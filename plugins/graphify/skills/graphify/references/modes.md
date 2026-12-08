@@ -170,9 +170,9 @@ For agentic workflows: run `--watch` in a background terminal. Code changes from
 Install a post-commit hook that auto-rebuilds the graph after every commit. No background process needed - triggers once per commit, works with any editor.
 
 ```bash
-graphify hook install    # install
-graphify hook uninstall  # remove
-graphify hook status     # check
+${GRAPHIFY_PYTHON:-python} -m graphify hook install    # install
+${GRAPHIFY_PYTHON:-python} -m graphify hook uninstall  # remove
+${GRAPHIFY_PYTHON:-python} -m graphify hook status     # check
 ```
 
 After every `git commit`, the hook detects which code files changed (via `git diff HEAD~1`), re-runs AST extraction on those files, and rebuilds `graph.json` and `GRAPH_REPORT.md`. Doc/image changes are ignored by the hook - run `/graphify --update` manually for those.
@@ -186,13 +186,13 @@ If a post-commit hook already exists, graphify appends to it rather than replaci
 Run once per project to make graphify always-on in Claude Code sessions:
 
 ```bash
-graphify claude install
+${GRAPHIFY_PYTHON:-python} -m graphify claude install
 ```
 
 This writes a `## graphify` section to the local `CLAUDE.md` that instructs Claude to check the graph before answering codebase questions and rebuild it after code changes. No manual `/graphify` needed in future sessions.
 
 ```bash
-graphify claude uninstall  # remove the section
+${GRAPHIFY_PYTHON:-python} -m graphify claude uninstall  # remove the section
 ```
 
 ---

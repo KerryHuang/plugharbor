@@ -40,5 +40,18 @@ class PickInterpreter(unittest.TestCase):
         self.assertEqual(re.findall(r"python3 \$\{CLAUDE_PLUGIN_ROOT\}/skills/", SKILL), [])
 
 
+class NoBareCli(unittest.TestCase):
+    """graphifyy 可能只裝在 plugin venv，PATH 上沒有 graphify：指令一律經選定的直譯器。"""
+
+    def test_code_blocks_never_call_bare_graphify(self):
+        root = Path(__file__).resolve().parents[1] / "skills" / "graphify"
+        bare = []
+        for doc in [root / "SKILL.md", *sorted((root / "references").glob("*.md"))]:
+            for block in re.findall(r"```(?:bash|sh|shell|powershell)?\n(.*?)```", doc.read_text(encoding="utf-8"), re.S):
+                bare += ["%s: %s" % (doc.name, line.strip()) for line in block.splitlines()
+                         if re.search(r"(?:^|[;&|(]|\$\()\s*graphify\s", line)]
+        self.assertEqual(bare, [])
+
+
 if __name__ == "__main__":
     unittest.main()
