@@ -50,7 +50,7 @@ argument-hint: "[對象] <任務>"
    - 輸出超過 16000 字元時，全文寫進 `<prompt 檔>.out.md`，畫面只有前 4000 字元和檔案位置。需要細節再讀檔，不要整份讀進 context。
    - 對象是 codex 時，畫面只印最終答案，另存 `<prompt 檔>.answer.md`；`.out.md` 是整段執行紀錄（prompt 回顯、hook 行，可達數百 KB），只在查過程時用 grep 讀。要重讀結論讀 `.answer.md`。
    - exit code：124 逾時（含連續 `--idle-timeout` 秒無輸出判定卡住，預設 480，0 關閉；推理很久的任務可調大）、127 沒安裝、2 用法錯誤、75 所有候選都不能用（stderr 有最早解封時間）。
-   - 額度用盡時腳本會自己封鎖那一家並改派下一家，stderr 會印「改派 X」，回報時一併說明。
+   - 額度用盡或啟動參數錯誤（模型名不存在等）時腳本會自己封鎖那一家並改派下一家，stderr 會印「改派 X」，回報時一併說明。
 4. 轉述時寫明是哪個 CLI 說的，不要把它的結論包裝成你自己的；它說錯的地方要指出來。
 
 短問答一律唯讀，因為無互動模式下沒人能按確認。`ask.mjs` 會在 prompt 前加唯讀指示；claude 與 pi 只開讀檔、搜尋類工具（能自己看 `--cwd` 底下的檔案），codex 是 read-only 沙箱；agy 沒有參數層的唯讀（見 cli-notes），只靠這行指示。需要改檔的工作改用長任務，不要為了方便放寬權限。
@@ -64,7 +64,7 @@ argument-hint: "[對象] <任務>"
 - 退回同家時 `reviewer` 預設回 standard 等級（sonnet）並把 effort 拉到 high；整支分支的最終審查，或改動碰 `crossReview` 路徑樣式、超過 `maxLines` 行，才加 `--final` 維持 top 等級（opus）。
 - 湊不到別家（都沒裝、沒登入或封鎖中）就退回同家審查，回報寫「湊不到別家，退回同家審查」，不問使用者。同家審查用新的 context：同家 CLI 的短問答，或 Agent subagent。
 - 只有 `reviewer` 正常回傳 JSON 且 `crossFamily` 是 `false` 才算湊不到別家。腳本報錯、印出用法或輸出不是 JSON 是**工具故障**：用 Base directory 的腳本重試一次；仍失敗才同家審查，回報寫「工具故障，退回同家審查」並附錯誤訊息，不能寫成湊不到別家。
-- 審查用短問答（`--to <查到的審查者> --model … --effort high`），把 diff 寫進 prompt 檔。prompt 從 `references/review-prompt.md` 的範本開始寫。
+- 審查用短問答（`--to <查到的審查者> --model … --effort high`），diff 先落檔、prompt 給路徑。prompt 從 `references/review-prompt.md` 的範本開始寫，大檔照它的「大檔先排除」處理。
 - 審查 prompt 要給明確範圍（要讀的檔）與時限。逾時（124）不要原樣重送：先縮範圍或降一級 effort 再試一次，卡住（無輸出逾時）同樣適用；仍逾時就退回同家審查，回報寫「codex 逾時，退回同家審查」（codex 以外照實寫 CLI 名）。
 - 封鎖到期後同一家又因沒額度失敗：用 `route.mjs block <cli> <到期時間>` 手動延長封鎖，並在回報裡寫明。
 
@@ -92,14 +92,14 @@ argument-hint: "[對象] <任務>"
 
 - prompt 必須寫明結果檔的絕對路徑，以及「寫完結果檔才算完成，寫完就停」；還要寫明已經定案的決定和已排除的方向。
 - 「不要刪暫存資料夾，把要清的路徑列在結果檔」。
-- 授權範圍：寫明可以改哪個 repo、哪些路徑，其他 repo 一律不動；prompt 沒寫明可以 push、發版的，就不 push、不發版。
+- 授權範圍：寫明可以改哪個 repo、哪些路徑，其他 repo 一律不動；prompt 沒寫明可以 push、發版的，就不 push、不發版。轉交給工作卡、自動喚醒的 worker 授權見 `toolkit:team`。
 - 並行多個 worker 時，各自的結果檔與工作區分開，並寫明「另一個 worker 正在寫 X，不要碰」。並行上限預設 4（背景 worker 以同一個 `--ws` 上層目錄計），遇到額度錯誤或逾時就降。
 - **不輪詢**。pane／分割的 Claude worker 用 SendMessage 回報；其他 CLI 用阻塞等待（`mux.py send --wait`）。背景 worker 不分平台：呼叫者是 agent 時，`start` 後**立刻**用背景執行掛 `bg.mjs wait --ws <工作目錄> --timeout <start 的 timeout＋300>`（`start` 最後一行印出完整指令；沒有背景執行的主控如 pi 改前景跑、工具逾時設得更長）；桌面通知只給人看，叫不醒主控。
 - **完成的唯一證據是結果檔存在**。
 
 ## 6. herdr／Herdr.app 步驟
 
-動作與回傳欄位見 `references/herdr-long-task.md`。以下 `mux.py` 指 `python3 "${CLAUDE_SKILL_DIR}/scripts/mux.py"`；stdout 是 JSON（`read` 例外，輸出純文字），失敗時是 `{"error":kind,"hint":…}`，exit code 2 用法、3 `core_not_running`、4 `no_backend`、1 其他。
+動作與回傳欄位見 `references/herdr-long-task.md`。以下 `mux.py` 指 `"$(command -v python || command -v python3)" "${CLAUDE_SKILL_DIR}/scripts/mux.py"`；stdout 是 JSON（`read` 例外，輸出純文字），失敗時是 `{"error":kind,"hint":…}`，exit code 2 用法、3 `core_not_running`、4 `no_backend`、1 其他。
 
 0. 前置：
    - `mux.py env` 回 `{"backend":"hc|herdr|none","self":…,"window":bool}`。`none` 就不走這節；`hc` 是 Herdr.app、`herdr` 是 TUI，後面的步驟兩者相同。
@@ -148,7 +148,12 @@ argument-hint: "[對象] <任務>"
    | `error` | 看 `raw`：TUI 含 `protocol_mismatch` 時不重派，worker 多半還活著，請使用者在 worker 都 idle 時重啟 server（reference「TUI 專屬：安裝與升級」）；其他照 `raw` 回報 |
 
    claude worker 回到 idle、結果還沒到、context 已超過 250K：由你發動中途交接，步驟見 reference 與第 8 節。正在 working 或 blocked 時不插話。
-5. 收工：讀完結果檔就 `mux.py close <id>`，不留著待命（留著的 worker 會自己找事做）。例外：無人值守或自動駕駛的實作者要等審查與修正（續派原實作者），保留到該段修正完成才關，並在帳本記 worker id／session。只關自己在第 2 步開的 worker，不用「清單上沒別人」推論安全，也不要關整個 workspace／space（會連使用者與你一起關）。TUI 專屬：關完再跑一次 `python3 "${CLAUDE_SKILL_DIR}/scripts/herdr_layout.py" --main "$HERDR_PANE_ID"` 重排（Herdr.app 的格子 close 後自動消失，不需重排）。最後把結果檔列出的暫存路徑確認都在本次工作區內，一次清掉。
+5. 收工：讀完結果檔就 `mux.py close <id>`，不留著待命（留著的 worker 會自己找事做）。例外：無人值守或自動駕駛的實作者要等審查與修正（續派原實作者），保留到該段修正完成才關，並在帳本記 worker id／session。只關自己在第 2 步開的 worker，不用「清單上沒別人」推論安全，也不要關整個 workspace／space（會連使用者與你一起關）。TUI 專屬：關完再跑一次 `"$(command -v python || command -v python3)" "${CLAUDE_SKILL_DIR}/scripts/herdr_layout.py" --main "$HERDR_PANE_ID"` 重排（Herdr.app 的格子 close 後自動消失，不需重排）。最後把結果檔列出的暫存路徑確認都在本次工作區內，一次清掉。
+
+## 跨專案收件
+
+本機另一個專案（或別張工作卡）的需求或問題，照 `toolkit:team` 的「轉交」做（`route` → `deliver`，持有者在就送訊息、卡空缺就自動開 pane），不問使用者。
+沒裝 team 時寫進目標專案的 `.tmp/`，回報裡寫明交給了哪裡。
 
 ## 7. 額度
 

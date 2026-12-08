@@ -20,7 +20,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
   - 可改：本 repo 的哪些 worktree／分支；可不可以合併、push（專案）。
   - **授權 repo 清單**：只能動專案設定「授權 repo」明列的 repo 與操作（改、push、發版）；沒列的一律不動：看到該修，只寫進回來報告的「處置結果」，不 commit、不 push、不發版。細則見 `references/speed-rules.md` 的「工具 repo」。
   - 範圍：路線上的哪幾個工作單元、做到哪算哪。
-  - 電源（專案）：使用者離開前確認接電源、別蓋螢幕；人已經走了就記進報告，並預期長測試可能因睡眠逾時。
+  - 電源（專案）：使用者離開前確認接電源、別蓋螢幕；人已經走了就記進報告，並預期長測試可能因睡眠逾時。要開 `caffeinate` 就在一般（前景）Bash 呼叫裡跑 `nohup caffeinate -ims -t <秒> >/dev/null 2>&1 &`，不用 `run_in_background`：長駐的背景工作會讓終端一直被回報成 `working`，換新 session 會誤判。收工時 `pkill -f 'caffeinate -ims -t <秒>'`。
 
 ## 1. 裁決帳本
 
@@ -38,9 +38,11 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
    - **技術類**：只有程式內部不同（存哪、格式、命名、檢查放哪一步），主控裁決記帳，不問。
 
    行為類照推薦做、記成主控裁決待確認、列進回來報告的「待決」；題目帶具體例子，讓人不看設計也能答。推翻的先改設計再續審。理由：方向翻盤要整段重審。
+
+   有裝 lifecycle：決定題（本節的行為類、停下條件要列進「待決」的）先交 `lifecycle:domain-advisor` 分流（`mode: triage`），它判 decided 的照做記帳，escalate 的才照本檔處置；沒裝照上述。
 1. 開工登記：有裝 `toolkit:tower` 就在單元 worktree（沒有先開）裡跑 `tower.py takeoff --mode unattended --goal "<單元目標>" --segment <段號>`（帶預計 `--paths`），航班 ID 記帳本；起飛回 `kind: work` 重疊就跳過此段，`kind: path` 當共用檔照順序；沒裝照舊。
 2. 派實作，prompt 自足並含第 0 節的授權範圍。實作、QA／走查、文件、機械類照 `references/dispatch.md` 經 `toolkit:agent-dispatch` 的背景 worker 依路由派（訂閱優先，額度用完自動改派、可溢流到 API）；條件不成立就用 Agent subagent，帳本記 `退回訂閱：<原因>`。派背景 worker 前必讀 `references/dispatch.md`，`start` 後立刻背景掛 `wait`，不靠桌面通知。**設計夠細（介面、權限、錯誤行為、驗收案例都有）就不另寫實作計畫、不審計畫**，整段交一個實作者做到底；缺哪項先補哪項。本機只跑新增或修改的測試類別、直接受影響的既有類別，加前端 typecheck／build；安全網與完整套件交閘門（第 5 步）。
-3. 審查：整段完成後**讀整份 diff 審一次**，新 context；有 `toolkit:agent-dispatch` 就先試跨家族：每段審查前都實際跑 `route.mjs reviewer <作者 CLI>`（作者是實際跑完的那家：背景 worker 看 `status.json` 的 `cli`，Agent subagent 是 `claude`），不得沿用帳本或上一段的結論。`reviewer` 是 `route.mjs` 的子命令、不是任務類型：拿它回傳的 `cli`／`model`／`effort` 用 `--to` 派（`bg.mjs`、`ask.mjs` 都沒有 `--type reviewer`）。整段審查是最終審查，加 `--final`；修正輪只看修正 diff 的複審不加（退回同家時是 sonnet）。審查材料（`git diff BASE..HEAD` 存成檔、上一輪裁決）先寫進單元 worktree 內被 gitignore 的暫存目錄（如 `.tmp/`）再派：審查者可能沒有 Bash（如 `lifecycle:reviewer`）、讀不到 worktree 外的檔。沒裝或湊不到別家，就同家、新 context 審，回報寫「退回同家審查」。審查者從 diff 出發，可讀必要上下文（呼叫端、權限守衛、既有測試），**不跑測試**。派工腳本報錯而退回同家的是**工具故障**：照常往下做，但在回來報告最前面標 🔴、附錯誤訊息，有推播工具就推播；不能寫成湊不到別家。
+3. 審查：整段完成後**讀整份 diff 審一次**，新 context；有 `toolkit:agent-dispatch` 就先試跨家族：每段審查前都實際跑 `route.mjs reviewer <作者 CLI>`（作者是實際跑完的那家：背景 worker 看 `status.json` 的 `cli`，Agent subagent 是 `claude`），不得沿用帳本或上一段的結論。`reviewer` 是 `route.mjs` 的子命令、不是任務類型：拿它回傳的 `cli`／`model`／`effort` 用 `--to` 派（`bg.mjs`、`ask.mjs` 都沒有 `--type reviewer`）。整段審查是最終審查，加 `--final`；修正輪只看修正 diff 的複審不加（退回同家時是 sonnet）。審查材料（`git diff BASE..HEAD` 存成檔、上一輪裁決）先寫進單元 worktree 內被 gitignore 的暫存目錄（如 `.tmp/`）再派：審查者可能沒有 Bash（如 `lifecycle:reviewer`）、讀不到 worktree 外的檔。落檔後看每檔 diff 大小（`--stat` 看不出單行大檔）：單檔超過 100 KB 或任一行超過 5,000 bytes，且是機器產生或單行資料（minified、語系檔、lock、快照）的，用 pathspec `':(top,exclude)<路徑>'` 排除，改附指令產生的摘要（如 JSON 鍵差異表），prompt 寫明排除清單、叫審查者不要讀原檔；有 `toolkit:agent-dispatch` 照它審查範本的「大檔先排除」。沒裝或湊不到別家，就同家、新 context 審，回報寫「退回同家審查」。審查者從 diff 出發，可讀必要上下文（呼叫端、權限守衛、既有測試），**不跑測試**。派工腳本報錯而退回同家的是**工具故障**：照常往下做，但在回來報告最前面標 🔴、附錯誤訊息，有推播工具就推播；不能寫成湊不到別家。
 4. 修正：交回**原實作者**（續派沿用 context，附錯誤情境、通過條件、目前 SHA；背景 worker 用 `--continue`），修一輪；同一問題反覆誤解就換人診斷。一次審查加一輪修正是正常路徑的目標，不是上限：安全、權限、資料錯誤、公開契約的問題必修，修完逐項核對原發現；審出 🔴 的安全類修完再審一次。會改變使用者看得到的行為的建議，採用也可以，但記成主控裁決待確認。
 5. 閘門（專案）：背景跑，等通知，一次交付一次 CI。所有必要 job 通過才往下；首個失敗就通知診斷，不等全跑完。最終版與已驗證版的測試／建置輸入相同（只差文件）可沿用結果，細則見 `references/speed-rules.md`。
 6. 外洩掃描（專案，沒設定就略過）：只看筆數，必須全部是 0。
@@ -49,11 +51,11 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 9. 實機驗證（專案）：照專案寫的方式驗這次動到的地方。
 10. 更新帳本與回來報告，有裝 `toolkit:tower`，確定單元已完成、要清 worktree 時才 `tower.py release`，再照 `worktree` 的移除流程清掉本地 worktree 與分支；遠端分支照專案設定「合併」寫的處理，沒寫就保留並列進報告，不自行 `push --delete`（沒做完、或有未 commit／未 push 的內容就保留 worktree 與分支且不 release，寫進報告），**接著做下一個工作單元**。做完一個就停是錯的：授權是一路推到使用者回來。
 
-長工作（閘門、部署、審查、worker）丟背景時，先挑空檔工作，沒有才等，不輪詢。每次在帳本記一行 `等待工作／SHA｜選定任務｜資源｜產出或暫停點`；選不到就寫具體阻塞（缺哪個前置、哪個衝突），不反覆抄「下一段相依」。依序挑：
+長工作（閘門、部署、審查、worker）丟背景時，先挑空檔工作，沒有才等，不輪詢。每次在帳本記一行空檔紀錄（固定格式見 `references/speed-rules.md`「空檔來源與重排」；自動駕駛中由 hook 比對，不合格不能結束回合）。依序挑：
 
 | 候選 | 條件 |
 |---|---|
-| 空檔來源的項目（開 worktree 動手前也照第 1 步 takeoff；沒登記，land-check 只回「沒有航班」等於沒檢查）（待辦檔「近期可開工」、roadmap 近期段的前置、審查與報告留下的缺陷、flaky／CI 紀錄、文件落差；來源與欄位見 `references/speed-rules.md`） | 依賴已滿足；唯讀或文件類不吃 CPU、不改程式碼，永遠可做 |
+| 空檔來源的項目（開 worktree 動手前也照第 1 步 takeoff；沒登記，land-check 只回「沒有航班」等於沒檢查）（待辦檔「近期可開工」、roadmap 近期段的前置、派設計 worker、審查與報告留下的缺陷、flaky／CI 紀錄、文件落差；來源與欄位見 `references/speed-rules.md`） | 依賴已滿足；唯讀或文件類不吃 CPU、不改程式碼，永遠可做 |
 | 另一個 worktree 實作別的單元 | 和進行中的單元沒有共用檔（專案設定的共用檔清單；同檔不同段落也算共用），重測試經 `scripts/test-lock.sh` 排隊 |
 | 改到同一批檔案的單元 | 不做，照順序 |
 

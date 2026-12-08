@@ -1,0 +1,5 @@
+{
+  "ctx_limit": 200000,
+  "idle_minutes": 30,
+  "max_wakes": 2
+}

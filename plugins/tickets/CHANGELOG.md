@@ -2,10 +2,21 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [1.5.1] - 2026-12-04
+## [1.6.2] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。
 - fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
+## [1.6.1] - 2026-12-06
+
+起因：同 plugharbor#83，`test_parser_matches_validate` 以目標檔不存在判斷 skip，repo 內誤刪也會跳過。
+- fix(tests)：改看 repo 根的 marketplace.json；在 repo 內缺檔會失敗。
+
+## [1.6.0] - 2026-12-05
+
+起因：2026-12-05 使用者追問顧問分流的判斷依據，發現顧問只讀 repo，法規、其他系統做法、雲端限制等外部事實出自模型記憶、沒查證，卻能直接定案而不問使用者；formwright 已出現同一系統做法前後互相矛盾的兩次說法。以派工 prompt 補要求後效果良好，改寫進規則。
+- feat：`references/consultant-desk.md`（共用副本）：依據標 `repo`／`外部未查證`（最高 Likely）／`外部已查證`；分流新增「查證外部事實」：主線何時查、派誰、屬實／不符／查無各怎麼處理。
+- 查證路徑：顧問維持唯讀 repo，查證由主線派有網路工具的 agent。理由：顧問讀得到專案內部內容，給網路工具會讓內部內容可能被帶進查詢；整批查一次較省，也抓得到跨題矛盾；代價是主線多一步，且漏做時只剩 ⚠️ 標記提醒。
 
 ## [1.5.0] - 2026-12-04
 

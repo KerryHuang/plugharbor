@@ -2,10 +2,79 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [0.45.1] - 2026-12-04
+## [0.50.2] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。
 - fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
+## [0.50.1] - 2026-12-08
+
+起因：Windows 本機 test_auto_install_success 失敗，CI 沒擋到。
+- fix(test)：`test_ensure_deps.py` 用 `shlex.quote` 組 node 類的 `install`，但這條指令交給本機 shell，Windows 的 cmd.exe 不認 POSIX 單引號；Windows 改用 `subprocess.list2cmdline`，斷言不變。`ensure-deps.py` 沒改。CI 只跑 Ubuntu，所以沒擋到。
+
+## [0.50.0] - 2026-12-07
+
+起因：Session 團隊設計（`docs/superpowers/specs/2026-12-07-session-team-design.md`）的痛點一「使用者在當傳話筒」與痛點四「希望 session 自己分工、轉交」：M1 只有卡與名冊，轉交仍要手動寫對方收件匣、再告訴使用者；持有者離線時事情沒人接。本版是段 M2（路由與喚醒）。
+- feat(team)：`route`：依票號 → 功能名 → 路徑 → 關鍵字找負責的卡，回 `self`／`send`／`wake`／`new`／`none`／`limit`／`untrusted`（唯讀）；命中多張時 `ambiguous`，`--card` 指定重跑。
+- feat(team)：`deliver`：寫進對方收件匣（一句話一行），持有者在就回傳 SendMessage 位址與訊息（其他 CLI 給 `mux.py send` 指令，都沒有就只寫收件匣，不退回 wake），卡空缺就 wake；`wake`：鎖內重判並預約，`mux.py spawn` 開新 claude pane（cwd＝卡的 repo，模型照 `routing.json` implement 等級，帶 `AGENT_DISPATCH_UNATTENDED=1` 與 `AGENT_TEAM_DEPTH`）再送接手 prompt；不 `--resume`。
+- feat(team)：防失控上限 `limits.json`（同時活著的團隊 pane 3、每日喚醒 8、深度 2、同卡 1 小時 1 次；拼錯鍵或值不對直接報 `corrupt`），claude 額度封鎖中與不在 herdr／Herdr.app 內也只寫收件匣；每次 send／wake／排隊記進 `ledger.jsonl`，輸出 `notify` 給呼叫端發 PushNotification。`board` 最後一行加今日派工額度。`card new --vacant --parent` 建給別人接手的卡；`card new／claim` 記下持有者的派工深度。
+- feat(hooks)：`tower-track.py` 的被接手提示改回「有事用 team deliver 交給它」。
+- fix(team)：持有者整節改寫收件匣（打勾）時，在鎖內補回讀卡之後別人 deliver 進來的未勾事項；`card new／claim` 不再把卡 id 掛到同一個 worktree 裡別的 session 的塔台航班（wake 開的 worker 與派工方常在同一個 worktree）；`route --paths` 以目前目錄解析、只比同 repo 的卡，worktree 的檔對回主 checkout。
+- BREAKING（agent-dispatch）：移除 `xdispatch.py`（跨專案收件）與 setup 的 `home/shared/dispatch-registry.md` 範本：層級欄位已決定不用於團隊路由，並行上限與鏈深由 `limits.json` 取代，信任對話框檢查搬進 team；agent-dispatch SKILL.md「跨專案收件」改指向 `toolkit:team`。
+- docs：setup `home/rules/dispatch.md` 加「工作卡」一條（開工認領或建卡、不屬於自己卡的事先 route、收工更新卡），拿掉登記檔與跨專案收件句（1782 → 1780 字）；team description 加觸發詞「交給負責的」（61 → 64 字），用 0.49.0 縮短 tower、context-diet description 省下的 3 字換，toolkit skill description 總字數 1582 → 1585（不超過基準 1585）。
+
+## [0.49.0] - 2026-12-07
+
+起因：使用者同時開很多 session、散在七個以上的 repo（2026-12-07 `ListAgents` 列出 39 個，37 個離線），四個痛點：一、使用者在當傳話筒，A 的結論要手動貼給 B，哪件事在哪個 session 做要自己記；二、重工或撞檔，塔台只看得到同一 repo、一句話的目標；三、派出去就追不到，看不到 worker 做到哪、卡在哪；四、希望 session 使用者不在時能自己分工、轉交。設計見 `docs/superpowers/specs/2026-12-07-session-team-design.md`，本版是段 M1（名冊與工作卡），路由與喚醒在 M2。
+- feat(team)：新 skill `toolkit:team` 與 `skills/team/scripts/team.py`：工作卡 `card new／claim／update／release`、`beat`、`roster`、`board`。卡與名冊放機器本機狀態目錄（`agent-team/`），不進 repo。租約 30 分鐘；過期後持有者有 pane 用 `mux.py alive` 確認不在、沒有 pane 等最後心跳滿 4 小時才算空缺；認領用新寫的跨平台檔案鎖（Windows `msvcrt`、POSIX `fcntl`）互斥，被拒時回報持有者。`board` 依 repo 分組，空缺或結案滿 14 天、收件匣無未勾項目的卡封存到 `archive/`。
+- feat(hooks)：新增 `team-context.py`（SessionStart）：`/clear` 後同一個 pane 的新 session 接續持有原本的卡（只認 source=clear，pane 內另跑的子 claude 不接走）；本 repo 有卡時印一行摘要。`tower-track.py` 另負責 team 續約（5 分鐘節流）與「卡已由 Y 接手／已被釋放」提示，並加掛 Stop（Stop 只續約，提示留給下一個事件）；沒有另開逐工具的 hook。team 部分出錯仍放行，例外記到狀態目錄的 `hook-errors.log`。
+- feat(tower)：航班新增可選欄位 `card`（`takeoff`／`amend --card`）；撞檔提醒與 land-check 的 `collisions` 帶出對方的卡 id。
+- docs：tower 與 context-diet 的 description 縮短（觸發詞不變），抵銷新 skill 的 description，toolkit skill description 總字數 1585 → 1582。
+
+## [0.48.2] - 2026-12-06
+
+起因：formwright 自動駕駛用 `bg.mjs start --type docs` 派工，路由表選到 agy 的 `gemini-3.8-flash-low`，3 秒就報 `--effort is not supported for model`，`status.json` 的 `attempts` 為空、沒有改派，主控只好手動改派。實測 agy 1.5.25 已把 `gemini-3.8-flash-*` 改名為 `gemini-4-hydrogen-*`（舊 ID 報 `not recognized as a known model`），所以只拿掉 `--effort` 也救不了。
+- fix(agent-dispatch)：`routing.json` 的 agy 三項改為 `gemini-4-hydrogen-high／medium／low`（三組以真的 agy 實測回 OK）。
+- fix(agent-mesh-check)：`buildArgs` 的 agy 在模型 ID 已含等級（結尾 low／medium／high／xhigh）時不帶 `--effort`。
+- fix(agent-dispatch)：啟動參數錯誤（`invalid model selection`、`not recognized as a known model`、unknown option 等，且輸出短於 2000 字元）視同可改派：`bg.mjs` 與 `ask.mjs` 封鎖該 CLI 1 小時（`launch`）並改派下一個候選；`--to` 指定時不改派、回 `failed`／原 exit code。只認行首的 CLI 錯誤字樣、輸出短於 2000 字元；做了一大段才失敗、回顯 prompt 提到同樣字樣、`ask` 已有答案的都不算；封鎖不會縮短既有更長的封鎖（`blockCli` 新增 `keepLonger`）。改派時不再對下一位提示「前一位留有未完成改動」（沒開工）。
+- docs：`background-worker.md`、`SKILL.md`、`cli-notes.md` 補 `launch` 與 agy `--effort` 規則。
+
+## [0.48.1] - 2026-12-06
+
+起因：在安裝快取（只有 plugin 目錄）跑測試必定失敗，別台機器驗版本會看到假失敗（plugharbor#83）。
+- fix(tests)：讀 plugin 目錄以外 repo 檔的測試，不在 plugharbor repo 內時 skip 並寫明原因（`test_hooks_windows`、`test_xdispatch`、`diff-size.test.mjs`）；在 repo 內缺檔照樣失敗。
+- fix(tests)：`handoff` 的 `self-rotate.sh` 副本比對同樣在 repo 外印 SKIP 原因、repo 內缺副本會失敗。
+
+## [0.48.0] - 2026-12-05
+
+起因：2026-12-05 一批派工裡，worker 只能從派工 prompt 判斷跨 repo 授權，prompt 前後不一致就停下來問使用者；使用者要求本機專案之間直接派工、不等不問。同日 Windows 驗證發現 `python3` 是 Microsoft Store 空殼。
+- feat(agent-dispatch)：新增 `xdispatch.py`（跨專案收件，0.50.0 移除）：讀 `~/.claude/shared/dispatch-registry.md` 的授權層級，找目標專案活著的 session 供併入，否則給 spawn 指令；擋並行上限與鏈深。SKILL.md 新增「跨專案收件」節。
+- fix：SKILL.md／references 要 agent 執行的指令、hook 印出的指令與 shell 測試不再寫死 `python3`。
+
+## [0.47.1] - 2026-12-05
+
+起因：Windows 上 `feedback_queue.py` 的 stderr 是 cp950，agent 讀到的拒收理由是亂碼；測試只看 exit code 沒發現。
+- fix(feedback-review)：stderr 固定輸出 UTF-8，測試斷言拒收訊息內容。
+
+## [0.47.0] - 2026-12-05
+
+起因：一次回顧把「審查必修自查表」轉交回饋佇列，feedback-review 以「已由 retrospective 接手」封存，兩邊都以為對方會做，自查表從沒建；佇列裡 3 筆已被 commit 修掉的項目仍標待處理。
+- feat(feedback-review)!：`archive` 的 `--disposition` 改為必填；轉交類處置沒附票號、commit 或產物路徑就拒收。
+- docs(feedback-review)：寫明派 worker 修的項目由派工方收到 commit 當下關閉。
+- docs(retrospective)：報告「轉交」段的狀態欄必須是產物編號。
+
+## [0.46.0] - 2026-12-05
+
+起因：一次自動駕駛的最終審查把整份 `git diff BASE..HEAD` 交給 codex，其中語系檔是單行 JSON，改 1 個鍵就帶進整份（約 500 KB×4），兩份審查各跑約 3 小時；排除後附鍵差異表，核心 diff 由 2 MB 降到 85 KB。
+- feat(agent-dispatch)：新增 `scripts/diff-size.mjs` 檢查 diff 大檔（單檔超過 100 KB 或任一行超過 5,000 bytes）；`ask.mjs`、`bg.mjs start` 看到 prompt 或它引用的 `.diff`／`.patch` 超標時在 stderr 提醒（不擋）。
+- fix(agent-dispatch)：審查範本新增「大檔先排除」節與「排除」行；定點核對改給 diff 檔路徑、SKILL.md 改成「diff 先落檔、prompt 給路徑」，與範本規則一致。
+
+## [0.45.1] - 2026-12-05
+
+起因：2026-12-04 一次自動駕駛整晚停擺 9 小時：換新 session 時有背景 `caffeinate` 在跑，後端一直回 `working`，`self-rotate.sh` 等 30 分鐘後只寫 log 就結束。重現確認：Claude Code 2.1.337 有背景 shell 時，回合結束後仍可能回報 `working`（`1 shell still running`）。同日背景 worker 跑滿 4 小時逾時：前景指令逾時被自動轉背景、背景約 10 分鐘被停掉，反覆空等。
+- fix(handoff)：閒置判斷加備援，後端回 `working` 但畫面停在輸入框（底列沒有 `esc to interrupt`、連讀三次不變）也算閒置；對話框不算。
+- fix(handoff)：換新失敗跳系統通知（macOS／Linux；Windows 只靠終端訊息），並往本終端送 `[self-rotate …]` 訊息叫醒 session；不在 herdr 內、core 沒跑也會通知。
+- fix(agent-dispatch)：claude 系背景 worker 停用背景工作（`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`），前景 Bash 逾時放寬到整輪上限；各家 prompt 尾段寫明測試與建置前景跑。
 
 ## [0.45.0] - 2026-12-04
 

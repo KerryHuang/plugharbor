@@ -44,8 +44,10 @@ export function writeState(file, state, { rename = renameSync } = {}) {
   }
 }
 
-export function blockCli(file, cli, until, reason) {
+// keepLonger：已有更長的封鎖就不動（launch 只封 1 小時，不能把 key 失效的 24 小時縮短）
+export function blockCli(file, cli, until, reason, { keepLonger = false } = {}) {
   const s = readState(file)
+  if (keepLonger && (s.blocks[cli]?.until ?? 0) >= until) return
   s.blocks[cli] = { until, reason }
   writeState(file, s)
 }

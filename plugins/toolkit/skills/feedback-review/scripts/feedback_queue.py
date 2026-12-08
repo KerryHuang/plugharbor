@@ -4,8 +4,9 @@
   feedback_queue.py pending [--since D]           未處理佇列（JSON 陣列）
   feedback_queue.py archived [--since D]          archive（Check 上一輪用）
   feedback_queue.py context <id> [--turns N]      依佇列 id 回頭撈該 session 糾正前 N 輪的對話片段
-  feedback_queue.py archive <id>... [--disposition 文字]
-                                                  搬到 archive.jsonl（加 reviewed_at）並更新 last-review
+  feedback_queue.py archive <id>... --disposition 文字
+                                                  搬到 archive.jsonl（加 reviewed_at）並更新 last-review；
+                                                  轉交類處置沒附票號、commit 或產物路徑就拒收
   feedback_queue.py stamp                         只更新 last-review（佇列沒東西要處理時用）
   feedback_queue.py friction --tried T --found F [--led-by L]
                                                   agent 自記摩擦（被規則帶偏或缺規則），寫進同一個佇列
@@ -19,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -31,6 +33,28 @@ QUEUE = FEEDBACK / "queue.jsonl"
 PROCESSING = FEEDBACK / "queue.processing.jsonl"
 ARCHIVE = FEEDBACK / "archive.jsonl"
 LAST = FEEDBACK / "last-review"
+
+
+HANDOFF = re.compile(r"接手|轉交|轉給|轉由|交給|交由|移交|併入|併到|派給|派工|handoff|由\s*\S+?\s*(處理|修|做)", re.I)
+# 產物：票號（#12、ABC-12）、commit（含字母與數字的 7～40 碼十六進位，或「commit／已修 <sha>」）、
+# PR／issue 網址、交付檔路徑
+REF = (r"#\d+|\b[A-Z][A-Z0-9]+-\d+\b|(?<![\w-])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}(?![\w-])"
+       r"|(?:commit|已修)\s*[0-9a-f]{7,40}(?![\w-])|https?://\S+/(?:issues|pull|merge_requests|commit)/\w+")
+FILE = r"[\w.~:\\/-]*[\w-]\.(?:md|py|sh|mjs|js|ts|json|ya?ml|txt|html)\b"
+PENDING = re.compile(r"待\s*[修做辦開建寫補]|尚未|還沒")
+
+
+def _check_disposition(text):
+    text = text.strip()
+    if not text:
+        sys.exit("--disposition 不可空白")
+    if text.startswith("雜訊") or not HANDOFF.search(text):
+        return
+    # 還寫著「待做」的，句中的檔名是要改的對象，不是產物
+    clauses = re.split(r"[，。；,;]", text)
+    if re.search(REF, text) or any(re.search(FILE, c) and not PENDING.search(c) for c in clauses):
+        return
+    sys.exit("拒收：轉交類處置要附票號、commit 或產物路徑；還沒有產物就不歸檔，留在佇列。")
 
 
 def _read(path):
@@ -165,6 +189,7 @@ def _claim():
 
 
 def cmd_archive(a):
+    _check_disposition(a.disposition)
     ids = set(a.ids)
     missing = ids - {r.get("id") for r in _read(PROCESSING) + _read(QUEUE)}
     if missing:
@@ -176,8 +201,7 @@ def cmd_archive(a):
     now = _now().isoformat(timespec="seconds")
     for r in done:
         r["reviewed_at"] = now
-        if a.disposition:
-            r["disposition"] = a.disposition
+        r["disposition"] = a.disposition
     _append(ARCHIVE, done)
     _append(QUEUE, keep)   # 與 hook 一樣用 append，和並行寫入共存
     PROCESSING.unlink(missing_ok=True)
@@ -207,13 +231,14 @@ def cmd_ledger(a):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("pending"); s.add_argument("--since")
     s = sub.add_parser("archived"); s.add_argument("--since")
     s = sub.add_parser("context"); s.add_argument("id"); s.add_argument("--turns", type=int, default=3)
     s = sub.add_parser("archive"); s.add_argument("ids", nargs="+")
-    s.add_argument("--disposition", help="處置摘要，如「已改 user 層」「雜訊」")
+    s.add_argument("--disposition", required=True, help="處置摘要，如「已改 user 層」「雜訊」「已修 <sha>」")
     sub.add_parser("stamp")
     s = sub.add_parser("friction"); s.add_argument("--tried", required=True); s.add_argument("--found", required=True)
     s.add_argument("--led-by", help="帶偏的規則／文件／記憶；沒有條文講到就省略")

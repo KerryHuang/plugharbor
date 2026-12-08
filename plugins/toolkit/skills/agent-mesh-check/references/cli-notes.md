@@ -28,7 +28,7 @@
 |---|---|---|---|
 | claude | `--model <別名或 ID>`（`opus`、`sonnet`、`haiku`） | `--effort <level>` | 別名即可 |
 | codex | `-m <model>` | `-c model_reasoning_effort=<level>` | 沒有列表指令；看 `~/.codex/config.toml` 的 `model` |
-| agy | `--model <id>` | `--effort <level>`（模型 ID 本身也帶等級，如 `gemini-3.8-flash-high`） | `agy models` |
+| agy | `--model <id>` | 模型 ID 已含等級（`gemini-4-hydrogen-high`）就**不帶** `--effort`，agy 會報 `--effort is not supported for model`（`buildArgs` 依 ID 結尾判斷，2026-12-06 agy 1.5.25 實測）；ID 不含等級才帶 `--effort <level>` | `agy models`（模型改名時舊 ID 報 `not recognized as a known model`，要同步改 `routing.json`） |
 | pi | `--model <provider>/<id>:<thinking>` | 掛在 `--model` 尾綴；`--thinking <level>` 也行，兩者並給時 `--thinking` 優先（依模型能力 clamp）。`clis.mjs` 有模型就用尾綴、沒模型才用 `--thinking` | `pi --list-models`；走 Claude 訂閱用 `claude-bridge/`（`pi-claude-bridge` extension 註冊的 provider，用 Claude Code 登入；`anthropic/` 是 pi 自己的 provider，不走訂閱） |
 
 ## 已知坑

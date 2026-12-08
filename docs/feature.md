@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 38／共 56（另有 3 項決定不做）；進行中 1、已規劃 6、構想 11；待確認 0 項。更新於 2026-12-04。
+總計：完成 41／共 64（另有 3 項決定不做）；進行中 1、已規劃 10、構想 12；待確認 0 項。更新於 2026-12-08。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -36,6 +36,17 @@
 
 - [x] 單機塔台（段 T1）：`tower.py` 登記表、起飛提醒、改動追蹤、進 main 前硬擋（只 Claude Code）、feature.md 核對、unattended 可選接入（使用者 2026-11-15 裁決 11 項） #25
 - [ ] 💡 第二階段（段 T2）：跨機器跨人（票的 in-progress／git ref 同步）與 git pre-commit／pre-push 硬擋 #26
+
+## toolkit：Session 團隊（2026-12-07 規劃）
+
+完成 2／共 4。
+
+跨 repo 的多個 session 互相不知道誰負責什麼，使用者要當傳話筒、追進度、防撞檔。做法是把擁有權綁在工作卡上，session 靠租約持有卡；有事要轉交時自動路由給持有者，持有者不在線就開 pane 接手（全自動、權限完整，使用者 2026-12-07 裁決）。設計見 `docs/superpowers/specs/2026-12-07-session-team-design.md`。
+
+- [x] M1 名冊與工作卡：卡、roster、claim 與租約、board、SessionStart 一行摘要、塔台加 `card` 欄位、skill 雛形（toolkit 0.49.0）
+- [x] M2 路由與喚醒：route、deliver、send／wake、防失控上限、帳本、推播；xdispatch 廢掉改走 team；規則同步（toolkit 0.50.0）
+- [ ] 📋 M3 討論串與範圍提示：threads、UserPromptSubmit 與 PostToolUse 提示（使用者 2026-12-07 決定先用 M1、M2 一陣子，依帳本與回饋再定）
+- [ ] 💡 M2 延後的小問題：wake 出的 worker 結果檔＝卡檔，stop-guard 失效；`deliver --no-wake` 對空缺卡仍回 `wake`、不記 `queued`；`do_wake` 鎖內重判成 send 時沒有 message／notify、不記 send 帳本（真 hook 實測 2026-12-07 已過：續約、stale 拒搶、被接手提示、`/clear` 接續、開場摘要）
 
 ## lifecycle：ticket skill 雙軌示範（2026-11-14 規劃） #27
 
@@ -156,3 +167,15 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [x] 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow；ui-ux-pro-max 缺腳本改為刪除引用；pandoc、whisper 模型延到第 3 批） #84
 - [ ] 📋 第 3 批：收編 delivery `ensure-tools.sh`（delivery `operation-manual` 一併接上）、transcribe `doctor`、pdf-converter 安裝與 graphify，改 transcribe／meeting-minutes「問過才裝」；第 2 批延後：whisper 模型、`make-docx-reference.py` 的 pandoc、pdf-converter 整體改走 ensure-deps #85
 - [ ] 📋 第 4 批：漏宣告守衛對全部 skill 開啟；開啟前先修守衛誤報（註解與 URL 被當 import、Node 內建無 `node:` 前綴、Python 3.9／3.12 標準庫差異、rglob 掃進 node_modules、winreg／msvcrt／ps／taskkill／cygpath 誤報） #86
+
+## setup/home 改為選配（2026-12-04）
+
+- [x] `install.sh` 預設不裝作者個人規則（`setup/home`），`--with-home` 才裝並留標記；Codex／agy／pi 副本同；`CLAUDE.md` 與 repo 一致的舊機器自動補標記
+
+## plugin 邊界重整：通用／專案／個人三層（2026-12-08 規劃）
+
+設計：`docs/superpowers/specs/2026-12-08-plugin-boundary-design.md`；健檢：`docs/audits/2026-12-08-plugin-boundary/`。起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08）。
+
+- [ ] 📋 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux-pro-max；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push
+- [ ] 📋 階段二：專案層收斂——工程 agent 搬 backend、cleanup-audit 搬 workspace、qa-sweep 搬 tickets、triage 拆分、技術棧附錄可由專案指定、設定鍵擁有者表與檢查
+- [ ] 📋 階段三：個人層改名——toolkit 改名 agent-ops、unattended／project-setup 搬入、刪 agent-orchestration、browser-docs 改名 browser

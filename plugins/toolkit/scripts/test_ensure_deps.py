@@ -108,8 +108,9 @@ class EnsureDepsCli(unittest.TestCase):
         # 安裝指令成功且 check 轉為通過 → installed（node 類以 shell 執行 install）
         check = " ".join(shlex.quote(a) for a in (
             sys.executable, "-c", "import os,sys; sys.exit(not os.path.exists('marker'))"))
-        make = " ".join(shlex.quote(a) for a in (
-            sys.executable, "-c", "open('marker','w').close()", "--prefix", "work"))
+        argv = (sys.executable, "-c", "open('marker','w').close()", "--prefix", "work")
+        # install 交給本機 shell：Windows 的 cmd.exe 不認 POSIX 單引號
+        make = subprocess.list2cmdline(argv) if sys.platform == "win32" else shlex.join(argv)
         self.decl(item("m", "node", check=check, install=make))
         rc, out = self.report()
         self.assertEqual((rc, out["items"][0]["status"]), (0, "installed"))

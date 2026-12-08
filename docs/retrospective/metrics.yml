@@ -94,10 +94,11 @@ metrics:
     criterion: hook 發版後，transcript 中 No agent named '<名稱> [ref]' 失敗之後的 2 次呼叫內，改用同 ref 的新名稱重送成功的比例 ≥ 80%，且佇列沒有「位址錯了／改名」的使用者糾正
     due: {date: "2026-12-08"}
     if_not: 查 hook 是否觸發；不觸發就改在 mux.py spawn 產生的 prompt 內帶固定重送步驟
-    status: open
+    status: passed
     checks:
       - {date: "2026-11-23", verdict: not-due, evidence: "due 2026-12-08，未到期；11-17 後佇列無「位址錯了／改名」糾正"}
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-08，未到期"}
+      - {date: "2026-12-08", verdict: pass, evidence: "0.26.0 發版後帶 ref 的 No agent named 2 起（11-18 [006599]、12-06 裸 ref c66028），下一次呼叫即以同 ref 新名稱送達 2/2，transcript 可見 hook 提示；佇列無位址錯／改名糾正（74c3fb 在發版前）。樣本小。見 20261208-home-drift/evidence.md"}
   - id: M-20261117-02
     source: 20261117-reply-address/report.md
     layer: toolkit
@@ -105,10 +106,11 @@ metrics:
     criterion: 2026-11-17 之後，佇列出現 dispatch-stop-guard 誤逼子程序寫派工結果檔的 friction 筆數＝0
     due: {date: "2026-12-08"}
     if_not: 補 agent-dispatch SKILL.md:104 濾除清單，或讓 dispatch-stop-guard 比對 pane id
-    status: open
+    status: passed
     checks:
       - {date: "2026-11-23", verdict: not-due, evidence: "due 2026-12-08，未到期"}
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-08，未到期"}
+      - {date: "2026-12-08", verdict: pass, evidence: "2026-11-17 後 queue＋archive 以 dispatch-stop-guard／AGENT_DISPATCH／結果檔搜尋，相關 friction 0 筆（a341c0 為 reviewer 讀不到 worktree 外檔，無關）"}
   - id: M-20261123-01
     source: 20261123-implement-bypass/report.md
     layer: lifecycle
@@ -195,5 +197,14 @@ metrics:
     criterion: toolkit 0.43.5 發版後到 2026-12-19，transcript 中使用者「說中文／講中文」類糾正筆數＝0（佇列 0.43.5 起會收「說中文」，佇列與 transcript 兩邊都查）
     due: {date: "2026-12-19"}
     if_not: 逐例重播當下的 Stop（截在那則英文回覆、last_assistant_message 帶入），看 guard 選到哪一列當提問與回合起點
+    status: open
+    checks: []
+  - id: M-20261208-01
+    source: 20261208-home-drift/report.md
+    layer: setup
+    metric: pull 後本機 user 層設定落後
+    criterion: 2026-12-09～2027-01-05 用 20261208-home-drift/drift.py 重算，plugharbor session 開工時（非自改 setup/home）install.sh --check 報 rules／shared DIFF 的 session 數 ≤ 1；到期時轉交項（佇列 20261208092549-e4fa5c）未修則判 fail 並重新排程
+    due: {date: "2027-01-05"}
+    if_not: 改由 toolkit SessionStart 在 plugharbor repo 內比對 setup/home 與 ~/.claude 雜湊並提醒
     status: open
     checks: []

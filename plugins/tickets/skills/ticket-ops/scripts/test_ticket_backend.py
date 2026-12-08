@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """ticket_backend 的測試。直接執行：python3 test_ticket_backend.py"""
+import importlib.util
 import json
 import os
 import subprocess
@@ -11,6 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ticket_backend as tb  # noqa: E402
+
+# 這幾個測試用 yaml 寫設定檔當輸入；沒裝 PyYAML 的環境（如 Windows）略過，CI 有裝。無 PyYAML 的行為由 *_without_pyyaml 測試涵蓋
+needs_yaml = unittest.skipUnless(importlib.util.find_spec("yaml"), "未安裝 PyYAML")
 
 LINEAR = {"ticket": {"tool": "linear", "team": "Platform", "states": {
     "backlog": "Backlog", "todo": "Todo", "in-progress": "In Progress",
@@ -192,9 +196,10 @@ class Leak(unittest.TestCase):
             self.assertTrue(r.stderr.strip())
 
     def test_parser_matches_validate(self):
-        v = Path(__file__).resolve().parents[5] / "scripts" / "ci" / "validate.py"
-        if not v.exists():
+        repo = Path(__file__).resolve().parents[5]
+        if not (repo / ".claude-plugin" / "marketplace.json").is_file():
             self.skipTest("不在 plugharbor repo 內")
+        v = repo / "scripts" / "ci" / "validate.py"
         import importlib.util
         spec = importlib.util.spec_from_file_location("validate_ci", v)
         mod = importlib.util.module_from_spec(spec)
@@ -230,6 +235,7 @@ class ProjectOption(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.project_option(GITHUB_BOARD, "shipping")
 
+    @needs_yaml
     def test_cli_json(self):
         import yaml
         with tempfile.TemporaryDirectory() as d:
@@ -251,6 +257,7 @@ class Cli(unittest.TestCase):
         return subprocess.run([sys.executable, str(Path(tb.__file__).resolve()), *args],
                               cwd=cwd, capture_output=True, text=True)
 
+    @needs_yaml
     def test_stage_prints_json(self):
         import yaml
         with tempfile.TemporaryDirectory() as d:
@@ -293,6 +300,7 @@ class Cli(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertTrue(r.stderr.strip())
 
+    @needs_yaml
     def test_old_delivery_flow_yml_exit_3(self):
         import yaml
         with tempfile.TemporaryDirectory() as d:
@@ -302,6 +310,7 @@ class Cli(unittest.TestCase):
             self.assertEqual(r.returncode, 3)
             self.assertIn("delivery-flow.yml", r.stderr)
 
+    @needs_yaml
     def test_unknown_stage_exit_2(self):
         import yaml
         with tempfile.TemporaryDirectory() as d:

@@ -6,7 +6,7 @@ set -euo pipefail
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: 只在 Unix 跑"; exit 0 ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../scripts/app_layout.py"
-PY="$(command -v python3)"
+PY=; for c in python3 python; do "$c" -c "" 2>/dev/null && { PY="$(command -v "$c")"; break; }; done  # Windows 的 python3 可能是 Store 空殼，要實跑
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

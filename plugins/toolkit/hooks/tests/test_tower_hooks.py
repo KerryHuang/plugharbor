@@ -330,6 +330,23 @@ class LandingTest(HookTest):
         self.assertEqual(out["permissionDecision"], "ask")
         self.assertIn("a.py", out["permissionDecisionReason"])
 
+    def test_collision_reason_names_card(self):
+        self.takeoff(self.repo, "main", ("a.py",))
+        wb = self.base / "fb"
+        git(self.repo, "worktree", "add", "-q", "-b", "fb", str(wb))
+        self.run_cli(wb, "takeoff", "--goal", "fb", "--paths", "a.py", "--card", "web--leave")
+        (wb / "a.py").write_text("b\n")
+        (self.repo / "a.py").write_text("a\n")
+        out = self.landing("git commit -m x")
+        self.assertIn("卡 web--leave", out["permissionDecisionReason"])
+
+    def test_touch_warning_names_card(self):
+        self.run_cli(self.repo, "takeoff", "--goal", "main", "--paths", "a.py", "--card", "web--leave")
+        wb, _ = self.mkwt("fb", paths=("b.py",))
+        r = self.track("PostToolUse", cwd=wb, tool_name="Write",
+                       tool_input={"file_path": str(wb / "a.py")})
+        self.assertIn("卡 web--leave", json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"])
+
     def test_collision_denies_when_unattended_env(self):
         self._collide()
         out = self.landing("git commit -m x", env=self.env(AGENT_DISPATCH_UNATTENDED="1"))

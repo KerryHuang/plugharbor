@@ -2,12 +2,58 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [2.4.0] - 2026-12-04
+## [2.6.0] - 2026-12-08
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
 - feat(quality-check)：接上相依 preflight（dotnet；`deps.json`、`scripts/ensure-deps.py`、`scripts/deps_bootstrap.py`、`references/deps-preflight.md`）。皆為選配、經同意才安裝；非 .NET 專案照常繼續。
 - fix(quality-check)：註明落檔＋echo 範本只用於專案 gate，相依 preflight 不串接（第 2 批總審）。
 - fix：`scripts/ensure-deps.py` 的 cli check 以 `python3`／`python` 開頭時改用目前的直譯器（第 2 批總審）。
+
+## [2.5.3] - 2026-12-06
+
+起因：Windows 上 `hooks/tests/autopilot.sh` 失敗（plugharbor#82）。前一案的看門狗到喚醒上限後本來就會發最後一則通知；Windows 起程序慢，那則在測試清空紀錄後才寫入。hook 本身沒有漏收看門狗。
+- fix(tests)：清通知紀錄前先等前一案的看門狗發完並結束。hook 未改。
+- fix(tests)：取消／換新類案例的 idle 放寬到 3 秒（Windows 起程序慢）；`worker-ctx.sh` 的副本比對在 repo 外印 SKIP 原因、repo 內缺副本會失敗。
+
+## [2.5.2] - 2026-12-05
+
+起因：2026-12-05 同批（domain-advisor 依據查證）發現 `unattended` 沒寫決定題先交顧問分流，只有使用者層規則有寫。
+- docs：`unattended` 第 0 步補一句：有裝 lifecycle 時決定題先交 `lifecycle:domain-advisor` 分流，沒裝照舊。
+
+## [2.5.1] - 2026-12-05
+
+起因：Windows 11（Git Bash）驗 2.5.0 時 `python3` 是 Microsoft Store 空殼，autopilot.sh 55 項只過 50、area-queue.sh 大半失敗。
+- fix：SKILL.md／references 要主控執行的指令改用 `"$(command -v python || command -v python3)"`；shell 測試改成實跑挑出能用的直譯器。
+- fix(autopilot)：「阻塞」「問使用者」行只認本回合寫的，舊行留在最後不再放行（起因：2.5.0 審後分流確認的漏洞）。
+- fix(autopilot)：空檔紀錄格式認不得改為擋一次並附正確格式。
+- fix(autopilot)：背景回報與跨 session 訊息只算新回合，不再把看門狗喚醒次數歸零。
+- docs(autopilot)：寫明喚醒訊息可能混進使用者正在打的輸入框。
+
+## [2.5.0] - 2026-12-05
+
+起因：11-21～12-05 的自動駕駛裡，主控丟背景工作後直接結束回合等通知 256 次、約 107 小時（空檔挑選規則只有文字）；插單、審查建議、票各自走一套流程，gate CI 416 次對 177 張票（每張 2.35 次），同一批 7 張票開了 7 個工作目錄。
+- feat(unattended)：`hooks/autopilot.py` 加不閒置檢查：有背景 worker、pane worker 或 Agent subagent 在跑，帳本最後一行不是合格空檔紀錄就擋下結束回合（Stop exit 2）；空檔紀錄格式改為固定三種。
+- feat(unattended)：新項目標 `area:<範圍>` 依 area 歸併併批，只有安全、資料破壞、卡住交付單獨走流程；新增 `skills/unattended/scripts/area_queue.py` 與專案設定「影響範圍標籤」。
+- feat(unattended)：空檔來源加「派設計 worker」（占工具線）。
+- fix(tests)：`hooks/tests/autopilot.sh` 在 Git Bash 改用 Windows 路徑（a08be67 在 Windows 有 7 項失敗）。
+
+## [2.4.0] - 2026-12-05
+
+起因：2026-11-26～12-05 的自動駕駛裡，超過 200K 的 77 個 session 只有 9 個照規則跑過門檻檢查（平均 217K、單一 session 最多自動壓縮 8 次）；漏接 worker 完成或換新失敗停擺 3 次、約 18.5 小時。檢查點靠 agent 自己記得做。
+- feat(unattended)：新增 hook `hooks/autopilot.py`：自動駕駛中，commit／merge／push 或 subagent 交回後超過 context 門檻（或發生過自動壓縮）就注入換手提醒；回合結束後閒置超過 `idle_minutes` 喚醒本 pane 並發系統通知。設定 `hooks/autopilot.json`，專案可覆寫。
+- docs(autopilot)：拿掉「每次 commit 後自己跑 worker_ctx.py」，改指向 hook。
+
+## [2.3.2] - 2026-12-05
+
+起因：一次自動駕駛的最終審查把整份 `git diff BASE..HEAD` 交給 codex，其中語系檔是單行 JSON，改 1 個鍵就帶進整份（約 500 KB×4），兩份審查各跑約 3 小時；排除後附鍵差異表，核心 diff 由 2 MB 降到 85 KB。
+- fix(unattended)：審查材料落檔後先排除機器產生或單行的大檔（pathspec `':(top,exclude)…'`），改附指令產生的摘要。
+
+## [2.3.1] - 2026-12-05
+
+起因：2026-12-04 一次自動駕駛整晚停擺 9 小時：主控用 `run_in_background` 開 `caffeinate` 防睡眠，換新 session 時終端一直被回報 `working`，`self-rotate.sh` 30 分鐘後只寫 log 就結束。
+- fix(unattended)：`self-rotate.sh` 在後端回 `working` 但畫面停在輸入框時照樣換新；失敗跳系統通知並送訊息叫醒本終端（與 toolkit 副本一致）。
+- fix(unattended)：`caffeinate` 改用前景呼叫裡的 `nohup … &` 開，不佔 Claude 背景工作。
+- docs(autopilot)：「失敗時」改成收到腳本訊息後的處理步驟（推播、context 已低於門檻就不換、最多重試一次、同 session 接著做）；派工說明註明背景 worker 內測試前景跑。
 
 ## [2.3.0] - 2026-12-04
 

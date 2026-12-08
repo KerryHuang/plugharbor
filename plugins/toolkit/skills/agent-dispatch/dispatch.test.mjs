@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLIS, buildArgs, quotaInfo, run, scrubEnv, resolveBin, cliEnv, blockInfo, hasKeyCmd } from '../agent-mesh-check/scripts/clis.mjs'
+import { CLIS, buildArgs, quotaInfo, run, scrubEnv, resolveBin, cliEnv, blockInfo, hasKeyCmd, launchError } from '../agent-mesh-check/scripts/clis.mjs'
 import { mkdtempSync, writeFileSync, readFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, delimiter, basename, dirname } from 'node:path'
@@ -32,6 +32,33 @@ test('buildArgs 帶 model 與 effort：codex 參數在 prompt 之前', () => {
 test('buildArgs 帶 model 與 effort：agy', () => {
   const a = buildArgs('agy', 'ask', 'p', { model: 'x', effort: 'high' })
   assert.ok(has(a, '--model', 'x') && has(a, '--effort', 'high'))
+})
+
+test('launchError：只認行首的 CLI 錯誤；回顯的 prompt 或一般內容提到同樣字樣不算', () => {
+  assert.ok(launchError('error: invalid model selection (--model "x"): nope'))
+  assert.ok(launchError('Error: unknown option \'--x\'\n'))
+  assert.ok(launchError('flags provided but not defined: -model\nUsage of agy:'))
+  assert.ok(launchError('error: invalid model selection (--model "m")\nmodel m is not recognized as a known model or custom model in settings'))
+  assert.ok(!launchError('user: please explain why the unknown option error appears\nI could not'))
+  assert.ok(!launchError('The CLI said: error: invalid model selection, so I fixed routing'))
+  assert.ok(!launchError('x'.repeat(3000) + '\nerror: invalid model selection'))
+})
+
+test('blockCli keepLonger：已有更長的封鎖就不縮短', () => {
+  const f = join(mkdtempSync(join(tmpdir(), 'ad-bl-')), 'state.json')
+  blockCli(f, 'claude-api', 5_000_000_000_000, 'auth')
+  blockCli(f, 'claude-api', 1_000, 'launch', { keepLonger: true })
+  assert.deepEqual(readState(f).blocks['claude-api'], { until: 5_000_000_000_000, reason: 'auth' })
+  blockCli(f, 'claude-api', 1_000, 'manual')  // 沒帶旗標＝照舊覆寫（使用者手動標記）
+  assert.equal(readState(f).blocks['claude-api'].until, 1_000)
+})
+
+test('buildArgs agy：模型 ID 已含等級就不另帶 --effort（agy 會報 --effort is not supported for model）', () => {
+  for (const [model, effort] of [['gemini-4-hydrogen-low', 'low'], ['gemini-3.8-flash-high', 'high'], ['gemini-4-hydrogen-xhigh', 'max']]) {
+    const a = buildArgs('agy', 'worker', 'p', { model, effort })
+    assert.ok(has(a, '--model', model), model)
+    assert.ok(!a.includes('--effort'), `${model} 不該帶 --effort`)
+  }
 })
 
 test('buildArgs 帶 model 與 effort：pi 用 model:thinking，沒 model 用 --thinking', () => {
@@ -220,6 +247,15 @@ test('blockInfo：額度錯誤優先照 quotaInfo', () => {
 })
 
 // ── 路由表 ──
+test('routing.json：agy 項目的模型 ID 以等級結尾，且與 effort 一致（ID 內含等級的模型不接受 --effort）', () => {
+  const agy = Object.values(loadRouting().tiers).flat().filter(c => c.cli === 'agy')
+  assert.ok(agy.length >= 3)
+  for (const c of agy) {
+    assert.match(c.model, /^gemini-4-hydrogen-(low|medium|high|xhigh)$/, c.model)
+    assert.equal(c.model.split('-').at(-1), c.effort)
+  }
+})
+
 const routing = loadRouting()
 const firstOf = { 'plan': 'codex', 'architecture': 'codex', 'review-critical': 'codex',
   'implement': 'claude', 'research': 'claude', 'qa': 'claude', 'debug': 'claude',
@@ -377,6 +413,7 @@ function shimDir() {
     writeShim(f, `
 const mode = process.env['SHIM_${name.toUpperCase()}']
 if (mode === 'quota') { console.log('Error: usage limit reached, try again in 2 hours'); process.exit(1) }
+if (mode === 'badlaunch') { console.log('error: invalid model selection (--model "m" --effort "low"): --effort is not supported for model "m"'); process.exit(1) }
 if (mode === 'stall') { console.log('plan: reading files'); setTimeout(() => {}, 30000); return }
 if (mode === 'chatty') { let n = 0; const t = setInterval(() => { console.log('tick ' + (++n)); if (n === 5) { clearInterval(t) } }, 300); return }
 if (mode === 'long') { process.stdout.write('y'.repeat(20000)); process.exit(0) }
@@ -459,6 +496,15 @@ test('ask：codex 額度用盡 → 封鎖並改派 claude', () => {
   assert.ok(r.state.blocks.codex.until > Date.now() + 3_500_000)
 })
 
+test('ask：codex 啟動參數錯誤 → 封鎖 1 小時（launch）並改派 claude', () => {
+  const r = ask(['--type', 'review-critical'], { SHIM_CODEX: 'badlaunch' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /answer from claude/)
+  assert.match(r.stderr, /啟動參數錯誤.*改派 claude/)
+  assert.equal(r.state.blocks.codex.reason, 'launch')
+  assert.ok(r.state.blocks.codex.until > Date.now() + 3_000_000 && r.state.blocks.codex.until <= Date.now() + 3_600_000 + 5000)
+})
+
 test('ask：所有候選都不能用 → exit 75 並印最早解封時間', () => {
   const r = ask(['--type', 'review-critical'], { SHIM_CODEX: 'quota', SHIM_CLAUDE: 'quota' })
   assert.equal(r.status, 75)
@@ -532,12 +578,13 @@ test('ghosttySplitScript：引號與反斜線都跳脫，帶工作目錄與環�
 })
 
 // 假 driver CLI：在 cwd 改一個檔；SHIM_RESULT=0 時不寫結果檔並 exit 1
-function driverShim() {
+function driverShim(withAgy = false) {
   const d = mkdtempSync(join(tmpdir(), 'ad-drv-'))
   const body = `
 const fs = require('node:fs')
 fs.writeFileSync('changed.txt', 'by worker')
 if (process.env.SHIM_ARGS) fs.appendFileSync(process.env.SHIM_ARGS, JSON.stringify(process.argv.slice(2)) + '\\n')
+if (process.env.SHIM_BAD_LAUNCH && require('node:path').basename(process.argv[1]).replace(/\.js$/, '') === process.env.SHIM_BAD_LAUNCH) { console.log('error: invalid model selection (--model "gemini-3.8-flash-low" --effort "low"): --effort is not supported for model "gemini-3.8-flash-low"'); process.exit(1) }
 if (process.env.SHIM_RESULT === 'api-quota' && process.env.ANTHROPIC_API_KEY) { console.log('Credit balance is too low'); process.exit(1) }
 if (process.env.SHIM_RESULT === 'sub-quota' && !process.env.ANTHROPIC_API_KEY) { console.log('Error: usage limit reached'); process.exit(1) }
 if (process.env.SHIM_RESULT === 'no-agent' && process.argv.includes('--agent')) { console.log("--agent 'x:y' not found. Available agents: claude"); process.exit(1) }
@@ -547,12 +594,18 @@ if (process.env.SHIM_RESULT === 'push') {
   fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, JSON.stringify({ push: r.status, gh: process.env.GH_TOKEN ?? null }))
   process.exit(0)
 }
+if (process.env.SHIM_RESULT === 'env') {
+  const keys = ['CLAUDE_CODE_DISABLE_BACKGROUND_TASKS', 'BASH_DEFAULT_TIMEOUT_MS', 'BASH_MAX_TIMEOUT_MS']
+  fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, JSON.stringify(Object.fromEntries(keys.map(k => [k, process.env[k] ?? null]))))
+  process.exit(0)
+}
+if (process.env.SHIM_RESULT === 'late-launch-text') { console.log('x'.repeat(3000) + '\\nerror: invalid model selection (quoted from the task)'); process.exit(1) }
 if (process.env.SHIM_RESULT === '0') { console.log('crashed before writing result'); process.exit(1) }
 if (process.env.SHIM_RESULT === 'quota') { console.log('Error: usage limit reached'); process.exit(1) }
 if (process.env.SHIM_RESULT === '429') { fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, '完成'); console.log('handler returns 429 on rate limit'); process.exit(1) }
 fs.writeFileSync(process.env.AGENT_DISPATCH_RESULT, '完成：改了 changed.txt；key=' + (process.env.ANTHROPIC_API_KEY ? 'set' : 'none'))
 `
-  for (const n of ['claude', 'codex']) writeShim(join(d, n), body)  // codex 同一份：測不支援 --agent 的退路
+  for (const n of withAgy ? ['claude', 'codex', 'agy'] : ['claude', 'codex']) writeShim(join(d, n), body)  // codex 同一份：測不支援 --agent 的退路
   return d
 }
 
@@ -570,14 +623,14 @@ function noAgyMesh() {
   return f
 }
 
-async function runJob(env, { state, setup, cli = 'claude', type, mesh, agent } = {}) {
+async function runJob(env, { state, setup, cli = 'claude', type, mesh, agent, withAgy } = {}) {
   const repo = tmpRepo()
   setup?.(repo)
   const root = mkdtempSync(join(tmpdir(), 'ad ws '))
   const prompt = join(root, 'p.md'); writeFileSync(prompt, 'do it')
   const old = { PATH: process.env.PATH, ...Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]])) }
   // shim 放最前面：蓋過真的 claude，git 仍找得到
-  Object.assign(process.env, { PATH: driverShim() + delimiter + process.env.PATH, AGENT_DISPATCH_NO_NOTIFY: '1', ...env })
+  Object.assign(process.env, { PATH: driverShim(withAgy) + delimiter + process.env.PATH, AGENT_DISPATCH_NO_NOTIFY: '1', ...env })
   try {
     const job = prepare({ repo, name: 't1', cli: type ? undefined : cli, type, agent, mesh: mesh ?? join(root, 'no-mesh.json'), promptFile: prompt, ws: join(root, 't1'), state: state ?? join(root, 'state.json') })
     await supervise(job.ws)
@@ -663,6 +716,28 @@ test('workerEnv：設了 key 來源時 claude 的環境沒有 ANTHROPIC_API_KEY�
 test('workerEnv：claude-api 取得 key；取 key 失敗回 null', () => {
   assert.equal(workerEnv({ PATH: '/b', AGENT_DISPATCH_CLAUDE_API_KEY_CMD: 'echo sk-x' }, '/r.md', 'claude-api').ANTHROPIC_API_KEY, 'sk-x')
   assert.equal(workerEnv({ PATH: '/b', AGENT_DISPATCH_CLAUDE_API_KEY_CMD: 'exit 1' }, '/r.md', 'claude-api'), null)
+})
+
+test('workerEnv：claude 系停用背景工作、前景 Bash 逾時放寬到整輪上限；使用者設得更大就沿用', () => {
+  for (const cli of ['claude', 'claude-api']) {
+    const e = workerEnv({ PATH: '/b', AGENT_DISPATCH_CLAUDE_API_KEY_CMD: 'echo sk-x' }, '/r.md', cli, 14400)
+    assert.equal(e.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, '1')
+    assert.equal(e.BASH_DEFAULT_TIMEOUT_MS, '600000')
+    assert.equal(e.BASH_MAX_TIMEOUT_MS, '14400000')
+  }
+  const short = workerEnv({ PATH: '/b' }, '/r.md', 'claude', 300)
+  assert.equal(short.BASH_DEFAULT_TIMEOUT_MS, '300000')
+  const kept = workerEnv({ PATH: '/b', BASH_DEFAULT_TIMEOUT_MS: '900000', BASH_MAX_TIMEOUT_MS: '99000000' }, '/r.md', 'claude', 3600)
+  assert.equal(kept.BASH_DEFAULT_TIMEOUT_MS, '900000')
+  assert.equal(kept.BASH_MAX_TIMEOUT_MS, '99000000')
+  assert.equal(workerEnv({ PATH: '/b' }, '/r.md', 'codex', 3600).CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, undefined)
+})
+
+test('背景 worker：claude 實際拿到停用背景工作與整輪逾時，prompt 寫明測試前景跑', async () => {
+  const { job, status } = await runJob({ SHIM_RESULT: 'env' })
+  assert.equal(status.state, 'done')
+  assert.deepEqual(JSON.parse(readFileSync(job.resultFile, 'utf8')), { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '3600000' })
+  assert.match(JSON.parse(readFileSync(join(job.ws, 'job.json'), 'utf8')).prompt, /測試與建置一律前景執行.*3600 秒/)
 })
 
 test('prepare：claude-api 沒設 key 來源 → 錯誤訊息點名 AGENT_DISPATCH_CLAUDE_API_KEY_CMD', () => {
@@ -980,6 +1055,30 @@ test('背景 worker --type：claude-api 額度用盡 → 封鎖、改派 claude 
   assert.notEqual(first[first.indexOf('--session-id') + 1], second[second.indexOf('--session-id') + 1])
   assert.match(second[1], /前一位 worker（claude-api）被額度或 API key 問題中斷/)
   assert.match(readFileSync(join(job.ws, 'log.txt'), 'utf8'), /===== claude-api[\s\S]*===== claude（/)
+})
+
+test('背景 worker --type docs：agy 啟動參數錯誤（立即失敗）→ 封鎖 1 小時、改派下一個候選做完', async () => {
+  const { status, root } = await runJob({ ...KEY, SHIM_BAD_LAUNCH: 'agy' }, { type: 'docs', withAgy: true })
+  assert.equal(status.state, 'done')
+  assert.equal(status.cli, 'claude-api')
+  assert.deepEqual(status.attempts, [{ cli: 'agy', outcome: 'launch' }])
+  assert.match(status.line, /改派自 agy（launch）/)
+  const b = readState(join(root, 'state.json')).blocks.agy
+  assert.equal(b.reason, 'launch')
+  assert.ok(b.until > Date.now() && b.until <= Date.now() + 3_600_000 + 5000)
+})
+
+test('背景 worker --to agy：啟動參數錯誤不改派，回 failed 並留下錯誤訊息', async () => {
+  const { status } = await runJob({ SHIM_BAD_LAUNCH: 'agy' }, { cli: 'agy', withAgy: true })
+  assert.equal(status.state, 'failed')
+  assert.match(status.tail, /invalid model selection/)
+})
+
+test('背景 worker：做了一大段才失敗、輸出尾端剛好提到 invalid model selection → 不當成啟動錯誤、不封鎖', async () => {
+  const { status, root } = await runJob({ SHIM_RESULT: 'late-launch-text' }, {})
+  assert.equal(status.state, 'failed')
+  assert.deepEqual(status.attempts, [])
+  assert.equal(readState(join(root, 'state.json')).blocks.claude, undefined)
 })
 
 test('背景 worker --type implement：訂閱 claude 額度用盡 → 封鎖、溢流到 claude-api 做完', async () => {

@@ -226,9 +226,10 @@ def overlaps(me, others, shared):
             v = (me.get("work") or {}).get(k)
             if v and v == (o.get("work") or {}).get(k):
                 detail.append(f"{k}:{v}")
+        card = {"card": o["card"]} if o.get("card") else {}
         if detail:
             out.append({"flight": o["id"], "goal": o.get("goal", ""),
-                        "kind": "work", "detail": detail})
+                        "kind": "work", "detail": detail, **card})
             continue
         theirs = list(o.get("paths", [])) + list(o.get("touched", []))
         hits = []
@@ -240,7 +241,7 @@ def overlaps(me, others, shared):
                 hits.append(t)
         if hits:
             out.append({"flight": o["id"], "goal": o.get("goal", ""),
-                        "kind": "path", "detail": hits})
+                        "kind": "path", "detail": hits, **card})
     return out
 
 
@@ -378,7 +379,8 @@ def land_check(tdir, me):
                     f"{why} {o['id']} 也改了：{', '.join(hit)}（後落地的一方 rebase 時處理）")
             elif hit:
                 res["collisions"].append(
-                    {"flight": o["id"], "goal": o.get("goal", ""), "files": hit})
+                    {"flight": o["id"], "goal": o.get("goal", ""), "files": hit,
+                     **({"card": o["card"]} if o.get("card") else {})})
         res["warnings"] += feature_warnings(tdir, me)
         res["warnings"] += _feature_unchecked(me)
     except Exception as e:  # fail-safe：塔台不可因異常狀態擋住落地
@@ -493,6 +495,8 @@ def cmd_takeoff(args):
         "mode": args.mode, "started": t, "beat": t,
         "overrides": [], "state": "flying", "proxy": bool(args.proxy),
     }
+    if args.card:
+        f["card"] = args.card
     save_flight(tdir, f)
     log_event(tdir, "takeoff", id=f["id"], goal=f["goal"])
     print(json.dumps({"id": f["id"], "overlaps": compute_overlaps(tdir, f),
@@ -507,6 +511,8 @@ def cmd_amend(args):
         f["goal"] = args.goal
     if args.paths:
         f["paths"] = _posix(args.paths)
+    if args.card:
+        f["card"] = args.card
     f["beat"] = now_iso()
     if not _still_flying(tdir, f):
         return 1
@@ -606,9 +612,11 @@ def build_parser():
     p.add_argument("--session")
     p.add_argument("--cli", default="claude")
     p.add_argument("--proxy", action="store_true")
+    p.add_argument("--card")
     p = add("amend", cmd_amend)
     p.add_argument("--goal")
     p.add_argument("--paths", action="extend", nargs="+")
+    p.add_argument("--card")
     p = add("beat", cmd_beat)
     p.add_argument("--touched", nargs="+")
     p = add("radar", cmd_radar, with_id=False)

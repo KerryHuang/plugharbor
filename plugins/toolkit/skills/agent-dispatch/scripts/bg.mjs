@@ -13,9 +13,10 @@ import { join, dirname, resolve } from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { resolveBin, buildArgs, cliEnv, run, blockInfo, quotaInfo } from '../../agent-mesh-check/scripts/clis.mjs'
+import { resolveBin, buildArgs, cliEnv, run, blockInfo, quotaInfo, launchError } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { loadRouting, statePath, readState, writeState, blockCli, parallelLimit, sleepSync, candidates, readMesh } from './route.mjs'
+import { diffWarning } from './diff-size.mjs'
 
 const self = fileURLToPath(import.meta.url)
 const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return null } }
@@ -142,6 +143,7 @@ ${body}
 ---
 你是背景 worker，沒有人能即時回答你的問題。
 - 只在目前目錄（git worktree）改檔；不要切分支、不要 push、不要動主線（git 的 push／fetch 在這裡已被關閉）。
+- 測試與建置一律前景執行、等它跑完（單一指令要超過 10 分鐘就把它的逾時設大，整輪上限 ${timeout} 秒）；不要丟背景（含 Monitor）後結束回合等通知，也不要另開指令輪詢背景工作。要常駐的服務（如本機 server）用 \`nohup <指令> > <log> 2>&1 &\` 起，收工前自己關掉。
 - 完成或遇到需要使用者決策時，把結果寫到 ${resultFile}（完成／失敗／待決、做了什麼、要清的路徑），寫完就停。寫完結果檔才算完成。`
     const line = routeLine(list[0], reason)
     writeJson(join(ws, 'job.json'), { name, to: cli ?? null, type: cli ? null : type, candidates: list, reason, timeout, worktree, resultFile, statusFile, stateFile, prompt, resumeSession, resumeAgentApplied, agent: agent ?? null })
@@ -153,10 +155,18 @@ ${body}
 // worker 程序的環境：清巢狀標記與推送用 token、依 cli 處理 API key（cliEnv；claude-api 取 key 失敗回 null），並用 GIT_CONFIG_* 只對 worker 關掉 git 的所有遠端傳輸，
 // push 一律失敗（fetch 也會失敗）。protocol.<名>.allow 優先於 protocol.allow，常見的幾種都蓋掉。不寫進 repo 設定，主 repo 不受影響。
 const GIT_PROTOCOLS = ['', 'file.', 'git.', 'ssh.', 'http.', 'https.', 'ext.']
-export function workerEnv(env, resultFile, cli = 'claude') {
+// 無頭 session 的背景工作會讓 worker 空等到逾時：前景指令逾時被自動轉背景、背景約 10 分鐘就被砍，反覆等不出結果。
+// 所以 claude 系停用背景工作，前景 Bash 逾時放寬到整輪上限（timeout 秒）；使用者自己設得更大就沿用。
+export function workerEnv(env, resultFile, cli = 'claude', timeout = 3600) {
   const base = cliEnv(cli, env)
   if (!base) return null
   const out = { ...base, AGENT_DISPATCH_RESULT: resultFile }
+  if (CLAUDE_FAMILY.includes(cli)) {
+    out.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = '1'
+    const atLeast = (k, ms) => { out[k] = String(Math.max(Number(out[k]) || 0, ms)) }
+    atLeast('BASH_DEFAULT_TIMEOUT_MS', Math.min(timeout, 600) * 1000)
+    atLeast('BASH_MAX_TIMEOUT_MS', timeout * 1000)
+  }
   let n = Number(out.GIT_CONFIG_COUNT) || 0
   for (const p of GIT_PROTOCOLS) { out[`GIT_CONFIG_KEY_${n}`] = `protocol.${p}allow`; out[`GIT_CONFIG_VALUE_${n}`] = 'never'; n++ }
   out.GIT_CONFIG_COUNT = String(n)
@@ -177,7 +187,7 @@ const AGENT_MISSING = /--agent '[^']*' not found/  // 該 plugin 在這個 workt
 const NO_SESSION = /no conversation found/i
 
 // 監督者：依序跑候選 CLI、等它結束、依結果檔寫最終狀態、發通知。start 以 detached 方式起這個模式。
-// 結果檔存在就是 done（輸出裡碰巧談到 429 不算額度錯誤）；額度用盡或 key 失效就封鎖那一家、改派下一個候選（--to 指定的不改派）。
+// 結果檔存在就是 done（輸出裡碰巧談到 429 不算額度錯誤）；額度用盡、key 失效、啟動參數錯誤（launchError）就封鎖那一家、改派下一個候選（--to 指定的不改派）。
 // 續派（job.resumeSession）：claude 系接續上一輪的 session；session 不見了就同一家開新 session 重跑一次。
 // 監督程序自己出錯也寫 failed，不留 running。
 export async function supervise(ws) {
@@ -190,7 +200,7 @@ export async function supervise(ws) {
   try {
     for (let i = 0; i < list.length; i++) {
       const c = list[i]
-      const env = workerEnv(process.env, job.resultFile, c.cli)
+      const env = workerEnv(process.env, job.resultFile, c.cli, job.timeout)
       if (!env) {  // key 只在這裡的記憶體；失敗訊息不含 key 指令的輸出
         attempts.push({ cli: c.cli, outcome: 'key' })
         last = { state: 'failed', tail: `${c.cli} 取 key 失敗（檢查 AGENT_DISPATCH_CLAUDE_API_KEY_CMD）` }
@@ -204,7 +214,8 @@ export async function supervise(ws) {
       const agent = job.agent ?? null
       const agentNative = !!agent && claude && agentOffCli !== c.cli && !resume
       const agentApplied = resume ? !!(agent && job.resumeAgentApplied) : agentNative
-      const prompt = (attempts.length ? job.prompt + RETRY_NOTE(attempts.at(-1).cli) : job.prompt) + (agent && !agentApplied && !resume ? AGENT_NOTE(agent) : '')
+      const started = attempts.findLast(a => a.outcome !== 'launch')  // 啟動參數錯誤的那家沒開工，worktree 沒有它的殘留
+      const prompt = (started ? job.prompt + RETRY_NOTE(started.cli) : job.prompt) + (agent && !agentApplied && !resume ? AGENT_NOTE(agent) : '')
       const line = attempts.length ? `${routeLine(c, job.reason)}；改派自 ${attempts.map(a => `${a.cli}（${a.outcome}）`).join('、')}` : status.line
       status = { ...status, cli: c.cli, model: c.model, effort: c.effort, line, sessionId: resume ?? sessionId, resumed: !!resume, attempts, agent, agentApplied, agentNote: !agent || agentApplied ? undefined : resume ? '接續上一輪 session，上一輪未套上定義' : `${c.cli} ${claude ? '找不到該 Agent 定義（plugin 未啟用？）' : '不支援 --agent'}，已改在 prompt 叫它讀定義檔`, startedAt: new Date().toISOString() }
       writeJson(job.statusFile, status)
@@ -218,11 +229,13 @@ export async function supervise(ws) {
       const q = !done && r.code !== 0 && !r.timedOut ? blockInfo(c.cli, r.out) : null
       last = { state: done ? 'done' : q ? 'quota' : 'failed', code: r.code, timedOut: r.timedOut, ...(!done && { tail: r.out.slice(-2000) }) }
       if (r.timedOut) contention = true
-      if (!q) break
-      contention = true
-      attempts.push({ cli: c.cli, outcome: quotaInfo(r.out) ? 'quota' : 'auth' })
-      try { blockCli(job.stateFile, c.cli, q.resetAt, attempts.at(-1).outcome) } catch (e) { last.stateError = String(e?.message ?? e) }
-      if (job.to) break  // 指定對象：不改派，照實回 quota
+      const launch = !done && !q && r.code !== 0 && !r.timedOut && launchError(r.out)
+      if (!q && !launch) break
+      if (q) contention = true  // 啟動參數錯誤不是爭用，不降並行
+      attempts.push({ cli: c.cli, outcome: q ? (quotaInfo(r.out) ? 'quota' : 'auth') : 'launch' })
+      // launch：路由表與該 CLI 版本對不上（模型改名、參數不支援）。封 1 小時，之後的派工直接跳過它、不再每次先白跑一輪；表修好或 CLI 降版後自動恢復
+      try { blockCli(job.stateFile, c.cli, q ? q.resetAt : Date.now() + 3_600_000, attempts.at(-1).outcome, { keepLonger: !q }) } catch (e) { last.stateError = String(e?.message ?? e) }
+      if (job.to) break  // 指定對象：不改派，照實回 quota／failed
     }
     // 先寫最終狀態：之後改共用狀態檔（降並行）失敗也不能把 done 翻成 failed
     const final = { ...status, ...last, attempts, endedAt: new Date().toISOString() }
@@ -302,6 +315,8 @@ function cli(argv) {
   if (cmd === 'start' && o.name && o.ws && file && (o.continueFrom || ((o.repo || o.worktree) && (o.cli || o.type)))) {
     try {
       const j = start({ ...o, timeout: o.timeout ? Number(o.timeout) : undefined, promptFile: file })
+      // worker 已經啟動：提醒出任何錯都不能讓 start 看起來失敗（主控會重派）
+      try { const warning = diffWarning(readFileSync(file, 'utf8'), j.worktree); if (warning) console.error(warning) } catch { /* 只是提醒 */ }
       console.log(j.line)  // 第一行固定「交給 <cli>（<模型>／<等級>），理由：…」；改派後的實際對象看 status 的 line
       console.log(`已啟動背景 worker ${o.name}：worktree ${j.worktree}；狀態 ${j.statusFile}；結果 ${j.resultFile}`)
       // 最後一行固定是下一步：agent 主控只會被自己背景指令的結束叫醒，只 start 不 wait 就沒人接結果

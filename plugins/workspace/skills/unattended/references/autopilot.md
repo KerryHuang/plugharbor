@@ -27,7 +27,7 @@
 每段收尾、以及丟長工作到背景時（事件觸發重排，時機見 `speed-rules.md`），重排一次，不等使用者問「還有什麼可以先做」。空檔來源不限 roadmap 段，依賴分階段，只有依賴滿足的項目能開工；帳本格式與何時寧可等照 `speed-rules.md`：
 
 - 主線＝步驟 1 取到的段。平行線（只一條）先從「可平行」（沒有 lifecycle 就自己看主線之後 3 個未完成段裡有設計、沒被 ⛔ 擋的段）依序挑符合的段：有設計、預計共用檔和主線都沒有交集（同檔不同段落也算交集）（判準見 SKILL.md 第 2 節的空檔表），開在另一個 worktree；沒有再從待辦檔「近期可開工」等空檔來源挑。挑不到就不開，帳本寫具體阻塞。
-- 工具線：只在發現工具或流程問題（skill、腳本、CI、設定）時開，限專案設定「授權 repo」列的 repo；修完即關，不常駐。
+- 工具線：只在發現工具或流程問題（skill、腳本、CI、設定），或派設計 worker 時開；改工具限專案設定「授權 repo」列的 repo；做完即關，不常駐。
 - 有裝 `toolkit:tower`：先 `tower.py radar --json`，他班 flying 航班持有的段號，或其 `paths`／`touched` 與本段 spec 預估檔案交集（扣共用跑道）的段，不列入可開工；記主控裁決。radar 只看得到有登記的 session：每次開工與合併前也 `git fetch`，預設分支出現不在帳本裡的 commit，就當他班改動，重讀 roadmap 與相關 spec 再排。
 - 同時最多三條線（交付 2＋工具 1）；重測試照 SKILL.md 第 3 節用測試鎖排隊，不靠 prompt 約定。平行線做完照常合併，下一次排線時主線若已前進，平行線改成新的主線之後的段。
 - `--open` 列出「列序矛盾」時不開平行線去繞過它，寫進報告「待決」並推播。
@@ -35,14 +35,15 @@
 
 ## 合批：一條線一次做幾段
 
-相鄰、連到同一份設計、會改同一批檔案的段合成一批，閘門、審查、合併只走一次。
+相鄰、連到同一份設計、會改同一批檔案的段，以及同一個 `area:` 的插單與新項目（歸併規則見 `speed-rules.md`「即時修正」），合成一批：整批只實作一次、審查一次、跑一次 CI、合併一次。
 
 - 候選：roadmap 同一列寫多個段號的（使用者指定一起做），以及 `--open` 的「可合批」（沒有 lifecycle 就自己看緊接主線、連到同一份設計的段）。平行線也照同樣條件，和可平行清單裡相鄰的段合批。寫計畫時確認改同一批檔案才合。
-- 上限：含第一段最多 3 段，或預估 diff 約 800 行，先到先停；超過就先合併前面的，剩下的下一批。
+- 上限：含第一段最多 3 段（插單項目併進段的批次不另算段數），或預估 diff 約 800 行，先到先停；超過就先合併前面的，剩下的下一批。
 - 做法：一個 worktree、一條分支，**每段各自 commit**；審查按段列結果，roadmap 狀態與功能清單照段更新。
 - 共用閘門：已各自審查過、疊在同一條分支上的段，可以共用一次閘門與合併，不受 800 行上限（上限管的是一次實作加審查的大小）；排線表照樣寫明。
 - 一段卡住（閘門或審查修兩次還過不了）：在分支上 revert 那段的 commit，其餘重跑閘門後合併；卡住的段放回排程、寫進報告「待決」並推播。
-- 排線表寫明每條線這批含哪幾段、為什麼合。
+- 排線表寫明每條線這批含哪幾段與項目、為什麼合。派工 prompt 附上本批所有項目。
+- 帳本批次行：`批次｜<批次名>｜area:<範圍>｜未送審|審查中|已合併｜#1 #2`，狀態或內容一變就追加一行（同名以最後一行為準）。重排時跑 `"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/area_queue.py --ledger <帳本> [--repo <owner/name>]`，列出各 area 的未完成項目、進行中批次與歸併建議；不用 GitHub 票的專案用 `--items <JSON>`。
 
 ## 插手、暫停與接回
 
@@ -54,7 +55,7 @@
 
 ## 佔位段與被擋的段
 
-- **佔位段**：沒有設計 spec，內容寫「開工前再切段」之類。不自己設計，也不自己切子段，因為那等於替使用者決定一整塊產品的樣子。在報告「待決」寫「<段> 需要設計」，附設計要問的問題草稿，並推播。
+- **佔位段**：沒有設計 spec，內容寫「開工前再切段」之類。主控不自己定案設計，也不自己切子段，因為那等於替使用者決定一整塊產品的樣子。在報告「待決」寫「<段> 需要設計」，附設計要問的問題草稿，並推播。可以派設計 worker 先寫設計草案（占工具線）：行為類決定在草案裡列成待使用者回答的問題，使用者回答前不把草案連進段表，這段仍算佔位、不實作。
 - **被擋的段**：⛔ 等的目標還沒完成。在報告記一筆，說明在等什麼。
 - 兩種都在帳本把該段記成「略過」，附原因。
 - **佔位段查證後發現功能早已實作**：仍不自己設計。證據齊全（對應的程式檔、測試、或實機確認，寫進帳本）才把 roadmap 狀態改成完成並註明「既有行為，未新增設計」，記成主控裁決待確認；證據不全照一般佔位段處理。
@@ -69,15 +70,28 @@
 兩個時機任一成立就換新 session，接手的拿到乾淨的 context 與已安裝的最新版 plugin：
 
 - **段收尾**：收尾 commit 進了主線、累積報告與下一步排線寫好後。
-- **context 超過 200K**（門檻只寫在這裡）：每次自己 commit 或實作者交回 commit 後，跑 `python3 <本 skill 的 Base directory>/scripts/worker_ctx.py "${CLAUDE_CODE_SESSION_ID:?}"`，印出的數字超過門檻，就在這個 commit 邊界換，段沒做完也換；任務推理中途不切。指令失敗（例如不是 Claude Code）就只看段收尾。不用 `/compact` 代替：更耗額度，壓完仍停在高水位。
+- **context 超過門檻或發生過自動壓縮**：由本 plugin 的 hook（`hooks/autopilot.py`）在 `git commit`／`merge`／`push` 與 Agent subagent 交回後檢查，注入 `[autopilot hook]` 提醒；收到就在這個 commit 邊界換，段沒做完也換，任務推理中途不切。不用 `/compact` 代替：更耗額度，壓完仍停在高水位。
 
-換新要在 herdr 或 Herdr.app 內（`python3 ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 toolkit 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 toolkit 就不換，照 `toolkit:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
+換新要在 herdr 或 Herdr.app 內（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/unattended/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 toolkit 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 toolkit 就不換，照 `toolkit:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
 
-- **前提**：沒有還在跑的 subagent、背景工作（含 agent-dispatch 背景 worker，`bg.mjs status` 不是 running）或 pane worker；`/clear` 會讓它們變成孤兒。平行線還在做就這次不換，帳本記 `換新：略過 — <理由>`，下一個時機再試。
-- **先記帳**：帳本寫 `換新：<段> 收尾後`；段中途換則寫 `換新：<段> 中途`，附 worktree／分支、已完成的 Task 與 commit。兩種都加上這段試過但排除的方向、下一步的第一個動作（具體到檔案或指令，且不得與本檔規則衝突，例如佔位段寫成「先設計」；接回時發現衝突以本檔為準並記帳）、目前載入的各 plugin 版本；接回只靠帳本、roadmap、`git log`，沒寫進去的都會丟。帳本就是交接檔，不另跑 `/handoff`。
-- **啟動**：執行 `nohup sh <本 skill 的 Base directory>/scripts/self-rotate.sh 繼續自動駕駛 <帳本資料夾>/rotate.log >/dev/null 2>&1 &`，然後直接結束這一回合，不再呼叫工具。使用者規則若要求回報末尾附「建議 session 標題」，就寫在這一回合的結尾（此時沒有 subagent 在跑），標題取接下來要做的段；派出 subagent 後就錯過時機。腳本等這個 pane 閒置後送 `/clear`、`/reload-plugins`、「繼續自動駕駛」，新 context 照「接回」接著做。
+- **前提**：沒有還在跑的 subagent、背景工作（含 agent-dispatch 背景 worker，`bg.mjs status` 不是 running）或 pane worker；`/clear` 會讓它們變成孤兒。防睡眠的 `caffeinate` 不該佔背景工作（SKILL.md 第 0 節「電源」）；已經這樣開了，先停掉、改用 nohup 重開。平行線還在做就這次不換，帳本記 `換新：略過 — <理由>`，下一個時機再試。
+- **先記帳**：帳本寫 `換新：<段> 收尾後`；段中途換則寫 `換新：<段> 中途`，附 worktree／分支、已完成的 Task 與 commit。兩種都加上這段試過但排除的方向、下一步的第一個動作（具體到檔案或指令，且不得與本檔規則衝突，例如佔位段寫成「直接實作」；接回時發現衝突以本檔為準並記帳）、目前載入的各 plugin 版本；接回只靠帳本、roadmap、`git log`，沒寫進去的都會丟。帳本就是交接檔，不另跑 `/handoff`。
+- **啟動**：執行 `nohup sh <本 skill 的 Base directory>/scripts/self-rotate.sh 繼續自動駕駛 <帳本資料夾>/rotate.log >/dev/null 2>&1 &`，然後直接結束這一回合，不再呼叫工具。使用者規則若要求回報末尾附「建議 session 標題」，就寫在這一回合的結尾（此時沒有 subagent 在跑），標題取接下來要做的段；派出 subagent 後就錯過時機。腳本等這個 pane 閒置（後端回閒置，或畫面停在輸入框）後送 `/clear`、`/reload-plugins`、「繼續自動駕駛」，新 context 照「接回」接著做。
 - 有裝 `toolkit:tower`：新 session 沿用原航班（以 worktree 找到），不重新 takeoff；沒裝照舊。
-- **失敗時**：`rotate.log` 最後一行不是「完成」，session 會停在原地；使用者送「繼續自動駕駛」照常接回。
+- **失敗時**：腳本跳系統通知（macOS／Linux；Windows 沒有），並往本 pane 送一則 `[self-rotate …]` 開頭的訊息；`rotate.log` 最後一行是「失敗：<步驟>」。那則訊息是腳本送的：不算插手，也不算使用者回來。收到後：
+  1. 有推播工具就推播失敗步驟。
+  2. 看 `rotate.log` 排除原因後最多重試一次；再失敗就帳本記 `換新：失敗 — <原因>`，同一個 session 接著做下一段，不停下來等。
+  - 訊息送不進來（後端掛了、停在對話框）時只剩系統通知（Windows 連通知都沒有），session 停在原地；使用者送「繼續自動駕駛」照帳本接回。
+
+## 不閒置
+
+自動駕駛中有 worker 在跑而帳本最後一行不是合格的空檔紀錄時，同一支 hook 擋下結束回合（Stop exit 2），格式與 worker 的判定見 `speed-rules.md`「空檔來源與重排」。「阻塞」「問使用者」行要本回合寫的；格式認不得也擋，訊息附正確格式。擋過一次後（`stop_hook_active`）放行；帳本找不到、狀態查不到時放行並顯示提示。用 `mux.py spawn` 以外的方式開的 pane 偵測不到。
+
+## 閒置看門狗
+
+回合結束後主控閒置超過 `idle_minutes`，hook 發系統通知並往本 pane 送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知；背景回報與跨 session 訊息不歸零次數，使用者打字才歸零。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
+
+已知限制：喚醒是直接打字進 pane，使用者正在打字時，喚醒訊息可能混進輸入框。
 
 ## 累積報告
 

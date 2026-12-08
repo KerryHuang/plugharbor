@@ -8,6 +8,7 @@
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,8 @@ MANUAL = """# 操作手冊：示範功能
 
 
 def load_module(name, filename):
+    if str(HERE) not in sys.path:  # 腳本之間用裸 import（manual_brand）；從 repo 根目錄跑時要補
+        sys.path.insert(0, str(HERE))
     spec = importlib.util.spec_from_file_location(name, HERE / filename)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -69,6 +72,7 @@ class DocxCoverBrand(unittest.TestCase):
             self.assertNotIn("CoverBrand", out)
             self.assertIn("CoverTitle", out)
 
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "未安裝 PyYAML；無 PyYAML 的行為見 test_missing_pyyaml_fails_loudly")
     def test_brand_read_from_config(self):
         with tempfile.TemporaryDirectory() as d:
             write_config(d, "Beta")
@@ -81,6 +85,28 @@ class DocxCoverBrand(unittest.TestCase):
             out = run_prep(d, "--brand", "Acme")
             self.assertIn("Acme", out)
             self.assertNotIn("Beta", out)
+
+    def test_missing_pyyaml_fails_loudly(self):
+        # config.py 退出碼 6（沒裝 PyYAML）不能被當成「沒設定品牌」而靜默寫出沒有品牌的手冊
+        mod = load_module("manual_brand", "manual_brand.py")
+        fake = subprocess.CompletedProcess([], 6, stdout="", stderr="缺少 PyYAML：請安裝\n")
+        with mock.patch.object(mod.subprocess, "run", return_value=fake):
+            with self.assertRaises(SystemExit) as cm:
+                mod.resolve_brand(None)
+        self.assertIn("PyYAML", str(cm.exception))
+
+    def test_malformed_config_fails_loudly(self):
+        mod = load_module("manual_brand", "manual_brand.py")
+        fake = subprocess.CompletedProcess([], 2, stdout="", stderr=".plugharbor/lifecycle.yml 格式錯誤：...\n")
+        with mock.patch.object(mod.subprocess, "run", return_value=fake):
+            with self.assertRaises(SystemExit):
+                mod.resolve_brand(None)
+
+    def test_unset_config_is_not_an_error(self):
+        mod = load_module("manual_brand", "manual_brand.py")
+        fake = subprocess.CompletedProcess([], 2, stdout="", stderr="缺設定\n")
+        with mock.patch.object(mod.subprocess, "run", return_value=fake):
+            self.assertEqual(mod.resolve_brand(None), "")
 
     def test_empty_brand_argument_suppresses_config(self):
         with tempfile.TemporaryDirectory() as d:
@@ -117,11 +143,37 @@ class PdfCoverBrand(unittest.TestCase):
             self.assertIn("A&lt;b&gt;&amp;Co", html)
 
 
+# 安裝快取只有本 plugin；在 repo 內缺檔仍要失敗
+IN_REPO = (PLUGIN.parents[1] / ".claude-plugin" / "marketplace.json").is_file()
+
+
+def find_bash():
+    """Windows 的裸 bash 會解析成 WSL（看不到 Windows 路徑），改用 Git for Windows 的 bash.exe。"""
+    if sys.platform != "win32":
+        return "bash"
+    git = shutil.which("git")
+    if not git:
+        return None
+    # git.exe 在 Git\\cmd 或 Git\\mingw64\\bin：往上找有 bin\\bash.exe 的那層
+    for parent in Path(git).resolve().parents[:3]:
+        cand = parent / "bin" / "bash.exe"
+        if cand.is_file():
+            return str(cand)
+    raise AssertionError("找到 git（%s）卻找不到 Git for Windows 的 bash.exe" % git)
+
+
 class ScriptsSanity(unittest.TestCase):
-    def test_shell_scripts_pass_bash_n_and_are_executable(self):
+    def test_shell_scripts_pass_bash_n(self):
+        bash = find_bash()
+        if not bash:
+            self.skipTest("Windows 上沒有 git，無從找 Git Bash")
         for sh in HERE.glob("*.sh"):
-            r = subprocess.run(["bash", "-n", str(sh)], capture_output=True, text=True)
+            r = subprocess.run([bash, "-n", str(sh)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, "%s: %s" % (sh.name, r.stderr))
+
+    @unittest.skipIf(sys.platform == "win32" and not IN_REPO, "不在 plugharbor repo 內（Windows 要讀 git index 的 x bit）")
+    def test_shell_scripts_are_executable(self):
+        for sh in HERE.glob("*.sh"):
             if sys.platform == "win32":  # NTFS 沒有 x bit，看 git index 記的 mode
                 ls = subprocess.run(["git", "ls-files", "-s", "--", sh.name], cwd=HERE, capture_output=True, text=True)
                 self.assertTrue(ls.stdout.startswith("100755 "), "%s 不可執行：%r" % (sh.name, ls.stdout))

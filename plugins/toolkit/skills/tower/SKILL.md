@@ -1,6 +1,6 @@
 ---
 name: tower
-description: 多 session 塔台：動工前登記目標與範圍、看別的 session 在做什麼、落地前核對，Use when 使用者說「塔台」「tower」「別的 session 在做什麼」「開工登記」，或同一 repo 有多個 session／worktree 並行時開工、收工。
+description: 多 session 塔台：開工登記範圍、看誰在改什麼、落地前核對。Use when「塔台」「tower」「開工登記」「別的 session 在做什麼」，或同 repo 多 session／worktree 並行時開工、收工。
 ---
 
 # tower：多 session 塔台
@@ -10,7 +10,7 @@ description: 多 session 塔台：動工前登記目標與範圍、看別的 ses
 登記表在 git common dir 的 `tower/`，同 repo 所有 worktree 共用，不進版控。以下 `tower.py` 一律指：
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/tower.py
+"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/tower.py
 ```
 
 ## 流程
@@ -21,12 +21,13 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/tower.py
 
 ```
 tower.py takeoff --goal "<一句話目標>" --paths <預計會改的路徑或 glob>... \
-  [--segment <段號>] [--feature <功能名>] [--ticket <票號>] [--mode unattended] [--cli claude]
+  [--segment <段號>] [--feature <功能名>] [--ticket <票號>] [--mode unattended] [--cli claude] [--card <工作卡 id>]
 ```
 
 - 有對應的段號、功能名、票號就一定帶；重疊判斷先比這三項，再比 `--paths`。
 - `--paths` 寫預計範圍，寧可略寬；可重複給，目錄代表其下全部；範圍外的改動落地時會被 land-check 擋（退出碼 10）。
 - 無人值守執行時加 `--mode unattended`。
+- `--card`：這班屬於哪張工作卡（`toolkit:team`）；`team.py card claim` 在 repo 裡會自動帶上。撞檔提醒與 land-check 的 `collisions` 會帶出對方的卡 id。
 - 此 worktree 已有航班時退出碼 2，stdout 印既有航班 id；沿用它，不重複登記。
 - 主控替 Agent tool subagent 登記（subagent 不送心跳）：在該 worktree 內加 `--proxy`，航班不因沒心跳判 `lost`（radar 標 `flying*`，worktree 不在了才算 lost）；收尾由主控 `release --id <航班 id>`（id 看 takeoff 輸出或 radar），忘了釋放就會一直算活的。
 - 輸出 JSON：`id`、`overlaps`（與他班的重疊）、`warnings`（如 feature.md 標 🚧 卻沒有活航班）。
@@ -40,7 +41,7 @@ tower.py takeoff --goal "<一句話目標>" --paths <預計會改的路徑或 gl
 ### 3. 範圍變了：amend
 
 ```
-tower.py amend [--goal "<新目標>"] [--paths <新路徑>...]
+tower.py amend [--goal "<新目標>"] [--paths <新路徑>...] [--card <工作卡 id>]
 ```
 
 `--paths` 是整份取代，不是追加。

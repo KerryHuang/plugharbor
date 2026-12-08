@@ -9,6 +9,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# 安裝快取只有本 plugin；在 repo 內缺檔仍要失敗
+IN_REPO = (ROOT.parents[1] / ".claude-plugin" / "marketplace.json").is_file()
+needs_repo = unittest.skipUnless(IN_REPO, "不在 plugharbor repo 內（安裝快取讀不到其他 plugin）")
 
 
 def read(rel):
@@ -64,6 +67,7 @@ class SkillContracts(unittest.TestCase):
                           ("references/consultant-desk.md", "該階段正式文件")]:
             self.assertNotIn(word, read(rel), rel)
 
+    @needs_repo
     def test_pointer_survives_symlink_and_copy_install(self):
         # .agents/skills/<skill> 是 symlink 或複製：../../ 要從實體路徑算，否則解到 .agents/references（試用 pi 實測 ENOENT）
         files = []
@@ -133,6 +137,7 @@ class SkillContracts(unittest.TestCase):
             self.assertIn("來源｜舊系統移植", t, rel)
         self.assertIn("來源：舊系統移植", read("skills/spec/references/lean-template.md"))
 
+    @needs_repo
     def test_shared_refs_use_new_sections(self):
         # 只有舊名的章節寫法會指向新範本不存在的章節；舊名只能以「（舊範本 §n）」括號別名出現
         import re
@@ -216,6 +221,17 @@ class SkillContracts(unittest.TestCase):
                     "references/shared-preludes.md"):
             self.assertIn("分流", read(rel), rel)
         self.assertIn("mode: triage", read("templates/agents-md-section.md"))
+
+    def test_advisor_external_fact_contract(self):
+        # 起因：顧問只讀 repo，卻拿沒查證的法規、他系統做法直接定案，還出現兩次互相矛盾的說法
+        a = read("agents/domain-advisor.md")
+        for want in ("`repo`", "`外部未查證`", "`外部已查證`", "⚠️ 待查證", "建議查證後再問", "待查證清單"):
+            self.assertIn(want, a, want)
+        self.assertIn("tools: Read, Glob, Grep, Bash\n", a)
+        desk = read("references/consultant-desk.md")
+        dsec = desk[desk.index("## 設計提問分流"):desk.index("## 編制")]
+        for want in ("⚠️ 待查證", "建議查證後再問", "待查證清單", "WebSearch", "重送"):
+            self.assertIn(want, dsec, want)
 
     def test_shared_preludes_not_fatter(self):
         # 每個 skill 都載的常駐卡：加分流時不得變胖（4.2.4 為 9334 bytes）；要變長須在 CHANGELOG 寫明拿什麼換並調這個上限
@@ -320,7 +336,7 @@ class SkillContracts(unittest.TestCase):
         script = ROOT / "skills" / "qa-verify" / "scripts" / "spec_to_cases.py"
         d = Path(tempfile.mkdtemp())
         (d / "s.md").write_text("# x\n\n" + doc + "\n", encoding="utf-8")
-        p = subprocess.run(["python3", str(script), str(d / "s.md"), str(d / "o.md")],
+        p = subprocess.run([sys.executable, str(script), str(d / "s.md"), str(d / "o.md")],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 

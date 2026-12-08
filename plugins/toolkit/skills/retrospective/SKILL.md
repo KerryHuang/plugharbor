@@ -96,7 +96,7 @@ prompt: |
 **C. 量化成本**（有就取，沒有不要編）
 
 ```bash
-python3 ${CLAUDE_SKILL_DIR}/scripts/chain_cost.py <單位路徑> [--units-glob '<樣式>'] [--projects-dir <dir>]
+"$(command -v python || command -v python3)" ${CLAUDE_SKILL_DIR}/scripts/chain_cost.py <單位路徑> [--units-glob '<樣式>'] [--projects-dir <dir>]
 ```
 
 輸出 markdown 表：session、輪數、token、本單位占比、分攤輪數、分攤 token。
@@ -125,9 +125,11 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/chain_cost.py <單位路徑> [--units-glob '
 | 根因屬於 | 去向 |
 |---------|------|
 | 被檢討的 plugin（skill、範本、reference、流程） | 照下段分類，`--apply` 可改 |
-| 專案層（該 repo 的 CLAUDE.md、`.claude/rules`）或使用者層（`~/.claude` 的通用規則） | 轉交：在專案根執行 `python3 ${CLAUDE_PLUGIN_ROOT}/skills/feedback-review/scripts/feedback_queue.py friction --tried … --found … --led-by …` 寫進 feedback-review 佇列，由它分層處理；腳本不在就只列報告「轉交」段 |
+| 專案層（該 repo 的 CLAUDE.md、`.claude/rules`）或使用者層（`~/.claude` 的通用規則） | 轉交：在專案根執行 `<PY> ${CLAUDE_PLUGIN_ROOT}/skills/feedback-review/scripts/feedback_queue.py friction --tried … --found … --led-by …` 寫進 feedback-review 佇列，由它分層處理；腳本不在就只列報告「轉交」段。派 worker 修的，派工方收到 commit 後用同一支腳本 `archive <id> --disposition "已修 <sha>"` |
 | 一次性的事實或踩坑（記憶） | 轉交：列報告「轉交」段，建議整理記憶 |
 | 缺專門知識或工具，且同一缺口重複出現 | 轉交：列報告「轉交」段，寫明建議執行的 `/research:plugin-harvest <領域關鍵字>`，不自動執行 |
+
+上表的 `<PY>` 是 `"$(command -v python || command -v python3)"`（Windows 的 `python3` 是 Store 空殼）。
 
 plugin 歸屬的根因分五類：skill 內容（步驟遺漏、指引模糊、產出格式、判斷邏輯）、範本（章節、欄位、範例）、
 reference（知識補充或修正、新增）、流程（銜接斷裂、前置缺失、重複工作、順序不當）、新增需求（新 skill／reference／範本）。
@@ -177,7 +179,7 @@ reference（知識補充或修正、新增）、流程（銜接斷裂、前置�
 1. Step 0 上一版驗證已做
 2. 報告已寫入 `{retrospective.path}/{YYYYMMDD}-{slug}/`，正文 ≤1500 字
 3. 「本次的待驗指標」已填實、判準可觀察，且已追加進 `metrics.yml`（解析通過）——那是下次 Step 0 的唯一輸入
-4. 非 plugin 歸屬的根因都有去向（已寫入佇列，或列在報告「轉交」段）
+4. 非 plugin 歸屬的根因都列在報告「轉交」段，「狀態」欄是產物編號；還沒有產物的寫「無產物，待 <誰> <做什麼>」並當回合問使用者
 5. `--apply` 模式：改動已套用並逐項列出改了哪些檔；未套用的說明原因
 
 ## 錯誤處理

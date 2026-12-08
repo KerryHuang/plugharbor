@@ -11,9 +11,9 @@ export STUB_LOG="$TMP/cli.log" STUB_STATE="$TMP/state"
 mkdir -p "$STUB_STATE"
 BASE_PATH="$STUB:$TOOLS:/usr/bin:/bin"
 hashes() { (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do cksum "$f"; done); }
-run() {  # $1=HOME，其餘為 install.sh 參數
+run() {  # $1=HOME，其餘為 install.sh 參數；預設帶 --with-home，HOME_FLAG= 可拿掉
   local h="$1"; shift
-  HOME="$h" PATH="${RUN_PATH:-$BASE_PATH}" PLUGHARBOR_PLUGINS="${PLUGINS-toolkit research}" bash "$INSTALL" "$@"
+  HOME="$h" PATH="${RUN_PATH:-$BASE_PATH}" PLUGHARBOR_PLUGINS="${PLUGINS-toolkit research}" bash "$INSTALL" ${HOME_FLAG---with-home} "$@"
 }
 
 # ---------- 1) 舊 hook、重複 skill／agent、kerry.sidebar、codex 版號 ----------
@@ -452,5 +452,23 @@ OUT="$(RUN_PATH="$TOOLS:/usr/bin:/bin" run "$H" --check-projects)" || fail "(26)
 echo "$OUT" | grep -q '^SKIP: claude' || fail "(26) 沒有 claude 應印 SKIP：$OUT"
 rm "$STUB_STATE/claude-list"
 
-echo "PASS: install.sh（26 組）"
+# ---------- 27) setup/home 選配：預設不裝；--with-home 裝並留標記；CLAUDE.md 與 repo 一致的舊機器自動補標記 ----------
+H="$TMP/h27"; mkdir -p "$H"
+OUT="$(HOME_FLAG= run "$H")" || fail "(27) 不帶 --with-home 的 install exit 非 0：$OUT"
+echo "$OUT" | grep -q '^SKIP: setup/home' || fail "(27) 沒印 SKIP setup/home：$OUT"
+[ ! -e "$H/.claude/CLAUDE.md" ] && [ ! -e "$H/.claude/rules" ] && [ ! -e "$H/.claude/shared" ] || fail "(27) 預設不該裝個人規則"
+[ ! -e "$H/.codex/AGENTS.md" ] && [ ! -e "$H/.pi/agent/APPEND_SYSTEM.md" ] || fail "(27) 預設不該產生 Codex／pi 規則副本"
+[ -f "$H/.claude/statusline.sh" ] || fail "(27) 其他 user 層檔案應照裝"
+[ ! -e "$H/.config/plugharbor/with-home" ] || fail "(27) 預設不該留標記"
+run "$H" >/dev/null || fail "(27) --with-home exit 非 0"
+[ -f "$H/.claude/rules/git-safety.md" ] && [ -f "$H/.codex/AGENTS.md" ] || fail "(27) --with-home 應裝個人規則與副本"
+[ -f "$H/.config/plugharbor/with-home" ] || fail "(27) --with-home 應留標記"
+OUT="$(HOME_FLAG= run "$H")" || fail "(27) 有標記重跑 exit 非 0"
+if echo "$OUT" | grep -q '^SKIP: setup/home'; then fail "(27) 有標記卻略過個人規則"; fi
+H="$TMP/h27b"; mkdir -p "$H/.claude"; HOME_SRC="$REPO_DIR/setup/home"; cp "$HOME_SRC/CLAUDE.md" "$H/.claude/CLAUDE.md"
+OUT="$(HOME_FLAG= run "$H")" || fail "(27) 舊機器 install exit 非 0"
+echo "$OUT" | grep -q '^NOTE: ~/.claude/CLAUDE.md 與 setup/home 一致' || fail "(27) 舊機器應補標記：$OUT"
+[ -f "$H/.config/plugharbor/with-home" ] && [ -f "$H/.claude/rules/git-safety.md" ] || fail "(27) 舊機器應照裝個人規則"
+
+echo "PASS: install.sh（27 組）"
 

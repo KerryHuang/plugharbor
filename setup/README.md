@@ -1,6 +1,11 @@
 # setup：plugin 帶不了的 user 層設定
 
-`setup/install.sh [--check] [--force] [--yes]` 會把這裡的東西裝進 `~/.claude/`，並替有裝的 CLI（claude、codex、agy、pi、herdr）註冊 user 層 plugin；`setup/uninstall.sh` 只移除它放進去的東西。
+`setup/install.sh [--check] [--force] [--yes] [--with-home]` 會把這裡的東西裝進 `~/.claude/`，並替有裝的 CLI（claude、codex、agy、pi、herdr）註冊 user 層 plugin；`setup/uninstall.sh` 只移除它放進去的東西。
+
+`home/` 是作者的個人規則（繁中回覆、溝通與派工偏好等），**預設不裝**，免得別人的 user 層被混進這些規則（`rules/` 會自動載入）。
+要裝就加 `--with-home`：會留標記檔 `~/.config/plugharbor/with-home`，之後重跑 install.sh 和 Codex 的 session-start 同步都照裝，`uninstall.sh` 會移除這個標記。
+沒有標記、但 `~/.claude/CLAUDE.md` 與 `home/CLAUDE.md` 完全相同的舊機器，視為已經採用，自動補上標記。
+想參考的人可以直接讀 `home/`，挑需要的放進自己的 `~/.claude/`。
 
 `--check`（install.sh 與 install-project.sh 都有）只報不改，exit code：0 一致、3 有差異、1 有步驟失敗、2 用法錯誤。
 
@@ -53,7 +58,7 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 
 | 目錄 | 內容 | 裝到 |
 |---|---|---|
-| `home/` | `CLAUDE.md`、`shared/`、`rules/`（user 層工作原則與語言規則） | `~/.claude/` |
+| `home/` | `CLAUDE.md`、`shared/`、`rules/`（作者的工作原則與語言規則，`--with-home` 才裝） | `~/.claude/` |
 | `config/claude-settings.template.json` | settings 範本，深度合併進 `~/.claude/settings.json` | `~/.claude/settings.json` |
 | `config/statusline.sh` | 狀態列 | `~/.claude/statusline.sh` |
 | `config/subagent-statusline.sh` | agent 面板每列（類型、模型／effort、進度、token） | `~/.claude/subagent-statusline.sh` |

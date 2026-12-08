@@ -28,6 +28,24 @@ const done = (...dirs) => dirs.forEach(d => rmSync(d, { recursive: true, force: 
 const agy = home => join(home, '.gemini/config/plugins/plugharbor-home')
 const sha = body => createHash('sha256').update(body).digest('hex')
 
+test('withHome false skips user rules but keeps agents, and leaves earlier rule copies alone', () => {
+  const { home, repo, rules } = fixture()
+  try {
+    writeFileSync(join(rules, 'git.md'), 'Commit carefully.\n')
+    syncUser({ home, repo, withHome: false })
+    assert.ok(existsSync(join(home, '.codex/agents/reviewer.toml')))
+    assert.ok(existsSync(join(agy(home), 'plugin.json')))
+    assert.ok(!existsSync(join(home, '.codex/AGENTS.md')))
+    assert.ok(!existsSync(join(home, '.pi/agent/APPEND_SYSTEM.md')))
+    assert.ok(!existsSync(join(agy(home), 'rules')))
+    syncUser({ home, repo })
+    assert.ok(existsSync(join(agy(home), 'rules/git.md')))
+    assert.deepEqual(syncUser({ home, repo, withHome: false }).changed, [])
+    assert.ok(existsSync(join(agy(home), 'rules/git.md')))
+    assert.ok(existsSync(join(home, '.codex/AGENTS.md')))
+  } finally { done(home, repo) }
+})
+
 test('sync produces guidance and read-only agents from repo sources, with no skill mirrors', () => {
   const { home, repo } = fixture()
   try {

@@ -2,10 +2,33 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [1.5.1] - 2026-12-04
+## [1.6.4] - 2026-12-08
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。
 - chore：`scripts/annotate.py` 同步 browser-docs：缺 Pillow 時若 delivery 的 plugin venv 有就用它重跑；沒有 venv 照舊報缺 PIL。
+
+## [1.6.3] - 2026-12-06
+
+起因：1.6.2 的 manual_brand 讀 config.py 的 stderr，Windows 上子程序以 cp950 輸出、父程序以 UTF-8 解碼失敗（stderr 為 None），沒設品牌時整個手冊產線改成報錯（msi 實測抓到）。
+- fix(manual_brand)：子程序指定 `PYTHONIOENCODING=utf-8`，解碼加 `errors="replace"`。
+
+## [1.6.2] - 2026-12-06
+
+起因：plugharbor#84，msi（Windows）上 `test_brand_read_from_config` 失敗，追出沒裝 PyYAML 時手冊品牌被靜默丟掉。
+- fix(manual_brand)：`config.py` 退出碼 6（沒裝 PyYAML）、3（舊檔名）等不再當成「沒設定品牌」；只有退出碼 2 且非格式錯誤（缺檔、缺鍵）才回空字串，其餘一行說明後中止，避免寫出沒有品牌的手冊。
+- fix(tests)：`bash -n` 在 Windows 改用 Git for Windows 的 bash.exe（裸 bash 會叫到 WSL；git 在 cmd 或 mingw64\bin 都找得到，找到 git 卻無 bash 直接失敗）；需要 PyYAML 的品牌讀設定測試在沒裝時 skip；`load_module` 補 sys.path，從 repo 根目錄跑也不會在裝了 markdown 時 import 失敗。
+- test：新增退出碼 6 與格式錯誤要大聲失敗、缺設定仍回空字串三項。
+
+## [1.6.1] - 2026-12-06
+
+起因：同 plugharbor#83，審查發現 Windows 的 x bit 檢查讀 git index，安裝快取不是 git repo 會失敗。
+- fix(tests)：拆成語法與可執行兩項；Windows 且不在 plugharbor repo 內時 skip 後者並寫明原因。
+
+## [1.6.0] - 2026-12-05
+
+起因：2026-12-05 使用者追問顧問分流的判斷依據，發現顧問只讀 repo，法規、其他系統做法、雲端限制等外部事實出自模型記憶、沒查證，卻能直接定案而不問使用者；formwright 已出現同一系統做法前後互相矛盾的兩次說法。以派工 prompt 補要求後效果良好，改寫進規則。
+- feat：`references/consultant-desk.md`（共用副本）：依據標 `repo`／`外部未查證`（最高 Likely）／`外部已查證`；分流新增「查證外部事實」：主線何時查、派誰、屬實／不符／查無各怎麼處理。
+- 查證路徑：顧問維持唯讀 repo，查證由主線派有網路工具的 agent。理由：顧問讀得到專案內部內容，給網路工具會讓內部內容可能被帶進查詢；整批查一次較省，也抓得到跨題矛盾；代價是主線多一步，且漏做時只剩 ⚠️ 標記提醒。
 
 ## [1.5.0] - 2026-12-04
 

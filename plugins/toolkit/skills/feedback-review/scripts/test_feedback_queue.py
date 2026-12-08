@@ -51,12 +51,39 @@ class FeedbackQueueTest(unittest.TestCase):
         self.assertTrue((self.fb / "last-review").read_text().strip())
         self.assertEqual(len(self.pending()), 2)
 
+    def test_handoff_without_artifact_is_rejected(self):
+        for text in ("已由 formwright retrospective 接手", "轉交佇列", "交給 plugin", "併入 retrospective",
+                     "由 worker 處理", "由 worker 接手，待修 plugins/x/a.py", "轉交 20261126083527-5e3d09", " "):
+            p = self.run_q("archive", "id0", "--disposition", text, check=False)
+            self.assertNotEqual(p.returncode, 0, text)
+        self.assertNotEqual(self.run_q("archive", "id0", check=False).returncode, 0)
+        self.assertEqual(self.lines(), 3)
+        self.assertFalse((self.fb / "archive.jsonl").exists())
+
+    def test_rejection_reason_is_utf8_even_on_cp950_console(self):
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), PYTHONIOENCODING="cp950")
+        for args, reason in ((("archive", "id0", "--disposition", "轉交佇列"), "拒收：轉交類處置要附票號"),
+                             (("archive", "nope", "--disposition", "雜訊"), "佇列裡沒有這些 id")):
+            p = subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn(reason, p.stderr.decode("utf-8", "replace"))
+
+    def test_handoff_with_artifact_is_accepted(self):
+        for i, text in enumerate(("轉交，票 #246", "由 pane 接手，已修 2fb6aa1", "併入 docs/retrospective/x/report.md")):
+            self.run_q("archive", f"id{i}", "--disposition", text)
+        self.assertEqual(self.lines(), 0)
+        for text in ("轉交，產物 report.md", "轉交，C:\\reports\\result.md", "交給 pane，commit 1234567",
+                     "雜訊：沒有需要轉交的問題",
+                     "已轉交，交接文件 docs/handoff.md；實作尚未完成"):
+            self.queue.write_text(json.dumps({"id": "x"}) + "\n", encoding="utf-8")
+            self.run_q("archive", "x", "--disposition", text)
+
     def test_bad_line_gets_bad_id_and_can_be_archived(self):
         with open(self.queue, "a", encoding="utf-8") as fh:
             fh.write("garbage\n")
         bad = [r["id"] for r in self.pending() if r["id"].startswith("bad-")]
         self.assertEqual(len(bad), 1)
-        self.run_q("archive", bad[0])
+        self.run_q("archive", bad[0], "--disposition", "雜訊")
         self.assertEqual(self.lines(), 3)
 
     def test_leftover_processing_file_is_merged_not_lost(self):
@@ -64,7 +91,7 @@ class FeedbackQueueTest(unittest.TestCase):
         self.queue.rename(proc)
         self.queue.write_text(json.dumps({"id": "late", "ts": "2026-02-01T00:00:00+00:00"}) + "\n", encoding="utf-8")
         self.assertEqual(len(self.pending()), 4)
-        self.run_q("archive", "id0")
+        self.run_q("archive", "id0", "--disposition", "雜訊")
         self.assertEqual(len(self.pending()), 3)
         self.assertFalse(proc.exists())
 

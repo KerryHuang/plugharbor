@@ -15,6 +15,8 @@ from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parents[1]
 REPO = HOOKS_DIR.parents[2]
+# 安裝快取只有 plugin 目錄；在 repo 內缺檔仍要失敗，所以用 marketplace.json 判斷而不是目標檔在不在
+IN_REPO = (REPO / ".claude-plugin" / "marketplace.json").is_file()
 
 
 def hook_entries():
@@ -67,6 +69,7 @@ class WindowsCommand(unittest.TestCase):
 class LineEndings(unittest.TestCase):
     """Windows clone 預設 core.autocrlf=true：run-py.sh 變 CRLF 後 `S=...\\r` 找不到腳本，所有 hook 靜默不跑。"""
 
+    @unittest.skipUnless(IN_REPO, "不在 plugharbor repo 內（安裝快取沒有根目錄 .gitattributes）")
     def test_gitattributes_forces_lf_for_sh(self):
         attrs = (REPO / ".gitattributes").read_text(encoding="utf-8").split("\n")
         self.assertIn("*.sh text eol=lf", attrs)
