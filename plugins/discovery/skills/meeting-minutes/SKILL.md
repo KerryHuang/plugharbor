@@ -13,7 +13,7 @@ model: sonnet
 
 **不做**：主動備會、開票、自動接需求流程、講者辨識（含分我方／對方）、雲端轉錄。
 
-**下游**：記錄要分類開票 → `tickets:triage`；累積多場記錄要盤「已知什麼、還缺什麼」
+**下游**：記錄要分類開票 → `tickets:feedback-triage`；累積多場記錄要盤「已知什麼、還缺什麼」
 或準備下一場訪談 → `discovery:interview-prep`。
 
 **互動原則**：互動詢問依 `${CLAUDE_PLUGIN_ROOT}/references/shared-preludes.md` §互動詢問規範（一次一題、能選就不打字）。
@@ -147,7 +147,7 @@ prompt: |
 
 回報最終檔案路徑（即時模式 = 回填骨架檔；事後模式 = 新寫檔），以及 HedgeDoc 筆記網址（若已發布）。
 
-完成後依動線用 AskUserQuestion 建議下一步：需求還沒收斂、要準備下一輪訪談 → `discovery:interview-prep`；會中有一批回饋要分類開票 → `tickets:triage`（會議記錄只記錄，不分類也不開票）；使用者同意才接著跑，不自動執行。
+完成後依動線用 AskUserQuestion 建議下一步：需求還沒收斂、要準備下一輪訪談 → `discovery:interview-prep`；會中有一批回饋要分類開票 → `tickets:feedback-triage`（會議記錄只記錄，不分類也不開票）；使用者同意才接著跑，不自動執行。
 
 收尾時若要依這場的發現回頭改本 skill 或 references，**只寫通則**，不寫進這場的人名、組織名、會中原話與日期——skill 會分發給所有使用者，單場內容留在會議記錄的內部備註。
 

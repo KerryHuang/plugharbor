@@ -73,7 +73,7 @@ description: 清理盤點：全庫或某段時間以來的改動，找重複實�
 
 ## 6. 開票（使用者同意才做）
 
-- 裝了 tickets：整份報告分流入票用 `tickets:triage`，單張新建用 `tickets:ticket-create`。沒裝：先問使用者 repo 與標籤，再 `gh issue create`；也可以只交報告。
+- 裝了 tickets：整份報告分流入票用 `tickets:feedback-triage`，單張新建用 `tickets:ticket-create`。沒裝：先問使用者 repo 與標籤，再 `gh issue create`；也可以只交報告。
 - 分組：一張約一個小 PR（淨變更估計約 200 行內，估計值寫進票即可）；同類小項合併；超大檔各一張，註明要避開的進行中分支；守衛建議另開一張；「待判斷」不開票。
 - 票文帶位置、證據指令、建議改法、規模、信心；刪除類附「連帶孤兒、跨層殘留」的檢查結果。
 

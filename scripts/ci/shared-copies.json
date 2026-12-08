@@ -264,7 +264,7 @@
     ],
     [
       "plugins/discovery/skills/meeting-minutes/references/second-opinion.md",
-      "plugins/tickets/skills/triage/references/second-opinion.md"
+      "plugins/tickets/skills/feedback-triage/references/second-opinion.md"
     ],
     [
       "plugins/lifecycle/agents/domain-advisor.md",

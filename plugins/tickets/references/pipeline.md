@@ -40,7 +40,7 @@ triage／ticket-create → spec → spec-check → implement → release → qa-
 
 ## 入口：票驅動分流（triage）
 
-已有票、要決定「這張票怎麼走」，或手上有一批回饋（會議記錄、需求清單），從 `triage` 起步：
+已有票、要決定「這張票怎麼走」從 `triage` 起步；手上有一批回饋（會議記錄、需求清單）從 `feedback-triage` 起步：
 
 ```
 [ tickets:triage <ticket-id> ]
@@ -49,7 +49,7 @@ triage／ticket-create → spec → spec-check → implement → release → qa-
      ├─[Feature／CR]→ 引導進 spec（規格通過後才 ticket-create 開票）
      └─[Bug]→ 找根因（只分析不改碼）→ 確認 → 經 ticket-ops 回票 → 視情況 ticket-create 開修復票
 
-[ tickets:triage <回饋檔> ]
+[ tickets:feedback-triage <回饋檔> ]
      ↓ 逐項對照現況，分類成 Bug／Enhancement／Feature，輸出分類清單
 ```
 
@@ -84,14 +84,14 @@ triage／ticket-create → spec → spec-check → implement → release → qa-
 | `lifecycle:implement` | 規格已通過檢查 | `lifecycle:release`、`lifecycle:qa-verify` |
 | `lifecycle:qa-verify` | Dev 完工（票進 Done／PR 合併） | 規格校正清單回寫規格；Bug 經 `ticket-ops` 開票 |
 | `tickets:ticket-reply` | 票上有未回覆問題 | `lifecycle:spec-check` |
-| `tickets:triage` | 有票或一批回饋 | Feature／CR→`lifecycle:spec`；Bug→`tickets:ticket-create` |
+| `tickets:triage`、`tickets:feedback-triage` | 有票／一批回饋 | Feature／CR→`lifecycle:spec`；Bug→`tickets:ticket-create` |
 
 ## Plugin 分工
 
 | Plugin | 職責 | 必要性 |
 |--------|------|--------|
 | **lifecycle** | 規格、規格檢查、實作入口、發版與驗收 | 規格到驗收必要；只用票務可不裝（可選） |
-| **tickets** | 票務（ticket-ops、ticket-create、ticket-reply、ticket-report、triage） | 票務必要 |
+| **tickets** | 票務（ticket-ops、ticket-create、ticket-reply、ticket-report、triage、feedback-triage、qa-sweep） | 票務必要 |
 | **discovery** | 會議記錄、訪談準備、現況勘察、原型 | 可選 |
 | **delivery** | 操作手冊、示範影片 | 可選 |
 | **superpowers** | brainstorming、計畫、實作、審查 | 建議（沒裝時 implement 走退路） |

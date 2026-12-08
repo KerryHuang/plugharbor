@@ -73,8 +73,8 @@
 | `tickets:ticket-ops` 等票務 skill | implement 收尾同步票、qa-verify 開缺陷票、spec 回寫票、operation-manual 當場開票 | 只更新清單，把要開或要改的票列給使用者，不呼叫票務工具，並建議安裝 tickets（設定有 `ticket:` 區塊時，重跑 `setup/install-project.sh <專案根> lifecycle` 會自動補裝） |
 | `lifecycle:spec`、`spec-check`、`implement` | triage、survey-existing-system、ticket-reply、ticket-create 建議下一步 | 只給建議與要點（規格、驗證、實作），只印出建議的指令，不叫用 |
 | 顧問 `discovery:discovery-domain-advisor`、勘察 `discovery:discovery-scout` | triage 根因分析、顧問桌（consultant-desk） | 可用清單裡沒有該 agent 就跳過顧問層（勘察改由主 session 直接查），結論標 Likely、該題交使用者 |
-| `tickets:triage` | discovery 的 meeting-minutes、interview-prep、survey-existing-system 建議分流 | 列出建議與要點，請使用者裝 tickets 或手動分流 |
-| `discovery:meeting-minutes` | triage 批次、ticket-report 引用會議記錄 | 請使用者貼上會議內容或記錄檔路徑 |
+| `tickets:triage`、`feedback-triage` | meeting-minutes、interview-prep、survey-existing-system 建議分流 | 列出建議與要點，請使用者裝 tickets 或手動分流 |
+| `discovery:meeting-minutes` | feedback-triage、ticket-report 引用會議記錄 | 請使用者貼上會議內容或記錄檔路徑 |
 
 ## 引用方式（在 SKILL.md 中）
 `> 核心原則 / 前置步驟：依 ${CLAUDE_PLUGIN_ROOT}/references/shared-preludes.md。`

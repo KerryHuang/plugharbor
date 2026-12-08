@@ -26,11 +26,11 @@
 
 ## 3. 有效性＋分類
 
-依 `${CLAUDE_SKILL_DIR}/references/classification.md`：每項先判有效性類別，有效者再分 Bug／Enhancement／Feature，附證據與信心度，套用防呆。標「需新建」前查規格目錄＋票務系統。
+依 `${CLAUDE_PLUGIN_ROOT}/references/triage-classification.md`：每項先判有效性類別，有效者再分 Bug／Enhancement／Feature，附證據與信心度，套用防呆。標「需新建」前查規格目錄＋票務系統。
 
 ## 4. 待釐清（可選第二意見）
 
-單一事實來源、狀態機、聚合根、領域邊界疑點列入「待釐清」。先問使用者要不要請第二意見 agent 審閱，說要才派（唯讀，以分類結論與勘察證據為唯一依據，做法同 `${CLAUDE_PLUGIN_ROOT}/skills/triage/references/second-opinion.md`）。
+單一事實來源、狀態機、聚合根、領域邊界疑點列入「待釐清」。先問使用者要不要請第二意見 agent 審閱，說要才派（唯讀，以分類結論與勘察證據為唯一依據，做法同 `${CLAUDE_PLUGIN_ROOT}/skills/feedback-triage/references/second-opinion.md`）。
 
 ## 5. 產出分類清單（派 `report-writer`）
 
@@ -41,7 +41,7 @@ subagent_type: "tickets:report-writer"
 prompt: |
   report_type: issue-list
   out_path: {落檔絕對路徑}
-  template: ${CLAUDE_PLUGIN_ROOT}/skills/triage/references/table-format.md
+  template: ${CLAUDE_PLUGIN_ROOT}/skills/feedback-triage/references/table-format.md
   dataset: {分類結論彙整檔絕對路徑}
   constraints: |
     分類由呼叫端判定，不得自行改判
