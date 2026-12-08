@@ -22,6 +22,8 @@ Codex 只讀 `.agents/skills` 與 `AGENTS.md`，不會自動載入 `.claude/rule
 - 副本不存在才建立；已存在且內容相同就認領。
 - `--sync` 另會更新、清除「自己建立且之後沒被改過」的副本；自己寫過哪些 toml／rule 記在 `.agents/.mirror-manifest.json`。
 - 其他情況一律不動，列在 `skipped`。確認內容已在 `.claude/` 後刪掉副本，下次就會重建。
+- 副本位置解開 symlink 後就是 `.claude/` 裡（例如 `.agents/skills -> ../.claude/skills`）時什麼都不寫，只列 `skipped`；那裡的檔就是來源，不要刪。
+- 比對內容時略過 `__pycache__`、`*.pyc`、`.DS_Store`。
 - 來源目錄空了（不存在或 checkout 中途）時，不清 skills 與 rules 副本；agent 的 toml 照清。
 
 ## 一次性鏡像

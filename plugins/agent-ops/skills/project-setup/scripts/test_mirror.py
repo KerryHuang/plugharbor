@@ -425,6 +425,73 @@ class TestSyncSkills(MirrorBase):
         self.assertTrue(self.dest("a").is_dir())
 
 
+class TestRuntimeJunk(MirrorBase):
+    def test_pycache_in_copy_still_updates(self):
+        src = self.skill("a", "v1")
+        with mock.patch("os.symlink", side_effect=OSError):
+            mirror.mirror(self.root, sync=True)
+            dest = self.root / ".agents" / "skills" / "a"
+            (dest / "scripts" / "__pycache__").mkdir(parents=True)
+            (dest / "scripts" / "__pycache__" / "m.cpython-312.pyc").write_bytes(b"x")
+            (dest / "stray.pyc").write_bytes(b"x")
+            (dest / ".DS_Store").write_bytes(b"x")
+            (src / "SKILL.md").write_text("v2", encoding="utf-8")
+            r = mirror.mirror(self.root, sync=True)
+        self.assertEqual((r["updated"], r["skipped"]), (["a"], []))
+        self.assertEqual((dest / "SKILL.md").read_text(encoding="utf-8"), "v2")
+
+
+@needs_symlink
+class TestSharedWithSource(MirrorBase):
+    """副本位置解開 symlink 後就是來源：不認領、不寫標記、不寫 manifest，也不叫人刪。"""
+
+    def link(self, target, rel):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(target, str(p), target_is_directory=True)
+
+    def files(self):
+        return sorted(str(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file())
+
+    def test_agents_skills_links_into_claude(self):
+        self.skill("a")
+        extra = self.root / ".claude" / "skills" / "no-skill-md"
+        extra.mkdir()
+        (extra / ".mirror-source").write_text(mirror._digest(extra), encoding="utf-8")
+        self.link(os.path.join("..", ".claude", "skills"), ".agents/skills")
+        before = self.files()
+        for sync in (False, True):
+            r = mirror.mirror(self.root, sync=sync)
+            self.assertEqual(r["skipped"], ["a"])
+            self.assertEqual(self.files(), before)
+
+    def test_source_links_into_agents(self):
+        d = self.root / ".agents" / "skills" / "a"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("x", encoding="utf-8")
+        self.link(os.path.join("..", ".agents", "skills"), ".claude/skills")
+        before = self.files()
+        self.assertEqual(mirror.mirror(self.root, sync=True)["skipped"], ["a"])
+        self.assertEqual(self.files(), before)
+
+    def test_whole_agents_dir_and_rules_link_into_claude(self):
+        rules = self.root / ".claude" / "rules"
+        rules.mkdir(parents=True)
+        (rules / "r.md").write_text("---\ntrigger: always_on\n---\nx\n", encoding="utf-8")
+        self.link(".claude", ".agents")
+        before = self.files()
+        r = mirror.mirror_agents_rules(self.root)
+        self.assertEqual(r, {"written": [], "removed": [], "skipped": [".agents/rules/r.md"]})
+        self.assertEqual(self.files(), before)
+
+    def test_hook_stays_quiet_about_shared_dirs(self):
+        self.skill("a")
+        self.link(os.path.join("..", ".claude", "skills"), ".agents/skills")
+        r = subprocess.run([sys.executable, str(Path(__file__).parent / "mirror.py"), str(self.root), "--hook"],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+
+
 class TestCliFlags(MirrorBase):
     def cli(self, *args):
         return subprocess.run([sys.executable, str(Path(__file__).parent / "mirror.py"), str(self.root), *args],

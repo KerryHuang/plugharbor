@@ -28,12 +28,17 @@ class NotGitRepo(ValueError):
     pass
 
 
+def _junk(name):
+    """執行期產物：跑過副本裡的腳本或用檔案總管看過就會多出來，不算內容。"""
+    return name == ".DS_Store" or name.endswith(".pyc")
+
+
 def _digest(src):
-    """來源目錄的內容摘要（相對路徑＋檔案內容；symlink 記目標，不跟隨）。"""
+    """目錄的內容摘要（相對路徑＋檔案內容；symlink 記目標，不跟隨；略過執行期產物）。"""
     h = hashlib.sha256()
     for dirpath, dirs, files in os.walk(src):
-        dirs.sort()
-        for f in sorted(files):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for f in sorted(f for f in files if not _junk(f)):
             p = Path(dirpath) / f
             if f == MARKER and Path(dirpath) == Path(src):
                 continue
@@ -72,6 +77,12 @@ def _inside(root, path):
     return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
 
 
+def _in_source(root, path):
+    """path 解開 symlink 後落在來源裡（兩邊用 link 共用）：寫進去或刪掉都等於動來源。"""
+    claude = root / ".claude"
+    return any(_inside(s, path) for s in (claude, claude / "skills", claude / "agents", claude / "rules"))
+
+
 def _marker(dest):
     try:
         return (dest / MARKER).read_text(encoding="utf-8").strip()
@@ -99,7 +110,7 @@ def _prune_skills(root, names, out):
     """來源已刪的副本：只清指向自己來源的 symlink，與自己複製且沒被改過的目錄。"""
     base = root / ".agents" / "skills"
     # 來源空多半是目錄不存在或 checkout 到一半，不當成「全部刪除」
-    if not names or not base.is_dir() or not _inside(root, base):
+    if not names or not base.is_dir() or not _inside(root, base) or _in_source(root, base):
         return
     for dest in sorted(base.iterdir()):
         if dest.name in names:
@@ -132,7 +143,8 @@ def mirror(project_root, sync=False):
         names.add(name)
         dest = root / ".agents" / "skills" / name
         target = os.path.join("..", "..", ".claude", "skills", name)
-        if not _inside(root, dest.parent):  # .agents／.agents/skills 是指向專案外的 symlink
+        # .agents／.agents/skills 是指向專案外或指回來源的 symlink
+        if not _inside(root, dest.parent) or _in_source(root, dest.parent):
             out["skipped"].append(name)
             continue
         if dest.is_symlink():
@@ -240,7 +252,8 @@ def mirror_agents_rules(project_root):
     wanted, has_rules = _wanted(root)
     for rel, text in wanted.items():
         dest = root / rel
-        if dest.is_symlink() or not _inside(root, dest.parent):
+        if dest.is_symlink() or not _inside(root, dest.parent) or _in_source(root, dest.parent):
+            new.pop(rel, None)
             out["skipped"].append(rel)
             continue
         if dest.exists():
@@ -263,7 +276,7 @@ def mirror_agents_rules(project_root):
             new.pop(rel)
             continue
         dest = root / rel
-        if ".." in Path(rel).parts or not _inside(root, dest.parent):
+        if ".." in Path(rel).parts or not _inside(root, dest.parent) or _in_source(root, dest.parent):
             new.pop(rel)
             continue
         if dest.is_file() and not dest.is_symlink():
@@ -274,7 +287,8 @@ def mirror_agents_rules(project_root):
             else:
                 out["skipped"].append(rel)
         new.pop(rel)
-    if new != old and _inside(root, manifest.parent) and not manifest.is_symlink():
+    if (new != old and _inside(root, manifest.parent) and not _in_source(root, manifest.parent)
+            and not manifest.is_symlink()):
         manifest.parent.mkdir(parents=True, exist_ok=True)
         data = json.dumps({"files": new}, ensure_ascii=False, indent=2, sort_keys=True)
         manifest.write_bytes((data + "\n").encode("utf-8"))
@@ -287,7 +301,11 @@ def hook(root):
         skills, other = mirror(root, sync=True), mirror_agents_rules(root)
         changed = [n for k in ("linked", "copied", "updated") for n in skills[k]] + other["written"]
         changed += ["-" + n for n in skills["removed"] + other["removed"]]
-        skipped = skills["skipped"] + other["skipped"]
+        # 跟來源共用的目錄沒有副本可同步，也絕不能叫人「刪掉副本」
+        base = Path(root)
+        shared = {d for d in (".agents/rules", ".codex/agents") if _in_source(base, base / d)}
+        skipped = [] if _in_source(base, base / ".agents" / "skills") else list(skills["skipped"])
+        skipped += [r for r in other["skipped"] if not any(r.startswith(d + "/") for d in shared)]
         lines = []
         if changed:
             lines.append(f"【Codex 鏡像同步】已從 .claude/ 更新 {len(changed)} 項：{'、'.join(changed)}\n"
