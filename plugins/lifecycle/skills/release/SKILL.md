@@ -17,7 +17,7 @@ argument-hint: "[release|hotfix] [版本號或說明]"
 - **長流程**：release／hotfix 含多段 merge 與等 CI，常超過 5 分鐘。每關開始與結束都回報一行，等 CI 時定時回報，別讓使用者以為卡住。
 - force push、`reset --hard`、刪遠端分支：先列出確切指令與目標，取得使用者明確同意。
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py release`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" release`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 ## 關卡與續做
 

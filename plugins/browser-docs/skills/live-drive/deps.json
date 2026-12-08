@@ -1,0 +1,24 @@
+{
+  "deps": [
+    {
+      "name": "npx",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "npx --version",
+      "install": {
+        "darwin": "brew install node",
+        "win32": "winget install --id OpenJS.NodeJS.LTS",
+        "linux": "https://nodejs.org/en/download"
+      }
+    },
+    {
+      "name": "chrome-devtools",
+      "kind": "mcp",
+      "tier": "ask",
+      "optional": false,
+      "check": "由流程第 1 步的 browser-doctor.py 確認註冊（非 OK 即缺）；主 session 不為此載入或呼叫瀏覽器工具",
+      "install": "claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers"
+    }
+  ]
+}

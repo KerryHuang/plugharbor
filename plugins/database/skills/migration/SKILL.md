@@ -8,7 +8,7 @@ triggers: ["建 migration", "套用 migration", "回滾 migration", "dotnet ef"]
 
 通用流程寫在本文；指令與語法在附錄。本 skill 涵蓋「一般流程」與「特殊診斷」兩部分。
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py migration`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" migration`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 ## 0. 偵測技術棧與附錄
 

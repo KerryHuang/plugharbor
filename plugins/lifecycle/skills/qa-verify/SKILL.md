@@ -16,7 +16,7 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 
 ## Step 0：前置檢查（缺什麼停在那裡）
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py qa-verify`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" qa-verify`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 規格模式與案例檔模式先做 Step 1 的轉檔與 validate（純文字，不需環境與瀏覽器），不過就停在那裡；過了再回來做本步。
 

@@ -10,7 +10,7 @@ description: 清理盤點：全庫或某段時間以來的改動，找重複實�
 產出一份盤點報告（使用者同意後可開成票）。**不改程式碼、不 commit**。
 清理靠盤點抓存量，預防靠守衛：每類發現都要回答「能不能寫成守衛」，守衛越多，下一輪要看的類別越少。
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py cleanup-audit`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" cleanup-audit`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 ## 1. 定範圍
 

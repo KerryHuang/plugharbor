@@ -15,6 +15,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 
 ## 0. 開場：先讀專案設定
 
+- 先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" unattended`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。非 Claude 入口的 `${CLAUDE_PLUGIN_ROOT}` 是本 SKILL.md 所在目錄往上兩層（plugin 根）。
 - 讀 `.plugharbor/unattended.md`。沒有這份檔，**趁使用者還在**一次一題問，先問閘門與合併（必要），再問部署與實機驗證，照範本寫出來再開始。問不到（人已經走了）就不合併、不部署：每個單元做到審查完，留在自己的分支上，寫進報告。
 - 把授權範圍寫進帳本開頭，派出去的每個 worker／subagent prompt 也照抄：
   - 可改：本 repo 的哪些 worktree／分支；可不可以合併、push（專案）。

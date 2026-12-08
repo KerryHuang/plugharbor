@@ -7,7 +7,7 @@ description: 桌面應用的建置與發佈通用流程——建置驗證、版�
 
 流程：建置驗證 → 決定版號 → 決定目標平台 → 產出 → 打包安裝包 → 簽章 → 驗收。
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py build-publish`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" build-publish`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 ## 0. 偵測技術棧與附錄
 

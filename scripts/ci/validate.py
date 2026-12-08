@@ -11,7 +11,8 @@
      另讀本機黑名單逐行比對（$LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、
      repo 根目錄 `.leak-denylist`、主 checkout 依序取第一個存在的；皆不進版控），
      commit 作者與提交者身分（name／email）也比對同一份黑名單
-  7. 相依宣告：SKILL.md 固定句型 ⇔ deps.json；腳本用到的套件／CLI 都有宣告
+  7. 相依宣告：SKILL.md 固定句型 ⇔ deps.json；所有 skill 的腳本用到的套件／CLI 都有宣告
+     （deps.json 或延後宣告檔 `<用途>-deps.json`）
 
 用法：python3 scripts/ci/validate.py
 """
@@ -394,15 +395,24 @@ def config_key_errors(root: Path) -> list[str]:
 
 # ---------- 7. 相依宣告 ----------
 
-PREFLIGHT = ("先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>`，"
+PREFLIGHT = ("先跑 `python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py\" <skill>`，"
              "單獨一次呼叫：不串接其他指令、不與其他工具並行，"
              "看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。")
-CLI_WHITELIST = {"python", "python3", "node", "git", "bash", "sh", "curl",
-                 "ps", "tasklist", "taskkill", "say", "system_profiler"}  # 後五個是作業系統內建，裝不了也不必裝
+CLI_WHITELIST = {
+    "python", "python3", "node", "git", "bash", "sh", "curl",
+    "ps", "tasklist", "taskkill", "say", "system_profiler",  # 作業系統內建，裝不了也不必裝
+    "osascript",    # macOS 內建
+    "cygpath",      # Git Bash／MSYS 附帶；只在那個環境裡用，別的平台沒有也不需要
+}
 # 同一個工具的其他執行檔名：宣告右邊那個就涵蓋左邊
 CLI_ALIASES = {"google-chrome": "chrome", "chromium": "chrome", "libreoffice": "soffice"}
-# 程式裡有、但那條路徑尚未開放而刻意不宣告的 import（逐檔逐名列，不做整類豁免）
-UNDECLARED_OK = {("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard")}  # Windows 系統聲音
+# 刻意不宣告的相依（逐檔逐名列，不做整類豁免）
+UNDECLARED_OK = {
+    ("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard"),  # Windows 系統聲音，該路徑尚未開放
+    # Linux 桌面通知：先 command -v 才發，沒有就不通知
+    ("plugins/toolkit/skills/handoff/scripts/self-rotate.sh", "notify-send"),
+    ("plugins/workspace/skills/unattended/scripts/self-rotate.sh", "notify-send"),
+}
 CLI_CALL = re.compile(
     r"""shutil\.which\(\s*["']([^"'\s]+)["']
     | \bcommand\s+-v\s+["']?([A-Za-z0-9_][\w.+-]*)
@@ -480,14 +490,14 @@ def node_imports(f: Path) -> set[str]:
     return out
 
 
+def _is_test_script(scripts: Path, f: Path) -> bool:
+    return (f.name.startswith("test_") and f.suffix == ".py") or f.name.endswith(".test.mjs") \
+        or "tests" in f.relative_to(scripts).parts[:-1]
+
+
 def _scanned_files(pdir: Path, skill_dir: Path) -> list[Path]:
     scripts = skill_dir / "scripts"
-    files = []
-    for f in sorted(scripts.rglob("*")):
-        rel = f.relative_to(scripts)
-        if not (f.name.startswith("test_") and f.suffix == ".py") and not f.name.endswith(".test.mjs") \
-                and "tests" not in rel.parts[:-1]:
-            files.append(f)
+    files = [f for f in sorted(scripts.rglob("*")) if not _is_test_script(scripts, f)]
     for doc in [skill_dir / "SKILL.md", *sorted((skill_dir / "references").rglob("*"))]:
         if doc.is_file():
             for rel in PLUGIN_SCRIPT.findall(doc.read_text(encoding="utf-8", errors="ignore")):
@@ -504,6 +514,68 @@ def _is_utf8(f: Path) -> bool:
     return True
 
 
+DEFERRED_GLOB = "?*-deps.json"  # 延後宣告檔：skill 流程中途用到才檢查（命名見 references/deps-preflight.md）
+
+
+def _mentions(f: Path, name: str) -> bool:
+    """檔案內容有沒有提到這個完整檔名（my-video-deps.json 不算提到 video-deps.json）。"""
+    return re.search(rf"(?<![\w-]){re.escape(name)}", f.read_text(encoding="utf-8", errors="ignore")) is not None
+
+
+def _is_referenced(skill_dir: Path, name: str) -> bool:
+    """SKILL.md、references/、scripts/（不含測試）裡有沒有人提到這個檔名。"""
+    scripts = skill_dir / "scripts"
+    docs = [skill_dir / "SKILL.md", *(skill_dir / "references").rglob("*")]
+    docs += [f for f in scripts.rglob("*") if not _is_test_script(scripts, f) and not f.name.startswith("test_")]
+    return any(f.is_file() and f.suffix in TEXT_EXT | set(SCAN_EXT) and _mentions(f, name) for f in docs)
+
+
+def _is_sys_path(node: ast.AST) -> bool:
+    return isinstance(node, ast.Attribute) and node.attr == "path" \
+        and isinstance(node.value, ast.Name) and node.value.id == "sys"
+
+
+def _sys_path_values(tree: ast.AST):
+    """寫進 sys.path 的運算式：insert／append／extend、`+=`、索引或切片賦值。"""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                and node.func.attr in ("insert", "append", "extend") and _is_sys_path(node.func.value):
+            yield from node.args[1 if node.func.attr == "insert" else 0:]
+        elif isinstance(node, ast.AugAssign) and _is_sys_path(node.target):
+            yield node.value
+        elif isinstance(node, ast.Assign) \
+                and any(isinstance(t, ast.Subscript) and _is_sys_path(t.value) for t in node.targets):
+            yield node.value
+
+
+def _path_segments(node: ast.AST, names: dict, seen: frozenset = frozenset()) -> list[str]:
+    """運算式裡依序出現的路徑片段；變數追到同檔的賦值。"""
+    if isinstance(node, ast.Constant):
+        return [p for p in re.split(r"[/\\]", node.value) if p] if isinstance(node.value, str) else []
+    if isinstance(node, ast.Name):
+        return [s for v in names.get(node.id, []) if node.id not in seen
+                for s in _path_segments(v, names, seen | {node.id})]
+    return [s for child in ast.iter_child_nodes(node) for s in _path_segments(child, names, seen)]
+
+
+def _sibling_modules(pdir: Path, code: str) -> dict[str, Path]:
+    """這支腳本寫進 sys.path 的路徑指到同 plugin 哪些 skill 的 scripts/，回傳那裡可匯入的模組。"""
+    tree = ast.parse(code)
+    names: dict[str, list[ast.AST]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    names.setdefault(target.id, []).append(node.value)
+    pairs = set()
+    for value in _sys_path_values(tree):
+        segments = _path_segments(value, names)
+        pairs.update(zip(segments, segments[1:]))
+    return {f.stem: f for skill, sub in pairs if sub == "scripts"
+            for f in sorted((pdir / "skills" / skill / "scripts").glob("*.py"))
+            if not f.name.startswith("test_")}
+
+
 def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
     root = pdir.parents[1]
     where = skill_dir.relative_to(root).as_posix()
@@ -513,12 +585,10 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
     has_line = skill_md.is_file() and preflight_line(skill_dir.name) in skill_md.read_text(encoding="utf-8")
     decl_file = skill_dir / "deps.json"
     has_decl = decl_file.is_file()
-    if not has_line and not has_decl:
-        return []
     out = []
-    if not has_decl:
+    if has_line and not has_decl:
         out.append(f"{where}: SKILL.md 有相依檢查句型但缺 {where}/deps.json（補宣告檔，或拿掉句型）")
-    elif not has_line:
+    elif has_decl and not has_line:
         out.append(f"{where}: 有 deps.json 但 SKILL.md 缺固定句型，加上這一行：{preflight_line(skill_dir.name)}")
 
     items = []
@@ -531,46 +601,81 @@ def skill_dep_errors(pdir: Path, skill_dir: Path) -> list[str]:
                 shared = json.loads((pdir / "deps.json").read_text(encoding="utf-8"))
                 bad = [f"plugin 層 deps.json：{m}" for m in schema_errors(shared, pdir, level="plugin")]
                 if not bad:
-                    items += shared["deps"]
+                    items += [(i, f"{pdir.relative_to(root).as_posix()}/deps.json") for i in shared["deps"]]
         except ValueError as e:
             bad = [f"JSON 讀取失敗：{e}"]
         if bad:
             return out + [f"{where}/deps.json: {m}" for m in bad]
-        items += decl["deps"]
+        items += [(i, f"{where}/deps.json") for i in decl["deps"]]
 
-    declared_py, declared_cli, declared_node = set(), set(), set()
-    for item in items:
-        if item["kind"] == "python":
-            try:
-                declared_py |= _imported_modules(item["check"])
-            except SyntaxError as e:
-                out.append(f"{where}/deps.json: {item['name']} 的 check 不是合法的 Python：{e.msg}")
-        elif item["kind"] == "cli":
-            declared_cli.add(item["name"])
-        elif item["kind"] == "node":
-            declared_node.add(item["name"])
+    deferred = []  # (檔名, 項目)：只豁免引用該檔名的腳本
+    for extra in sorted(skill_dir.glob(DEFERRED_GLOB)):
+        label = f"{where}/{extra.name}"
+        try:
+            decl = json.loads(extra.read_text(encoding="utf-8"))
+            if isinstance(decl, dict) and "include" in decl:
+                bad = ["延後宣告檔不支援 include（只有讀它的腳本會用，併不到 plugin 層）"]
+            else:
+                bad = load_ensure_deps(root).schema_errors(decl, pdir)
+        except ValueError as e:
+            bad = [f"JSON 讀取失敗：{e}"]
+        if bad:
+            return out + [f"{label}: {m}" for m in bad]
+        if not _is_referenced(skill_dir, extra.name):
+            out.append(f"{label}: SKILL.md、references/、scripts/ 都沒有引用這個檔（沒人讀就等於沒檢查）")
+        deferred.append((extra.name, [(i, label) for i in decl["deps"]]))
+
+    def declared_by(pairs) -> set:  # {(name, kind)}
+        found = set()
+        for item, source in pairs:
+            if item["kind"] == "python":
+                try:
+                    found |= {(m, "python") for m in _imported_modules(item["check"])}
+                except SyntaxError as e:
+                    out.append(f"{source}: {item['name']} 的 check 不是合法的 Python：{e.msg}")
+            else:
+                found.add((item["name"], item["kind"]))
+        return found
+
+    declared = declared_by(items)
+    deferred = [(name, declared_by(pairs)) for name, pairs in deferred]
 
     files = _scanned_files(pdir, skill_dir)
     local_dirs = {f.parent for f in files} | {skill_dir / "scripts", pdir / "scripts"}
     stdlib = stdlib_names()
-    for f in files:
+    queue = [(f, False) for f in files]  # (檔案, 是否因跨 skill 匯入而納入)
+    queued = set(files)
+    for f, borrowed in queue:  # 迴圈中會追加被匯入的兄弟腳本
         rel = f.relative_to(root).as_posix()
         if not _is_utf8(f):
             out.append(f"{where}: {rel} 不是 UTF-8，無法檢查相依")
             continue
+        allowed = declared.union(*(d for name, d in deferred if _mentions(f, name)))
         used = set()  # (name, kind)
         if f.suffix == ".py":
             try:
                 imports = py_imports(f)
+                siblings = _sibling_modules(pdir, f.read_text(encoding="utf-8"))
             except SyntaxError as e:
                 out.append(f"{where}: {rel} 解析失敗（第 {e.lineno} 行：{e.msg}），無法檢查相依")
-                imports = set()
-            used |= {(m, "python") for m in imports - stdlib - declared_py
-                     if not any((d / f"{m}.py").is_file() or (d / m).is_dir() for d in local_dirs)}
+                imports, siblings = set(), {}
+            # 兄弟腳本自己目錄的模組只對它本身算本地，不放寬匯入端
+            dirs = local_dirs | ({f.parent} if borrowed else set())
+            for m in sorted(imports - stdlib):
+                own = [d / f"{m}.py" for d in dirs if (d / f"{m}.py").is_file()]
+                if own or any((d / m).is_dir() for d in dirs):
+                    target = f.parent / f"{m}.py" if borrowed else None
+                else:
+                    target = siblings.get(m)
+                    if target is None and (m, "python") not in allowed:
+                        used.add((m, "python"))
+                if target and target.is_file() and target not in queued:
+                    queued.add(target)
+                    queue.append((target, True))
         elif f.suffix in (".js", ".mjs"):
-            used |= {(m, "node") for m in node_imports(f) - declared_node}
+            used |= {(m, "node") for m in node_imports(f) if (m, "node") not in allowed}
         used |= {(c, "cli") for c in cli_calls(f) - CLI_WHITELIST
-                 if c not in declared_cli and CLI_ALIASES.get(c) not in declared_cli}
+                 if (c, "cli") not in allowed and (CLI_ALIASES.get(c), "cli") not in allowed}
         used = {(n, k) for n, k in used if (rel, n) not in UNDECLARED_OK}
         out += [f"{where}: {rel} 用到 {name} 未宣告：在 {skill_dir.name}/deps.json 加上 {name}"
                 + DEPS_HINT[kind].replace("<name>", name) for name, kind in sorted(used)]

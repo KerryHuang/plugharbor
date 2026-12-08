@@ -1,7 +1,7 @@
 {
   "name": "graphify",
   "description": "把任何資料夾（程式碼、文件、論文、圖片、影音）建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0）",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "KerryHuang"
   },

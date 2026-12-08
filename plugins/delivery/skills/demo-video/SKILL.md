@@ -36,7 +36,7 @@ argument-hint: "<影片名稱> <要示範的網址>"
 
 ### 0. 工作目錄、錄影環境與工具
 
-先跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py demo-video`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" demo-video`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 （查 Chrome、node、npm、ffmpeg、uvx。）
 
 1. **先看專案有沒有既有慣例**（例如已有 `video/pilot`），有就沿用。沒有就用 `video/`（進版控）：`video/env.mjs`（錄影環境配方）、`video/<影片名稱>/video.mjs`、`files/`（上傳素材）、`out/`（成品，不進版控）。
