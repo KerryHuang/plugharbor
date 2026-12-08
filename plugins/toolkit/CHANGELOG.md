@@ -6,6 +6,7 @@
 
 起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
 - feat(guard)：`hooks/guard.py` 的 `load_guards` 在 `<plugin_root>/guards/.plugin-only` 存在時只讀 plugin 自己的 guards，不讀 `~/.claude/guards` 與專案層，避免同一條 user／專案層 guard 被多個 plugin 的 guard.py 各評估一次。用標記檔而非參數，因 `run-py.sh` 不轉傳參數、pi 的 `guard-core.mjs` 也無傳參管道。本版不建標記檔。
+- refactor：`loop-guard`、`notification.sh`、`git-add-all`、`git-destructive` 搬到新 plugin `guardrails`，toolkit 的 `hooks.json` 刪對應 4 條；`guards/.plugin-only` 建立，toolkit 的 guard.py 只讀自己的 herdr guards（`herdr-tab-create`、`herdr-pane-run-agent`、`hc-run-agent`）。同時裝兩個 plugin 時 git 紅線只由 guardrails 評估一次。
 
 ## [0.50.3] - 2026-12-08
 

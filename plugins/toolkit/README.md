@@ -16,10 +16,8 @@ claude plugin install toolkit@plugharbor
 | 事件 | Hook | 作用 |
 |------|------|------|
 | PreToolUse `Agent` | `agent-model-guard.py` | 檢查派 subagent 時的 model 參數 |
-| PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 guard 規則檔攔截（deny／ask） |
+| PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 plugin 自己的 guard 規則檔攔截（deny／ask）；有 `guards/.plugin-only`，不讀 user 層與專案層 |
 | PreToolUse `AskUserQuestion` | `ask-question-guard.py` | 題目太短、選項沒說明、沒標（推薦）就退回 |
-| PostToolUseFailure、UserPromptSubmit | `loop-guard.py` | 同一輪同一失敗第 3 次注入「停下重估」提示，之後再犯只提醒使用者；subagent 各自計數，換一則 user 訊息歸零 |
-| Notification、Stop | `notification.sh` | 等你回應／完工時的桌面通知與音效（macOS、Linux、Windows Git Bash） |
 | Stop | `context-size-reminder.py` | context 越過級距時提醒 |
 | PermissionRequest `Bash` | `rm-scratch-allow.py` | `rm` 的目標全在暫存區（session scratchpad、`.tmp/`、`.superpowers/`）、只串唯讀指令時自動核准，免得確認框讓無人值守卡住；其他照常跳確認 |
 | Stop | `reply-language-guard.py` | 使用者用中日韓文提問、這回合卻有整段英文回覆時擋下一次，要求用使用者的語言重述 |
@@ -38,17 +36,15 @@ claude plugin install toolkit@plugharbor
 | SessionStart `startup` | `retro-due-reminder.py` | retrospective 待驗指標到期時提議回顧（讀 `.plugharbor/toolkit.yml`，驗過且無新證據不重提） |
 | PostToolUse、SessionEnd、SessionStart `startup` | `scratch-ledger.py` | agent 暫存生命週期：開 `.tmp`／`.superpowers` 子資料夾時記帳並提示補用途與期限，結束時記大小，開場提議刪除過期的（每專案每天一次、前 4 大），每週或磁碟不到 20 GB 時提議全區掃描（`sweep`）；本身不刪檔 |
 
-所有狀態寫在 `~/.claude/`（`feedback-loop/`、`context-reminder/`、`loop-guard/`、`scratch-ledger/`、`notification-sound.wav`），不寫進 plugin 目錄。
+所有狀態寫在 `~/.claude/`（`feedback-loop/`、`context-reminder/`、`scratch-ledger/`），不寫進 plugin 目錄。
 
 ## 分層 guard
 
 每個 `guards/*.md` 是一條規則，frontmatter 欄位 `tool`、`pattern`（regex）、`action`（`deny`／`ask`）、`evidence`（為什麼有這條，缺了不載入），內文是被攔時給 agent 看的修法。
 
-讀取順序：`plugin/guards` → `~/.claude/guards` → `<專案>/.claude/guards`，同名檔由後讀的覆寫；
-專案想放寬內建規則，放一個同名檔即可。命中多條時 deny 優先。內建規則：
-
-- `git-add-all`（deny）：擋 `git add -A` / `.` / `--all`
-- `git-destructive`（ask）：force push、`reset --hard`、`clean -f`
+通用的 git 紅線（`git-add-all`、`git-destructive`）、loop-guard、桌面通知在 `guardrails` plugin。
+`guard.py` 的讀取順序是 `plugin/guards` → `~/.claude/guards` → `<專案>/.claude/guards`，同名檔由後讀的覆寫、命中多條時 deny 優先；
+但 toolkit 的 `guards/` 放了 `.plugin-only`，只讀自己這幾條，user 層與專案層交給 guardrails 評估，避免同一條規則被兩個 plugin 各跑一次。內建規則：
 - `herdr-tab-create`（ask）：`herdr tab create`；手動開新 tab 只留給不回報的獨立 session（第 7 個 worker 起由 `mux.py spawn` 自己開新 tab，不經此 guard）
 - `herdr-pane-run-agent`（deny）：`herdr pane run <pane> claude|codex|agy|pi`，改用 `mux.py spawn` 帶模型參數
 - `hc-run-agent`（deny）：`hc run … claude|codex|agy|pi`，改用 `mux.py spawn`（漏帶 model／effort、版面與父子紀錄）

@@ -1,0 +1,10 @@
+{
+  "name": "guardrails",
+  "private": true,
+  "description": "guardrails plugin as a Pi package. Version lives in .claude-plugin/plugin.json.",
+  "license": "MIT",
+  "keywords": ["pi-package", "guardrails"],
+  "pi": {
+    "extensions": ["./pi/guard.ts"]
+  }
+}

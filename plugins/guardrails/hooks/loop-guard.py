@@ -78,7 +78,7 @@ def prune(root):
 def advice(tool, line, n):
     return ("loop-guard：同一失敗（%s：%s）本輪已出現 %d 次。停下重估，不要再用同一方向重試："
             "1) 重讀錯誤，列出已排除的假設；2) 換方向前先落檔失敗原因；"
-            "3) 若是被規則／文件／記憶帶偏，或該有規則卻沒寫，用 toolkit:feedback-review 的 friction 子命令記下。"
+            "3) 若是被規則／文件／記憶帶偏，或該有規則卻沒寫：裝了 governance 時用 governance:feedback-review 的 friction 子命令記下，沒裝就在回報寫一行。"
             ) % (tool, line, n)
 
 
