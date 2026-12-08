@@ -71,27 +71,9 @@ Command 完成後有多個副作用（審計、Email、庫存調整）或跨模�
 
 新增 Behavior 時確認順序（驗證 → 交易 → 日誌等）。
 
-## 7. 領域判斷走服務介面
-
-單號產生、租戶／公司別判斷、組態等領域邏輯，Handler 一律**注入服務介面**，禁止在 Handler 內直查設定表。
-
-## 8. 檔案結構（示意）
-
-```
-{Module}/{Entity}Service/
-├── Commands/        Create／Update／Delete 各一組 Request＋Handler
-├── Queries/         Get／GetFilter／GetPaged 各一組 Request＋Handler
-├── Notifications/   選擇性：事件＋訂閱者
-├── Models/          Response、分頁／篩選模型
-├── Mappers/
-├── DataValidation/
-└── Helpers/         篩選條件建構
-```
-
-## 9. 檢查清單
+## 7. 檢查清單
 
 - [ ] Command／Query 分離，Query 沒改狀態
 - [ ] 回傳類型符合上表
 - [ ] 多寫入已選定交易模式，事件在儲存成功後發布
-- [ ] 領域判斷走服務介面
 - [ ] 有對應測試（見 `unit-testing`）

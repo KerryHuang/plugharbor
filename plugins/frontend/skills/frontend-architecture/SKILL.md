@@ -21,21 +21,7 @@ description: 前端架構決策——分層合規、元件選型、依賴方向�
 
 ## 分層與依賴方向
 
-```
-Presentation → Application → Domain → Infrastructure
-```
-
-- 鐵律：Presentation 層不得直接 import Infrastructure 層（API client、storage、SDK），一律經 Application 層（use case、mutation／query、service）。
-- 專案分層命名不同時，先對照既有目錄把四層對上，再檢查。
-
-違規偵測（路徑依專案調整）：
-
-```bash
-grep -rn "from '.*infrastructure'" <presentation-root>
-grep -rn "from '.*api'" <presentation-root>
-```
-
-修正方向：把 presentation 裡直接呼叫 API 的程式，換成 Application 層暴露的 mutation／query／service，元件只拿結果與狀態。範例見附錄。
+依賴只能由外往內：畫面元件不直接呼叫 API client、storage、SDK。分層與指標照專案；專案沒有自訂時讀 `${CLAUDE_PLUGIN_ROOT}/references/four-layer.md`（四層、違規偵測指令、目標指標）。
 
 ## 狀態管理與資料取得
 
@@ -75,18 +61,6 @@ grep -rn "ComponentName" src/presentation/    # App 本地元件
 ## 主題系統
 
 所有顏色使用語意化 design token，禁止硬寫 hex 或在元件內依 dark mode 旗標決定樣式。light／dark 差異收斂到 CSS 變數，元件只引用語意 token；主題模式用專案的 theme composable／store／hook 管理，不在元件內散寫判斷。違規偵測指令見附錄。
-
-## 快速參考
-
-| 面向 | 目標 |
-|---|---|
-| 元件復用率 | >80% 走既有元件庫 |
-| 分層違規 | 零 |
-| 型別覆蓋 | 100% strict |
-| i18n 覆蓋 | 100% 可翻譯 |
-| 主題合規 | 100% 語意化 token |
-| 互動延遲 | <100ms |
-| 清單 >50 筆 | 啟用虛擬捲動 |
 
 ## 審查與測試
 

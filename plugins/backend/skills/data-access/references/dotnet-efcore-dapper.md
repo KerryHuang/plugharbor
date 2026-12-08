@@ -175,7 +175,7 @@ Persistence/
 
 1. 使用 `Context` 存取 EF Core `DbContext`
 2. 使用 `DbConnection` 存取 Dapper `IDbConnection`
-3. 軟刪除用 `DeleteFlag = true` 標記，而非實體刪除
+3. 軟刪除用 `DeleteFlag = true` 標記，而非實體刪除；**每個自訂查詢都要明確帶刪除條件**
 4. 所有方法都應支援 `CancellationToken`
 
 ## Part 2：Dapper 複雜查詢

@@ -15,8 +15,7 @@ triggers: ["新增 Repository", "資料存取層", "dapper 查詢", "分頁查�
 1. 介面定義在內層（Domain），實作在外層（Infrastructure／Persistence）；Application 只認介面。
 2. 共用基底類別封裝常見 CRUD（取單筆、取全部、條件查詢、分頁、新增、更新、刪除）；沒有現成基底，可自建，重點是把兩條存取路徑（ORM、原生 SQL）統一暴露給子類別。
 3. 所有方法支援取消。
-4. 軟刪除用旗標欄位標記，不實體刪除；**每個自訂查詢都要明確帶刪除條件**。
-5. Repository 只管存取，業務規則留在 Application。
+4. Repository 只管存取，業務規則留在 Application。
 
 ## 2. ORM 與 micro-ORM 取捨
 
@@ -59,7 +58,6 @@ Repository 回傳「總筆數＋當頁項目」，頁碼與每頁筆數由共用
 
 - [ ] 介面在內層、實作在外層
 - [ ] 值參數化，排序走白名單
-- [ ] 每個自訂查詢帶軟刪除條件
 - [ ] 回傳強型別 DTO
 - [ ] 分頁語法符合目標 DB 版本
 - [ ] 有真實 DB 的測試覆蓋自訂 SQL

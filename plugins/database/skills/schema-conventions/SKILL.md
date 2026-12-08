@@ -30,13 +30,13 @@ postgresql／mysql／sqlite 附錄標有「未實戰驗證」，依其建議寫�
 - **約束**：PK／FK／UNIQUE／CHECK／DEFAULT 一律具名，前綴統一（`PK_`、`FK_`、`UQ_`、`IX_`、`DF_`、`CK_`）；外鍵欄位建索引。
 - **NOT NULL 優先**：可為空要有業務理由；對既有表新增 NOT NULL 欄要給預設值或分步回填。
 - **說明**：每張表、每個欄位都寫說明（寫法依方言附錄「說明」節）。
-- **Alter 腳本**：位於 `Table/Alter/`，命名 `{來源資料表}_{YYYYMMDD}.sql`，只用於修改非本專案 desired-state 管控的表；本專案自建的表直接改 desired-state 檔並透過 migration 發佈。
+- **Alter 腳本**：只用於修改非本專案 desired-state 管控的表；本專案自建的表直接改 desired-state 檔並透過 migration 發佈。位置與命名照專案；專案沒有時讀 `${CLAUDE_PLUGIN_ROOT}/references/conventions.md`。
 
 ## 3. View 慣例
 
 - **語法**：用該方言的「可重複執行」建立方式（`CREATE OR ALTER`／`CREATE OR REPLACE`；SQLite 先 `DROP VIEW IF EXISTS`），見附錄。
 - **SELECT 欄位格式**：第一個欄位前不加逗號，後續欄位逗號開頭（`,欄位 AS 英文名`），diff 乾淨；一律 `AS` 映射成專案統一的英文名稱；用分類註解（`-- 訂單`、`-- 時間`）分組。
-- **行末註解**：`-- 中文說明 (原始欄位) [關聯表] {選項值}`——這是 `schema-docs` 的解析來源，格式要穩定。
+- **行末註解**：每欄帶格式固定的行末註解（`schema-docs` 的解析來源）。格式照專案；專案沒有時讀 `${CLAUDE_PLUGIN_ROOT}/references/conventions.md`。
 - **JOIN**：優先 `LEFT JOIN`；JOIN 行末註解關聯表用途；讀取隔離 hint（如 SQL Server 的 `NOLOCK`）依附錄，不在通用層預設使用。
 - **命名**：PascalCase 加 `View` 後綴（或對應 snake_case `_view`）；schema 對應領域（Sales、Production…，方言不支援 schema 時用表名前綴）。
 - **計算欄位**：把業務規則寫在 view 裡時，註解說明計算邏輯；避免在 view 內做昂貴的非 sargable 運算或巢狀 view 超過兩層。
