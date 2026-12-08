@@ -178,9 +178,9 @@
      - 指令裡的直譯器與腳本路徑一律加引號；守衛固定句型 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py <skill>` 沒加引號，留待第 4 批評估。
 4. **守衛全面開啟**：所有 skill 都要接受漏宣告偵測。沒有外部相依的 30 個 skill 不需要 `deps.json`；偵測沒命中就算通過。
    - 第 4 批定案（2026-12-09，實作時）：
-     - 補宣告：browser-docs `live-drive`（npx、chrome-devtools MCP）；toolkit `agent-dispatch` 與 workspace `unattended`（herdr、herdr-app，ask＋optional，不在該終端裡屬正常、不詢問安裝）。
-     - 誤報改守衛：白名單加 osascript、cygpath、notify-send；改了 `sys.path` 的腳本匯入同 plugin 其他 skill 的腳本算本地模組。
-     - 延後宣告檔：`skills/<skill>/<用途>-deps.json`，同樣做格式與漏宣告檢查、不支援 `include`、檔名要被引用。
+     - 補宣告：browser-docs `live-drive`（npx、chrome-devtools MCP）；toolkit `agent-dispatch` 與 workspace `unattended`（herdr、herdr-app、hc，ask＋optional，不在該終端裡屬正常、不詢問安裝）；`unattended` 另有選配 gh（`area_queue.py`）。
+     - 誤報改守衛：白名單加 osascript、cygpath；notify-send 只逐檔豁免兩份 `self-rotate.sh`。寫進 `sys.path` 的路徑指到同 plugin 某 skill 的 `scripts/` 時，那裡的非測試模組算本地模組，被匯入的腳本一併掃描，外部相依由匯入端 skill 宣告（審查第 1 輪）。
+     - 延後宣告檔：`skills/<skill>/<用途>-deps.json`，同樣做格式與漏宣告檢查、不支援 `include`、檔名要被引用；項目只算給引用該檔名的腳本（審查第 1 輪）。
      - 固定句型的腳本路徑加引號（實測含空白的路徑原寫法回 exit 2）：`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" <skill>`。
 
 驗收：每批跑 `python3 scripts/ci/validate.py` 與 CI 全套測試；`ensure-deps.py` 的 exit code 用暫存 venv 實測 0、10、12、1 各一次；挑一個 skill 用 `claude -p --plugin-dir` 端對端跑一次。
