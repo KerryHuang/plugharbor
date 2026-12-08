@@ -20,7 +20,7 @@ cd <專案> && claude plugin install discovery@plugharbor --scope local
 
 ## 可選依賴
 
-`lifecycle`（`spec` 等下游 skill）、`tickets`、`superpowers`、`browser-docs`、`toolkit`（錄音轉逐字稿）都是可選，沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
+`lifecycle`（`spec` 等下游 skill）、`tickets`、`superpowers`、`browser-docs`、`transcribe`（錄音轉逐字稿）都是可選，沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
 
 ## Skills（4）
 

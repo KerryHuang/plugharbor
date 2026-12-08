@@ -16,8 +16,8 @@ const here = dirname(fileURLToPath(import.meta.url))
 const fixture = () => {
   const home = mkdtempSync(join(tmpdir(), 'plugharbor-home-test-'))
   const repo = mkdtempSync(join(tmpdir(), 'plugharbor-repo-test-'))
-  mkdirSync(join(repo, 'plugins/toolkit/agents'), { recursive: true })
-  writeFileSync(join(repo, 'plugins/toolkit/agents/reviewer.md'), '---\nname: reviewer\ndescription: Review settings.\nmodel: opus\neffort: medium\ntools: ["Read"]\n---\nRead evidence.\n')
+  mkdirSync(join(repo, 'plugins/governance/agents'), { recursive: true })
+  writeFileSync(join(repo, 'plugins/governance/agents/reviewer.md'), '---\nname: reviewer\ndescription: Review settings.\nmodel: opus\neffort: medium\ntools: ["Read"]\n---\nRead evidence.\n')
   mkdirSync(join(repo, 'setup/home/shared'), { recursive: true })
   mkdirSync(join(repo, 'setup/home/rules'), { recursive: true })
   writeFileSync(join(repo, 'setup/home/CLAUDE.md'), '# User\n@shared/rules.md\n')
@@ -168,7 +168,7 @@ test('sync removes deleted owned sources but preserves manual files', () => {
   const { home, repo } = fixture()
   try {
     syncUser({ home, repo })
-    rmSync(join(repo, 'plugins/toolkit/agents/reviewer.md'))
+    rmSync(join(repo, 'plugins/governance/agents/reviewer.md'))
     syncUser({ home, repo })
     assert.throws(() => readFileSync(join(home, '.codex/agents/reviewer.toml')), /ENOENT/)
     writeFileSync(join(home, '.codex/AGENTS.md'), '')
@@ -370,9 +370,9 @@ test('notification script resolves from the recorded repo, then legacy path, els
     mkdirSync(join(home, '.codex/support/plugharbor'), { recursive: true })
     writeFileSync(join(home, '.codex/support/plugharbor/repo'), repo)
     assert.equal(notificationScript(home), join(home, '.claude/hooks/notification.sh'), 'repo script missing -> legacy')
-    mkdirSync(join(repo, 'plugins/toolkit/hooks'), { recursive: true })
-    writeFileSync(join(repo, 'plugins/toolkit/hooks/notification.sh'), '')
-    assert.equal(notificationScript(home), join(repo, 'plugins/toolkit/hooks/notification.sh'))
+    mkdirSync(join(repo, 'plugins/guardrails/hooks'), { recursive: true })
+    writeFileSync(join(repo, 'plugins/guardrails/hooks/notification.sh'), '')
+    assert.equal(notificationScript(home), join(repo, 'plugins/guardrails/hooks/notification.sh'))
   } finally { done(home, repo) }
 })
 
@@ -385,7 +385,7 @@ test('loop-guard wrapper resolves the repo script and relays its output', () => 
     assert.equal(loopGuardScript(home), null, 'repo script missing -> null')
     const real = resolve(here, '../../..')
     writeFileSync(join(home, '.codex/support/plugharbor/repo'), real)
-    assert.equal(loopGuardScript(home), join(real, 'plugins/toolkit/hooks/loop-guard.py'))
+    assert.equal(loopGuardScript(home), join(real, 'plugins/guardrails/hooks/loop-guard.py'))
     const transcript = join(home, 'rollout.jsonl')
     const outputs = [1, 2, 3].map(i => {
       const item = { type: 'CommandExecution', id: `exec-${i}`, status: 'failed', exit_code: 1 }

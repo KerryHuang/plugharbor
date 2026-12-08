@@ -13,7 +13,7 @@
 
 ## plugin 分層
 
-- **user 層**（`lib.sh` 的 `PH_USER_PLUGINS`：toolkit、research、browser-docs、workspace）：install.sh 裝進四個 CLI。`PLUGHARBOR_PLUGINS` 可覆寫要裝哪些。
+- **user 層**（`lib.sh` 的 `PH_USER_PLUGINS`：guardrails、toolkit、session-style、governance、transcribe、research、graphify、browser-docs、doc-convert、workspace）：install.sh 裝進四個 CLI。`PLUGHARBOR_PLUGINS` 可覆寫要裝哪些。從只裝 toolkit 的舊機器升級，guardrails 等新增項目一律隨 `PH_USER_PLUGINS` 補裝。
 - **專案層**（其餘的 plugin）：install.sh 發現它們裝在 user 層會自動移除（`PLUGHARBOR_PLUGINS` 明確指定的除外；`--check` 只報 `STALE:`），改用：
 
   ```bash
@@ -51,6 +51,20 @@
   dev-flow 原本在 user 層，通用部分已併進 user 層的 workspace，由 install.sh 處理；sa-flow、delivery-flow 是專案層，要在各專案跑 install-project.sh。
   `--check` 以 `RENAME: <cli> <舊> → <新>` 列出待處理的舊名。
 
+## 公司只裝通用層
+
+公司環境（不帶個人習慣）只裝這幾個。直接 `claude plugin install <p>@plugharbor` 最乾淨；用 `PLUGHARBOR_PLUGINS` 跑 install.sh 也行，但 install.sh 仍會合併作者的 settings 範本（statusLine、autoCompactWindow、`herdr-parent-tag` hook、skillOverrides 等），不想要就別用：
+
+- guardrails：git 紅線 guard、失敗迴圈提醒、通知
+- workspace：commit、worktree、品質檢查等工作流
+- governance：設定健檢、context 瘦身、記憶整理、回饋佇列
+- transcribe：本機錄音與語音轉逐字稿
+- browser-docs：瀏覽器實機操作與截圖標註
+- doc-convert：PDF 轉 Word／Excel
+- graphify：資料夾轉知識圖譜（上游授權已確認為 Apache-2.0，需保留 NOTICE）
+
+不裝 session-style（個人對話風格）與 toolkit（派工、多 session 協作）。
+
 ## Claude Code 的 marketplace 來源
 
 Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預設 `https://github.com/KerryHuang/plugharbor.git`），是快取副本：push 並 bump 版號後，`install.sh` 或 `claude plugin marketplace update plugharbor` 才拿得到新版。
@@ -67,17 +81,18 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 
 ## install.sh 的升級與舊 hook
 
+- **toolkit 0.51.0 起必須重跑一次 install.sh**：git 紅線、通知、語言／提問 guard、feedback 收集等 hook 搬到 guardrails、session-style、governance，只升 toolkit 這些 hook 會消失。升級後立刻跑 `setup/install.sh`（或手動 `claude plugin install guardrails@plugharbor`，再裝 session-style、governance、transcribe）；marketplace 開著 autoUpdate 或 pi 直接讀 clone 的機器，pull 後馬上跑，中間別開新 session。
 - 版號不同才重裝；claude 重裝前先 `plugin marketplace update plugharbor`，失敗只印 WARN。codex 的 marketplace 是本機 clone 目錄，`plugin add` 直接讀，不需要（也無法）`marketplace upgrade`。
 - pi 的路徑交給 python 前，Git Bash 上（有 `cygpath`）先轉成 `C:/...`，Windows 原生 python 才認得。
   這段只用 stub 測過，真 CLI 的升級行為在切換（cutover）步驟實機驗證。
-- 舊 claude-home 的 guard 等 hook 只在 claude 的 toolkit plugin 這次裝好（或已是最新）後才備份移除；沒裝 claude、沒選 toolkit 或安裝失敗，只印 `STALE:`。
+- 舊 claude-home 的 hook 逐擁有者判定，只在擁有者 plugin 在 claude 這次裝好（或已是最新）後才備份移除，沒裝好的只印 `STALE:` 並保留：`guard.py`、`notification.sh` → guardrails；`agent-model-guard.py` → toolkit；`ask-question-guard.py`、`auto-session-title.py`、`context-size-reminder.py` → session-style；`feedback-capture.py`、`feedback-reminder.py` → governance。例如 guardrails 裝好、session-style 失敗，`guard.py` 移除、`ask-question-guard.py` 保留。
 - agy（只在 Windows，以有 `cygpath` 判斷）：`agy plugin install` 會丟掉 hooks.json 的 `commandWindows`，只留 `sh "./hooks/…"`，而 agy 用 cmd 跑 hook、PATH 常沒有 sh，每個工具呼叫都會失敗。install.sh 每次跑完都用 `setup/lib/agy_hooks.py` 把這類指令改成 Git `sh.exe`／`bash.exe` 與 plugin 根的絕對路徑（冪等，`--check` 報 `DIFF: agy hooks …`）。macOS／Linux 不動。
 
 ## settings 範本的 hooks
 
-大部分 hook（guard、通知、feedback 等）已由 `plugins/toolkit/hooks/hooks.json` 註冊，範本裡不再放。
+大部分 hook（guard、通知、feedback 等）已由各 plugin 的 `hooks/hooks.json`（guardrails、session-style、governance、toolkit、workspace）註冊，範本裡不再放。
 範本只保留 herdr 的 `herdr-parent-tag`（PreToolUse／PostToolUse，matcher `Bash`），
-因為它依賴 herdr 環境，不屬於 toolkit。hook 檔在 `herdr/hooks/herdr-parent-tag.py`，
+因為它依賴 herdr 環境，不屬於任何 plugin。hook 檔在 `herdr/hooks/herdr-parent-tag.py`，
 安裝時要複製到 `~/.claude/hooks/herdr-parent-tag.py`（範本的 command 指向這個路徑）。
 
 ## skillOverrides（未驗證）

@@ -1,5 +1,5 @@
 /**
- * pi extension：toolkit 的 guard（git add -A、破壞性 git 等）在 pi 裡也生效。
+ * pi extension：plugin 的 guard（git add -A、破壞性 git 等）在 pi 裡也生效。
  * 判定交給 hooks/guard.py（與 Claude Code／Codex／agy 同一份 guards/*.md）；轉接在 guard-core.mjs。
  * deny 一律擋；ask 有介面就請使用者確認，沒介面（subagent、pi -p）擋下。
  */

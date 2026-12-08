@@ -26,7 +26,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 
 ## 可選依賴
 
-建議搭配 superpowers（`implement` 把規劃、執行、審查、收尾交給它）。`superpowers`、`tickets`（票務）、`discovery`（會議記錄）、`browser-docs`（畫面勘察、PDF 轉檔）、`toolkit`（herdr／Herdr.app pane 派工；本 plugin 附 `scripts/mux.py` 轉接腳本）沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
+建議搭配 superpowers（`implement` 把規劃、執行、審查、收尾交給它）。`superpowers`、`tickets`（票務）、`discovery`（會議記錄）、`browser-docs`（畫面勘察）、`doc-convert`（PDF 轉檔）、`toolkit`（herdr／Herdr.app pane 派工；本 plugin 附 `scripts/mux.py` 轉接腳本）沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
 
 ## Skills（6）
 
@@ -53,6 +53,10 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 | `scout` | 證據蒐集：codebase／DB／文件勘察結果，供 domain-advisor 與規格撰寫共用 |
 | `spec-sampler` | 規格覆蓋度取樣 agent |
 | `tester` | 測試工程專家（不綁技術棧，後端與前端皆適用） |
+
+## Hooks
+
+`hooks/implement-gate.py`（PreToolUse，matcher `Skill`，原在 toolkit）：repo 有 `.plugharbor/lifecycle.yml` 時，session 第一次叫 `superpowers:writing-plans`／`executing-plans`／`subagent-driven-development` 會被擋一次，提示先叫 `lifecycle:implement`；重叫同一個 skill 即放行。需要 `python3`（或 `python`）與 bash，找不到 python 時靜默放行。
 
 ## 搬到哪
 

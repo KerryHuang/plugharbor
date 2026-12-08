@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 42／共 64（另有 3 項決定不做）；進行中 1、已規劃 10、構想 11；待確認 0 項。更新於 2026-12-08。
+總計：完成 42／共 64（另有 3 項決定不做）；進行中 2、已規劃 9、構想 11；待確認 0 項。更新於 2026-12-08。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -133,7 +133,7 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 完成 0／共 1。
 
-來源：vercel-labs/agent-skills 的 web-design-guidelines（規則本體 vercel-labs/web-interface-guidelines，16 類約 90 條、每條一行、鎖 commit＋SHA-256）。不裝原版：與 `ui-ux:auditing-ui`、`ui-ux-pro-max` 觸發重疊。
+來源：vercel-labs/agent-skills 的 web-design-guidelines（規則本體 vercel-labs/web-interface-guidelines，16 類約 90 條、每條一行、鎖 commit＋SHA-256）。不裝原版：當時與 `ui-ux:auditing-ui` 及已移除的舊 UI 知識庫 skill 觸發重疊。
 
 - [ ] 💡 `ui-ux:auditing-ui` 的 checklist.md 補「web 程式碼層」段：挑約 10 條可 grep 的（icon button `aria-label`、`:focus-visible`、`prefers-reduced-motion`、不用 `transition: all`、`color-scheme`、不禁 zoom／paste、不用 `<div onClick>`）；英文排版與 React 專用條不收；等第一次審查漏掉這類問題再做 #66
 
@@ -164,18 +164,22 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 完成 2／共 4。設計：`docs/superpowers/specs/2026-12-04-skill-deps-preflight-design.md`；盤點：同目錄 `-inventory.md`。起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點 17 筆沒檢查或只寫在文件。
 
 - [x] 第 1 批：`deps.json`＋共用 `ensure-deps.py`＋validate.py 守衛，先接 PyYAML（4 份 config.py、10 個 skill；ticket-ops 選配 gh） #83
-- [x] 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow；ui-ux-pro-max 缺腳本改為刪除引用；pandoc、whisper 模型延到第 3 批） #84
+- [x] 第 2 批：補 17 筆沒檢查／只寫在文件的相依（numpy、gh／glab、dotnet、Pillow；ui-ux 舊知識庫 skill 缺腳本改為刪除引用；pandoc、whisper 模型延到第 3 批） #84
 - [ ] 📋 第 3 批：收編 delivery `ensure-tools.sh`（delivery `operation-manual` 一併接上）、transcribe `doctor`、pdf-converter 安裝與 graphify，改 transcribe／meeting-minutes「問過才裝」；第 2 批延後：whisper 模型、`make-docx-reference.py` 的 pandoc、pdf-converter 整體改走 ensure-deps #85
 - [ ] 📋 第 4 批：漏宣告守衛對全部 skill 開啟；開啟前先修守衛誤報（註解與 URL 被當 import、Node 內建無 `node:` 前綴、Python 3.9／3.12 標準庫差異、rglob 掃進 node_modules、winreg／msvcrt／ps／taskkill／cygpath 誤報） #86
 
 ## setup/home 改為選配（2026-12-04）
 
+完成 1／共 1。
+
 - [x] `install.sh` 預設不裝作者個人規則（`setup/home`），`--with-home` 才裝並留標記；Codex／agy／pi 副本同；`CLAUDE.md` 與 repo 一致的舊機器自動補標記
 
 ## plugin 邊界重整：通用／專案／個人三層（2026-12-08 規劃）
 
+完成 0／共 3。
+
 設計：`docs/superpowers/specs/2026-12-08-plugin-boundary-design.md`；健檢：`docs/audits/2026-12-08-plugin-boundary/`。起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08）。
 
-- [ ] 📋 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux-pro-max；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push
+- [ ] 🚧 階段一：通用層可獨立安裝——拆出 guardrails、session-style、governance、transcribe、doc-convert、graphify；暫存 hook 搬 workspace、implement-gate 搬 lifecycle；移除 ui-ux 的舊知識庫 skill；tickets 加 Gitea 後端；Mac／Windows 四個 CLI 實測後 push — 已實作、AC-01／02／05／06／07 驗過、PR #85 CI 綠；待合併，合併後補驗：模型實際觸發 `git add -A` 被擋、AC-03 實際載入日誌、Windows Codex 真實安裝（使用者 2026-12-08 裁決）
 - [ ] 📋 階段二：專案層收斂——工程 agent 搬 backend、cleanup-audit 搬 workspace、qa-sweep 搬 tickets、triage 拆分、技術棧附錄可由專案指定、設定鍵擁有者表與檢查
 - [ ] 📋 階段三：個人層改名——toolkit 改名 agent-ops、unattended／project-setup 搬入、刪 agent-orchestration、browser-docs 改名 browser

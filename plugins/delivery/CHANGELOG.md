@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.6.5] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- fix：`references/shared-preludes.md`、`shared-preludes-details.md` 的 PDF 轉檔叫用改為 `doc-convert:pdf-converter`（沒裝時請使用者裝 doc-convert）；`references/graphify-integration.md` 註明 graphify skill 來自 graphify plugin；`references/harness-terms.md` 的 `disabled-skills.py` 改指 governance（各副本同步）。
+- docs：`references/config.md` 的跨 plugin 叫用說明改為 PDF 轉檔歸 doc-convert（四份副本同步）。
+- docs：`references/config.md` 加 `ticket.gitea.url` 與 Gitea 範例（四份副本同步，隨 tickets 1.7.0）。
+
 ## [1.6.4] - 2026-12-08
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。

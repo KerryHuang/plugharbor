@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.0.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- BREAKING：移除 `ui-ux-pro-max` skill（與 `designing-ui` 重疊）。叫用 `ui-ux:ui-ux-pro-max` 的地方改用 `ui-ux:designing-ui`。
+- feat(designing-ui)：把 ui-ux-pro-max 有、designing-ui 沒有的內容以自己的話併入，新增「規則優先序」「細節規則」「圖示、游標與版面常見破綻」「交付前補充檢查」四節；開頭與「參考」節改指向這些新節；`triggers` 補「配色建議」「字體搭配」。description 不變。
+
 ## [1.0.3] - 2026-12-04
 
 起因：SKILL.md 引用的 `scripts/search.py` 與 `data/` 從未進 repo，使用者裁決刪除（2026-12-04）。

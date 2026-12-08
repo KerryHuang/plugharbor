@@ -12,7 +12,7 @@ export function loopGuardScript(home = homedir()) {
   try {
     const file = join(home, '.codex/support/plugharbor/repo')
     const repo = existsSync(file) ? readFileSync(file, 'utf8').trim() : ''
-    const script = repo && join(repo, 'plugins', 'toolkit', 'hooks', 'loop-guard.py')
+    const script = repo && join(repo, 'plugins', 'guardrails', 'hooks', 'loop-guard.py')
     return script && existsSync(script) ? script : null
   } catch { return null }
 }

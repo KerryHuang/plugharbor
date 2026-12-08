@@ -143,8 +143,9 @@ while IFS='|' read -r from to kind; do
   if [ "$kind" = "dir" ]; then install_dir "$REPO_DIR/$from" "$to"; else install_file "$REPO_DIR/$from" "$to"; fi
 done <<< "$ENTRIES"
 
-# ---------- 2) settings 合併；3) 的舊 hook 清理等 claude 裝好 toolkit 之後才做 ----------
-# 模式：check（只報）、merge（範本合併）、clean（備份後移除舊 hook）、stale（只印舊 hook）
+# ---------- 2) settings 合併；3) 的舊 hook 清理等各擁有者 plugin 在 claude 裝好之後才做 ----------
+# 模式：check（只報）、merge（範本合併）、clean（備份後移除擁有者已裝好的舊 hook，其餘印 STALE）
+# 第 6 個參數：這次在 claude 裝好（或已是最新）的 plugin 清單
 SETTINGS_PY="$(cat <<'PYEOF'
 import json, os, re, shutil, sys
 MANAGED = ("statusLine",)   # 以範本為準（--force 才換）
@@ -152,8 +153,11 @@ TEMPLATE_HOOKS = "hooks"     # 範本的 hook 依腳本檔名認同一筆，缺�
 HOME = os.path.expanduser("~")
 # 只認 HOME 底下 .claude/hooks/ 的舊 claude-home 腳本；專案層（$CLAUDE_PROJECT_DIR/.claude/hooks）不算
 HOME_PREFIX = r"(?:~|\$HOME|\$\{HOME\}|" + re.escape(HOME) + r"|" + re.escape(HOME.replace("\\", "/")) + r")"
-LEGACY = re.compile(HOME_PREFIX + r"[/\\]+\.claude[/\\]+hooks[/\\]+(?:(?:guard|agent-model-guard|ask-question-guard|"
-                    r"auto-session-title|feedback-capture|feedback-reminder|context-size-reminder)\.py|notification\.sh)(?![\w.])")
+# 舊腳本 → 新擁有者；擁有者在 claude 裝好才移除，免得 guard 消失卻沒有替代
+LEGACY_OWNER = {"guard.py": "guardrails", "notification.sh": "guardrails", "agent-model-guard.py": "toolkit",
+                "ask-question-guard.py": "session-style", "auto-session-title.py": "session-style",
+                "context-size-reminder.py": "session-style", "feedback-capture.py": "governance", "feedback-reminder.py": "governance"}
+LEGACY = re.compile(HOME_PREFIX + r"[/\\]+\.claude[/\\]+hooks[/\\]+(" + "|".join(re.escape(n) for n in LEGACY_OWNER) + r")(?![\w.])")
 
 def key(cmd):
     m = re.findall(r"[\w.-]+\.(?:py|sh|ps1)", cmd or "")
@@ -163,6 +167,7 @@ def owned(group, keys):
     return any(key(h.get("command")) in keys for h in group.get("hooks", []))
 
 mode, tpl_path, path, force, backup = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", sys.argv[5]
+ok_plugins = set(sys.argv[6].split()) if len(sys.argv) > 6 else set()
 tpl = json.load(open(tpl_path, encoding="utf-8"))
 try:
     cur = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
@@ -177,16 +182,19 @@ def write(obj, msg):
         open(path, "w", encoding="utf-8", newline="\n").write(body)
         print(msg)
 
-# 舊 claude-home hook：同組裡本機自加的保留，只拿掉舊條目；被清空的組與事件一併移除
-stale = []
+# 舊 claude-home hook：同組裡本機自加的保留，只拿掉擁有者已裝好的舊條目；被清空的組與事件一併移除
+# stale＝會移除的；kept＝擁有者這次沒裝好、保留的（印 STALE）
+stale, kept = [], []
 hooks = cur.get("hooks") if isinstance(cur.get("hooks"), dict) else {}
 for event in list(hooks):
     groups = hooks[event] if isinstance(hooks[event], list) else []
     new, touched = [], False
     for g in groups:
         hs = g.get("hooks", []) if isinstance(g, dict) else []
-        bad = [h for h in hs if isinstance(h, dict) and LEGACY.search(h.get("command") or "")]
-        stale += [f"hooks.{event} {key(h.get('command'))}" for h in bad]
+        legacy = [(h, LEGACY.search(h.get("command") or "").group(1)) for h in hs if isinstance(h, dict) and LEGACY.search(h.get("command") or "")]
+        bad = [h for h, n in legacy if mode == "check" or LEGACY_OWNER[n] in ok_plugins]
+        stale += [f"hooks.{event} {n}" for h, n in legacy if h in bad]
+        kept += [(f"hooks.{event} {n}", LEGACY_OWNER[n]) for h, n in legacy if h not in bad]
         touched = touched or bool(bad)
         if not bad:
             new.append(g)
@@ -198,12 +206,13 @@ for event in list(hooks):
         else:
             del hooks[event]
 
-if mode in ("check", "stale"):
-    why = "install 裝好 claude 的 toolkit 後會備份並移除" if mode == "check" else "未移除：這次沒有裝好 claude 的 toolkit plugin，移除會失去 guard"
-    for s in stale:
-        print(f"STALE:   settings.json {s}（舊 claude-home hook；{why}）")
-    if mode == "stale":
-        sys.exit(0)
+if mode == "check":
+    for s_ in stale:
+        print(f"STALE:   settings.json {s_}（舊 claude-home hook；install 裝好擁有者 plugin 後會備份並移除）")
+elif mode == "clean":
+    for s_, owner in kept:
+        print(f"STALE:   settings.json {s_}（舊 claude-home hook；未移除：這次沒有在 claude 裝好 {owner} plugin，移除會失去對應功能）")
+if mode == "check":
     def walk(t, c, p0):
         for k, val in t.items():
             if not p0 and (k in MANAGED or k == TEMPLATE_HOOKS):
@@ -279,11 +288,12 @@ merged = merge({k: v for k, v in tpl.items() if k not in MANAGED and k != TEMPLA
 write(merged, "OK:   settings.json（合併；statusLine／herdr-parent-tag hook " + ("以範本為準）" if force else "只補缺，--force 才以範本為準）"))
 PYEOF
 )"
+OK_PLUGINS=""  # 這次在 claude 裝好（或已是最新）的 plugin，給舊 hook 清理逐擁有者判定
 settings_py() {  # $1=模式；輸出照印，check 模式計入差異數
   local out rc
   [ -n "$PY" ] || return 0
   set +e
-  out="$(PYTHONUTF8=1 "$PY" -c "$SETTINGS_PY" "$1" "$REPO_DIR/setup/config/claude-settings.template.json" "$TARGET/settings.json" "$FORCE" "$BACKUP")"
+  out="$(PYTHONUTF8=1 "$PY" -c "$SETTINGS_PY" "$1" "$REPO_DIR/setup/config/claude-settings.template.json" "$TARGET/settings.json" "$FORCE" "$BACKUP" "$OK_PLUGINS")"
   rc=$?
   set -e
   if [ -n "$out" ]; then
@@ -336,7 +346,7 @@ stale_remove() {
 
 # ---------- 5、6) 各 CLI 註冊 plugin；版號相同就不重裝 ----------
 REFRESHED=" "
-refresh_marketplace() {  # 版號不同、重裝前先更新 marketplace 目錄（每個 CLI 一次）；失敗只警告
+refresh_marketplace() {  # 安裝或更新前先更新 marketplace 目錄（每個 CLI 一次）；失敗只警告
   case "$REFRESHED" in *" $1 "*) return 0 ;; esac
   REFRESHED="$REFRESHED$1 "
   case "$1" in
@@ -357,12 +367,11 @@ sync_plugin() {
   elif [ "$CHECK" -eq 1 ]; then
     if [ -n "$cur" ]; then note_diff "OUTDATED: $cli $p $cur → $want"; else note_diff "MISSING: $cli $p"; fi
   else
-    [ -z "$cur" ] || refresh_marketplace "$cli"
+    refresh_marketplace "$cli"  # 新裝也要：舊快取可能還沒有這個 plugin
     run "$@"
   fi
 }
 
-TOOLKIT_OK=0
 if command -v claude >/dev/null 2>&1; then
   out="$(claude plugin marketplace list --json 2>/dev/null | tr -d '\r')" || out=""
   if printf '%s\n' "$out" | ph_claude_mkt_is_dir; then
@@ -387,16 +396,14 @@ if command -v claude >/dev/null 2>&1; then
     else
       sync_plugin claude "$p" "" claude plugin install "$p@plugharbor" --scope user
     fi
-    [ "$p" != toolkit ] || TOOLKIT_OK="$LAST_OK"
+    [ "$LAST_OK" -ne 1 ] || OK_PLUGINS="$OK_PLUGINS $p"
   done
 else
   echo "SKIP: claude（未安裝）"
 fi
 
-# 3) 舊 claude-home hook（guard 等）只在 claude 的 toolkit 裝好後移除；否則只提示，免得 guard 消失卻沒有替代
-if [ -n "$PY" ] && [ "$CHECK" -eq 0 ]; then
-  if [ "$TOOLKIT_OK" -eq 1 ]; then settings_py clean; else settings_py stale; fi
-fi
+# 3) 舊 claude-home hook（guard 等）逐擁有者判定：擁有者 plugin 在 claude 裝好才移除，沒裝好的只印 STALE，免得 guard 消失卻沒有替代
+if [ -n "$PY" ] && [ "$CHECK" -eq 0 ]; then settings_py clean; fi
 
 if command -v codex >/dev/null 2>&1; then
   out="$(codex plugin list 2>/dev/null | tr -d '\r')" || out=""

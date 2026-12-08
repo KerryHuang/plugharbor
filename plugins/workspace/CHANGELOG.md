@@ -2,6 +2,14 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.7.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- refactor：暫存區 hook 自 toolkit 搬入（`hooks/scratch-ledger.py`、`hooks/rm-scratch-allow.py` 與對應測試），`hooks/hooks.json` 加 4 條（SessionStart `startup`、PostToolUse、SessionEnd 三條 scratch-ledger，PermissionRequest `Bash` rm-scratch-allow），並複製 `hooks/tests/test_hooks_windows.py`（由共用副本檢查守同步）。它們本來就服務 `tmp-scratch` skill。
+- docs(project-setup)：flow.md 說 user 層只有 4 個 plugin 的清單過時，改指向 `setup/lib.sh` 的 `PH_USER_PLUGINS`。
+- docs(tmp-scratch)：「裝了 toolkit 時」改成「workspace 的 hook」（2 處，行數不變）。
+- fix：scratch-ledger 輸出前綴 `[toolkit]` 改 `[workspace]`（起因：hook 已搬出 toolkit）。
+
 ## [2.6.1] - 2026-12-08
 
 起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。

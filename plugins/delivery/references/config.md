@@ -15,11 +15,12 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool   # 缺檔、缺
 | 鍵 | 說明 | 預設 |
 |----|------|------|
 | `spec.dir` | 設計文件的目錄（相對專案根） | `docs/superpowers/specs` |
-| `ticket.tool` | 票務工具：`linear`、`github`、`jira` | 無（票務操作時必填：`ticket-ops` 及經它開票、改票的 skill，如 `ticket-create`、`ticket-reply`） |
+| `ticket.tool` | 票務工具：`linear`、`github`、`gitea`、`jira` | 無（票務操作時必填：`ticket-ops` 及經它開票、改票的 skill，如 `ticket-create`、`ticket-reply`） |
 | `ticket.team` | Linear 的 team 名稱或 key | 無（`linear` 時必填） |
-| `ticket.repo` | GitHub Issues 的 `owner/repo` | 無（`github` 時必填） |
+| `ticket.repo` | GitHub Issues 或 Gitea 的 `owner/repo` | 無（`github`、`gitea` 時必填） |
+| `ticket.gitea.url` | Gitea 根網址（如 `https://gitea.example.com`，不含 `/api/v1`）；token 從環境變數 `GITEA_TOKEN` 讀，不寫進設定檔 | 無（`gitea` 時必填） |
 | `ticket.project` | GitHub Projects 看板：`owner`、`number`、`field`（預設 `Status`）、`options`（抽象階段 → 單選欄位的選項名）。設了 `ticket-ops` 建票時加進看板、改階段時同步改欄位 | 無（選填，只用於 `github`） |
-| `ticket.states` | 抽象階段 → 工具的狀態名（Linear、Jira）或 label（GitHub）對照 | 無（票務操作時必填，`ticket-ops` 缺鍵時與 `ticket.tool` 一併詢問） |
+| `ticket.states` | 抽象階段 → 工具的狀態名（Linear、Jira）或 label（GitHub、Gitea）對照 | 無（票務操作時必填，`ticket-ops` 缺鍵時與 `ticket.tool` 一併詢問） |
 | `publish-target` | 會議記錄等文件的發布位置，`file:<相對目錄>` 或 `hedgedoc:<url>` | 無（`meeting-minutes` 發布時必填；詢問時建議 `file:docs/meetings`） |
 | `manual-brand` | 操作手冊封面的品牌文字（字串）。`--brand` 優先；留空或不設則封面不印品牌 | 無（選填） |
 | `advisor.escalate` | 顧問分流（`domain-advisor` 的 `mode: triage`）專案追加的轉交條件，字串清單；只能加不能減 plugin 內建條件 | 無（選填） |
@@ -84,6 +85,23 @@ ticket:
 
 看板的選項要自己先在 Project 建好（名稱與 `options` 一致），並關掉 Project 內建的 workflow（Project → Workflows 的 Item closed、Item reopened、Auto-add 等），否則它會和 ticket-ops 搶著改 Status，把 not planned 關閉的票也改成 Done。gh token 要有 `project` scope（`gh auth refresh -s project`）。
 
+Gitea Issues（階段用 label `stage:<名稱>`；`done` 只關閉 issue，`canceled` 關閉並掛 label，Gitea 沒有關閉理由；token 放環境變數 `GITEA_TOKEN`）：
+
+```yaml
+ticket:
+  tool: gitea
+  gitea:
+    url: https://gitea.example.com
+  repo: example-org/example-repo
+  states:
+    backlog: "stage:backlog"
+    todo: "stage:todo"
+    in-progress: "stage:in-progress"
+    in-review: "stage:in-review"
+    done: closed
+    canceled: canceled
+```
+
 Jira 對照範例（**未實測**，僅供參考；`config.py` 接受 `jira`，但沒有對應的票務層實作驗證過）：
 
 ```yaml
@@ -118,7 +136,7 @@ dev-password: <密碼>
 
 ## 跨 plugin 依賴的決定
 
-lifecycle 的實機驗收、delivery 的操作手冊、PDF 轉檔等流程會叫用 `browser-docs` 的 skill 與 agent，`toolkit` 亦同。`plugin.json` 不宣告 `dependencies`：每個 plugin 都要能單獨安裝，叫用其他 plugin 一律可選，沒裝時照 `shared-preludes.md`「可選依賴」降級。
+lifecycle 的實機驗收、delivery 的操作手冊等流程會叫用 `browser-docs` 的 skill 與 agent，PDF 轉檔叫用 `doc-convert`，`toolkit` 亦同。`plugin.json` 不宣告 `dependencies`：每個 plugin 都要能單獨安裝，叫用其他 plugin 一律可選，沒裝時照 `shared-preludes.md`「可選依賴」降級。
 
 - 跨 plugin 叫用用命名空間 `browser-docs:<skill>`。
 - `${CLAUDE_PLUGIN_ROOT}` 只指向擁有該檔的 plugin，不能用它讀 `browser-docs` 的檔案；因此 `harness-terms.md` 等共用素材在需要的 plugin 各放一份，由 repo 根 scripts/ci 的 validate.py 依 shared-copies.json 驗內容一致。

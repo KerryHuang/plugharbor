@@ -13,7 +13,44 @@
   "groups": [
     [
       "plugins/toolkit/hooks/run-py.sh",
-      "plugins/workspace/hooks/run-py.sh"
+      "plugins/workspace/hooks/run-py.sh",
+      "plugins/guardrails/hooks/run-py.sh",
+      "plugins/session-style/hooks/run-py.sh",
+      "plugins/governance/hooks/run-py.sh",
+      "plugins/lifecycle/hooks/run-py.sh"
+    ],
+    [
+      "plugins/toolkit/hooks/tests/test_manifest.py",
+      "plugins/guardrails/hooks/tests/test_manifest.py",
+      "plugins/governance/hooks/tests/test_manifest.py"
+    ],
+    [
+      "plugins/toolkit/hooks/tests/test_hooks_windows.py",
+      "plugins/guardrails/hooks/tests/test_hooks_windows.py",
+      "plugins/session-style/hooks/tests/test_hooks_windows.py",
+      "plugins/governance/hooks/tests/test_hooks_windows.py",
+      "plugins/workspace/hooks/tests/test_hooks_windows.py",
+      "plugins/lifecycle/hooks/tests/test_hooks_windows.py"
+    ],
+    [
+      "plugins/toolkit/hooks/tests/test_guard.py",
+      "plugins/guardrails/hooks/tests/test_guard.py"
+    ],
+    [
+      "plugins/toolkit/pi/guard-core.test.mjs",
+      "plugins/guardrails/pi/guard-core.test.mjs"
+    ],
+    [
+      "plugins/toolkit/pi/guard-core.mjs",
+      "plugins/guardrails/pi/guard-core.mjs"
+    ],
+    [
+      "plugins/toolkit/pi/guard.ts",
+      "plugins/guardrails/pi/guard.ts"
+    ],
+    [
+      "plugins/toolkit/hooks/guard.py",
+      "plugins/guardrails/hooks/guard.py"
     ],
     [
       "plugins/toolkit/scripts/ensure-deps.py",
@@ -86,6 +123,7 @@
     [
       "plugins/lifecycle/references/harness-terms.md",
       "plugins/browser-docs/references/harness-terms.md",
+      "plugins/doc-convert/references/harness-terms.md",
       "plugins/tickets/references/harness-terms.md",
       "plugins/discovery/references/harness-terms.md",
       "plugins/delivery/references/harness-terms.md"
@@ -234,6 +272,14 @@
     [
       "plugins/tickets/agents/silent-failure-hunter.md",
       "plugins/discovery/agents/discovery-silent-failure-hunter.md"
+    ],
+    [
+      "plugins/toolkit/skills/handoff/scripts/self-rotate.sh",
+      "plugins/workspace/skills/unattended/scripts/self-rotate.sh"
+    ],
+    [
+      "plugins/toolkit/skills/agent-dispatch/scripts/worker_ctx.py",
+      "plugins/workspace/skills/unattended/scripts/worker_ctx.py"
     ]
   ]
 }

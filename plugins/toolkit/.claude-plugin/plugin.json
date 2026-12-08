@@ -1,7 +1,7 @@
 {
   "name": "toolkit",
-  "description": "通用 hooks 與分層 guard——桌面通知、session 自動命名、AskUserQuestion 品質檢查、糾正回饋收集、context 大小提醒、git 紅線攔截",
-  "version": "0.50.5",
+  "description": "agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接，與派工類 hook 及 herdr guard",
+  "version": "0.51.0",
   "author": {
     "name": "KerryHuang"
   },

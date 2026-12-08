@@ -3,6 +3,12 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.5.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- BREAKING：`pdf-converter` skill 與 `doc-fidelity-reviewer` agent 搬到獨立的 doc-convert plugin（叫用名改為 `doc-convert:pdf-converter`）。
+- docs：README 的 pdf-converter 相依與清單列移到 doc-convert；`plugin.json` description 拿掉 PDF 轉檔；`references/harness-terms.md` 的 `disabled-skills.py` 改指 governance。
+
 ## [0.4.1] - 2026-12-08
 
 起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。

@@ -1,0 +1,10 @@
+{
+  "name": "graphify",
+  "private": true,
+  "description": "graphify plugin as a Pi package. Version lives in .claude-plugin/plugin.json.",
+  "license": "Apache-2.0",
+  "keywords": ["pi-package", "graphify"],
+  "pi": {
+    "skills": ["./skills"]
+  }
+}

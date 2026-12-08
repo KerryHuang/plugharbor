@@ -1,6 +1,6 @@
 # tickets
 
-票務：建票、改階段、回覆、日報週報、分流、清單對帳。票務工具可換（Linear／GitHub／Jira），所有動作經 `ticket-ops`。
+票務：建票、改階段、回覆、日報週報、分流、清單對帳。票務工具可換（Linear／GitHub／Gitea／Jira），所有動作經 `ticket-ops`。
 自 `lifecycle` 3.0.0 拆出（1.0.0），命名空間一律 `tickets:`。
 
 ## 定位
@@ -18,7 +18,7 @@ cd <專案> && claude plugin install tickets@plugharbor --scope local
 
 專案根 `.plugharbor/lifecycle.yml` 的 `ticket:` 區塊，鍵與預設值見 `references/config.md`。重點：
 
-- `ticket.tool`：`linear`、`github`、`jira`。
+- `ticket.tool`：`linear`、`github`、`gitea`、`jira`。
 
 ## 可選依賴
 
@@ -29,7 +29,7 @@ cd <專案> && claude plugin install tickets@plugharbor --scope local
 | Skill | 用途 |
 |-------|------|
 | `ticket-create` | 依自然語言描述開票：預設一張票，使用者要拆或已有父票時才建子票 |
-| `ticket-ops` | 票務工具層：對 Linear 或 GitHub Issues 做建票（含父子）、改階段、留言、附圖、查詢、blocked-by，依 ticket.tool 設定 |
+| `ticket-ops` | 票務工具層：對 Linear、GitHub Issues 或 Gitea 做建票（含父子）、改階段、留言、附圖、查詢、blocked-by，依 ticket.tool 設定 |
 | `ticket-reply` | 票上有 Dev 或 AI 的未回覆留言需 PM／SA 回應時使用：讀取未答留言、判角色、逐題預覽草稿確認後回票，並更新對應規格再建議跑 spec-check |
 | `ticket-report` | 票務進度報表：daily 列今天變壞的事、weekly 上週回顧＋本週計劃（手動） |
 | `triage` | 分流：給一張票號，先判有效性再判型，Feature／CR 引導進規格，Bug 找根因，確認後回票並視情況開票；給一批回饋（會議記錄、需求清單）則逐項對照現況分類 |

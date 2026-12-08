@@ -38,10 +38,8 @@ REF_EXEMPT_DIRS = ("docs",)
 PLACEHOLDER_STEM = re.compile(r"^(x+|foo|bar|example|sample)$", re.I)
 # 已知且已在文件中說明的缺檔：{plugin 目錄: {檔名}}，每筆要附理由
 KNOWN_MISSING = {
-    # ui-ux-pro-max 的 CLI 引用已刪，只剩 CHANGELOG 的歷史提及
-    "ui-ux": {"search.py"},
     # reviewer agent 內文的 YAML 範例路徑（示意用，不是真檔）
-    "toolkit": {"checklist.md", "my-agent.md"},
+    "governance": {"checklist.md", "my-agent.md"},
 }
 
 errors: list[str] = []
@@ -189,7 +187,8 @@ def check_refs(pdir: Path, all_plugins: dict[str, set[str]]) -> None:
     prefix_re = re.compile(rf"(?<![\w/-])({'|'.join(map(re.escape, all_plugins))}):([a-z][a-z0-9-]*)")
     for f in text_files(pdir):
         rel_parts = f.relative_to(pdir).parts
-        if rel_parts[0] in REF_EXEMPT_DIRS:
+        # CHANGELOG 是歷史紀錄，會提到已搬走或刪除的檔案與 skill
+        if rel_parts[0] in REF_EXEMPT_DIRS or f.name == "CHANGELOG.md":
             continue
         text = f.read_text(encoding="utf-8", errors="ignore")
         for token in TOKEN.findall(text):

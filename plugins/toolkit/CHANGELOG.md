@@ -2,6 +2,19 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.51.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- **BREAKING**：git 紅線（`git-add-all`、`git-destructive`）、loop-guard、通知、語言／提問 guard、feedback 收集、memory 注入等 hook 與 skill 搬出 toolkit。升級後必須跑一次 `setup/install.sh` 裝 guardrails、session-style、governance（transcribe 一併），或手動 `claude plugin install guardrails@plugharbor` 等，否則這些 hook 會消失（沒有 guardrails 時 git 紅線完全不評估）。skill 叫用前綴 `toolkit:` 改為 `governance:`（config-doctor、context-diet、tidy-memory、feedback-review、retrospective）與 `transcribe:`。autoUpdate 或 pi 直接讀 clone 的機器，pull／更新後立刻跑 install.sh。
+- feat(guard)：`hooks/guard.py` 的 `load_guards` 在 `<plugin_root>/guards/.plugin-only` 存在時只讀 plugin 自己的 guards，不讀 `~/.claude/guards` 與專案層，避免同一條 user／專案層 guard 被多個 plugin 的 guard.py 各評估一次。用標記檔而非參數，因 `run-py.sh` 不轉傳參數、pi 的 `guard-core.mjs` 也無傳參管道。
+- fix(guard)：`.plugin-only` 與 plugin 層 guards 目錄只依 guard.py 自己的位置判斷，不再讀 `CLAUDE_PLUGIN_ROOT`（與 guardrails 的副本一起改，避免環境變數汙染時讀錯標記）。
+- refactor：`loop-guard`、`notification.sh`、`git-add-all`、`git-destructive` 搬到新 plugin `guardrails`，toolkit 的 `hooks.json` 刪對應 4 條；`guards/.plugin-only` 建立，toolkit 的 guard.py 只讀自己的 herdr guards（`herdr-tab-create`、`herdr-pane-run-agent`、`hc-run-agent`）。同時裝兩個 plugin 時 git 紅線只由 guardrails 評估一次。
+- refactor：`reply-language-guard`（2 條）、`ask-question-guard`、`context-size-reminder`、`text-question-guard`、`auto-session-title`、`compact-context` 搬到新 plugin `session-style`，toolkit 的 `hooks.json` 刪對應 7 條，相關測試一併搬走。
+- refactor：`config-doctor`、`context-diet`、`tidy-memory`、`feedback-review`、`retrospective` 五個 skill、improvement-loop 參考檔、5 支 reviewer agents、`pi/memory.ts` 與 `feedback-capture`、`disabled-skills`、`memory-context`、`feedback-reminder`、`retro-due-reminder` 五支 hook（含測試）搬到新 plugin `governance`，toolkit 的 `hooks.json` 刪對應 6 條、`package.json` 的 `pi.extensions` 拿掉 `memory.ts`。這些 skill 與 agents 的叫用名前綴改為 governance；`.plugharbor/toolkit.yml` 檔名不變。
+- refactor：`scratch-ledger`、`rm-scratch-allow`（含測試）搬到 `workspace`，`implement-gate`（含測試）搬到 `lifecycle`，`transcribe` skill（含腳本與測試）搬到新 plugin `transcribe`；toolkit 的 `hooks.json` 刪對應 5 條，`test_agent_model_guard.py` 的 python hook 數 18 → 13。toolkit 的非測試檔不再引用 lifecycle。
+- refactor：plugin.json、marketplace.json、根 README 的 description 改成派工與多 session 協作，README 只列留下的 skill、hook 與 herdr guard，並寫明沒裝 guardrails 時 user 層與專案層 guard（含 git 紅線）不會被評估。同步副本清單新增 `self-rotate.sh`、`worker_ctx.py` 與 workspace `unattended` 的兩組副本（搬動前已 cmp 相同）。
+- docs：README 的 Hooks 表補列 `tower-track.py`、`tower-landing.py`、`tower-context.py`、`send-retry-hint.py`，與 hooks.json 一致（審查指出漏列）。
+
 ## [0.50.5] - 2026-12-08
 
 起因：formwright 自動駕駛的跨家族審查依路由表派 `--to codex --model gpt-6.1-sol`，Windows（codex 0.172.0、ChatGPT free 帳號）一律 exit 1：`model is not supported when using Codex with a ChatGPT account`。實測原因是模型清單依帳號方案而定（free 帳號只有 luna／terra 系），不是名稱打錯；macOS 曾以同名實測可用，所以路由表不改。
@@ -724,7 +737,7 @@ agent-dispatch 重新審查的 12 項修正：
 
 ## [0.4.0] - 2026-11-02
 
-- feat: 新增 SessionStart hook `plugins/toolkit/hooks/retro-due-reminder.py`：讀 `.plugharbor/toolkit.yml` 的 `retrospective.path`，帳本 `metrics.yml` 有 `status: open` 的指標到期（`date` 已到；`new_chains` 依 `units_glob` 以 git 首次 commit 日期計數達標）就提議跑 `toolkit:retrospective`；`checks` 最後一筆不早於最新證據時視為已驗、不再提醒。regex 解析不依賴 PyYAML；沒設定、沒帳本、不是 git repo、解析失敗一律靜默放行。對應 sdlc 2.94.0／2.94.1。
+- feat: 新增 SessionStart hook `plugins/toolkit/hooks/retro-due-reminder.py`：讀 `.plugharbor/toolkit.yml` 的 `retrospective.path`，帳本 `metrics.yml` 有 `status: open` 的指標到期（`date` 已到；`new_chains` 依 `units_glob` 以 git 首次 commit 日期計數達標）就提議跑 retrospective skill（現為 `governance:retrospective`）；`checks` 最後一筆不早於最新證據時視為已驗、不再提醒。regex 解析不依賴 PyYAML；沒設定、沒帳本、不是 git repo、解析失敗一律靜默放行。對應 sdlc 2.94.0／2.94.1。
 - feat: `plugins/toolkit/skills/retrospective/SKILL.md` Step 3 改為「判歸屬，再分類」：被檢討的 plugin 照五類處理；專案層／使用者層根因以 `feedback_queue.py friction` 轉交 feedback-review 佇列；記憶類列報告。Step 1 收 feedback-review 轉入的糾正群；`--apply` 只改 plugin 歸屬項；收尾條件加「非 plugin 根因都有去向」。對應 sdlc 2.95.0。
 - feat: `plugins/toolkit/skills/retrospective/references/report-template.md` 新增「轉交」段；`plugins/toolkit/skills/retrospective/references/metrics-ledger.md` 註明提醒以 checks 最後一筆為準。
 - test: 新增 `plugins/toolkit/hooks/tests/test_retro_due_reminder.py`（15 條）；`plugins/toolkit/hooks/tests/test_agent_model_guard.py` 的 python hook 數改為 8。

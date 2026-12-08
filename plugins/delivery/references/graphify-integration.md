@@ -56,7 +56,7 @@ ${GRAPHIFY_PYTHON:-python} -c "import graphify" 2>/dev/null
 2. 決定更新對象：讀取 `CLAUDE.local.md` 或 `CLAUDE.md` 的 `graphify.graphs` 設定，取得圖譜；更新路徑用**圖譜建置時的來源根目錄**（如整個 `docs`，非單一功能目錄——manifest 是以來源根目錄為基準的增量比對）。無設定且 `./graphify-out/graph.json` 不存在 → 靜默跳過
 3. 在報告末尾詢問：
    > 「本輪文件已更新完成，我可以增量更新知識圖譜（只重抽新增/變更的檔案）。**要更新嗎？**」
-4. 使用者確認（是／完成／ok 等肯定回應）→ 以 Skill 工具呼叫 **graphify skill**：
+4. 使用者確認（是／完成／ok 等肯定回應）→ 以 Skill 工具呼叫 **graphify skill**（graphify plugin，沒裝時照本檔「失敗處理」跳過）：
    ```
    /graphify {來源根目錄} --update
    ```

@@ -2,6 +2,14 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [4.8.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- refactor：`implement-gate` 自 toolkit 搬入（`hooks/implement-gate.py`、`hooks/tests/test_implement_gate.py`），新增 `hooks/hooks.json`（PreToolUse `Skill` 1 條，含 `commandWindows`）與 `hooks/run-py.sh`、`hooks/tests/test_hooks_windows.py` 副本（由共用副本檢查守同步）。它管的是 `lifecycle:implement`，跟著 lifecycle 走；toolkit 不再引用 lifecycle。
+- fix：`references/shared-preludes.md`、`shared-preludes-details.md` 的 PDF 轉檔叫用改為 `doc-convert:pdf-converter`（沒裝時請使用者裝 doc-convert）；`references/graphify-integration.md` 註明 graphify skill 來自 graphify plugin；`references/harness-terms.md` 的 `disabled-skills.py` 改指 governance（各副本同步）。
+- docs：`references/config.md` 的跨 plugin 叫用說明改為 PDF 轉檔歸 doc-convert（四份副本同步）。 README 的可選依賴說明同步。
+- docs：`references/config.md` 加 `ticket.gitea.url` 與 Gitea 範例（四份副本同步，隨 tickets 1.7.0）。
+
 ## [4.7.1] - 2026-12-08
 
 起因：Windows 繁中環境下 cmd.exe 以 cp950 輸出，Python 3.15 的 UTF-8 mode 解成亂碼，看不出安裝為何失敗（2026-12-08 實測）。
@@ -366,7 +374,7 @@
 
 ## [1.1.0] - 2026-11-04
 
-- feat: meeting-minutes 新增「錄音」模式（§2C）：錄音檔、現場麥克風、線上會議（會中逐段整理、散會重寫）與會議 AI 顧問「小小」，指令機制交給 `toolkit:transcribe`；沒裝 toolkit 就改走貼文字。會議記錄側的規則：講明不加入會議、開錄與開小小前確認已告知與會者、問與會者名單進術語檔、暫名主題散會再定、要停止請在 Claude 輸入「散會」、report-writer 不得自補名單外的人名。
+- feat: meeting-minutes 新增「錄音」模式（§2C）：錄音檔、現場麥克風、線上會議（會中逐段整理、散會重寫）與會議 AI 顧問「小小」，指令機制交給當時 toolkit 的 transcribe skill；沒裝 toolkit 就改走貼文字。會議記錄側的規則：講明不加入會議、開錄與開小小前確認已告知與會者、問與會者名單進術語檔、暫名主題散會再定、要停止請在 Claude 輸入「散會」、report-writer 不得自補名單外的人名。
 - feat: meeting-minutes 寫完一律在最上方加 5～8 條摘要（未定案標〔待確認〕）、全文不刪；使用者要求精簡時只有內部／研討會／學習會議依性質刪雜訊、證據層不刪，客戶會議不刪。會議記錄可能成為合約附件。
 - docs: 收尾改 skill 時只寫通則，不寫單場的人名與會中內容。
 

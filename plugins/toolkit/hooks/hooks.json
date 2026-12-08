@@ -13,45 +13,12 @@
         ]
       },
       {
-        "matcher": "Skill",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" implement-gate.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" implement-gate.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
         "matcher": "Bash|Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" guard.py",
             "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" guard.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" reply-language-guard.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" reply-language-guard.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" ask-question-guard.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" ask-question-guard.py; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -79,77 +46,7 @@
         ]
       }
     ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" loop-guard.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" loop-guard.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      }
-    ],
-    "Notification": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notification.sh\" notify",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\bash.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\bash.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\bash.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/notification.sh\" notify; exit $LASTEXITCODE",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
     "Stop": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notification.sh\"",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\bash.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\bash.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\bash.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/notification.sh\"; exit $LASTEXITCODE",
-            "timeout": 20
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" context-size-reminder.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" context-size-reminder.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" reply-language-guard.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" reply-language-guard.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" text-question-guard.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" text-question-guard.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
       {
         "matcher": "",
         "hooks": [
@@ -189,51 +86,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" auto-session-title.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" auto-session-title.py; exit $LASTEXITCODE",
-            "timeout": 20,
-            "statusMessage": "自動命名 session…"
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" feedback-capture.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" feedback-capture.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" loop-guard.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" loop-guard.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" disabled-skills.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" disabled-skills.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" tower-track.py",
             "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" tower-track.py; exit $LASTEXITCODE",
             "timeout": 15
@@ -253,12 +105,6 @@
           },
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" disabled-skills.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" disabled-skills.py; exit $LASTEXITCODE",
-            "timeout": 15
-          },
-          {
-            "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" tower-context.py",
             "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" tower-context.py; exit $LASTEXITCODE",
             "timeout": 15
@@ -267,59 +113,6 @@
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" team-context.py",
             "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" team-context.py; exit $LASTEXITCODE",
-            "timeout": 15
-          },
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" memory-context.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" memory-context.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "startup",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" feedback-reminder.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" feedback-reminder.py; exit $LASTEXITCODE",
-            "timeout": 15
-          },
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" retro-due-reminder.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" retro-due-reminder.py; exit $LASTEXITCODE",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" scratch-ledger.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" scratch-ledger.py; exit $LASTEXITCODE",
-            "timeout": 20
-          }
-        ]
-      },
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" compact-context.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" compact-context.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" rm-scratch-allow.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" rm-scratch-allow.py; exit $LASTEXITCODE",
             "timeout": 15
           }
         ]
@@ -345,30 +138,6 @@
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" send-retry-hint.py",
             "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" send-retry-hint.py; exit $LASTEXITCODE",
             "timeout": 15
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" scratch-ledger.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" scratch-ledger.py; exit $LASTEXITCODE",
-            "timeout": 15
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh\" scratch-ledger.py",
-            "commandWindows": "$u=New-Object Text.UTF8Encoding $false; [Console]::InputEncoding=$u; [Console]::OutputEncoding=$u; $OutputEncoding=$u; $in=[Console]::In.ReadToEnd(); $sh=$null; foreach ($c in @($(try { Join-Path (Split-Path (Split-Path (Get-Command git -ErrorAction Stop).Source)) 'bin\\sh.exe' } catch { '' }), \"$env:ProgramFiles\\Git\\bin\\sh.exe\", \"$env:LOCALAPPDATA\\Programs\\Git\\bin\\sh.exe\")) { if ($c -and (Test-Path $c)) { $sh=$c; break } }; if (-not $sh) { exit 0 }; $in | & $sh \"$env:CLAUDE_PLUGIN_ROOT/hooks/run-py.sh\" scratch-ledger.py; exit $LASTEXITCODE",
-            "timeout": 3
           }
         ]
       }

@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.8.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- BREAKING：`graphify` skill 搬到獨立的 graphify plugin（叫用名由 `research:graphify` 改為 `graphify:graphify`）。
+- docs(ai-radar)：config-doctor 的提供者改寫為 governance plugin（原寫 toolkit，搬家後的語意型孤兒引用）。
+- docs：README 與 `plugin.json` description 拿掉 graphify。
+
 ## [0.7.0] - 2026-12-04
 
 起因：外洩黑名單 `.leak-denylist` 只能放 repo 根目錄；換機器或重新 clone 時漏放，該機的外洩掃描靜默失效（曾發生在一台機器上）。

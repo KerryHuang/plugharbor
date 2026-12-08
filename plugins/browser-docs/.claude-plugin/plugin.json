@@ -1,7 +1,7 @@
 {
   "name": "browser-docs",
-  "version": "0.4.1",
-  "description": "瀏覽器實機操作與文件轉檔——Chrome 實機驅動與畫面勘察、截圖標註與脫敏、PDF 轉檔與擬真度驗證",
+  "version": "0.5.0",
+  "description": "瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏",
   "author": {
     "name": "KerryHuang"
   },
