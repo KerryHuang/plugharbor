@@ -5,7 +5,7 @@
 ## [0.52.0] - 2026-12-09
 
 起因：skill 相依檢查第 4 批（spec 2026-12-04-skill-deps-preflight-design）
-- feat：`agent-dispatch` 接上相依檢查（`herdr`、`herdr-app`，皆選配；不在該終端裡屬正常、不詢問安裝）。
+- feat：`agent-dispatch` 接上相依檢查（`herdr`、`herdr-app`、`hc`，皆選配；不在該終端裡屬正常、不詢問安裝）。
 - fix：相依檢查句型的腳本路徑加引號，plugin 路徑含空白時不再斷掉（實測原寫法回 exit 2）。
 - docs：`references/deps-preflight.md` 新增延後宣告檔 `<用途>-deps.json` 的規則。
 

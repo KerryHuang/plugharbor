@@ -256,33 +256,88 @@ class DepsGuard(unittest.TestCase):
     def test_platform_cli_not_flagged(self):  # 平台附帶、腳本偵測到才用的指令
         self.skill_md(line=False)
         self.write(f"{self.SKILL}/scripts/x.py", 'import shutil\nshutil.which("cygpath")\n')
-        self.write(f"{self.SKILL}/scripts/x.sh", "command -v osascript\ncommand -v notify-send\n")
+        self.write(f"{self.SKILL}/scripts/x.sh", "command -v osascript\n")
         self.assertEqual(self.errs(), [])
 
-    def test_sibling_skill_module_via_sys_path(self):
+    TO_OTHER = ("import sys\nfrom pathlib import Path\nHERE = Path(__file__).resolve().parent\n"
+                "OTHER = HERE.parents[1] / 'other' / 'scripts' / 'helper.py'\n"
+                "sys.path.insert(0, str(HERE))\nsys.path.insert(0, str(OTHER.parent))\nimport helper\n")
+
+    def sibling(self, importer, helper=""):
         self.skill_md(line=False)
-        self.write("plugins/demo/skills/other/scripts/helper.py", "")
-        self.write(f"{self.SKILL}/scripts/x.py", "import sys\nsys.path.insert(0, 'x')\nimport helper\n")
+        self.write("plugins/demo/skills/other/scripts/helper.py", helper)
+        self.write(f"{self.SKILL}/scripts/x.py", importer)
+        return self.errs()
+
+    def test_sibling_module_via_resolved_sys_path(self):
+        self.assertEqual(self.sibling(self.TO_OTHER), [])
+
+    def test_sibling_module_other_write_forms(self):
+        for write in ("sys.path.append(os.path.join(base, 'other', 'scripts'))",
+                      "sys.path += [f'{base}/other/scripts']",
+                      "sys.path[0:0] = [str(base / 'other/scripts')]",
+                      "sys.path.extend([str(base / 'other' / 'scripts')])"):
+            self.assertEqual(self.sibling(f"import os, sys\nbase = '..'\n{write}\nimport helper\n"), [], write)
+
+    def test_sibling_module_not_allowed_without_write_to_it(self):
+        for prelude in ("", "# sys.path 指到 other/scripts\n", "NOTE = 'sys.path other scripts'\n",
+                        "import sys\nfrom pathlib import Path\nHERE = Path(__file__).parent\nsys.path.insert(0, str(HERE))\n",
+                        "import sys\nsys.path.insert(0, 'other/data')\n",
+                        "import sys\nsys.path.insert(0, 'third/scripts')\n"):
+            errs = self.sibling(prelude + "import helper\n")
+            self.assertEqual(len(errs), 1, (prelude, errs))
+            self.assertIn("加上 helper", errs[0])
+
+    def test_sibling_test_file_not_importable(self):
+        self.write("plugins/demo/skills/other/scripts/test_x.py", "")
+        errs = self.sibling(self.TO_OTHER.replace("import helper", "import test_x"))
+        self.assertEqual(len(errs), 1, errs)
+
+    def test_sibling_script_deps_belong_to_importer(self):
+        self.write("plugins/demo/skills/other/scripts/deep.py", "import numpy\n")
+        errs = self.sibling(self.TO_OTHER, helper="import yaml\nimport deep\n")
+        self.assertEqual(len(errs), 2, errs)
+        self.assertIn("other/scripts/helper.py 用到 yaml", errs[0])
+        self.assertIn("other/scripts/deep.py 用到 numpy", errs[1])
+        self.skill_md()
+        self.decl(self.item("yaml"), self.item("numpy"))
         self.assertEqual(self.errs(), [])
 
-    def test_sibling_skill_module_without_sys_path_blocked(self):  # 沒改 sys.path 就匯入不到別的 skill
+    def test_scanning_sibling_does_not_open_its_dir_to_others(self):
+        self.write("plugins/demo/skills/other/scripts/deep.py", "")
+        self.write(f"{self.SKILL}/scripts/y.py", "import deep\n")
+        errs = self.sibling(self.TO_OTHER)
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("scripts/y.py 用到 deep", errs[0])
+
+    def test_real_team_imports_tower(self):
+        pdir = validate.ROOT / "plugins" / "toolkit"
+        self.assertEqual(validate.skill_dep_errors(pdir, pdir / "skills" / "team"), [])
+
+    def test_notify_send_not_globally_whitelisted(self):
         self.skill_md(line=False)
-        self.write("plugins/demo/skills/other/scripts/helper.py", "")
-        self.write(f"{self.SKILL}/scripts/x.py", "import helper\n")
-        self.assertEqual(len(self.errs()), 1)
+        self.write(f"{self.SKILL}/scripts/x.py", 'import subprocess\nsubprocess.run(["notify-send", "hi"])\n')
+        self.write(f"{self.SKILL}/scripts/y.sh", "command -v notify-send\n")
+        errs = self.errs()
+        self.assertEqual(len(errs), 2, errs)
+
+    def test_notify_send_exempt_only_for_self_rotate(self):
+        for plugin, skill in (("toolkit", "handoff"), ("workspace", "unattended")):
+            self.assertIn((f"plugins/{plugin}/skills/{skill}/scripts/self-rotate.sh", "notify-send"),
+                          validate.UNDECLARED_OK)
 
     def deferred(self, *deps, **top):
         self.write(f"{self.SKILL}/video-deps.json", json.dumps({**top, "deps": list(deps)}))
 
     def test_deferred_decl_covers_usage_without_line(self):
-        self.skill_md("缺件時跑讀 video-deps.json 的腳本", line=False)
-        self.write(f"{self.SKILL}/scripts/x.py", "import yaml\n")
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/scripts/x.py", "F = 'video-deps.json'\nimport yaml\n")
         self.deferred(self.item("yaml"))
         self.assertEqual(self.errs(), [])
 
     def test_deferred_decl_still_needs_every_package(self):
-        self.skill_md("video-deps.json", line=False)
-        self.write(f"{self.SKILL}/scripts/x.py", "import yaml\nimport numpy\n")
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/scripts/x.py", "F = 'video-deps.json'\nimport yaml\nimport numpy\n")
         self.deferred(self.item("yaml"))
         errs = self.errs()
         self.assertEqual(len(errs), 1, errs)
@@ -306,11 +361,50 @@ class DepsGuard(unittest.TestCase):
 
     def test_deferred_decl_must_be_referenced(self):  # 沒人讀的宣告檔等於沒檢查
         self.skill_md(line=False)
-        self.write(f"{self.SKILL}/scripts/test_x.py", "F = 'video-deps.json'\n")
+        for name in ("test_x.py", "tests/helper.py", "x.test.mjs"):
+            self.write(f"{self.SKILL}/scripts/{name}", "// video-deps.json\n")
         self.deferred(self.item("yaml"))
         errs = self.errs()
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("沒有引用", errs[0])
+
+    def test_deferred_decl_only_exempts_referencing_script(self):
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/references/note.md", "extra-deps.json\n")
+        self.write(f"{self.SKILL}/extra-deps.json", json.dumps({"deps": [self.item("yaml")]}))
+        self.write(f"{self.SKILL}/scripts/main.py", "import yaml\n")
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("scripts/main.py 用到 yaml", errs[0])
+        self.write(f"{self.SKILL}/scripts/late.py", "F = 'extra-deps.json'\nimport yaml\n")
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("scripts/main.py", errs[0])
+
+    def test_deferred_name_must_match_whole_filename(self):
+        self.skill_md(line=False)
+        self.deferred(self.item("yaml"))
+        self.write(f"{self.SKILL}/scripts/x.py", "F = 'my-video-deps.json'\nimport yaml\n")
+        self.assertEqual(len(self.errs()), 2)  # 沒人引用＋漏宣告
+
+    def test_deferred_bad_check_names_its_file(self):
+        self.skill_md("video-deps.json", line=False)
+        self.deferred(self.item("yaml", check="import ("))
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn(f"{self.SKILL}/video-deps.json: yaml", errs[0])
+
+    def test_empty_prefix_is_not_a_deferred_decl(self):
+        self.skill_md(line=False)
+        self.write(f"{self.SKILL}/-deps.json", json.dumps({"deps": [self.item("yaml")]}))
+        self.write(f"{self.SKILL}/scripts/x.py", "F = '-deps.json'\nimport yaml\n")
+        errs = self.errs()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("加上 yaml", errs[0])
+
+    def test_real_graphify_video_deps(self):
+        pdir = validate.ROOT / "plugins" / "graphify"
+        self.assertEqual(validate.skill_dep_errors(pdir, pdir / "skills" / "graphify"), [])
 
     def test_preflight_line_survives_spaces_in_plugin_path(self):
         command = validate.preflight_line("demo").split("`")[1]

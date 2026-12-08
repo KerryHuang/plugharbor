@@ -11,7 +11,7 @@
         "win32": "https://herdr.dev",
         "linux": "https://herdr.dev"
       },
-      "fallback": "只有主 session 在 herdr TUI 裡才用得到 herdr：不在裡面（含用 Herdr.app）屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。使用者明確要用 herdr TUI 而沒裝時，才用 AskUserQuestion 問要不要照 install 安裝；無人值守（AGENT_DISPATCH_UNATTENDED=1）時不裝。"
+      "fallback": "只有主 session 在 herdr TUI 裡才用得到 herdr：不在裡面（含用 Herdr.app）屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。使用者指定要用 herdr TUI 而沒裝時，不自行安裝：停下來把缺 herdr 與 install 指令寫進回報（無人值守寫進結果檔）。"
     },
     {
       "name": "herdr-app",
@@ -20,6 +20,27 @@
       "optional": true,
       "check": "python3 -c \"import shutil, sys; sys.exit(shutil.which('herdr-app') is None)\"",
       "fallback": "只有主 session 在 Herdr.app 裡才用得到 herdr-app（隨 Herdr.app 提供）：不在裡面屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。不詢問、不安裝。"
+    },
+    {
+      "name": "hc",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "python3 -c \"import shutil, sys; sys.exit(shutil.which('hc') is None)\"",
+      "fallback": "只有主 session 在 Herdr.app 裡才用得到 hc（隨 Herdr.app 提供）：不在裡面屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。不詢問、不安裝。"
+    },
+    {
+      "name": "gh",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "gh --version",
+      "install": {
+        "darwin": "brew install gh",
+        "win32": "winget install --id GitHub.cli",
+        "linux": "https://github.com/cli/cli#installation"
+      },
+      "fallback": "只有自動駕駛重排時用 area_queue.py 從 GitHub 抓票才需要：沒用到就直接繼續；用 `--items <JSON>` 餵佇列不需要 gh。需要 GitHub 票而缺 gh：不詢問、不自行安裝，改用 `--items`；匯不出來就跳過這次歸併建議，把缺 gh 與 install 指令寫進回來報告。"
     }
   ]
 }
