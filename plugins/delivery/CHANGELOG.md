@@ -8,6 +8,7 @@
 - refactor：`toolkit` 改名 `agent-ops`，本 plugin 的引用一起改（行為不變）。
 - refactor：`browser-docs` 改名 `browser`，本 plugin 的引用一起改（行為不變）。
 - refactor：`unattended` 搬到 `agent-ops`，本 plugin 的引用一起改。
+- fix：`operation-manual` 找 browser 安裝路徑時優先比對 `browser@plugharbor`（與 lifecycle 的 `qa-verify` 同一段）。
 
 ## [1.8.0] - 2026-12-09
 
