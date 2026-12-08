@@ -9,6 +9,7 @@
 - refactor：`loop-guard`、`notification.sh`、`git-add-all`、`git-destructive` 搬到新 plugin `guardrails`，toolkit 的 `hooks.json` 刪對應 4 條；`guards/.plugin-only` 建立，toolkit 的 guard.py 只讀自己的 herdr guards（`herdr-tab-create`、`herdr-pane-run-agent`、`hc-run-agent`）。同時裝兩個 plugin 時 git 紅線只由 guardrails 評估一次。
 - refactor：`reply-language-guard`（2 條）、`ask-question-guard`、`context-size-reminder`、`text-question-guard`、`auto-session-title`、`compact-context` 搬到新 plugin `session-style`，toolkit 的 `hooks.json` 刪對應 7 條，相關測試一併搬走。
 - refactor：`config-doctor`、`context-diet`、`tidy-memory`、`feedback-review`、`retrospective` 五個 skill、improvement-loop 參考檔、5 支 reviewer agents、`pi/memory.ts` 與 `feedback-capture`、`disabled-skills`、`memory-context`、`feedback-reminder`、`retro-due-reminder` 五支 hook（含測試）搬到新 plugin `governance`，toolkit 的 `hooks.json` 刪對應 6 條、`package.json` 的 `pi.extensions` 拿掉 `memory.ts`。這些 skill 與 agents 的叫用名前綴改為 governance；`.plugharbor/toolkit.yml` 檔名不變。
+- refactor：`scratch-ledger`、`rm-scratch-allow`（含測試）搬到 `workspace`，`implement-gate`（含測試）搬到 `lifecycle`，`transcribe` skill（含腳本與測試）搬到新 plugin `transcribe`；toolkit 的 `hooks.json` 刪對應 5 條，`test_agent_model_guard.py` 的 python hook 數 18 → 13。toolkit 的非測試檔不再引用 lifecycle。
 
 ## [0.50.3] - 2026-12-08
 

@@ -1,0 +1,10 @@
+{
+  "name": "transcribe",
+  "private": true,
+  "description": "transcribe plugin as a Pi package. Version lives in .claude-plugin/plugin.json.",
+  "license": "MIT",
+  "keywords": ["pi-package", "transcribe"],
+  "pi": {
+    "skills": ["./skills"]
+  }
+}

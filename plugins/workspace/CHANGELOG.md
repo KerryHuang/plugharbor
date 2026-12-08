@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.7.0] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- refactor：暫存區 hook 自 toolkit 搬入（`hooks/scratch-ledger.py`、`hooks/rm-scratch-allow.py` 與對應測試），`hooks/hooks.json` 加 4 條（SessionStart `startup`、PostToolUse、SessionEnd 三條 scratch-ledger，PermissionRequest `Bash` rm-scratch-allow），並複製 `hooks/tests/test_hooks_windows.py`（由共用副本檢查守同步）。它們本來就服務 `tmp-scratch` skill。
+- docs(tmp-scratch)：「裝了 toolkit 時」改成「workspace 的 hook」（2 處，行數不變）。
+
 ## [2.6.0] - 2026-12-08
 
 起因：缺 pandoc 時 agent 自行繞路（2026-12-04），盤點出的第 2 批相依。

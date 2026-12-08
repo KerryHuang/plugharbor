@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.4.2] - 2026-12-08
+
+起因：公司 marketplace 要沿用部分 plugharbor（使用者 2026-12-08），邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
+- fix(meeting-minutes)：transcribe skill 搬到獨立 plugin，對 toolkit 的 transcribe 引用全改為 transcribe plugin 的 `transcribe:transcribe`，「沒裝 toolkit plugin」改「沒裝 transcribe plugin」；退路不變（改請使用者貼文字走 §2B）。description 的「（需 toolkit plugin）」改「（需 transcribe）」，字數反而少 4 字。
+
 ## [1.4.1] - 2026-12-08
 
 起因：第 2 批總審：cli check 寫死 python3 在 Windows 誤判缺件（2026-12-04）。

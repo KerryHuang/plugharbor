@@ -1,6 +1,6 @@
 # toolkit
 
-通用 hooks 與分層 guard。安裝後自動註冊，不需改 `settings.json`。另附 6 個 skills（見下）。
+通用 hooks 與分層 guard。安裝後自動註冊，不需改 `settings.json`。另附 5 個 skills（見下）。
 
 ## 安裝
 
@@ -17,16 +17,12 @@ claude plugin install toolkit@plugharbor
 |------|------|------|
 | PreToolUse `Agent` | `agent-model-guard.py` | 檢查派 subagent 時的 model 參數 |
 | PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 plugin 自己的 guard 規則檔攔截（deny／ask）；有 `guards/.plugin-only`，不讀 user 層與專案層 |
-| PermissionRequest `Bash` | `rm-scratch-allow.py` | `rm` 的目標全在暫存區（session scratchpad、`.tmp/`、`.superpowers/`）、只串唯讀指令時自動核准，免得確認框讓無人值守卡住；其他照常跳確認 |
 | Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
 | Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
 | SessionStart | `herdr-env-context.py` | 在 herdr 或 Herdr.app 內時注入一行狀態，agent 不必再檢查能否開 worker；Herdr.app 內另記錄 session id 供 `mux.py session` 取用 |
 | SessionStart | `team-context.py` | Session 團隊：`/clear` 後同一個 pane 的新 session 接續持有原本的工作卡；本 repo 有卡時印一行摘要（卡數、可認領空缺、收件匣件數） |
-| PostToolUse、SessionEnd、SessionStart `startup` | `scratch-ledger.py` | agent 暫存生命週期：開 `.tmp`／`.superpowers` 子資料夾時記帳並提示補用途與期限，結束時記大小，開場提議刪除過期的（每專案每天一次、前 4 大），每週或磁碟不到 20 GB 時提議全區掃描（`sweep`）；本身不刪檔 |
 
-回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin。
-
-所有狀態寫在 `~/.claude/`（`scratch-ledger/`），不寫進 plugin 目錄。
+回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin；暫存區 hook（`scratch-ledger`、`rm-scratch-allow`）在 `workspace`，`implement-gate` 在 implement 所屬的 plugin，transcribe skill 在 `transcribe` plugin。
 
 ## 分層 guard
 
@@ -51,14 +47,6 @@ claude plugin install toolkit@plugharbor
 
 Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
 
-## implement-gate
-
-`implement-gate.py`（Claude Code PreToolUse，matcher `Skill`）：repo 有 `.plugharbor/lifecycle.yml` 時，session 第一次叫 `superpowers:writing-plans`／`executing-plans`／`subagent-driven-development` 會被擋一次，提示先叫 `lifecycle:implement`；重叫同一個 skill 即放行。沒裝 lifecycle 的 repo 沒有該檔，不作用。
-
-## transcribe
-
-本機語音轉逐字稿（`skills/transcribe/scripts/transcribe.py`）：Mac Apple Silicon 用 mlx-whisper、其他平台用 faster-whisper，輸出經 OpenCC `s2twp` 轉台灣繁體，每段 `[hh:mm:ss] 文字`。依賴（ffmpeg、轉錄套件、`opencc-python-reimplemented`）由使用者自裝，`transcribe.py doctor` 列出缺件與安裝指令。不上雲端、不分講者。另有 `record devices|start|status|stop`：背景用麥克風錄音、每 300 秒一個 16 kHz wav 分段，錄音與 session 脫鉤，`stop` 合併成無損的 `recording.flac`，長度核對一致後刪除分段；錄音需要 ffmpeg（`doctor --record` 檢查）。線上會議可用 `record start --source system|both` 一併錄系統播放的對方聲音（Mac 需 macOS 14.2+、Python 3.11+、`catap`，用 Core Audio tap，不必裝虛擬音訊驅動；Windows 尚未驗證、暫不開放），`live start` 會在錄音中逐段轉錄到 `transcript.md`。會議 AI 顧問「小小」（`advisor.py`，Mac）：在 `--source both` 錄音上偵測「嘿，小小」，以場合檔限定的唯讀工具呼叫 `claude -p`，用 `say` 經 BlackHole 2ch 與聚合裝置把回答送進會議，發言另存 `advisor.md`；`advisor.py doctor` 做開會前檢查。
-
 ## agent-dispatch
 
 把工作交給另一個 agent CLI。路由規則在 `skills/agent-dispatch/references/routing.json`：任務類型 × 難度（top／standard／cheap）查表，得出 CLI＋模型＋思考等級的候選順序，並濾掉 agent-mesh-check 沒通過的 CLI 與額度封鎖中的 CLI。
@@ -76,6 +64,5 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 ```bash
 node --test plugins/toolkit/skills/agent-dispatch/dispatch.test.mjs plugins/toolkit/skills/agent-mesh-check/agent-mesh.test.mjs
 "$(command -v python || command -v python3)" -m pytest plugins/toolkit/hooks/tests -v
-"$(command -v python || command -v python3)" -m pytest plugins/toolkit/skills/transcribe/tests -v   # 需 opencc-python-reimplemented
 for t in plugins/toolkit/hooks/tests/*.sh plugins/toolkit/skills/agent-dispatch/tests/*.sh; do bash "$t" || exit 1; done
 ```

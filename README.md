@@ -46,11 +46,11 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 
 | 外掛 | 版本 | 內容 |
 |------|------|------|
-| [lifecycle](./plugins/lifecycle/README.md) | 4.7.0 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
+| [lifecycle](./plugins/lifecycle/README.md) | 4.8.0 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
 | [tickets](./plugins/tickets/README.md) | 1.6.2 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
-| [discovery](./plugins/discovery/README.md) | 1.4.1 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
+| [discovery](./plugins/discovery/README.md) | 1.4.2 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
 | [delivery](./plugins/delivery/README.md) | 1.6.4 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
-| [workspace](./plugins/workspace/README.md) | 2.6.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、context 治理、品質檢查、跨平台、無人值守 |
+| [workspace](./plugins/workspace/README.md) | 2.7.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、context 治理、品質檢查、跨平台、無人值守 |
 | [backend](./plugins/backend/README.md) | 1.1.0 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
 | [frontend](./plugins/frontend/README.md) | 1.0.2 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
 | [database](./plugins/database/README.md) | 1.1.0 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
@@ -60,6 +60,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [governance](./plugins/governance/README.md) | 0.1.0 | agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.1.0 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
 | [toolkit](./plugins/toolkit/README.md) | 0.51.0 | 通用 hooks 與分層 guard、設定健檢與 agent 派工 skills（派工路由與額度改派）、reviewer agents——session 自動命名、AskUserQuestion 品質檢查、糾正回饋收集、context 提醒、herdr guard |
+| [transcribe](./plugins/transcribe/README.md) | 0.1.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
 | [research](./plugins/research/README.md) | 0.7.0 | 探索與研究——graphify 知識圖譜、ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.1 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
 | [browser-docs](./plugins/browser-docs/README.md) | 0.4.0 | 瀏覽器實機操作與文件轉檔——Chrome 實機驅動與畫面勘察、截圖標註與脫敏、PDF 轉檔與擬真度驗證 |
@@ -81,7 +82,8 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | guardrails | — | — |
 | session-style | — | — |
 | governance | `config-doctor` `context-diet` `feedback-review` `retrospective` `tidy-memory` | `claudemd-reviewer` `hook-reviewer` `rule-reviewer` `skill-reviewer` `subagent-reviewer` |
-| toolkit | `agent-dispatch` `agent-mesh-check` `handoff` `team` `tower` `transcribe` | — |
+| toolkit | `agent-dispatch` `agent-mesh-check` `handoff` `team` `tower` | — |
+| transcribe | `transcribe` | — |
 | research | `ai-radar` `graphify` `plugin-harvest` | — |
 | blog | `blog-capture` `publish-check` `write-post` | — |
 | browser-docs | `annotate-screenshot` `live-drive` `pdf-converter` | `browser-surveyor` `doc-fidelity-reviewer` |

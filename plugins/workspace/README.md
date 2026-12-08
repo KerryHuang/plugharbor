@@ -64,6 +64,15 @@ claude plugin install workspace@plugharbor
 
 `hooks/autopilot.py` 只在自動駕駛中的 session 作用：commit 邊界超過 context 門檻時提醒換手；有 worker 在跑、帳本沒有空檔紀錄時擋下結束回合（只有這項會攔截，判斷不了就放行）；主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md`。
 
+暫存區 hook（原在 toolkit）：
+
+| 事件 | Hook | 作用 |
+|------|------|------|
+| PermissionRequest `Bash` | `rm-scratch-allow.py` | `rm` 的目標全在暫存區（session scratchpad、`.tmp/`、`.superpowers/`）、只串唯讀指令時自動核准，免得確認框讓無人值守卡住；其他照常跳確認 |
+| PostToolUse、SessionEnd、SessionStart `startup` | `scratch-ledger.py` | agent 暫存生命週期：開 `.tmp`／`.superpowers` 子資料夾時記帳並提示補用途與期限，結束時記大小，開場提議刪除過期的；本身不刪檔 |
+
+`scratch-ledger` 的狀態寫在 `~/.claude/scratch-ledger/`，不寫進 plugin 目錄。
+
 ## License
 
 MIT
