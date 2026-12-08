@@ -107,6 +107,15 @@
       }
     },
     {
+      "name": "governance",
+      "source": "./plugins/governance",
+      "description": "agent 設定治理——設定健檢、context 瘦身、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer",
+      "version": "0.1.0",
+      "author": {
+        "name": "KerryHuang"
+      }
+    },
+    {
       "name": "session-style",
       "source": "./plugins/session-style",
       "description": "個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff",

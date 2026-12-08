@@ -41,7 +41,7 @@ KNOWN_MISSING = {
     # ui-ux-pro-max 的 CLI 引用已刪，只剩 CHANGELOG 的歷史提及
     "ui-ux": {"search.py"},
     # reviewer agent 內文的 YAML 範例路徑（示意用，不是真檔）
-    "toolkit": {"checklist.md", "my-agent.md"},
+    "governance": {"checklist.md", "my-agent.md"},
 }
 
 errors: list[str] = []

@@ -20,7 +20,7 @@ claude plugin install research@plugharbor
 `ai-radar` 的輸出目錄：專案 `CLAUDE.md` 宣告 `ai-radar-output: <路徑>` 就寫在專案內，否則寫到 `~/.claude/ai-radar/`（不進版控）。
 `plugin-harvest` 用同一個輸出目錄：評估卡在 `plugin-eval/`、提案在 `plugin-harvest/`。
 單獨評估一個 repo：`/research:plugin-harvest https://github.com/<owner>/<repo>`（舊的 `/research:ai-radar --plugin <網址>` 仍可用，會轉交）。
-`ai-radar` 的設定健檢步驟會交給 toolkit plugin 的 `config-doctor`；沒裝就略過該步。
+`ai-radar` 的設定健檢步驟會交給 governance plugin 的 `config-doctor`；沒裝就略過該步。
 
 ## ai-radar 每日版（macOS）
 

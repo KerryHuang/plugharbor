@@ -75,7 +75,7 @@ class RetroDueReminder(unittest.TestCase):
         msg = self.run_hook()
         self.assertIn("M-1", msg)
         self.assertIn("2/2", msg)
-        self.assertIn("toolkit:retrospective", msg)
+        self.assertIn("governance:retrospective", msg)
 
     def test_not_enough_units_silent(self):
         self.add_unit("docs/a/u1", "2026-01-10")

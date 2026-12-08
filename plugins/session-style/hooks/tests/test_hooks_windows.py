@@ -74,12 +74,23 @@ def _workspace_probe(tmp):
     return payload, {}
 
 
+def _governance_probe(tmp):
+    # memory-context：非 Claude 的 transcript（這裡沒給）才會讀 ~/.claude/projects/<slug>/memory/MEMORY.md 注入
+    repo = tmp / "repo"
+    repo.mkdir()
+    index = tmp / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(repo)) / "memory" / "MEMORY.md"
+    index.parent.mkdir(parents=True)
+    index.write_text("- [probe](probe.md) — 探針記憶\n", encoding="utf-8")
+    return {"hook_event_name": "SessionStart", "cwd": str(repo)}, {}
+
+
 PROBES = {
     "toolkit": ("agent-model-guard.py", _plain({"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "prompt": "中文"}}), "sonnet"),
     "guardrails": ("guard.py", _plain({"tool_name": "Bash", "tool_input": {"command": "git add -A"}}), "deny"),
     "session-style": ("ask-question-guard.py", _plain({"tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "太短", "options": []}]}}), "deny"),
     "workspace": ("rm-scratch-allow.py", _workspace_probe, "allow"),
     "lifecycle": ("implement-gate.py", _lifecycle_probe, "lifecycle:implement"),
+    "governance": ("memory-context.py", _governance_probe, "探針記憶"),
 }
 
 

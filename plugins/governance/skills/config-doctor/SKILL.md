@@ -65,7 +65,7 @@ CLAUDE.md 兩邊都碰但角度不同：`/doctor` 問「這段能不能從 codeb
 
 ## Phase 3：內容品質審查
 
-**reviewer agents 在**（本 plugin 的 `agents/*-reviewer.md`，叫用名為 `toolkit:claudemd-reviewer` 等；也可能有 user 層 `~/.claude/agents/*-reviewer.md` 的同名副本）：一則訊息並行派發——claudemd-reviewer×每份 CLAUDE.md、rule-reviewer×每層 rules 一批、skill-reviewer×每 3–4 個 skill 一批、subagent-reviewer×agents、hook-reviewer×hooks。prompt 附上刻意設計白名單（Phase 1 已判定者），避免重複誤報。
+**reviewer agents 在**（本 plugin 的 `agents/*-reviewer.md`，叫用名為 `governance:claudemd-reviewer` 等；也可能有 user 層 `~/.claude/agents/*-reviewer.md` 的同名副本）：一則訊息並行派發——claudemd-reviewer×每份 CLAUDE.md、rule-reviewer×每層 rules 一批、skill-reviewer×每 3–4 個 skill 一批、subagent-reviewer×agents、hook-reviewer×hooks。prompt 附上刻意設計白名單（Phase 1 已判定者），避免重複誤報。
 
 **reviewer 不在**（例如新機器還沒 install）：主線依 [references/review-checklist.md](references/review-checklist.md) 逐元件自審。
 

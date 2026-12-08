@@ -15,16 +15,19 @@
       "plugins/toolkit/hooks/run-py.sh",
       "plugins/workspace/hooks/run-py.sh",
       "plugins/guardrails/hooks/run-py.sh",
-      "plugins/session-style/hooks/run-py.sh"
+      "plugins/session-style/hooks/run-py.sh",
+      "plugins/governance/hooks/run-py.sh"
     ],
     [
       "plugins/toolkit/hooks/tests/test_manifest.py",
-      "plugins/guardrails/hooks/tests/test_manifest.py"
+      "plugins/guardrails/hooks/tests/test_manifest.py",
+      "plugins/governance/hooks/tests/test_manifest.py"
     ],
     [
       "plugins/toolkit/hooks/tests/test_hooks_windows.py",
       "plugins/guardrails/hooks/tests/test_hooks_windows.py",
-      "plugins/session-style/hooks/tests/test_hooks_windows.py"
+      "plugins/session-style/hooks/tests/test_hooks_windows.py",
+      "plugins/governance/hooks/tests/test_hooks_windows.py"
     ],
     [
       "plugins/toolkit/hooks/tests/test_guard.py",

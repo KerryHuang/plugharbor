@@ -1,7 +1,9 @@
 """disabled-skills 測試：明確停用的 plugharbor plugin／skill → 開場一行＋細節檔；忽略清單只限當下專案。"""
 import json
 import os
+import importlib.util
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,6 +72,78 @@ class Base(unittest.TestCase):
 
     def details(self, ctx):
         return Path(re.search(r"細節見 `([^`]+)`", ctx).group(1)).read_text(encoding="utf-8")
+
+
+def load_hook():
+    spec = importlib.util.spec_from_file_location("disabled_skills", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class OwnMarketplace(unittest.TestCase):
+    """plugin 所屬 marketplace 不寫死 plugharbor：公司 marketplace 收進 governance 後名稱不同。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name).resolve() / "home"
+        self.home.mkdir()
+        self.mod = load_hook()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_own_marketplace_from_cache_path(self):
+        root = self.home / ".claude/plugins/cache/corp/governance/0.1.0"
+        self.assertEqual(self.mod.own_marketplace(root, self.home), "corp")
+
+    def test_own_marketplace_from_known_marketplaces(self):
+        loc = self.home / "src/corp-marketplace"
+        write(self.home / ".claude/plugins/known_marketplaces.json",
+              {"other": {"installLocation": str(self.home / "elsewhere")}, "corp": {"installLocation": str(loc)}})
+        self.assertEqual(self.mod.own_marketplace(loc / "plugins/governance", self.home), "corp")
+
+    def test_own_marketplace_fallback(self):
+        write(self.home / ".claude/plugins/known_marketplaces.json", {"corp": {"installLocation": str(self.home / "x")}})
+        self.assertEqual(self.mod.own_marketplace(self.home / "somewhere/plugins/governance", self.home), "plugharbor")
+        (self.home / ".claude/plugins/known_marketplaces.json").unlink()
+        self.assertEqual(self.mod.own_marketplace(self.home / "somewhere/plugins/governance", self.home), "plugharbor")
+
+
+class CorpMarketplaceEndToEnd(Base):
+    """plugin 根在 cache/corp/governance/0.1.0、known_marketplaces 只有 corp：全流程不能出現 plugharbor 的鍵。"""
+
+    def setUp(self):
+        super().setUp()
+        self.corp = self.home / ".claude/plugins/marketplaces/corp"
+        write(self.corp / ".claude-plugin/marketplace.json",
+              {"name": "corp", "plugins": [{"name": n, "description": d, "source": f"./plugins/{n}"}
+                                           for n, d in PLUGINS.items()]})
+        write(self.home / ".claude/plugins/known_marketplaces.json", {"corp": {"installLocation": str(self.corp)}})
+        self.mp = self.corp
+        root = self.home / ".claude/plugins/cache/corp/governance/0.1.0"
+        (root / "hooks").mkdir(parents=True)
+        shutil.copy(HOOK, root / "hooks/disabled-skills.py")
+        self.hook_path = root / "hooks/disabled-skills.py"
+        self.skill("browser-docs", "live-drive", 'description: x\ntriggers: ["跑一次 e2e"]')
+
+    def run_raw(self, stdin=b"", args=(), extra_env=None):
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_PROJECT_DIR", "AGENT_DISPATCH_UNATTENDED")}
+        env.update(HOME=str(self.home), USERPROFILE=str(self.home), **(extra_env or {}))
+        return subprocess.run([sys.executable, str(self.hook_path), *args], input=stdin, env=env, capture_output=True, timeout=10)
+
+    def prompt(self, text):
+        return self.hook({"hook_event_name": "UserPromptSubmit", "cwd": str(self.cwd), "prompt": text, "session_id": "c1"})
+
+    def test_corp_marketplace_end_to_end(self):
+        self.user({"enabledPlugins": {"browser-docs@corp": True}, "skillOverrides": {"browser-docs:live-drive": "off"}})
+        ctx = self.session()
+        self.assertIn("browser-docs:live-drive", ctx)
+        self.assertIn("browser-docs:live-drive", self.prompt("跑一次 e2e"))
+        self.user({"enabledPlugins": {"browser-docs@corp": False}})
+        details = self.details(self.session())
+        self.assertIn("claude plugin enable browser-docs@corp --scope user", details)
+        self.assertNotIn("@plugharbor", details)
 
 
 class SessionLine(Base):

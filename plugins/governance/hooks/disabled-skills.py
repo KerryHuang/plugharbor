@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MARKETPLACE = "plugharbor"
+DEFAULT_MARKETPLACE = "plugharbor"  # repo 內 --plugin-dir 開發時的名稱
 MIN_PHRASE = 4
 
 
@@ -158,24 +158,46 @@ def add_ignore(home, cwd, key):
     write_ignores(home, data)
 
 
-def marketplace_root(home):
-    location = load(home / ".claude/plugins/known_marketplaces.json").get(MARKETPLACE, {})
+def own_marketplace(plugin_root, home):
+    """本 plugin 所屬的 marketplace 名稱（公司 marketplace 收進後名稱不是 plugharbor）。
+
+    依序：known_marketplaces.json 裡 installLocation 是 plugin 根祖先的那筆；安裝快取路徑
+    `plugins/cache/<marketplace>/<plugin>/<版本>`；都不成立回 plugharbor。
+    """
+    root = Path(plugin_root).resolve()
+    for name, entry in load(home / ".claude/plugins/known_marketplaces.json").items():
+        location = entry.get("installLocation") if isinstance(entry, dict) else None
+        if isinstance(location, str) and location:
+            try:
+                if Path(location).resolve() in root.parents:
+                    return name
+            except OSError:
+                continue
+    parts = root.parts
+    for i in range(len(parts) - 4):
+        if parts[i] == "plugins" and parts[i + 1] == "cache":
+            return parts[i + 2]
+    return DEFAULT_MARKETPLACE
+
+
+def marketplace_root(home, marketplace):
+    location = load(home / ".claude/plugins/known_marketplaces.json").get(marketplace, {})
     location = location.get("installLocation") if isinstance(location, dict) else None
     return Path(location) if isinstance(location, str) and location else None
 
 
-def all_disabled(home, cwd, catalog):
+def all_disabled(home, cwd, catalog, marketplace):
     """回傳 (停用項目, 資料是否完整可據以 prune)。"""
     enabled, overrides, complete = settings(home, cwd)
     items = []
     for name, skills in catalog.items():
-        value, scope = enabled.get(f"{name}@{MARKETPLACE}", (None, None))
+        value, scope = enabled.get(f"{name}@{marketplace}", (None, None))
         if value is False:
-            items.append(Item(name, "plugin", f"claude plugin enable {name}@{MARKETPLACE} --scope {scope}",
+            items.append(Item(name, "plugin", f"claude plugin enable {name}@{marketplace} --scope {scope}",
                               [s for s in skills if not s.manual_only]))
     for key, (value, path) in sorted(overrides.items()):
         plugin, _, name = key.partition(":")
-        if value != "off" or not name or enabled.get(f"{plugin}@{MARKETPLACE}", (None,))[0] is not True:
+        if value != "off" or not name or enabled.get(f"{plugin}@{marketplace}", (None,))[0] is not True:
             continue
         skill = next((s for s in catalog.get(plugin, []) if s.name == name), None)
         if skill and not skill.manual_only:
@@ -185,10 +207,11 @@ def all_disabled(home, cwd, catalog):
 
 def disabled_items(home, cwd):
     """回傳 (marketplace 的 plugins 目錄, 停用中且未被忽略的項目)；順手把已重新啟用的項目移出忽略清單。"""
-    mp = marketplace_root(home)
+    marketplace = own_marketplace(Path(__file__).resolve().parents[1], home)
+    mp = marketplace_root(home, marketplace)
     if mp is None:
         return None, []
-    items, complete = all_disabled(home, cwd, load_catalog(mp))
+    items, complete = all_disabled(home, cwd, load_catalog(mp), marketplace)
     current = {i.key for i in items}
     data, pk = read_ignores(home), project_key(cwd)
     ignored = data.get(pk, [])

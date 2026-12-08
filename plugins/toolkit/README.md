@@ -1,6 +1,6 @@
 # toolkit
 
-通用 hooks 與分層 guard。安裝後自動註冊，不需改 `settings.json`。另附 11 個 skills 與 5 支 reviewer agents（見下）。
+通用 hooks 與分層 guard。安裝後自動註冊，不需改 `settings.json`。另附 6 個 skills（見下）。
 
 ## 安裝
 
@@ -20,18 +20,13 @@ claude plugin install toolkit@plugharbor
 | PermissionRequest `Bash` | `rm-scratch-allow.py` | `rm` 的目標全在暫存區（session scratchpad、`.tmp/`、`.superpowers/`）、只串唯讀指令時自動核准，免得確認框讓無人值守卡住；其他照常跳確認 |
 | Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
 | Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
-| UserPromptSubmit | `feedback-capture.py` | 收集使用者糾正，寫入 `~/.claude/feedback-loop/queue.jsonl` |
 | SessionStart | `herdr-env-context.py` | 在 herdr 或 Herdr.app 內時注入一行狀態，agent 不必再檢查能否開 worker；Herdr.app 內另記錄 session id 供 `mux.py session` 取用 |
 | SessionStart | `team-context.py` | Session 團隊：`/clear` 後同一個 pane 的新 session 接續持有原本的工作卡；本 repo 有卡時印一行摘要（卡數、可認領空缺、收件匣件數） |
-| SessionStart | `memory-context.py` | Codex／agy 開場唯讀注入（agy 用 `injectSteps` 格式） Claude Code 的 auto-memory 索引（`~/.claude/projects/<專案>/memory/MEMORY.md` 前 200 行，從 cwd 往上找）；Claude 下不輸出。pi 由 `pi/memory.ts` 以同規則寫進 system prompt 區段 |
-| SessionStart、UserPromptSubmit | `disabled-skills.py` | 被明確停用的 plugharbor plugin／skill（如 /doctor 關掉的）：開場一行列名稱；使用者訊息命中其觸發詞（`triggers` 欄位或 description 的「」片語）時提示，先問再用；回「不要」只在該專案忽略 |
-| SessionStart `startup` | `feedback-reminder.py` | 佇列積壓或久未回顧時提醒 |
-| SessionStart `startup` | `retro-due-reminder.py` | retrospective 待驗指標到期時提議回顧（讀 `.plugharbor/toolkit.yml`，驗過且無新證據不重提） |
 | PostToolUse、SessionEnd、SessionStart `startup` | `scratch-ledger.py` | agent 暫存生命週期：開 `.tmp`／`.superpowers` 子資料夾時記帳並提示補用途與期限，結束時記大小，開場提議刪除過期的（每專案每天一次、前 4 大），每週或磁碟不到 20 GB 時提議全區掃描（`sweep`）；本身不刪檔 |
 
-回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin。
+回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin。
 
-所有狀態寫在 `~/.claude/`（`feedback-loop/`、`scratch-ledger/`），不寫進 plugin 目錄。
+所有狀態寫在 `~/.claude/`（`scratch-ledger/`），不寫進 plugin 目錄。
 
 ## 分層 guard
 
@@ -43,19 +38,6 @@ claude plugin install toolkit@plugharbor
 - `herdr-tab-create`（ask）：`herdr tab create`；手動開新 tab 只留給不回報的獨立 session（第 7 個 worker 起由 `mux.py spawn` 自己開新 tab，不經此 guard）
 - `herdr-pane-run-agent`（deny）：`herdr pane run <pane> claude|codex|agy|pi`，改用 `mux.py spawn` 帶模型參數
 - `hc-run-agent`（deny）：`hc run … claude|codex|agy|pi`，改用 `mux.py spawn`（漏帶 model／effort、版面與父子紀錄）
-
-## retrospective
-
-檢討 agent 工作流程與 plugin 本身（與 `feedback-review` 並列，共用 `references/improvement-loop.md` 的「先驗上一輪、人審、記帳」原則）。
-帳本 `metrics.yml` 與報告放專案內的版控目錄，路徑設在 `.plugharbor/toolkit.yml`：
-
-```yaml
-retrospective:
-  path: docs/retrospective
-  units_glob: "docs/*/*"   # 選填：工作單位目錄樣式
-```
-
-附 `chain_cost.py`：統計某個工作單位花了幾個 session、幾輪、多少 token。只支援 Claude Code，只讀本機 `~/.claude/projects`。
 
 ## team
 
@@ -94,7 +76,6 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 ```bash
 node --test plugins/toolkit/skills/agent-dispatch/dispatch.test.mjs plugins/toolkit/skills/agent-mesh-check/agent-mesh.test.mjs
 "$(command -v python || command -v python3)" -m pytest plugins/toolkit/hooks/tests -v
-"$(command -v python || command -v python3)" plugins/toolkit/skills/retrospective/scripts/test_chain_cost.py
 "$(command -v python || command -v python3)" -m pytest plugins/toolkit/skills/transcribe/tests -v   # 需 opencc-python-reimplemented
 for t in plugins/toolkit/hooks/tests/*.sh plugins/toolkit/skills/agent-dispatch/tests/*.sh; do bash "$t" || exit 1; done
 ```

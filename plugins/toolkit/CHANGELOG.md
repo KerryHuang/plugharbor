@@ -8,6 +8,7 @@
 - feat(guard)：`hooks/guard.py` 的 `load_guards` 在 `<plugin_root>/guards/.plugin-only` 存在時只讀 plugin 自己的 guards，不讀 `~/.claude/guards` 與專案層，避免同一條 user／專案層 guard 被多個 plugin 的 guard.py 各評估一次。用標記檔而非參數，因 `run-py.sh` 不轉傳參數、pi 的 `guard-core.mjs` 也無傳參管道。本版不建標記檔。
 - refactor：`loop-guard`、`notification.sh`、`git-add-all`、`git-destructive` 搬到新 plugin `guardrails`，toolkit 的 `hooks.json` 刪對應 4 條；`guards/.plugin-only` 建立，toolkit 的 guard.py 只讀自己的 herdr guards（`herdr-tab-create`、`herdr-pane-run-agent`、`hc-run-agent`）。同時裝兩個 plugin 時 git 紅線只由 guardrails 評估一次。
 - refactor：`reply-language-guard`（2 條）、`ask-question-guard`、`context-size-reminder`、`text-question-guard`、`auto-session-title`、`compact-context` 搬到新 plugin `session-style`，toolkit 的 `hooks.json` 刪對應 7 條，相關測試一併搬走。
+- refactor：`config-doctor`、`context-diet`、`tidy-memory`、`feedback-review`、`retrospective` 五個 skill、improvement-loop 參考檔、5 支 reviewer agents、`pi/memory.ts` 與 `feedback-capture`、`disabled-skills`、`memory-context`、`feedback-reminder`、`retro-due-reminder` 五支 hook（含測試）搬到新 plugin `governance`，toolkit 的 `hooks.json` 刪對應 6 條、`package.json` 的 `pi.extensions` 拿掉 `memory.ts`。這些 skill 與 agents 的叫用名前綴改為 governance；`.plugharbor/toolkit.yml` 檔名不變。
 
 ## [0.50.3] - 2026-12-08
 
@@ -718,7 +719,7 @@ agent-dispatch 重新審查的 12 項修正：
 
 ## [0.4.0] - 2026-11-02
 
-- feat: 新增 SessionStart hook `plugins/toolkit/hooks/retro-due-reminder.py`：讀 `.plugharbor/toolkit.yml` 的 `retrospective.path`，帳本 `metrics.yml` 有 `status: open` 的指標到期（`date` 已到；`new_chains` 依 `units_glob` 以 git 首次 commit 日期計數達標）就提議跑 `toolkit:retrospective`；`checks` 最後一筆不早於最新證據時視為已驗、不再提醒。regex 解析不依賴 PyYAML；沒設定、沒帳本、不是 git repo、解析失敗一律靜默放行。對應 sdlc 2.94.0／2.94.1。
+- feat: 新增 SessionStart hook `plugins/toolkit/hooks/retro-due-reminder.py`：讀 `.plugharbor/toolkit.yml` 的 `retrospective.path`，帳本 `metrics.yml` 有 `status: open` 的指標到期（`date` 已到；`new_chains` 依 `units_glob` 以 git 首次 commit 日期計數達標）就提議跑 retrospective skill（現為 `governance:retrospective`）；`checks` 最後一筆不早於最新證據時視為已驗、不再提醒。regex 解析不依賴 PyYAML；沒設定、沒帳本、不是 git repo、解析失敗一律靜默放行。對應 sdlc 2.94.0／2.94.1。
 - feat: `plugins/toolkit/skills/retrospective/SKILL.md` Step 3 改為「判歸屬，再分類」：被檢討的 plugin 照五類處理；專案層／使用者層根因以 `feedback_queue.py friction` 轉交 feedback-review 佇列；記憶類列報告。Step 1 收 feedback-review 轉入的糾正群；`--apply` 只改 plugin 歸屬項；收尾條件加「非 plugin 根因都有去向」。對應 sdlc 2.95.0。
 - feat: `plugins/toolkit/skills/retrospective/references/report-template.md` 新增「轉交」段；`plugins/toolkit/skills/retrospective/references/metrics-ledger.md` 註明提醒以 checks 最後一筆為準。
 - test: 新增 `plugins/toolkit/hooks/tests/test_retro_due_reminder.py`（15 條）；`plugins/toolkit/hooks/tests/test_agent_model_guard.py` 的 python hook 數改為 8。
