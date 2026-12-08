@@ -71,11 +71,11 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 
 | 外掛 | skills | agents |
 |------|--------|--------|
-| lifecycle | `cleanup-audit` `implement` `qa-verify` `release` `spec` `spec-check` | `domain-advisor` `qa-fixture` `qa-planner` `qa-runner-ui` `scout` `spec-sampler` |
+| lifecycle | `implement` `qa-verify` `release` `spec` `spec-check` | `domain-advisor` `qa-fixture` `qa-planner` `qa-runner-ui` `scout` `spec-sampler` |
 | tickets | `ticket-create` `ticket-ops` `ticket-reply` `ticket-report` `triage` | `report-writer` `silent-failure-hunter` `tickets-scout` |
 | discovery | `interview-prep` `meeting-minutes` `prototype-html` `survey-existing-system` | `discovery-domain-advisor` `discovery-report-writer` `discovery-scout` `discovery-silent-failure-hunter` |
 | delivery | `demo-video` `operation-manual` | `manual-explorer` `manual-reviewer` `manual-writer` |
-| workspace | `commit` `quality-check` `convention-first` `agent-orchestration` `context-hygiene` `worktree` `triage-branch-cleanup` `submodule-relay` `tmp-scratch` `dual-tool-mirror` `cross-platform` `unattended` `project-setup` | — |
+| workspace | `commit` `quality-check` `convention-first` `agent-orchestration` `context-hygiene` `worktree` `triage-branch-cleanup` `submodule-relay` `tmp-scratch` `dual-tool-mirror` `cross-platform` `unattended` `project-setup` `cleanup-audit` | — |
 | backend | `layered-architecture` `cqrs` `data-access` `domain-model` `api-endpoint` `background-job` `unit-testing` | `architect` `developer` `reviewer` `tester` |
 | frontend | `frontend-architecture` `component-logic` `i18n` `runtime-debug` | — |
 | database | `schema-conventions` `migration` `orm-sync` `schema-docs` | — |

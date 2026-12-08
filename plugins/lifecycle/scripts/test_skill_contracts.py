@@ -249,7 +249,7 @@ class SkillContracts(unittest.TestCase):
 
     def test_only_mainline_skills_remain(self):
         self.assertEqual(sorted(p.name for p in (ROOT / "skills").iterdir() if p.is_dir()),
-                         ["cleanup-audit", "implement", "qa-verify", "release", "spec", "spec-check"])
+                         ["implement", "qa-verify", "release", "spec", "spec-check"])
 
     def test_pass_record_hash_behavior(self):
         # implement 與 spec-check 的雜湊指令逐字相同；只改紀錄行不變，改正文就變

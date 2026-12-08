@@ -130,7 +130,8 @@
       "plugins/tickets/references/harness-terms.md",
       "plugins/discovery/references/harness-terms.md",
       "plugins/delivery/references/harness-terms.md",
-      "plugins/backend/references/harness-terms.md"
+      "plugins/backend/references/harness-terms.md",
+      "plugins/workspace/references/harness-terms.md"
     ],
     [
       "plugins/delivery/references/annotate-spec.md",
