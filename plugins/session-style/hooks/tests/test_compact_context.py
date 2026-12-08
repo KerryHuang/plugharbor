@@ -17,23 +17,30 @@ class CompactContext(unittest.TestCase):
         self.assertEqual(output["hookEventName"], "SessionStart")
         self.assertIn("語言", output["additionalContext"])
 
-    def run_with(self, loaded, installed, herdr=False, hc=False):
-        """loaded：本 session 載入的 toolkit 版本（CLAUDE_PLUGIN_ROOT）；installed：installed_plugins.json 記的版本。"""
+    def run_with(self, loaded, installed, herdr=False, hc=False, with_handoff=True):
+        """loaded：本 session 載入的 session-style 版本（CLAUDE_PLUGIN_ROOT）；installed：installed_plugins.json 記的版本。"""
         import os, tempfile
         home = tempfile.mkdtemp()
         reg = Path(home, ".claude", "plugins")
         reg.mkdir(parents=True)
         if installed is not None:
             (reg / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
-                "toolkit@plugharbor": [{"scope": "user", "version": installed}]}}), encoding="utf-8")
+                "session-style@plugharbor": [{"scope": "user", "version": installed}]}}), encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID")}
         if herdr:
             env["HERDR_ENV"] = "1"
             env["HERDR_PANE_ID"] = "w:p1"
         if hc:
             env["HC_TERMINAL_ID"] = "t1"
-        env = {**env, "HOME": home, "USERPROFILE": home,
-               "CLAUDE_PLUGIN_ROOT": str(Path(home, ".claude", "plugins", "cache", "plugharbor", "toolkit", loaded))}
+        cache = Path(home, ".claude", "plugins", "cache", "plugharbor")
+        root = cache / "session-style" / loaded
+        (root / ".claude-plugin").mkdir(parents=True)
+        (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "session-style"}), encoding="utf-8")
+        if with_handoff:
+            skill = cache / "toolkit" / "0.23.0" / "skills" / "handoff" / "SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("# handoff", encoding="utf-8")
+        env = {**env, "HOME": home, "USERPROFILE": home, "CLAUDE_PLUGIN_ROOT": str(root)}
         p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, timeout=10, env=env)
         self.assertEqual(p.returncode, 0)
         return json.loads(p.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
@@ -66,6 +73,44 @@ class CompactContext(unittest.TestCase):
 
     def test_language_reminder_covers_tool_descriptions(self):
         self.assertIn("工具呼叫的說明文字", self.run_with("0.23.0", "0.23.0"))
+
+    def test_no_handoff_no_pointer(self):
+        for herdr in (False, True):
+            ctx = self.run_with("0.1.0", "0.1.0", herdr=herdr, with_handoff=False)
+            self.assertNotIn("handoff", ctx)
+            self.assertIn("語言", ctx)
+
+    def test_cache_layout_picks_highest_version(self):
+        import os, tempfile
+        home = tempfile.mkdtemp()
+        cache = Path(home, "cache", "m")
+        root = cache / "session-style" / "0.1.0"
+        (root / ".claude-plugin").mkdir(parents=True)
+        (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "session-style"}), encoding="utf-8")
+        for v in ("0.9.0", "0.10.0"):
+            skill = cache / "toolkit" / v / "skills" / "handoff" / "SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("# handoff", encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID")}
+        env.update({"HOME": home, "USERPROFILE": home, "CLAUDE_PLUGIN_ROOT": str(root),
+                    "HERDR_ENV": "1", "HERDR_PANE_ID": "w:p1"})
+        p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, timeout=10, env=env)
+        ctx = json.loads(p.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(str(Path("0.10.0", "skills", "handoff", "SKILL.md")), ctx)
+
+    def test_repo_layout_finds_sibling_toolkit(self):
+        import tempfile
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("cc", HOOK)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        plugins = Path(tempfile.mkdtemp())
+        (plugins / "session-style").mkdir()
+        self.assertIsNone(mod.find_handoff(plugins / "session-style"))
+        skill = plugins / "toolkit" / "skills" / "handoff" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("# handoff", encoding="utf-8")
+        self.assertEqual(mod.find_handoff(plugins / "session-style"), skill)
 
     def test_registered_on_compact_matcher(self):
         cfg = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]

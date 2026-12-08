@@ -57,6 +57,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [ui-ux](./plugins/ui-ux/README.md) | 1.0.3 | UI/UX 設計知識庫與畫面規範——風格系統、版面、互動慣例、設計新畫面、唯讀審查；受眾（如兒童）規範以附錄載入 |
 | [desktop](./plugins/desktop/README.md) | 1.1.0 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
 | [guardrails](./plugins/guardrails/README.md) | 0.1.0 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣 |
+| [session-style](./plugins/session-style/README.md) | 0.1.0 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
 | [toolkit](./plugins/toolkit/README.md) | 0.51.0 | 通用 hooks 與分層 guard、設定健檢與 agent 派工 skills（派工路由與額度改派）、reviewer agents——session 自動命名、AskUserQuestion 品質檢查、糾正回饋收集、context 提醒、herdr guard |
 | [research](./plugins/research/README.md) | 0.7.0 | 探索與研究——graphify 知識圖譜、ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.1 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
@@ -77,6 +78,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | ui-ux | `ui-ux-pro-max` `designing-ui` `auditing-ui` | — |
 | desktop | `mvvm` `build-publish` | — |
 | guardrails | — | — |
+| session-style | — | — |
 | toolkit | `agent-dispatch` `agent-mesh-check` `config-doctor` `context-diet` `feedback-review` `handoff` `retrospective` `team` `tidy-memory` `tower` `transcribe` | `claudemd-reviewer` `hook-reviewer` `rule-reviewer` `skill-reviewer` `subagent-reviewer` |
 | research | `ai-radar` `graphify` `plugin-harvest` | — |
 | blog | `blog-capture` `publish-check` `write-post` | — |
