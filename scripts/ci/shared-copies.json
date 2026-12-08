@@ -271,6 +271,14 @@
     [
       "plugins/tickets/agents/silent-failure-hunter.md",
       "plugins/discovery/agents/discovery-silent-failure-hunter.md"
+    ],
+    [
+      "plugins/toolkit/skills/handoff/scripts/self-rotate.sh",
+      "plugins/workspace/skills/unattended/scripts/self-rotate.sh"
+    ],
+    [
+      "plugins/toolkit/skills/agent-dispatch/scripts/worker_ctx.py",
+      "plugins/workspace/skills/unattended/scripts/worker_ctx.py"
     ]
   ]
 }

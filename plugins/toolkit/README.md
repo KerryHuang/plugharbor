@@ -1,6 +1,6 @@
 # toolkit
 
-通用 hooks 與分層 guard。安裝後自動註冊，不需改 `settings.json`。另附 5 個 skills（見下）。
+agent 派工與多 session 協作：5 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
 
 ## 安裝
 
@@ -30,7 +30,7 @@ claude plugin install toolkit@plugharbor
 
 通用的 git 紅線（`git-add-all`、`git-destructive`）、loop-guard、桌面通知在 `guardrails` plugin。
 `guard.py` 的讀取順序是 `plugin/guards` → `~/.claude/guards` → `<專案>/.claude/guards`，同名檔由後讀的覆寫、命中多條時 deny 優先；
-但 toolkit 的 `guards/` 放了 `.plugin-only`，只讀自己這幾條，user 層與專案層交給 guardrails 評估，避免同一條規則被兩個 plugin 各跑一次。內建規則：
+但 toolkit 的 `guards/` 放了 `.plugin-only`，只讀自己這幾條，user 層與專案層交給 guardrails 評估，避免同一條規則被兩個 plugin 各跑一次。因此沒裝 guardrails 時，user 層與專案層 guard（含 git 紅線）不會被評估，退路是一起裝 guardrails。內建規則：
 - `herdr-tab-create`（ask）：`herdr tab create`；手動開新 tab 只留給不回報的獨立 session（第 7 個 worker 起由 `mux.py spawn` 自己開新 tab，不經此 guard）
 - `herdr-pane-run-agent`（deny）：`herdr pane run <pane> claude|codex|agy|pi`，改用 `mux.py spawn` 帶模型參數
 - `hc-run-agent`（deny）：`hc run … claude|codex|agy|pi`，改用 `mux.py spawn`（漏帶 model／effort、版面與父子紀錄）
