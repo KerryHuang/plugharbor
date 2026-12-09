@@ -1,6 +1,6 @@
 {
   "name": "browser",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏",
   "author": {
     "name": "KerryHuang"
