@@ -89,7 +89,7 @@
 
 ## 閒置看門狗
 
-回合結束後主控閒置超過 `idle_minutes`，hook 發系統通知並往本 pane 送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知；背景回報與跨 session 訊息不歸零次數，使用者打字才歸零。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
+回合結束後主控閒置超過 `idle_minutes`（結束時還有 subagent 在跑就不計時，交回會開新回合），hook 發系統通知並往本 pane 送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知；背景回報與跨 session 訊息不歸零次數，使用者打字才歸零。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
 
 已知限制：喚醒是直接打字進 pane，使用者正在打字時，喚醒訊息可能混進輸入框。
 
