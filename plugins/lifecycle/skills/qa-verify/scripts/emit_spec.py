@@ -19,6 +19,7 @@ from urllib.parse import unquote, unquote_plus, urlsplit
 SOURCES = ("qa-verify", "live-drive")
 NOISE = ("browser.close(", ".screenshot(", "page.evaluate(")
 CONFIGS = tuple(f"playwright.config.{ext}" for ext in ("ts", "js", "mjs", "cjs"))
+IMPORT = "import { test, expect } from '@playwright/test';"
 # 註解與三種引號的字串字面值；註解要先認，裡面的引號才不會被當成字串開頭
 TOKEN = re.compile(
     r"""(?P<comment>//[^\n]*|/\*.*?\*/)|(?P<str>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)""",
@@ -74,7 +75,9 @@ def env_name(prefix: str) -> str:
 
 
 def scrub(code: str, creds: dict[str, str], env: str, base_url: str) -> str:
-    base = base_url.rstrip("/")
+    parts = urlsplit(base_url)
+    # 只截 origin：路徑要留著，new URL('/x', baseURL) 會丟掉 baseURL 的路徑
+    origin = f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}"
 
     def one(m):
         literal = m.group("str")
@@ -85,8 +88,8 @@ def scrub(code: str, creds: dict[str, str], env: str, base_url: str) -> str:
         for key, secret in creds.items():
             if value == secret:
                 return f"process.env.{env}_{key}"
-        if base and body.startswith(base):
-            rest = body[len(base):]
+        if parts.netloc and body.startswith(origin):
+            rest = body[len(origin):]
             if not rest or rest[0] in "/?#":  # 前綴相同的別台主機不算
                 return f"{quote}{rest or '/'}{quote}"
         return literal
@@ -107,13 +110,47 @@ def _has_secret(text: str, secrets: set[str]) -> bool:
 
 
 def assert_clean(text: str, secrets: set[str], base_url: str) -> None:
+    """查整份輸出：主機名稱，以及拆在多個字串字面值裡的帳密（如逐鍵 press）。
+
+    原文比對不在這裡做（樣板常數會誤擋），見 assert_inputs_clean。
+    """
     host = urlsplit(base_url).hostname
     if not host:
         raise ValueError("--base-url 要是含 scheme 的完整網址")
-    if _has_secret(text, secrets):
-        raise LeakError("產出含登入設定檔內的帳號或密碼，不落檔")
+    literals = (m.group("str") for m in TOKEN.finditer(text.replace(IMPORT, "")) if m.group("str"))
+    # 串原始內容：_has_secret 會先比原文、再逐層解跳脫，兩種寫法都涵蓋
+    if _has_secret("".join(v[1:-1] for v in literals), secrets):
+        raise LeakError("字串字面值串接後含帳密值，不落檔（逐鍵輸入的帳密，或帳密值太短而湊出來；後者請改用較長的測試帳號）")
     if host.lower() in _unescape(text).lower():
         raise LeakError("產出仍含 --base-url 的主機名稱（網址沒清乾淨），不落檔")
+
+
+def assert_inputs_clean(inp: dict, pass_ids: set[str] | None, env: str, secrets: set[str]) -> None:
+    """逐一比對會進產出的輸入片段（login、codegen 須已 scrub）。訊息只指出欄位位置。"""
+    inserted = (f"process.env.{env}_USERNAME", f"process.env.{env}_PASSWORD")
+
+    def check(where: str, text: str, is_code: bool = False) -> None:
+        for placeholder in inserted:
+            text = text.replace(placeholder, " ")
+        if not (_has_secret(text, secrets) or _has_secret(_one_line(text), secrets)):
+            return
+        # 只撞在字串與註解以外的程式碼上（如帳號 page 撞 page.）不是外洩，但一樣不能寫
+        if is_code and _has_secret(TOKEN.sub(" ", text), secrets) and not any(
+                _has_secret(m.group("str"), secrets) for m in TOKEN.finditer(text) if m.group("str")):
+            raise LeakError(f"{where}：帳密值與程式碼字詞重疊，請改用較長的測試帳號")
+        raise LeakError(f"{where}：含登入設定檔內的帳號或密碼，不落檔")
+
+    check("feature", inp["feature"])
+    check("login", inp["login"] or "", is_code=True)
+    for i, case in enumerate(inp["cases"]):
+        if pass_ids is not None and case["id"] not in pass_ids:
+            continue
+        check(f"cases[{i}].codegen", case["codegen"] or "", is_code=True)
+        for key in ("id", "title"):
+            check(f"cases[{i}].{key}", case[key])
+        for key in ("expect_messages", "requires"):
+            for value in case[key]:
+                check(f"cases[{i}].{key}", value)
 
 
 def detect_project(root: str) -> dict | None:
@@ -166,7 +203,7 @@ def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -
         requires = "、".join(_one_line(r) for r in _strings(c, "requires"))
         out.append(f"//   {_one_line(c['id'])}：{requires or '（無）'}")
     out += [f"// 帳密讀環境變數 {env}_USERNAME、{env}_PASSWORD",
-            "import { test, expect } from '@playwright/test';"]
+            IMPORT]
     if not has_base_url:
         out += ["", "test.use({ baseURL: process.env.BASE_URL });"]
     login = _body(inp["login"] or "")
@@ -216,8 +253,10 @@ def _emit(args) -> int:
         pass_ids = {i.strip() for i in args.pass_ids.split(",") if i.strip()}
     project = detect_project(args.project)
     text = render(inp, pass_ids, env, bool(project and project["has_base_url"]))
+    assert_inputs_clean(inp, pass_ids, env, secrets)
+    assert_clean(text, secrets, args.base_url)
     name = f"{feature}.qa.spec.ts"
-    assert_clean(f"{name}\n{text}", secrets, args.base_url)
+    assert_clean(feature, secrets, args.base_url)  # 檔名也不能帶主機名稱
     path = os.path.abspath(os.path.join(project["test_dir"] if project else args.fallback_dir, name))
 
     if os.path.exists(path):

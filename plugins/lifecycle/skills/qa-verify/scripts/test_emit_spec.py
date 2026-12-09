@@ -90,6 +90,13 @@ class Scrub(unittest.TestCase):
         line = "await page.goto('https://app.example.test.evil.test/x');"
         self.assertEqual(emit.scrub(line, CREDS, "UAT", BASE), line)
 
+    def test_scrub_cuts_origin_only(self):  # base_url 帶路徑時路徑要留著
+        code = "await page.goto('https://h.test:8443/app/login');\nawait page.goto('https://h.test:8443');"
+        for base in ("https://h.test:8443/app", "https://h.test:8443/app/"):
+            with self.subTest(base=base):
+                self.assertEqual(emit.scrub(code, CREDS, "UAT", base),
+                                 "await page.goto('/app/login');\nawait page.goto('/');")
+
     def test_scrub_drops_noise(self):
         code = ("await page.evaluate('() => { localStorage.setItem(\\'k\\',\\'A\\'); }');\n"
                 "await page.getByRole('link', { name: 'Learn more' }).click();\n"
@@ -132,6 +139,12 @@ class Clean(unittest.TestCase):
         for text in (r"x('a\\b')", r"x('a\b')"):
             with self.subTest(text=text), self.assertRaises(emit.LeakError):
                 emit.assert_clean(text, {r"a\b"}, BASE)
+
+    def test_assert_clean_raises_on_secret_split_across_literals(self):
+        text = ("await page.keyboard.press('p');\n"
+                "await page.keyboard.press(\"'\");\n"
+                "await page.keyboard.press('w');")
+        self.assert_leak(text)
 
     def test_assert_clean_base_url_without_host_raises(self):  # 缺席不等於通過
         with self.assertRaises(ValueError):
@@ -275,6 +288,55 @@ class Cli(Workspace):
                 self.assertEqual(self.written(), [])
                 for value in SECRETS:
                     self.assertNotIn(value, out + err)
+
+    def test_cli_per_key_password_writes_nothing(self):
+        self.playwright_project()
+        keys = "\n".join(f"await page.keyboard.press({json.dumps(k)});" for k in "p'w")
+        code, out, err = self.run_cli(inp(case(codegen=keys)))
+        self.assertEqual(code, 1)
+        self.assertIn("串接", err)
+        self.assertNotIn("p'w", out + err)
+        self.assertEqual(self.written(), [])
+
+    def test_account_matching_template_words_still_writes(self):  # 樣板自己寫的字不算外洩
+        for user in ("test", "qa", "expect", "env"):
+            with self.subTest(user=user):
+                self.secrets.write_text(f"uat-username: {user}\nuat-password: Zx9-long-pass\n", encoding="utf-8")
+                login = (f"await page.getByRole('textbox', {{ name: '帳號' }}).fill('{user}');\n"
+                         "await page.getByRole('textbox', { name: '密碼' }).fill('Zx9-long-pass');")
+                code, _, err = self.run_cli(inp(case(messages=["已送出"]), login=login), "--force")
+                self.assertEqual((code, err), (0, ""))
+                text = (self.fallback / "LV001.qa.spec.ts").read_text(encoding="utf-8")
+                self.assertIn("fill(process.env.UAT_USERNAME)", text)
+                self.assertNotIn("Zx9-long-pass", text)
+
+    def test_account_overlapping_code_word_is_distinguishable(self):
+        self.playwright_project()
+        self.secrets.write_text("uat-username: page\nuat-password: Zx9-long-pass\n", encoding="utf-8")
+        code, out, err = self.run_cli(inp(case(), login=None))
+        self.assertEqual(code, 1)
+        self.assertIn("帳密值與程式碼字詞重疊，請改用較長的測試帳號", err)
+        self.assertNotIn("page", out + err)
+        self.assertEqual(self.written(), [])
+
+    def test_real_leak_is_not_reported_as_overlap(self):
+        self.playwright_project()
+        for name, leaking in (("字面值", case(codegen="await page.getByText('boss').click();")),
+                              ("註解", case(codegen="await page.reload(); // boss")),
+                              ("標題", case(title="boss"))):
+            with self.subTest(name):
+                code, _, err = self.run_cli(inp(leaking))
+                self.assertEqual(code, 1)
+                self.assertIn("含登入設定檔內的帳號或密碼", err)
+                self.assertNotIn("重疊", err)
+                self.assertEqual(self.written(), [])
+
+    def test_requires_secret_formed_by_whitespace_folding(self):  # 檔頭會把空白併成一格
+        self.playwright_project()
+        self.secrets.write_text("uat-username: qa-user\nuat-password: p'w\nprod-password: ab cd\n", encoding="utf-8")
+        code, _, _ = self.run_cli(inp(case(requires=["ab\ncd"])))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.written(), [])
 
     def test_leak_keeps_existing_file_even_with_force(self):
         self.playwright_project()
