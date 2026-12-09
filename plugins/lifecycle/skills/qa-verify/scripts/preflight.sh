@@ -21,5 +21,5 @@ else say "qa.environments" "缺：.plugharbor/lifecycle.yml 要有 qa.environmen
 if [ -f "$WS/.plugharbor/qa.local.md" ]; then say "qa.local.md" "OK"
 else say "qa.local.md" "缺：$WS/.plugharbor/qa.local.md（登入帳密，本機檔、須 gitignore）——skill 會問你並代寫"; MISSING=1; fi
 
-say "MCP（chrome-devtools／票務工具）" "由 skill Step 0 以 ToolSearch 與 ticket-ops 檢查"
+say "MCP（playwright／chrome-devtools／票務工具）" "由 skill Step 0 以 ToolSearch 與 ticket-ops 檢查"
 exit $MISSING

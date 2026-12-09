@@ -2,6 +2,23 @@
 
 步驟 DSL 是為本 skill 設計的結構化執行語言。詞彙表與執行語意由 qa-verify 定義。
 
+## Playwright 對照（`browser: playwright`）
+
+| 動作 | 工具 |
+|---|---|
+| navigate | `browser_navigate` |
+| click | `browser_click` |
+| fill | `browser_type` |
+| fill_combobox | `browser_type`＋`browser_click` 候選項 |
+| select_option | `browser_select_option` |
+| press | `browser_press_key` |
+| wait | `browser_wait_for` |
+| 讀值（observe） | `browser_evaluate` |
+
+詞彙不變，只換執行工具。`browser_type` 是整欄取代，下面標「退路」的全選做法在這條路徑不需要；`select_option` 的候選項不是原生 `<select>` 時用 `browser_click`。
+
+行動裝置模擬等需要 `emulate` 的案例 → 該案例走退路（chrome-devtools）、不寫 `codegen`、不產 spec，報告註明。
+
 ## 動作詞彙表
 
 每條步驟由動作、欄位、值、目標、URL、注意組成。動作決定了其他欄位是否需要填寫。
@@ -27,7 +44,7 @@
 例子：`click(target=新增按鈕)`、`click(欄位=分類代碼, target=下拉清單)`
 
 ### fill
-**語意**：空欄＝直接替換。**欄位已有值時**，`mcp__chrome-devtools__fill` 是附加不是取代（實測推翻舊文件
+**語意**：把欄位值換成指定值。**退路（chrome-devtools）**：空欄＝直接替換；**欄位已有值時**，`mcp__chrome-devtools__fill` 是附加不是取代（實測推翻舊文件
 「工具本身是整欄替換」的說法）——先 `click` 該欄取得焦點，再 `Control+A` 全選，才 `fill` 新值。
 - **欄位**：欄位名（必）
 - **值**：要填的值（必）
@@ -35,7 +52,7 @@
 - **url**：null
 - **注意**：null（若欄位已有值，操作機制寫「先全選」即可，不寫觀察結果）
 
-例子：`fill(欄位=訂單分類代碼, 值=QA-001)`；欄位已有值：`click(欄位=訂單分類代碼, target=輸入框)` → `press(值=Control+A)` → `fill(欄位=訂單分類代碼, 值=QA-001)`
+例子：`fill(欄位=訂單分類代碼, 值=QA-001)`；退路且欄位已有值：`click(欄位=訂單分類代碼, target=輸入框)` → `press(值=Control+A)` → `fill(欄位=訂單分類代碼, 值=QA-001)`
 
 ### fill_combobox
 **語意**：下拉選擇框的組合流程。先 fill 文字，再從 select_option 的候選項中選擇。
@@ -81,7 +98,7 @@
 
 ## 四條注意事項
 
-1. **fill 對有值欄位是附加，不是替換**：`mcp__chrome-devtools__fill` 對空欄是直接替換；對已有值的欄位是
+1. **（退路）fill 對有值欄位是附加，不是替換**：`mcp__chrome-devtools__fill` 對空欄是直接替換；對已有值的欄位是
    **附加**（實測，推翻舊版「工具本身是整欄替換」的說法）。要修改既有值時，先 `click` 該欄
    拿到焦點，再 `press(值=Control+A)` 全選，才 `fill` 新值，達成真正的替換效果。
 

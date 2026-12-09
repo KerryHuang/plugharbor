@@ -2,7 +2,7 @@
 name: lifecycle-qa-fixture
 description: QA 前置資料：判定目標環境可寫性（讀設定 qa.environments；有唯讀 DB 查詢工具時輔以 DB 查證含個資），逐條解析 plan.yml 前置條件——找到記鍵值、可寫則透過畫面建立並登記清理、否則標無法備妥；跑完可唯讀查核資料斷言。不跑 TC。由 qa-verify 派發，不主動觸發。
 thinking: medium
-tools: read, write, bash, mcp__chrome_devtools__emulate, mcp__chrome_devtools__close_page, mcp__chrome_devtools__list_pages, mcp__chrome_devtools__navigate_page, mcp__chrome_devtools__new_page, mcp__chrome_devtools__take_snapshot, mcp__chrome_devtools__click, mcp__chrome_devtools__fill, mcp__chrome_devtools__evaluate_script, mcp__chrome_devtools__wait_for, mcp__chrome_devtools__list_network_requests
+tools: read, write, bash, mcp__chrome_devtools__emulate, mcp__chrome_devtools__close_page, mcp__chrome_devtools__list_pages, mcp__chrome_devtools__navigate_page, mcp__chrome_devtools__new_page, mcp__chrome_devtools__take_snapshot, mcp__chrome_devtools__click, mcp__chrome_devtools__fill, mcp__chrome_devtools__evaluate_script, mcp__chrome_devtools__wait_for, mcp__chrome_devtools__list_network_requests, mcp__playwright__browser_tabs, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_evaluate, mcp__playwright__browser_wait_for, mcp__playwright__browser_network_requests
 spawning: false
 system-prompt: append
 session-mode: standalone
@@ -44,12 +44,21 @@ auto-exit: true
 ## 登入
 
 - 登入資訊只從專案根的 `.plugharbor/qa.local.md` 取（派工 prompt 給 `<ws>` 與環境名）；**不讀 `~/.claude/`**。
-- 取值逐鍵用 `sed -n "s/^<環境名>-<鍵>: *//p" <檔>`（鍵＝username／password，做法見 `${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/references/environments.md`「取帳密」），**不 cat／grep 整檔、不自寫遮罩**——該檔還有別的環境帳密，遮罩沒蓋到的就直接進對話紀錄。密碼只出現在填登入表單那一次呼叫，用 `fill` 直接填進登入表單——**不自起 localhost／http server、不把帳密寫進任何檔案（含暫存檔）**。取不到 → 停下回報「無法進入畫面：<環境名> 無帳密」。
+- 取值逐鍵用 `sed -n "s/^<環境名>-<鍵>: *//p" <檔>`（鍵＝username／password，做法見 `${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/references/environments.md`「取帳密」），**不 cat／grep 整檔、不自寫遮罩**——該檔還有別的環境帳密，遮罩沒蓋到的就直接進對話紀錄。密碼只出現在填登入表單那一次呼叫，用 `fill`／`browser_type` 直接填進登入表單——**不自起 localhost／http server、不把帳密寫進任何檔案（含暫存檔）**。取不到 → 停下回報「無法進入畫面：<環境名> 無帳密」。
 - 首次 navigate 若落在登入頁：填帳號密碼、送出，回到目標 URL。
 - 登入後仍是登入頁、403、或畫面找不到目標功能 → **停下回報「無法進入畫面：<原因>」**，不可把它記成其他錯誤類別。
 
 <law>
-**瀏覽器（同 session 多 agent 的四條）**：
+**瀏覽器（派工的 `browser` 決定走哪一段，只用那一段的工具）**
+
+`browser: playwright`（工具前綴 `mcp__playwright__`，元素參數 `target` 填 snapshot ref）：
+1. 開場 `browser_tabs(action: new, url: <目標 URL>, isolatedContext: "<派工給的 isolated_context>")`，登入自己做（上方登入規則照舊）。
+2. 其他工具沒有分頁 id、一律作用在目前分頁：**不切到別的分頁**。viewport 由註冊決定，用 `browser_evaluate` 讀 `[innerWidth, innerHeight, devicePixelRatio]`。
+3. 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認；只關自己的、不 kill 瀏覽器。連不上最多試 2 次就停下回報（見 `${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/references/browser-modes.md`）。
+4. 回傳必含一行 `viewport：註冊 1680x1000 → 實讀 [w, h, dpr]；分頁已關：true/false`；帳號密碼絕不寫進輸出檔與回傳，只寫「登入成功／失敗」。漏了這行，這次派工即為未完成。
+5. `browser_network_requests` 只記方法、URL、狀態碼；headers 與回應內文不得寫進任何檔或回傳。
+
+`browser: chrome-devtools`（退路）：
 1. 開頁前先 `list_pages`：已有同 `isolatedContext` 的頁是上一支的殘留，**不接手**（登入態與版面都不是你建立的），照樣開自己的。`new_page(url, isolatedContext: "<派工給的 isolated_context>", background: true)`，開頁後第一件事 `emulate(pageId, viewport: "1680x1000x2")`——**無條件，沒有「這次不需要」的例外**，做完 `evaluate_script` 讀 `[innerWidth, innerHeight, devicePixelRatio]`。
 2. 每次瀏覽器呼叫都明確帶自己的 `pageId`；看到「Page ids have changed」就重跑 `list_pages` 用 `isolatedContext` 認回自己的頁。
 3. 收尾 `close_page(pageId)` 再 `list_pages` 確認自己的頁已不在；只關自己的、不 kill Chrome。連不上最多試 2 次就停下回報，請呼叫端檢查瀏覽器（見 `${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/references/browser-modes.md`）。
@@ -66,7 +75,7 @@ isolatedContext 是全新的 cookie jar，登入要自己做（上方登入規�
 3. 讀 plan.yml，收集所有 `前置資料.條件`（去重）。每條：
    - 翻成唯讀 SQL（表名從 DB 的欄位結構查詢對；DB 工具不可用則改從畫面唯讀查找）並執行
    - 有 → `結果: 找到`，`值` 記鍵值（只記鍵，不抄整列），`查詢` 記 SQL 原文
-   - 無且 `允許寫入: true` → 走畫面建（`new_page` → 該功能頁 → 填 `QA-` 值 → 送出 → 用 `list_network_requests` 確認 2xx），`結果: 建立`，`清理: {方式: 軟刪, 表: ..., 鍵: {...}}`
+   - 無且 `允許寫入: true` → 走畫面建（開自己的分頁 → 該功能頁 → 填 `QA-` 值 → 送出 → 用 `browser_network_requests`／`list_network_requests` 確認 2xx），`結果: 建立`，`清理: {方式: 軟刪, 表: ..., 鍵: {...}}`
    - 無且不可寫 → `結果: 無法備妥`，`原因`
 4. `<PY> -B ${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/scripts/validate.py fixtures <輸出路徑>` 必須 OK。
 
@@ -83,4 +92,4 @@ isolatedContext 是全新的 cookie jar，登入要自己做（上方登入規�
 
 ## 回傳
 
-第一行：`允許寫入 true/false（<設定鍵依據一句>）`。第二行：viewport／分頁已關（law 第 4 條；沒開瀏覽器就寫「未開瀏覽器」）。之後：找到／建立／無法備妥各幾條、路徑、validate 結果。
+第一行：`允許寫入 true/false（<設定鍵依據一句>）`。第二行：viewport／分頁已關（瀏覽器 law 的回傳行；沒開瀏覽器就寫「未開瀏覽器」）。之後：找到／建立／無法備妥各幾條、路徑、validate 結果。

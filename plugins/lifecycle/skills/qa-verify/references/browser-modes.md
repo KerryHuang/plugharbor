@@ -1,13 +1,24 @@
 # 瀏覽器模式
 
-qa-verify 的三個 agent（`qa-planner`／`qa-fixture`／`qa-runner-ui`）都掛 `mcp__chrome-devtools__*` 工具，只有一種跑法。
+qa-verify 的三個 agent（`qa-planner`／`qa-fixture`／`qa-runner-ui`）同時掛 `mcp__playwright__*` 與 `mcp__chrome-devtools__*` 工具；一次驗收只走一條路徑，派工欄位 `browser` 三個 agent 給同一值。哪個情境用哪個工具見 `browser` plugin 的 browser-tooling 參考檔。
 
-## chrome-devtools MCP（`--isolated`）
+## 選擇規則（SKILL.md Step 0 決定）
 
-連線走 `--isolated` 標準註冊（做法見 `browser` plugin 的 browser-setup 參考檔）：每個 session 一個拋棄式 Chrome，多 session 並行不撞 profile lock。登入由各 agent 在自己的 isolatedContext 內完成。
+| 偵測結果 | `browser` | 產 spec |
+|---|---|---|
+| 有 `mcp__playwright__browser_navigate` | `playwright` | 是 |
+| 沒有，但有 `mcp__chrome-devtools__navigate_page` | `chrome-devtools`（退路） | 否 |
+| 都沒有 | 停 | — |
 
-起手檢查：`ToolSearch("select:mcp__chrome-devtools__navigate_page")` 要有結果；連不上可跑 `browser` plugin 的 browser-doctor 腳本（輸出非 `OK` 就停，依它印的補）。
+註冊做法見 `browser` plugin 的 browser-setup 參考檔；連不上可跑該 plugin 的 browser-doctor 腳本（`--need any`，逐項列兩個 MCP 的狀態）。
 
-## 與 claude-in-chrome 的差異
+## Playwright MCP
 
-agent 固定用 `chrome-devtools`（`--isolated`）；`claude-in-chrome` 只給主 session 人機互動。三個 agent 需要 `take_snapshot`／`evaluate_script`／`list_network_requests` 這類 chrome-devtools 專有的結構化讀取能力，工具參數寫法見 `browser` plugin 的 browser-tooling 參考檔。
+- **隔離**：`browser_tabs(action: new, isolatedContext: <名>)` 開出的分頁有獨立的 cookie／localStorage，各 agent 自己登入。
+- **沒有分頁 id**：其他工具一律作用在「目前分頁」。所以同一 session 的 Playwright agent **依序派、不並行**。
+- viewport 由註冊的 `--viewport-size` 決定；agent 回報實讀值。
+- 沒有 header 遮罩旗標：網路請求只記方法、URL、狀態碼。
+
+## chrome-devtools MCP（退路）
+
+`--isolated` 標準註冊：每個 session 一個拋棄式 Chrome。agent 照自己定義裡的退路四條（`isolatedContext`、`pageId`、`emulate`）操作。退路沒有 codegen，**不產 spec**，報告註明。
