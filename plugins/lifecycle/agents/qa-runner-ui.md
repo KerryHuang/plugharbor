@@ -48,11 +48,11 @@ color: cyan
 </law>
 
 **codegen（只在 `browser: playwright`；格式見 formats.md，收 spec 用）**：
-- 每個成功動作把回應裡 `### Ran Playwright code` 圍欄內的行原樣附加到該 TC 的 `codegen`（多行字串）；失敗的嘗試與讀值呼叫不收。
-- 登入那幾行（含開場後那次 `browser_navigate`）寫進 `_meta.login_codegen`、不進任何 TC。開場分頁開好後要 `browser_navigate` 一次目標 URL，登入段才有進站的那一行。
+- 每個成功動作取回應裡 `### Ran Playwright code` 圍欄內的行，**先把帳號、密碼的字串字面值（含引號）換成 `process.env.<ENV>_USERNAME`／`process.env.<ENV>_PASSWORD`，再附加**到該 TC 的 `codegen`（多行字串；`<ENV>`＝環境名轉大寫、非英數換 `_`）；其餘文字原樣。含帳密明文的行任何時候都不落檔。失敗的嘗試與讀值呼叫不收。
+- 登入那幾行（含開場後那次 `browser_navigate`）照上一條先換掉帳密再寫進 `_meta.login_codegen`、不進任何 TC。開場分頁開好後要 `browser_navigate` 一次目標 URL，登入段才有進站的那一行。
 - 每條 TC 開頭先 `browser_navigate` 到功能頁：spec 的每個 test 是全新分頁，沿用上一條停留的畫面重跑會失敗。
 - 操作一律用動作工具，不用 `browser_evaluate` 代替點擊或輸入（收 spec 時會被濾掉）。
-- **寫檔前把帳號、密碼的字串字面值（含引號）換成 `process.env.<ENV>_USERNAME`／`process.env.<ENV>_PASSWORD`**（`<ENV>`＝環境名轉大寫、非英數換 `_`）——這是「原樣」的唯一例外，憑證紅線優先。帳密用 `browser_type`／`browser_fill_form` 一次填入，不帶 `slowly`、不逐鍵按。
+- 帳密用 `browser_type`／`browser_fill_form` 一次填入，不帶 `slowly`、不逐鍵按。
 - `_meta.browser` 照派工填（兩條路徑都填）；退路不寫 `codegen`、`login_codegen`。
 
 ## 登入

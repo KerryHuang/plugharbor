@@ -9,6 +9,7 @@
 - feat：`run-ui.yml` 新增選填鍵 `_meta.browser`、`_meta.login_codegen`、`rules.<TC>.codegen`；新增 `qa-verify` 的 `scripts/qa_spec_input.py`，把 PASS 且有 codegen 的案例轉成 `emit_spec.py` 的中立輸入。
 - BREAKING：`qa-planner`、`qa-fixture`、`qa-runner-ui` 的工具清單加入 Playwright MCP，`qa-verify` 的必要依賴改為 `playwright` MCP，`chrome-devtools` 改為選配退路（退路不產 spec）。
 - feat：`qa-verify` 派工加 `browser` 欄位、三個 agent 依序派；新增 Step 5b 產 spec 並用專案的 Playwright 重跑一次。
+- fix：`qa-verify` 的 `playwright` 相依補退路；runner 回報後機械檢查 `run-ui.yml` 沒有帳密明文；專案 config 自訂 `baseURL` 時不重跑 spec，避免打到別的環境。
 
 ## [5.1.1] - 2026-12-09
 

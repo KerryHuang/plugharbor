@@ -58,6 +58,14 @@ Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 i
 `<PY> -B <plugin>/skills/qa-verify/scripts/strip_plan.py <工作區>/plan.yml <工作區>/steps-only.yml <工作區>/db-targets.yml`
 派 `lifecycle:qa-runner-ui`（sonnet）：`browser`、URL、環境名、steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
 票面模式：runner 派工的「案例檔 sha」給 `ticket:<票號>@<updatedAt>`；它產的 `steps.yml` 只留在工作區，下輪也不當快取。
+**帳密落檔檢查**（runner 每次回報後、任何步驟讀 `run-ui.yml` 前；值只經命令替換帶入，不回顯）：
+
+```bash
+for K in username password; do V="$(sed -n "s/^<環境名>-$K: *//p" <ws>/.plugharbor/qa.local.md | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"; if [ -z "$V" ]; then echo "MISSING $K"; continue; fi; grep -qF -- "$V" <工作區>/run-ui.yml; case $? in 0) echo "LEAK $K";; 1) echo "CLEAN $K";; *) echo "ERROR $K";; esac; done
+```
+
+兩行都是 `CLEAN` 才往下。`MISSING`（取不到值；空字串不能拿去 grep）或 `ERROR`（讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：先把該字面值換成 `process.env.<ENV>_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 runner），重跑本檢查。
+
 回傳「觸發自限停止」→ 記進報告環境節，不重派；**例外**：原因是「超出 context 預算」→ 只把未跑的 TC 拆成新的 steps-only 再派一次（一輪最多拆一次）。
 **禁止**用 `general-purpose` 頂替 planner／fixture／runner——它繼承主 session 的模型，瀏覽器操作量大、成本遠高於專用 agent；多張票要驗就逐票走 Step 2–4，不要一次派 20 個通用 agent。
 `run-ui.yml` 的 `_meta.contains_pii: true` → 記下來，Step 6 落檔時在報告環境節註明「截圖含個資」。
@@ -102,9 +110,10 @@ judge 拋錯（TC 集合不一致、欄位缺）→ 那是 runner 的產出壞�
 
 ## Step 5b：產 spec（只在 `browser: playwright`）
 
-Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 報告寫「退路：不產 spec」。**`validate.py run-ui` 通過才跑**（轉檔腳本假設輸入已驗過）。
+Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 報告寫「退路：不產 spec」。**`validate.py run-ui` 通過才跑**（轉檔腳本假設輸入已驗過）：逐行跑，第一行沒過就不跑後兩行。
 
 ```bash
+<PY> -B <plugin>/skills/qa-verify/scripts/validate.py run-ui <工作區>/run-ui.yml
 <PY> -B <plugin>/skills/qa-verify/scripts/qa_spec_input.py <工作區>/plan.yml <工作區>/run-ui.yml <工作區>/verdict.json <工作區>/spec-input.json
 <PY> -B <plugin>/skills/qa-verify/scripts/emit_spec.py <工作區>/spec-input.json --secrets <ws>/.plugharbor/qa.local.md --prefix <環境名> --base-url <url> --project <ws> --fallback-dir <工作區>/spec
 ```
@@ -113,13 +122,14 @@ Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 
 - `emit_spec.py` exit 1（含「沒有可用的 codegen」、偵測到帳密或主機名稱）或轉檔其他失敗 → 跳過，報告寫明腳本印的原因；不手改輸入硬產，qa-verify 照常往下。
 - exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑，不同意就保留舊檔、跳過。
 - 印 `NO_PLAYWRIGHT`（spec 落在 `<工作區>/spec`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。
-- 其餘寫出後跑一次（`<spec>` 取 `WROTE` 那行，`<config>` 是 `<ws>/playwright.config.{ts,js,mjs,cjs}`；`<ENV>`＝環境名轉大寫、非英數換 `_`；帳密只經命令替換帶入，不回顯）：
+- 其餘情況重跑前先讀 `<config>` 的 `baseURL`（不算註解；含 `projects` 內的）：完全沒有，或每一處都讀 `process.env.BASE_URL` → 可重跑；否則（寫死、讀別的變數、判不出）→ **不重跑**，報告寫「專案 config 自訂 baseURL，未重跑」——spec 會打到 config 指的環境，不一定是本次驗收的。
+- 可重跑就跑一次（`<spec>` 取 `WROTE` 那行，`<config>` 是 `<ws>/playwright.config.{ts,js,mjs,cjs}`；`<ENV>`＝環境名轉大寫、非英數換 `_`；帳密只經命令替換帶入，不回顯）：
 
 ```bash
-<ENV>_USERNAME="$(sed -n 's/^<環境名>-username: *//p' <ws>/.plugharbor/qa.local.md)" <ENV>_PASSWORD="$(sed -n 's/^<環境名>-password: *//p' <ws>/.plugharbor/qa.local.md)" BASE_URL=<url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line
+<ENV>_USERNAME="$(sed -n 's/^<環境名>-username: *//p' <ws>/.plugharbor/qa.local.md)" <ENV>_PASSWORD="$(sed -n 's/^<環境名>-password: *//p' <ws>/.plugharbor/qa.local.md)" BASE_URL=<url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <工作區>/pw-results
 ```
 
-結果寫進 `qa-report.md` 新增的「產出的 spec」節：檔案相對路徑、通過／失敗數、失敗的案例；不貼含輸入值的 call log。紅燈不改 spec，由使用者決定。可寫環境重跑會再寫一次資料，同節註明。跳過時同一節寫原因。之後若重跑 `report.py`，這一節要補回。spec 不自行 commit。
+結果寫進 `qa-report.md` 新增的「產出的 spec」節：檔案相對路徑、通過／失敗數、失敗的案例；不貼含輸入值的 call log。紅燈不改 spec，由使用者決定。可寫環境重跑會再寫一次資料，同節註明。fixtures `環境.含個資: true` 或 run-ui `_meta.contains_pii: true` 時，同節註明「spec 的 locator 可能含畫面上的客戶資料，commit 前人工檢查」。跳過時同一節寫原因。之後若重跑 `report.py`，這一節要補回。spec 不自行 commit。
 
 ## Step 6：落檔與回票
 
