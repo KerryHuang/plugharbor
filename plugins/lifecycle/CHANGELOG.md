@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.0.0] - 2026-12-09
+
+起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。
+- feat：`qa-verify` 新增 `scripts/emit_spec.py`，把驗收通過案例的 Playwright codegen 收成 spec：帳密換 `process.env`、網址改相對、逐字訊息補斷言；產出含登入設定檔的任何帳密或環境主機名稱就不落檔。
+
 ## [5.1.1] - 2026-12-09
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

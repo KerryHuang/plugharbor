@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""把驗收通過的 Playwright codegen 收成 spec：清秘密、網址改相對、補訊息斷言。
+
+emit_spec.py <spec-input.json> --secrets <檔> --prefix <名> --base-url <url>
+             --project <專案根> --fallback-dir <目錄> [--pass ID,ID] [--force]
+exit 0 寫出（最後一行 `WROTE <路徑>`）、1 輸入錯或秘密外洩（不落檔）、
+3 目標檔已存在且內容不同（印 unified diff，不落檔）。只讀寫檔，不執行測試。
+"""
+from __future__ import annotations
+
+import argparse
+import difflib
+import json
+import os
+import re
+import sys
+from urllib.parse import unquote, unquote_plus, urlsplit
+
+SOURCES = ("qa-verify", "live-drive")
+NOISE = ("browser.close(", ".screenshot(", "page.evaluate(")
+CONFIGS = tuple(f"playwright.config.{ext}" for ext in ("ts", "js", "mjs", "cjs"))
+# 註解與三種引號的字串字面值；註解要先認，裡面的引號才不會被當成字串開頭
+TOKEN = re.compile(
+    r"""(?P<comment>//[^\n]*|/\*.*?\*/)|(?P<str>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)""",
+    re.S)
+ESCAPE = re.compile(r"\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|.))", re.S)
+SIMPLE = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "\n": "", "\r\n": ""}
+CRED_LINE = re.compile(r"\s*(?:-\s+)?([^\s:]+)-(username|password)\s*:\s*(.*?)\s*")
+
+
+class LeakError(Exception):
+    """產出含秘密值或環境主機名稱。訊息不得帶秘密值。"""
+
+
+def _read(path: str) -> str:
+    with open(path, encoding="utf-8-sig") as f:
+        return f.read()
+
+
+def _unescape(text: str) -> str:
+    def one(m):
+        code = m.group(1) or m.group(2) or m.group(3)
+        return chr(int(code, 16)) if code else SIMPLE.get(m.group(4), m.group(4))
+    # 把 \uD83D\uDE00 這類代理對併回一個字
+    return ESCAPE.sub(one, text).encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")
+
+
+def _cred_lines(path: str):
+    for line in _read(path).splitlines():
+        m = CRED_LINE.fullmatch(line)
+        if m and m.group(3):
+            yield m.groups()
+
+
+def load_creds(path: str, prefix: str) -> dict[str, str]:
+    found = {kind.upper(): value for name, kind, value in _cred_lines(path) if name == prefix}
+    missing = [f"{prefix}-{k}" for k in ("username", "password") if k.upper() not in found]
+    if missing:
+        raise ValueError(f"{path} 缺 {'、'.join(missing)}")
+    return found
+
+
+def secret_values(path: str) -> set[str]:
+    values = set()
+    for _, _, value in _cred_lines(path):
+        values.add(value)
+        if len(value) > 2 and value[0] == value[-1] and value[0] in "'\"`":
+            values.add(value[1:-1])
+    return values
+
+
+def env_name(prefix: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]", "_", prefix).upper()
+
+
+def scrub(code: str, creds: dict[str, str], env: str, base_url: str) -> str:
+    base = base_url.rstrip("/")
+
+    def one(m):
+        literal = m.group("str")
+        if literal is None:
+            return m.group(0)
+        quote, body = literal[0], literal[1:-1]
+        value = _unescape(body)
+        for key, secret in creds.items():
+            if value == secret:
+                return f"process.env.{env}_{key}"
+        if base and body.startswith(base):
+            rest = body[len(base):]
+            if not rest or rest[0] in "/?#":  # 前綴相同的別台主機不算
+                return f"{quote}{rest or '/'}{quote}"
+        return literal
+
+    kept = "\n".join(line for line in code.splitlines() if not any(n in line for n in NOISE))
+    return TOKEN.sub(one, kept)
+
+
+def _has_secret(text: str, secrets: set[str]) -> bool:
+    """原文、逐層解開 JS 跳脫、網址解碼後，任一種寫法含秘密值就算。"""
+    while True:
+        if any(s in form for form in (text, unquote(text), unquote_plus(text)) for s in secrets):
+            return True
+        decoded = _unescape(text)
+        if decoded == text:
+            return False
+        text = decoded
+
+
+def assert_clean(text: str, secrets: set[str], base_url: str) -> None:
+    host = urlsplit(base_url).hostname
+    if not host:
+        raise ValueError("--base-url 要是含 scheme 的完整網址")
+    if _has_secret(text, secrets):
+        raise LeakError("產出含登入設定檔內的帳號或密碼，不落檔")
+    if host.lower() in _unescape(text).lower():
+        raise LeakError("產出仍含 --base-url 的主機名稱（網址沒清乾淨），不落檔")
+
+
+def detect_project(root: str) -> dict | None:
+    root = os.path.abspath(root)
+    config = next((p for p in (os.path.join(root, n) for n in CONFIGS) if os.path.isfile(p)), None)
+    package = os.path.join(root, "package.json")
+    if not config or not os.path.isfile(package):
+        return None
+    pkg = json.loads(_read(package))
+    if not any("@playwright/test" in pkg.get(k, {}) for k in ("dependencies", "devDependencies")):
+        return None
+    source = TOKEN.sub(lambda m: m.group("str") or "", _read(config))  # 拿掉註解
+    test_dir = re.search(r"""\btestDir\s*:\s*(['"`])(.+?)\1""", source)
+    return {"config": config,
+            "test_dir": os.path.normpath(os.path.join(root, test_dir.group(2) if test_dir else ".")),
+            "has_base_url": bool(re.search(r"\bbaseURL\b", source))}
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _js(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False)
+
+
+def _strings(case: dict, key: str) -> list[str]:
+    value = case[key]
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{case['id']}.{key} 必須是字串陣列")
+    return value
+
+
+def _body(code: str) -> list[str]:
+    return [f"  {line.strip()}" for line in code.splitlines() if line.strip()]
+
+
+def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -> str:
+    cases = inp["cases"]
+    if pass_ids is not None:
+        unknown = pass_ids - {c["id"] for c in cases}
+        if unknown:
+            raise ValueError(f"--pass 指定了不存在的案例：{', '.join(sorted(unknown))}")
+        cases = [c for c in cases if c["id"] in pass_ids]
+    if not cases:
+        raise ValueError("沒有可收的案例，不寫空 spec")
+
+    out = [f"// 由 {inp['source']} 產生，重跑前先備妥下列前置資料（不在本檔建立）"]
+    for c in cases:
+        requires = "、".join(_one_line(r) for r in _strings(c, "requires"))
+        out.append(f"//   {_one_line(c['id'])}：{requires or '（無）'}")
+    out += [f"// 帳密讀環境變數 {env}_USERNAME、{env}_PASSWORD",
+            "import { test, expect } from '@playwright/test';"]
+    if not has_base_url:
+        out += ["", "test.use({ baseURL: process.env.BASE_URL });"]
+    login = _body(inp["login"] or "")
+    if login:
+        out += ["", "test.beforeEach(async ({ page }) => {", *login, "});"]
+    for c in cases:
+        steps = _body(c["codegen"] or "")
+        if not steps:
+            raise ValueError(f"{c['id']} 沒有可用的 codegen，空的 test 會假綠燈")
+        steps += [f"  await expect(page.getByText({_js(m)}, {{ exact: true }})).toBeVisible();"
+                  for m in _strings(c, "expect_messages") if m]
+        out += ["", f"test({_js(c['id'] + ' ' + c['title'])}, async ({{ page }}) => {{", *steps, "});"]
+    return "\n".join(out) + "\n"
+
+
+def _write(path: str, text: str) -> None:
+    """先寫暫存檔再換名；任何失敗都不留半成品。"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "x", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def _emit(args) -> int:
+    inp = json.loads(_read(args.spec_input))
+    feature = inp["feature"]
+    if not re.fullmatch(r"[^./\\\x00-\x1f][^/\\\x00-\x1f]*", feature):
+        raise ValueError("feature 要能直接當檔名（不含路徑分隔符、不以 . 開頭）")
+    if inp["source"] not in SOURCES:
+        raise ValueError(f"source 只能是 {'、'.join(SOURCES)}")
+
+    creds = load_creds(args.secrets, args.prefix)
+    secrets = secret_values(args.secrets)
+    env = env_name(args.prefix)
+    clean = lambda code: scrub(code or "", creds, env, args.base_url)
+    inp["login"] = clean(inp["login"])
+    for case in inp["cases"]:
+        case["codegen"] = clean(case["codegen"])
+
+    pass_ids = None
+    if args.pass_ids is not None:
+        pass_ids = {i.strip() for i in args.pass_ids.split(",") if i.strip()}
+    project = detect_project(args.project)
+    text = render(inp, pass_ids, env, bool(project and project["has_base_url"]))
+    name = f"{feature}.qa.spec.ts"
+    assert_clean(f"{name}\n{text}", secrets, args.base_url)
+    path = os.path.abspath(os.path.join(project["test_dir"] if project else args.fallback_dir, name))
+
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            old = f.read()
+        if old != text and not args.force:
+            for line in difflib.unified_diff(old.splitlines(), text.splitlines(), path, "新產出", lineterm=""):
+                # 舊檔可能是手寫的、含秘密，不能照印
+                print(f"{line[:1]}（本行含秘密值，不顯示）" if _has_secret(line, secrets) else line)
+            print(f"目標檔已存在且內容不同，未寫入（確認要覆寫再加 --force）：{path}", file=sys.stderr)
+            return 3
+    _write(path, text)
+    if not project:
+        print("NO_PLAYWRIGHT")
+    print(f"WROTE {path}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="把驗收通過的 Playwright codegen 收成 spec")
+    ap.add_argument("spec_input")
+    ap.add_argument("--secrets", required=True)
+    ap.add_argument("--prefix", required=True)
+    ap.add_argument("--base-url", required=True)
+    ap.add_argument("--project", required=True)
+    ap.add_argument("--fallback-dir", required=True)
+    ap.add_argument("--pass", dest="pass_ids")
+    ap.add_argument("--force", action="store_true")
+    args = ap.parse_args(argv)
+    try:
+        return _emit(args)
+    except KeyError as e:
+        print(f"輸入缺欄位：{e}", file=sys.stderr)
+    except (LeakError, ValueError, TypeError, AttributeError, OSError) as e:
+        print(f"未寫入：{e}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")  # Windows 主控台預設不是 UTF-8
+    sys.exit(main())

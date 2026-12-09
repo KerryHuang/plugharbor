@@ -1,0 +1,350 @@
+import contextlib, importlib.util, io, json, pathlib, tempfile, unittest
+from unittest import mock
+HERE = pathlib.Path(__file__).parent
+spec = importlib.util.spec_from_file_location("emit_spec", HERE / "emit_spec.py")
+emit = importlib.util.module_from_spec(spec); spec.loader.exec_module(emit)
+
+BASE = "https://app.example.test"
+LOGIN = ("await page.goto('https://app.example.test/login');\n"
+         "await page.getByRole('textbox', { name: '帳號' }).fill('qa-user');\n"
+         "await page.getByRole('textbox', { name: '密碼' }).fill('p\\'w');\n"
+         "await page.getByRole('button', { name: '登入' }).click();")
+CREDS = {"USERNAME": "qa-user", "PASSWORD": "p'w"}
+SECRETS_MD = "uat-username: qa-user\nuat-password: p'w\nprod-username: boss\n"
+SECRETS = {"qa-user", "p'w", "boss"}
+CONFIG = "import { defineConfig } from '@playwright/test';\nexport default defineConfig({ testDir: './e2e', use: { baseURL: 'http://localhost:3000' } });\n"
+
+
+def case(cid="TC-01", title="送出請假單", codegen="await page.getByRole('button', { name: '送出' }).click();",
+         messages=(), requires=()):
+    return {"id": cid, "title": title, "codegen": codegen,
+            "expect_messages": list(messages), "requires": list(requires)}
+
+
+def inp(*cases, login=LOGIN):
+    return {"feature": "LV001", "source": "qa-verify", "login": login, "cases": list(cases)}
+
+
+class Workspace(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name).resolve()
+        self.project = self.root / "project"
+        self.fallback = self.root / "fallback"
+        self.project.mkdir()
+        self.secrets = self.root / "qa.local.md"
+        self.secrets.write_text(SECRETS_MD, encoding="utf-8")
+        self.target = self.project / "e2e" / "LV001.qa.spec.ts"
+
+    def playwright_project(self, config=CONFIG, deps=None):
+        (self.project / "playwright.config.ts").write_text(config, encoding="utf-8")
+        deps = {"devDependencies": {"@playwright/test": "^1.50.0"}} if deps is None else deps
+        (self.project / "package.json").write_text(json.dumps(deps), encoding="utf-8")
+
+    def run_cli(self, data, *extra, prefix="uat", base=BASE):
+        source = self.root / "spec-input.json"
+        source.write_text(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = emit.main([str(source), "--secrets", str(self.secrets), "--prefix", prefix,
+                              "--base-url", base, "--project", str(self.project),
+                              "--fallback-dir", str(self.fallback), *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def written(self):
+        """project 與 fallback 底下所有 spec 相關檔（含半成品暫存檔）。"""
+        return [p for d in (self.project / "e2e", self.fallback) if d.exists() for p in d.rglob("*")]
+
+
+class Scrub(unittest.TestCase):
+    def test_scrub_creds_and_url(self):
+        out = emit.scrub(LOGIN, CREDS, "UAT", BASE)
+        self.assertIn("fill(process.env.UAT_USERNAME)", out)
+        self.assertIn("fill(process.env.UAT_PASSWORD)", out)
+        self.assertIn("page.goto('/login')", out)
+        self.assertNotIn("qa-user", out)
+        self.assertNotIn("p\\'w", out)
+        self.assertIn("getByRole('textbox', { name: '帳號' })", out)
+
+    def test_scrub_all_quote_styles_and_escapes(self):
+        code = 'a.fill("p\'w");\nb.fill(`qa-user`);\nc.fill(\'p\\x27w\');\nd.fill("p\\u0027w");'
+        out = emit.scrub(code, CREDS, "UAT", BASE)
+        self.assertEqual(out, "a.fill(process.env.UAT_PASSWORD);\nb.fill(process.env.UAT_USERNAME);\n"
+                              "c.fill(process.env.UAT_PASSWORD);\nd.fill(process.env.UAT_PASSWORD);")
+
+    def test_scrub_replaces_only_whole_literal(self):
+        out = emit.scrub("await page.getByText('qa-user 您好').click();", CREDS, "UAT", BASE)
+        self.assertEqual(out, "await page.getByText('qa-user 您好').click();")
+
+    def test_scrub_wait_for_url(self):  # Review Focus 2
+        out = emit.scrub("await page.waitForURL('https://app.example.test/done');", CREDS, "UAT", BASE)
+        self.assertIn("waitForURL('/done')", out)
+
+    def test_scrub_root_url_and_trailing_slash(self):
+        out = emit.scrub("await page.goto('https://app.example.test');\nawait page.goto(\"https://app.example.test?a=1\");",
+                         CREDS, "UAT", BASE + "/")
+        self.assertEqual(out, "await page.goto('/');\nawait page.goto(\"?a=1\");")
+
+    def test_scrub_keeps_lookalike_host(self):  # 前綴相同的別台主機不能被截成相對路徑
+        line = "await page.goto('https://app.example.test.evil.test/x');"
+        self.assertEqual(emit.scrub(line, CREDS, "UAT", BASE), line)
+
+    def test_scrub_drops_noise(self):
+        code = ("await page.evaluate('() => { localStorage.setItem(\\'k\\',\\'A\\'); }');\n"
+                "await page.getByRole('link', { name: 'Learn more' }).click();\n"
+                "await page.screenshot({ path: 'a.png' });\n"
+                "await page.getByRole('img').screenshot({ path: 'b.png' });\n"
+                "await browser.close();")
+        self.assertEqual(emit.scrub(code, CREDS, "UAT", BASE),
+                         "await page.getByRole('link', { name: 'Learn more' }).click();")
+
+
+class Clean(unittest.TestCase):
+    def assert_leak(self, text):
+        with self.assertRaises(emit.LeakError) as ctx:
+            emit.assert_clean(text, SECRETS, BASE)
+        for value in SECRETS:
+            self.assertNotIn(value, str(ctx.exception))
+
+    def test_assert_clean_passes(self):
+        self.assertIsNone(emit.assert_clean("await page.goto('/login');", SECRETS, BASE))
+
+    def test_assert_clean_raises_on_other_env_secret(self):
+        self.assert_leak("await page.getByText('boss').click();")
+
+    def test_assert_clean_raises_on_host(self):
+        self.assert_leak("await page.goto('http://app.example.test:8080/x');")
+        self.assert_leak("// APP.Example.TEST")
+
+    def test_assert_clean_raises_on_escaped_forms(self):
+        for text in ("x('p\\'w')",            # JS 跳脫
+                     "x('p\\x27w')",
+                     'x("p\\u0027w")',
+                     "x('p\\u{27}w')",
+                     "x('\\u0062oss')",
+                     "x('() => f(\\'p\\\\\\'w\\')')",  # 字串裡再包一層字串
+                     "goto('/x?pwd=p%27w')"):  # 網址編碼
+            with self.subTest(text=text):
+                self.assert_leak(text)
+
+    def test_assert_clean_secret_with_backslash_and_newline_escape(self):
+        for text in (r"x('a\\b')", r"x('a\b')"):
+            with self.subTest(text=text), self.assertRaises(emit.LeakError):
+                emit.assert_clean(text, {r"a\b"}, BASE)
+
+    def test_assert_clean_base_url_without_host_raises(self):  # 缺席不等於通過
+        with self.assertRaises(ValueError):
+            emit.assert_clean("x", SECRETS, "app.example.test")
+
+
+class Creds(Workspace):
+    def test_load_creds(self):
+        self.assertEqual(emit.load_creds(str(self.secrets), "uat"), CREDS)
+
+    def test_load_creds_bom_and_crlf(self):
+        self.secrets.write_bytes("﻿uat-username: qa-user\r\nuat-password: p'w\r\n".encode("utf-8"))
+        self.assertEqual(emit.load_creds(str(self.secrets), "uat"), CREDS)
+
+    def test_load_creds_missing_raises(self):
+        for prefix in ("stg", "prod"):  # 整組缺、只缺密碼
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                emit.load_creds(str(self.secrets), prefix)
+
+    def test_secret_values_all_envs(self):
+        self.assertEqual(emit.secret_values(str(self.secrets)), SECRETS)
+
+    def test_secret_values_quoted_also_bare(self):  # 有人把值加引號時，去引號的寫法也要擋
+        self.secrets.write_text('live-drive-password: "s3cret"\n', encoding="utf-8")
+        self.assertEqual(emit.secret_values(str(self.secrets)), {'"s3cret"', "s3cret"})
+
+    def test_secret_values_loose_spacing(self):  # 手改設定檔多了空格、清單符號，值仍要擋
+        self.secrets.write_text("  - stg-password : s3cret  \n", encoding="utf-8")
+        self.assertEqual(emit.secret_values(str(self.secrets)), {"s3cret"})
+
+    def test_env_name(self):
+        self.assertEqual(emit.env_name("uat-2"), "UAT_2")
+        self.assertEqual(emit.env_name("live-drive"), "LIVE_DRIVE")
+
+
+class Render(unittest.TestCase):
+    def test_render_shape(self):
+        login = emit.scrub(LOGIN, CREDS, "UAT", BASE)
+        out = emit.render(inp(case(messages=['已送出 "假單"']), case("TC-02", "查詢"), login=login), None, "UAT", True)
+        self.assertTrue(out.startswith("// 由 qa-verify 產生，重跑前先備妥下列前置資料（不在本檔建立）\n"))
+        self.assertIn("import { test, expect } from '@playwright/test';", out)
+        before = out.split("test.beforeEach(async ({ page }) => {")[1].split("\n});")[0]
+        self.assertIn("fill(process.env.UAT_PASSWORD)", before)
+        self.assertIn('test("TC-01 送出請假單", async ({ page }) => {', out)
+        self.assertIn('test("TC-02 查詢", async ({ page }) => {', out)
+        self.assertIn('  await expect(page.getByText("已送出 \\"假單\\"", { exact: true })).toBeVisible();', out)
+        self.assertEqual(out.count("toBeVisible"), 1)
+        self.assertNotIn("test.use", out)
+
+    def test_render_no_login(self):
+        out = emit.render(inp(case(), login=None), None, "UAT", True)
+        self.assertNotIn("beforeEach", out)
+
+    def test_render_no_base_url(self):
+        out = emit.render(inp(case()), None, "UAT", False)
+        self.assertIn("test.use({ baseURL: process.env.BASE_URL });", out)
+
+    def test_render_pass_filter(self):
+        data = inp(case(), case("TC-02", "查詢", requires=["leave_id"]))
+        out = emit.render(data, {"TC-01"}, "UAT", True)
+        self.assertIn("TC-01", out)
+        self.assertNotIn("TC-02", out)
+        self.assertNotIn("leave_id", out)
+        with self.assertRaises(ValueError):
+            emit.render(data, {"TC-01", "TC-99"}, "UAT", True)
+
+    def test_requires_header(self):
+        data = inp(case(requires=["employee_id", "leave_type"]), case("TC-02", "查詢"))
+        header = emit.render(data, None, "UAT", True).split("import ")[0]
+        self.assertIn("//   TC-01：employee_id、leave_type\n", header)
+        self.assertIn("//   TC-02：（無）\n", header)
+
+    def test_render_comment_cannot_break_out(self):
+        out = emit.render(inp(case(requires=["a\nthrow 1;"])), None, "UAT", True)
+        self.assertNotIn("\nthrow 1;", out)
+
+    def test_render_empty_raises(self):
+        for data, ids in ((inp(), None), (inp(case()), set()), (inp(case(codegen="")), None)):
+            with self.subTest(ids=ids), self.assertRaises(ValueError):
+                emit.render(data, ids, "UAT", True)
+
+
+class Detect(Workspace):
+    def test_detect_project(self):
+        self.playwright_project()
+        found = emit.detect_project(str(self.project))
+        self.assertEqual(found, {"config": str(self.project / "playwright.config.ts"),
+                                 "test_dir": str(self.project / "e2e"), "has_base_url": True})
+
+    def test_detect_needs_both(self):
+        self.assertIsNone(emit.detect_project(str(self.project)))
+        self.playwright_project(deps={"dependencies": {"playwright-core": "1"}})
+        self.assertIsNone(emit.detect_project(str(self.project)))
+        (self.project / "playwright.config.ts").unlink()
+        (self.project / "package.json").write_text('{"dependencies": {"@playwright/test": "1"}}', encoding="utf-8")
+        self.assertIsNone(emit.detect_project(str(self.project)))
+
+    def test_detect_ignores_comments_and_defaults_to_config_dir(self):
+        self.playwright_project("export default {\n  // testDir: './old',\n  testMatch: '**/*.spec.ts',\n"
+                                "  /* use: { baseURL: 'x' }, */\n};\n")
+        found = emit.detect_project(str(self.project))
+        self.assertEqual(found["test_dir"], str(self.project))
+        self.assertFalse(found["has_base_url"])
+
+
+class Cli(Workspace):
+    def test_writes_into_test_dir(self):
+        self.playwright_project()
+        code, out, _ = self.run_cli(inp(case(messages=["已送出"])))
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[-1], f"WROTE {self.target}")
+        self.assertNotIn("NO_PLAYWRIGHT", out)
+        text = self.target.read_text(encoding="utf-8")
+        self.assertIn("page.goto('/login')", text)
+        for value in SECRETS | {"app.example.test", "p\\'w"}:
+            self.assertNotIn(value, text)
+        self.assertEqual(self.written(), [self.target])
+
+    def test_fallback_without_playwright(self):
+        code, out, _ = self.run_cli(inp(case()))
+        target = self.fallback / "LV001.qa.spec.ts"
+        self.assertEqual(code, 0)
+        self.assertIn("NO_PLAYWRIGHT", out.splitlines())
+        self.assertEqual(out.splitlines()[-1], f"WROTE {target}")
+        self.assertIn("process.env.BASE_URL", target.read_text(encoding="utf-8"))
+
+    def test_cli_leak_writes_nothing(self):  # AC-2
+        self.playwright_project()
+        leaks = {
+            "別環境帳號": case(codegen="await page.getByText('boss').click();"),
+            "標題": case(title="以 boss 登入"),
+            "訊息": case(messages=["歡迎 qa-user"]),
+            "前置鍵名": case(requires=["p'w"]),
+            "別的網址寫法": case(codegen="await page.goto('http://app.example.test/x');"),
+        }
+        for name, leaking in leaks.items():
+            with self.subTest(name):
+                code, out, err = self.run_cli(inp(case("TC-00", "正常"), leaking))
+                self.assertEqual(code, 1)
+                self.assertNotIn("WROTE", out)
+                self.assertEqual(self.written(), [])
+                for value in SECRETS:
+                    self.assertNotIn(value, out + err)
+
+    def test_leak_keeps_existing_file_even_with_force(self):
+        self.playwright_project()
+        self.target.parent.mkdir()
+        self.target.write_text("old\n", encoding="utf-8")
+        code, _, _ = self.run_cli(inp(case(title="boss")), "--force")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.target.read_text(encoding="utf-8"), "old\n")
+
+    def test_existing_differs_exit3(self):
+        self.playwright_project()
+        self.target.parent.mkdir()
+        self.target.write_text("// 舊內容\n// boss\n", encoding="utf-8")
+        code, out, _ = self.run_cli(inp(case()))
+        self.assertEqual(code, 3)
+        self.assertIn("-// 舊內容", out)
+        self.assertIn('+test("TC-01 送出請假單"', out)
+        self.assertNotIn("boss", out)  # 舊檔裡的秘密也不能印出來
+        self.assertNotIn("WROTE", out)
+        self.assertEqual(self.target.read_text(encoding="utf-8"), "// 舊內容\n// boss\n")
+        code, out, _ = self.run_cli(inp(case()), "--force")
+        self.assertEqual(code, 0)
+        self.assertIn("TC-01", self.target.read_text(encoding="utf-8"))
+        code, out, _ = self.run_cli(inp(case()))  # 內容相同不算衝突
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[-1], f"WROTE {self.target}")
+
+    def test_write_failure_leaves_no_partial_file(self):
+        self.playwright_project()
+        with mock.patch.object(emit.os, "replace", side_effect=OSError("disk full")):
+            code, out, _ = self.run_cli(inp(case()))
+        self.assertEqual(code, 1)
+        self.assertNotIn("WROTE", out)
+        self.assertEqual(self.written(), [])
+
+    def test_empty_cases_raises(self):
+        self.playwright_project()
+        for data, extra in ((inp(), ()), (inp(case()), ("--pass", "")), (inp(case()), ("--pass", "TC-99"))):
+            with self.subTest(extra=extra):
+                code, out, _ = self.run_cli(data, *extra)
+                self.assertEqual(code, 1)
+                self.assertNotIn("WROTE", out)
+                self.assertEqual(self.written(), [])
+
+    def test_pass_option(self):
+        self.playwright_project()
+        code, _, _ = self.run_cli(inp(case(), case("TC-02", "查詢"), case("TC-03", "匯出")), "--pass", "TC-01,TC-03")
+        self.assertEqual(code, 0)
+        text = self.target.read_text(encoding="utf-8")
+        self.assertIn("TC-03", text)
+        self.assertNotIn("TC-02", text)
+
+    def test_bad_input_exit1(self):
+        self.playwright_project()
+        bad = {
+            "非 JSON": "not json",
+            "缺 cases": {"feature": "LV001", "source": "qa-verify", "login": None},
+            "feature 帶路徑": dict(inp(case()), feature="../evil"),
+            "source 不明": dict(inp(case()), source="other"),
+        }
+        for name, data in bad.items():
+            with self.subTest(name):
+                code, out, err = self.run_cli(data)
+                self.assertEqual(code, 1)
+                self.assertTrue(err.strip())
+                self.assertEqual(self.written(), [])
+        code, _, _ = self.run_cli(inp(case()), prefix="stg")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.written(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,6 +8,7 @@
 起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。
 - feat：`browser-doctor` 新增 `--need chrome-devtools|playwright|any`，逐項回報兩個 MCP 的註冊狀態；不帶 `--need` 時輸出與行為不變。
 - docs：`references/browser-setup.md` 新增 Playwright MCP 標準註冊（Claude Code、Codex）；README 補 `--need` 用法。
+- feat：`live-drive` 新增 `scripts/emit_spec.py`（與 `lifecycle` 的 `qa-verify` 同一份），把 Playwright codegen 收成清掉帳密、網址相對的 spec。
 
 ## [0.8.0] - 2026-12-09
 
