@@ -331,13 +331,17 @@ def idle_verdict(line, ledger, cwd, since):
     return "idle"
 
 
+def agents_running(data):
+    """Stop 輸入裡還在跑的 subagent／workflow／teammate 的 id（沒有 id 給空字串）。"""
+    return [t.get("id", "") for t in data.get("background_tasks") or []
+            if isinstance(t, dict) and t.get("type") in AGENT_TASKS and t.get("status", "running") == "running"]
+
+
 def idle_check(data, st):
     """回傳 (擋下訊息, 提示訊息)。st 是唯讀快照；在鎖外呼叫（查 pane 可能很慢）。"""
     if data.get("stop_hook_active"):
         return None, None
-    tasks = data.get("background_tasks") or []
-    who = [f"subagent {t.get('id', '')}".strip() for t in tasks
-           if isinstance(t, dict) and t.get("type") in AGENT_TASKS and t.get("status", "running") == "running"]
+    who = [f"subagent {i}".strip() for i in agents_running(data)]
     ledger = find_ledger(st, data.get("cwd"))
     problems = []
     if ledger:
@@ -465,6 +469,10 @@ def on_stop(data, path):
     now = time.time()
     st.update(token=f"{now:.6f}-{os.getpid()}", active_at=now,
               idle_seconds=float(cfg["idle_minutes"]) * 60, max_wakes=int(cfg["max_wakes"]))
+    if agents_running(data):  # 交回時有新回合、Stop 會再開看門狗；長時間推理沒有工具呼叫，不該當閒置
+        st["token"] = None
+        save(path, st)
+        return
     save(path, st)
     spawn_watchdog(path, st["token"])
 

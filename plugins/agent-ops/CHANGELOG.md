@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.53.1] - 2026-12-09
+
+起因：12/09 自動駕駛中，opus 審查 subagent 長時間推理（數十分鐘沒有工具呼叫），看門狗在 10:19、13:03、13:36 誤判主控閒置而喚醒（`~/.claude/autopilot-state/log.txt`）。
+- fix：`autopilot.py` 回合結束時還有 subagent／workflow／teammate 在跑，就不開看門狗；交回時的新回合結束後照常計時。只剩 shell 背景工作（等 CI、等 worker）仍照常喚醒。
+
 ## [0.53.0] - 2026-12-09
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

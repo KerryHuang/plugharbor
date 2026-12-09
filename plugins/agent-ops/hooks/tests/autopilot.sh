@@ -94,6 +94,15 @@ drain; : > "$LOGF"; ev UserPromptSubmit w1 '"prompt":"看一下進度"' >/dev/nu
 waitfor "mux send p1" && ok "使用者打字歸零" || no "使用者打字歸零"
 drain
 
+# subagent 在跑：交回時會有新回合，不靠看門狗喚醒（idle 0.6 秒，等 3 秒）
+: > "$LOGF"; rm -f "$T/state/"*.json
+ev UserPromptSubmit w8 '"prompt":"繼續自動駕駛"' >/dev/null
+ev Stop w8 '"stop_hook_active":true,"background_tasks":[{"type":"subagent","id":"a1","status":"running"}]' >/dev/null
+sleep 3; [ ! -s "$LOGF" ] && ok "subagent 在跑：不喚醒" || no "subagent 在跑：不喚醒：$(cat "$LOGF")"
+ev Stop w8 '"stop_hook_active":true,"background_tasks":[{"type":"shell","id":"b1","status":"running"},{"type":"subagent","id":"a1","status":"completed"}]' >/dev/null
+waitfor "mux send p1" && ok "只剩 shell 或已完成的 subagent：照常喚醒" || no "只剩 shell 或已完成的 subagent：照常喚醒"
+drain
+
 # 以下要在看門狗到期前送完取消事件：Windows 每個事件起程序要數百毫秒，idle 放寬到 3 秒
 echo '{"idle_minutes":0.05,"max_wakes":1}' > "$T/proj/.plugharbor/autopilot.json"
 : > "$LOGF"; rm -f "$T/state/"*.json
