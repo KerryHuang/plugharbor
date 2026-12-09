@@ -52,7 +52,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [delivery](./plugins/delivery/README.md) | 1.8.1 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
 | [workspace](./plugins/workspace/README.md) | 3.0.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、品質檢查、跨平台 |
 | [backend](./plugins/backend/README.md) | 1.3.0 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
-| [frontend](./plugins/frontend/README.md) | 1.1.0 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
+| [frontend](./plugins/frontend/README.md) | 1.1.1 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
 | [database](./plugins/database/README.md) | 1.3.0 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
 | [ui-ux](./plugins/ui-ux/README.md) | 2.1.0 | UI/UX 畫面規範——風格與版面細節規則、互動慣例、設計新畫面、唯讀審查；受眾（如兒童）規範以附錄載入 |
 | [desktop](./plugins/desktop/README.md) | 1.3.0 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
