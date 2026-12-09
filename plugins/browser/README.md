@@ -13,7 +13,8 @@ claude plugin install browser@plugharbor
 
 | 項目 | 用途 | 備註 |
 |------|------|------|
-| chrome-devtools MCP | 所有瀏覽器操作 | 一律以 `--isolated` 註冊，標準寫法見 `references/browser-setup.md` |
+| chrome-devtools MCP | 除錯、探索、截圖勘察 | 一律以 `--isolated` 註冊，標準寫法見 `references/browser-setup.md` |
+| Playwright MCP | `live-drive` 的 e2e（產 spec） | 選配；沒有時 e2e 退回 chrome-devtools、不產 spec |
 | Chrome | MCP 啟動的瀏覽器 | `scripts/find-chrome.sh` 協助找路徑 |
 | Pillow | 截圖標註（`annotate-screenshot`） | 缺件時自動裝進 plugin venv |
 
@@ -29,7 +30,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/browser-doctor.py
 
 | 名稱 | 類型 | 說明 |
 |------|------|------|
-| `live-drive` | skill | 透過 chrome-devtools MCP 操作執行中的系統：重現問題（investigate）、跑 e2e、探索現況（explore）。正式環境一律唯讀。 |
+| `live-drive` | skill | 透過瀏覽器 MCP 操作執行中的系統：重現問題（investigate）、跑 e2e（Playwright，可收成 spec）、探索現況（explore）。正式環境一律唯讀。 |
 | `annotate-screenshot` | skill | 在截圖上畫框、編號、圖例、遮罩，或合成調整後示意圖；輸出 `-annotated.png` 並保留 clean 原圖。截圖前的假資料替換見 `references/anonymize-before-capture.md`。可由其他 skill、agent 叫用。 |
 | `browser-surveyor` | agent | 走到指定畫面，記錄欄位、預設值、驗證訊息、console、network，截圖落證據檔。只觀察不解讀；由 `live-drive` 派發。 |
 

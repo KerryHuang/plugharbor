@@ -41,7 +41,7 @@ Claude Code — `~/.claude.json` → `mcpServers.playwright`，macOS／Linux：
 {"command": "npx", "args": ["-y", "@playwright/mcp@latest", "--isolated", "--headless", "--viewport-size", "1680x1000", "--output-dir", "/tmp/playwright-mcp"]}
 ```
 
-Windows（註冊時把 `%TEMP%\\playwright-mcp` 展開成實際絕對路徑；下例的 `username` 換成自己的帳號）：
+Windows（註冊時把 `%TEMP%\playwright-mcp` 展開成實際絕對路徑；下例的 `username` 換成自己的帳號）：
 ```json
 {"command": "cmd", "args": ["/c", "npx", "-y", "@playwright/mcp@latest", "--isolated", "--headless", "--viewport-size", "1680x1000", "--output-dir", "C:\\Users\\username\\AppData\\Local\\Temp\\playwright-mcp"]}
 ```
@@ -52,7 +52,7 @@ codex mcp remove playwright
 codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --viewport-size 1680x1000 --output-dir <絕對暫存路徑>
 ```
 
-Windows Git Bash 的注意事項同上節。
+Windows Git Bash 的注意事項同 chrome-devtools 的 Codex 段。
 
 - 要 `--output-dir`：不給的話快照會寫進工作目錄的 `.playwright-mcp/`，污染專案。doctor 缺旗標只警告、不判 FAIL。
 - 不要加 `--codegen none`：產 spec 靠工具回應裡的 Playwright 程式碼（預設就是 `typescript`），doctor 會判 FAIL。
@@ -67,5 +67,5 @@ Windows Git Bash 的注意事項同上節。
 
 - 不要用 `--browserUrl`／`--autoConnect` 附掛共用 Chrome——那是把 cookie jar 與分頁也共用起來，正是要根除的形狀。
 - 不要依賴 `--viewport`：它只對第一個分頁做一次 OS 視窗 resize，`isolatedContext` 開的新視窗吃不到、headed 模式還會被螢幕高度夾住。尺寸由 agent 對自己的頁 `emulate(viewport: "1680x1000x2")`。
-- 不要在 agent 用 `claude-in-chrome`——它需要 Claude Code `/login` 訂閱帳號，Codex 沒有這條路。主 session 人機互動時可當捷徑。
+- 不要在 agent 用 `claude-in-chrome`——它需要 Claude Code `/login` 訂閱帳號，Codex 沒有這條路。它只給主 session 用在需要使用者既有登入的後台。
 - 不要用包裝腳本（如 `~/.claude/bin/chrome-devtools-mcp.sh`）代替直接註冊——doctor 看的是 args 裡有沒有 `chrome-devtools-mcp` 與 `--isolated`，包裝腳本會被判「未註冊」。

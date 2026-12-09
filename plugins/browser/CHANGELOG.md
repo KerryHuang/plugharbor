@@ -9,6 +9,9 @@
 - feat：`browser-doctor` 新增 `--need chrome-devtools|playwright|any`，逐項回報兩個 MCP 的註冊狀態；不帶 `--need` 時輸出與行為不變。
 - docs：`references/browser-setup.md` 新增 Playwright MCP 標準註冊（Claude Code、Codex）；README 補 `--need` 用法。
 - feat：`live-drive` 新增 `scripts/emit_spec.py`（與 `lifecycle` 的 `qa-verify` 同一份），把 Playwright codegen 收成清掉帳密、網址相對的 spec。
+- feat：`live-drive` e2e 改用 Playwright MCP，通過的 target 收成 spec 並重跑一次（含帳密落檔檢查）；沒有 Playwright 退回 chrome-devtools、不產 spec。
+- feat：`browser-surveyor` 新增選填派工欄位 `browser`、`allow_submit`；可寫環境經使用者確認後可按流程裡的送出／儲存，刪除、批次、寄信、付款仍不做。
+- docs：`references/browser-tooling.md` 的分工表改為情境分工（正本）並加 Playwright 隔離；`browser-setup.md` 兩處措辭修正。
 
 ## [0.8.0] - 2026-12-09
 
