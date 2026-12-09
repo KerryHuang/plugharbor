@@ -58,13 +58,20 @@ Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 i
 `<PY> -B <plugin>/skills/qa-verify/scripts/strip_plan.py <工作區>/plan.yml <工作區>/steps-only.yml <工作區>/db-targets.yml`
 派 `lifecycle:qa-runner-ui`（sonnet）：`browser`、URL、環境名、steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
 票面模式：runner 派工的「案例檔 sha」給 `ticket:<票號>@<updatedAt>`；它產的 `steps.yml` 只留在工作區，下輪也不當快取。
-**帳密落檔檢查**（runner 每次回報後、任何步驟讀 `run-ui.yml` 前；值只經命令替換帶入，不回顯）：
+**帳密落檔檢查**（runner 每次回報後、任何步驟讀 `run-ui.yml` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
 
 ```bash
-for K in username password; do V="$(sed -n "s/^<環境名>-$K: *//p" <ws>/.plugharbor/qa.local.md | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"; if [ -z "$V" ]; then echo "MISSING $K"; continue; fi; grep -qF -- "$V" <工作區>/run-ui.yml; case $? in 0) echo "LEAK $K";; 1) echo "CLEAN $K";; *) echo "ERROR $K";; esac; done
+(ok=1; for K in username password; do
+  V="$(sed -n "s/^<環境名>-$K: *//p" <ws>/.plugharbor/qa.local.md | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"
+  if [ -z "$V" ]; then echo "MISSING $K"; ok=0; continue; fi
+  if [ "$K" = username ]; then printf '%s\n' "'$V'" "\"$V\"" "\`$V\`"
+  else printf '%s\n' "$V"; printf '%s\n' "$V" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
+  fi | grep -qF -f - <工作區>/run-ui.yml
+  case $? in 0) echo "LEAK $K"; ok=0;; 1) echo "CLEAN $K";; *) echo "ERROR $K"; ok=0;; esac
+done; [ "$ok" = 1 ])
 ```
 
-兩行都是 `CLEAN` 才往下。`MISSING`（取不到值；空字串不能拿去 grep）或 `ERROR`（讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：先把該字面值換成 `process.env.<ENV>_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 runner），重跑本檢查。
+exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值（短帳號常出現在網址與訊息裡），密碼比對原文與 JS 跳脫寫法。`MISSING`（取不到值；空字串不能拿去 grep）或 `ERROR`（讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：只把命中的寫法（帳號是含引號的字面值；密碼含跳脫版本）換成 `process.env.<ENV>_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 runner），重跑本檢查。
 
 回傳「觸發自限停止」→ 記進報告環境節，不重派；**例外**：原因是「超出 context 預算」→ 只把未跑的 TC 拆成新的 steps-only 再派一次（一輪最多拆一次）。
 **禁止**用 `general-purpose` 頂替 planner／fixture／runner——它繼承主 session 的模型，瀏覽器操作量大、成本遠高於專用 agent；多張票要驗就逐票走 Step 2–4，不要一次派 20 個通用 agent。
