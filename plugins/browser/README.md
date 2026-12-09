@@ -23,7 +23,7 @@ claude plugin install browser@plugharbor
 python3 ${CLAUDE_PLUGIN_ROOT}/scripts/browser-doctor.py
 ```
 
-輸出 `OK`（退出碼 0）才算就緒；否則它會印出標準註冊寫法。
+輸出 `OK`（退出碼 0）才算就緒；否則它會印出標準註冊寫法。要連 Playwright MCP 一起查就加 `--need chrome-devtools|playwright|any`（逐項列狀態，最後一行依 `--need` 判定）。
 
 ## skills 與 agents
 

@@ -3,6 +3,12 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.9.0] - 2026-12-09
+
+起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。
+- feat：`browser-doctor` 新增 `--need chrome-devtools|playwright|any`，逐項回報兩個 MCP 的註冊狀態；不帶 `--need` 時輸出與行為不變。
+- docs：`references/browser-setup.md` 新增 Playwright MCP 標準註冊（Claude Code、Codex）；README 補 `--need` 用法。
+
 ## [0.8.0] - 2026-12-09
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

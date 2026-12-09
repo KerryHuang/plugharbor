@@ -1,4 +1,5 @@
-import importlib.util, pathlib, tempfile, unittest, sys
+import contextlib, importlib.util, io, pathlib, tempfile, unittest, sys
+from unittest import mock
 HERE = pathlib.Path(__file__).parent
 spec = importlib.util.spec_from_file_location("doctor", HERE / "browser-doctor.py")
 doctor = importlib.util.module_from_spec(spec); spec.loader.exec_module(doctor)
@@ -68,6 +69,76 @@ class Orphans(unittest.TestCase):
             "103 555 node /x/node_modules/.bin/chrome-devtools-mcp --isolated",
         ]
         self.assertEqual(doctor.orphan_server_pids(lines), [100])
+
+class Playwright(unittest.TestCase):
+    STD = ["-y", "@playwright/mcp@latest", "--isolated", "--headless", "--viewport-size", "1680x1000"]
+    def test_ok(self): self.assertIsNone(doctor.check_playwright_args(self.STD))
+    def test_windows_ok(self): self.assertIsNone(doctor.check_playwright_args(["/c", "npx"] + self.STD))
+    def test_missing(self): self.assertIn("未註冊", doctor.check_playwright_args("MISSING"))
+    def test_other_package(self):
+        self.assertIn("不是 @playwright/mcp", doctor.check_playwright_args(["-y", "other-mcp", "--isolated"]))
+    def test_not_isolated(self): self.assertIn("--isolated", doctor.check_playwright_args(["-y", "@playwright/mcp@latest"]))
+    def test_codegen_none(self):
+        self.assertIn("--codegen", doctor.check_playwright_args(self.STD + ["--codegen", "none"]))
+        self.assertIn("--codegen", doctor.check_playwright_args(self.STD + ["--codegen=none"]))
+    def test_output_dir_warn(self):
+        self.assertIn("--output-dir", doctor.output_dir_warning(self.STD))
+        self.assertIsNone(doctor.output_dir_warning(self.STD + ["--output-dir", "/tmp/playwright-mcp"]))
+        self.assertIsNone(doctor.output_dir_warning(self.STD + ["--output-dir=/tmp/playwright-mcp"]))
+        self.assertIsNone(doctor.output_dir_warning("MISSING"))
+        self.assertIsNone(doctor.output_dir_warning(None))
+
+class Summarize(unittest.TestCase):  # AC-1：四種設定 × need
+    OK, MISS = ("OK", ""), ("MISSING", "未註冊")
+    def run_(self, cd, pw, need):
+        return doctor.summarize({"chrome-devtools": cd, "playwright": pw}, need)
+    def test_matrix(self):
+        cases = [  # (cd, pw, need, exit)
+            (self.OK, self.OK, "any", 0), (self.OK, self.OK, "playwright", 0),
+            (self.OK, self.MISS, "playwright", 1), (self.OK, self.MISS, "chrome-devtools", 0), (self.OK, self.MISS, "any", 0),
+            (self.MISS, self.OK, "chrome-devtools", 1), (self.MISS, self.OK, "any", 0),
+            (self.MISS, self.MISS, "any", 1), (self.MISS, self.MISS, "playwright", 1)]
+        for cd, pw, need, code in cases:
+            lines, got = self.run_(cd, pw, need)
+            self.assertEqual(got, code, (cd, pw, need))
+            self.assertTrue(lines[0].startswith("chrome-devtools ") and lines[1].startswith("playwright "))
+            self.assertEqual(lines[-1].split()[0], "OK" if code == 0 else "FAIL")
+
+class Main(unittest.TestCase):  # 接線：假註冊、副作用全部換掉
+    CD = ["-y", "chrome-devtools-mcp@latest", "--isolated", "--redact-network-headers"]
+    PW = ["-y", "@playwright/mcp@latest", "--isolated"]
+    def run_(self, argv, claude, codex=None, version="1.9.0"):
+        def args_of(reg):
+            return lambda name="chrome-devtools": None if reg is None else reg.get(name, "MISSING")
+        out = io.StringIO()
+        with mock.patch.multiple(doctor, _claude_args=args_of(claude), _codex_args=args_of(codex),
+                                 _pkg_version=mock.DEFAULT, stale_profiles=lambda *a: [],
+                                 _live_profile_dirs=set, _ps_lines=list) as m, \
+             mock.patch.object(sys, "argv", ["browser-doctor.py"] + argv), \
+             contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as e:
+            m["_pkg_version"].return_value = version
+            doctor.main()
+        return out.getvalue().splitlines(), e.exception.code, m["_pkg_version"].called
+    def test_without_need_single_line_ignores_playwright(self):
+        lines, code, _ = self.run_([], {"chrome-devtools": self.CD})
+        self.assertEqual((lines, code), (["OK （清除殘留 profile 0、孤兒 server 0）"], 0))
+    def test_need_playwright_skips_version_check_and_warns(self):
+        lines, code, versioned = self.run_(["--need", "playwright"], {"chrome-devtools": self.CD, "playwright": self.PW})
+        self.assertEqual((code, versioned, len(lines)), (0, False, 3))
+        self.assertIn("；WARN playwright 註冊缺 --output-dir", lines[-1])
+    def test_need_any_old_version_fails_only_chrome(self):
+        lines, code, _ = self.run_(["--need", "any"], {"chrome-devtools": self.CD, "playwright": self.PW}, version="1.7.0")
+        self.assertTrue(lines[0].startswith("chrome-devtools FAIL "))
+        self.assertEqual((lines[1], code), ("playwright OK", 0))
+    def test_unregistered_is_missing_without_version_check(self):
+        lines, code, versioned = self.run_(["--need", "any"], {})
+        self.assertTrue(lines[0].startswith("chrome-devtools MISSING "))
+        self.assertTrue(lines[1].startswith("playwright MISSING "))
+        self.assertEqual((code, versioned), (1, False))
+    def test_one_host_lacking_is_fail(self):
+        lines, code, _ = self.run_(["--need", "playwright"], {"playwright": self.PW}, codex={})
+        self.assertTrue(lines[1].startswith("playwright FAIL "))
+        self.assertEqual(code, 1)
 
 if __name__ == "__main__":
     unittest.main()

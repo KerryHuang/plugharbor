@@ -63,7 +63,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [transcribe](./plugins/transcribe/README.md) | 0.3.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
 | [research](./plugins/research/README.md) | 0.8.1 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.2 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
-| [browser](./plugins/browser/README.md) | 0.8.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
+| [browser](./plugins/browser/README.md) | 0.9.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
 | [doc-convert](./plugins/doc-convert/README.md) | 0.3.0 | PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查 |
 | [graphify](./plugins/graphify/README.md) | 0.3.0 | 把任何資料夾建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0） |
 
