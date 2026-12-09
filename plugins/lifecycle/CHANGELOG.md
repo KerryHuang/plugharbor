@@ -5,7 +5,7 @@
 ## [6.0.1] - 2026-12-09
 
 起因：PR #124 總審複審實測，密碼欄 fill 一段、別欄輸入、回密碼欄補完時，分段密碼檢查放行。
-- fix：`emit_spec.py` 的分段輸入累積依 locator 分開（fill 重設該欄、Backspace 刪該欄末字、`page.keyboard` 作用在最後輸入的欄、判讀不到 locator 時算進每一欄）；原本不分欄的 `refilled` 累積器由分欄累積取代，別欄輸入不再被誤算進密碼欄。
+- fix：`emit_spec.py` 的分段輸入檢查加上依 locator 分開的累積（fill 重設該欄、Backspace 刪該欄末字），原本不分欄的全域累積保留，兩層任一含密碼就擋；陳述式起點認 `;`、`=> {`、`await`（缺分號也切得開）；判讀不到 locator 與 `page.keyboard` 輸入算進每一欄、Backspace 不刪欄（只多擋、不漏擋）。
 
 ## [6.0.0] - 2026-12-09
 

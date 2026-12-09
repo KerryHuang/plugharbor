@@ -444,13 +444,42 @@ class Cli(Workspace):
         for label, code in blocked.items():
             with self.subTest(label):
                 self.assert_blocked(code, "分段輸入", "Hunter2pass!")
-        with self.subTest("判讀不到 locator 一律歸同一個未知欄"):
+        with self.subTest("密碼欄只有前半、後半打在別欄：fail-closed 擋（只多擋、不漏擋）"):
+            self.assert_blocked(f"{box}.fill('Hunter');\n{name}.pressSequentially('2pass!');",
+                                "分段輸入", "Hunter2pass!")
+        same_field = {  # 同一個密碼欄的兩種寫法不能被當成兩欄
+            "物件字面值空白": ("await page.getByRole('textbox', { name: '密碼' })",
+                               "await page.getByRole('textbox', {name:'密碼'})"),
+            "換行鏈式": ("await page.getByLabel('pwd')", "await page\n  .getByLabel('pwd')"),
+            "getByLabel 對 locator": ("await page.getByLabel('pwd')", "await page.locator('#pwd')"),
+            "單雙引號": ("await page.locator('#pwd')", 'await page.locator("#pwd")'),
+            "變數對直寫": ("pw", "await page.locator('#pwd')"),
+            ".first() 有無": ("await page.locator('#pwd')", "await page.locator('#pwd').first()"),
+        }
+        for label, (one, two) in same_field.items():
+            with self.subTest(label):
+                self.assert_blocked(f"{one}.fill('Hunter2');\n{two}.pressSequentially('pass!');",
+                                    "分段輸入", "Hunter2pass!")
+        with self.subTest("另一欄 press Tab 後 keyboard.type"):
+            self.assert_blocked(f"{box}.fill('Hunter2');\n{name}.press('Tab');\n"
+                                "await page.keyboard.type('pass!');", "分段輸入", "Hunter2pass!")
+        with self.subTest("click 後 keyboard.type（密碼欄 fill、別欄 fill、回密碼欄 click）"):
+            self.assert_blocked(f"{box}.fill('Hunter2');\n{name}.fill('王');\n{box}.click();\n"
+                                "await page.keyboard.type('pass!');", "分段輸入", "Hunter2pass!")
+        with self.subTest("無分號連續陳述式"):
+            self.assert_blocked(f"{box}.fill('Hunter2')\n{name}.pressSequentially('abc')\n"
+                                f"{box}.pressSequentially('pass!')", "分段輸入", "Hunter2pass!")
+        with self.subTest("無分號同欄"):
+            self.assert_blocked(f"{box}.fill('Hunter2')\n{box}.pressSequentially('pass!')",
+                                "分段輸入", "Hunter2pass!")
+        with self.subTest("判讀不到 locator 的未知欄仍擋"):
             with self.assertRaises(emit.LeakError):
                 emit._assert_typing_clean("await a.fill('Hunter2') await b.pressSequentially('pass!')",
                                           {"Hunter2pass!"})
-        with self.subTest("密碼欄只有前半、後半打在別欄：放行"):
+        with self.subTest("不誤擋：姓名 fill、密碼欄 pressSequentially abc；多欄 fill 加 Enter"):
             self.secrets.write_text("uat-username: qa-user\nuat-password: Hunter2pass!\n", encoding="utf-8")
-            code = f"{box}.fill('Hunter');\n{name}.pressSequentially('2pass!');"
+            code = (f"{name}.fill('王');\n{box}.pressSequentially('abc');\n"
+                    f"{name}.fill('李');\n{box}.fill('xyz');\nawait page.keyboard.press('Enter');")
             status, _, err = self.run_cli(inp(case(codegen=code), login=None))
             self.assertEqual((status, err), (0, ""))
 
