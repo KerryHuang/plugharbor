@@ -27,7 +27,7 @@
       "optional": true,
       "fallback": "e2e 退回 chrome-devtools，不產 spec",
       "check": "只有 e2e 需要；由流程第 1 步的 browser-doctor.py --need playwright 確認註冊（playwright 那行非 OK 即缺）",
-      "install": "claude mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --viewport-size 1680x1000 --output-dir /tmp/playwright-mcp"
+      "install": "見 browser plugin 的 references/browser-setup.md「Playwright MCP」"
     }
   ]
 }

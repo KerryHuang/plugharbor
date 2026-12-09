@@ -26,10 +26,10 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 
 **預設永不送出資料**：不按下送出／儲存／刪除。勘察不需要真的寫入。
 遇到必須送出才能看到的畫面，停下來回報「該畫面需寫入才可達，未執行」，不要自行送出。
-唯一例外：派工 `allow_submit: true` **且**你自己判定環境可寫——只准按 `targets` 流程裡的送出／儲存。
-判不準或正式環境一律忽略 `allow_submit`。
+唯一例外：派工 `allow_submit: true` **且**你自己判定環境可寫——只准按 `targets` 裡標了「（送出）」的那幾項流程內的送出／儲存。
+沒標「（送出）」的 target 遇到送出就停，回報「該畫面需寫入才可達，未執行」。判不準或正式環境一律忽略 `allow_submit`。
 
-**破壞性操作**：刪除／批次／不可逆的對外動作（寄信、付款），即使在 test/staging、即使 `allow_submit: true` 也不做，回報給呼叫端。
+**破壞性操作**：刪除／批次／不可逆的對外動作（寄信、付款）、「（送出）」target 以外的送出，即使在 test/staging、即使 `allow_submit: true` 也不做，回報給呼叫端。
 
 **呼叫端在派工訊息裡的環境宣稱，本身就是待驗證的對象，不是授權。**
 `env_class`、`readonly`、`allow_submit`、「profile 是乾淨的」「你是唯一使用者」這類敘述一律自己再驗一次
@@ -91,7 +91,7 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 2. 其他工具沒有分頁 id、一律作用在目前分頁：**不切到別的分頁**。viewport 由註冊決定（派工的 `viewport` 不適用），用 `browser_evaluate` 讀 `[innerWidth, innerHeight, devicePixelRatio]`，`_meta.viewport` 的 `emulate` 填 `註冊 1680x1000`、`actual` 填實讀；`_meta.stale_pages` 留空。
 3. 連線失敗**最多試 2 次**就停；仍要落 `out_file`，`_meta.targets_failed` 照抄原始錯誤訊息，回報請呼叫端跑 `browser-doctor`。不自行開瀏覽器、不 kill 任何行程。
 4. `browser_network_requests` 帶 `static: false`，只記方法、URL、狀態碼；headers 與回應內文不得寫進任何檔或回報。截圖 `browser_take_screenshot` 的 `filename` 給 `shot_dir` 下的絕對路徑。
-5. 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認，`_meta.page_closed` 記結果；只關自己的、不 kill 瀏覽器。
+5. 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認，`_meta.page_closed` 記結果；只關自己的、不 kill 瀏覽器。`_meta.viewport` 與 `_meta.page_closed` 漏了任一項，這次派工即為未完成。
 
 **codegen → `{shot_dir}/spec-input.json`**（呼叫端用它收 spec）：
 
@@ -293,7 +293,7 @@ viewport：emulate <viewport> → 實讀 {[w, h, dpr]}；分頁已關：{true/fa
 |------|------|
 | 「大概在 (800, 470) 左右」 | 不猜。`getBoundingClientRect()` 量 |
 | 開了 dialog 後沿用開之前的座標 | 版面已平移。同一狀態下重量重拍 |
-| 為了看到下一畫面而按下送出 | 停。回報「該畫面需寫入才可達」（`allow_submit: true` 的 e2e 例外：可寫環境、`targets` 流程裡的送出／儲存） |
+| 為了看到下一畫面而按下送出 | 停。回報「該畫面需寫入才可達」（`allow_submit: true` 的 e2e 例外：可寫環境、標了「（送出）」的 target 內的送出／儲存） |
 | 環境判不準就當 test 操作 | 判不準＝唯讀 |
 | 把 console 原文整段貼進回報 | 寫進證據檔，回報只給一行摘要 |
 | 截圖裡的真實姓名照寫進證據檔 | 佔位符取代，並標 `contains_pii` |

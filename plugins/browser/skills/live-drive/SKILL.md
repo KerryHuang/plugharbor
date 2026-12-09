@@ -60,7 +60,7 @@ $ARGUMENTS → <mode> [目標/URL]
 <law>
 **正式環境唯讀**:命中 production 或無法確認環境時,一律降為唯讀,禁止任何變更動作,
 除非使用者於該次顯式授權。
-**破壞性操作確認**:刪除/批次/不可逆送出,即使在 test/staging 也先 `AskUserQuestion` 確認。
+**破壞性操作確認**:刪除/批次/不可逆送出,即使在 test/staging 也先 `AskUserQuestion` 確認（e2e 的 `allow_submit` 授權題視同確認，範圍見 Step 2）。
 **判定結果必須明寫進派工 prompt**——agent 拿不到本檔的 `<law>`,它會自己再判一次,
 但主 session 的判定是第一道閘,不可省略。
 </law>
@@ -100,7 +100,9 @@ prompt: |
 
 **e2e 的 `{session}`** 用流程名的 ASCII slug：它也是產出 spec 的檔名。
 
-**`allow_submit`** 預設 `false`。只有 e2e、Step 1 判定環境可寫、且主 session 先用 `AskUserQuestion` 列出會送出／儲存資料的 targets（註明重跑 spec 會再寫一次）並經同意，才給 `true`。沒有要送出的 target 就不問。刪除、批次、寄信、付款不在授權範圍。
+**`allow_submit`** 預設 `false`。只有 e2e、Step 1 判定環境可寫、且主 session 先用 `AskUserQuestion` 列出會送出／儲存資料的 targets（含過帳、結案、拋轉這類不可逆送出；註明重跑 spec 會再寫一次）並經同意，才給 `true`。沒有要送出的 target 就不問。刪除、批次、寄信、付款不在授權範圍。
+
+**授權逐 target**：`targets` 裡經同意要送出的項目開頭標「（送出）」，與 `AskUserQuestion` 列的一致；沒標的 target surveyor 遇送出就停。派工前先 `rm -f <shot_dir>/spec-input.json`，避免讀到上一輪的舊檔。
 
 **`isolated_context` 是預設帶的,不是選用。** 以下是 chrome-devtools 的情形（Playwright 見 browser-tooling.md「Playwright MCP 隔離」，`viewport` 由註冊決定）：同 session 派多個 agent 時它們共用同一個 Chrome,
 `new_page` 帶 `isolatedContext: "<名字>"` 才各有自己的 cookie jar(同帳號也互不踢)。
