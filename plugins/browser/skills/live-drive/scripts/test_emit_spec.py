@@ -472,16 +472,72 @@ class Cli(Workspace):
         with self.subTest("無分號同欄"):
             self.assert_blocked(f"{box}.fill('Hunter2')\n{box}.pressSequentially('pass!')",
                                 "分段輸入", "Hunter2pass!")
-        with self.subTest("判讀不到 locator 的未知欄仍擋"):
+        no_semi = lambda code: code.replace(";\n", "\n").rstrip(";")  # noqa: E731
+        with self.subTest("無分號 b 型（別欄 fill 加 locator Backspace）"):
+            self.assert_blocked(no_semi(blocked["別欄 fill 加 Backspace"]), "分段輸入", "Hunter2pass!")
+        with self.subTest("無分號 e4 型（keyboard Backspace）"):
+            self.assert_blocked(no_semi(blocked["keyboard Backspace 作用在最後輸入的欄"]), "分段輸入", "Hunter2pass!")
+
+    def test_segmented_unknown_locator(self):  # 判讀不到 locator（內層 await、keyboard）一律保守處理
+        self.playwright_project()
+        box = "await page.getByRole('textbox', { name: '密碼' })"
+        name = "await page.getByRole('textbox', { name: '姓名' })"
+        pw = "Hunter2pass!"
+        inner = "await (await page.$('#pwd'))"
+        cases = {
+            "I1 內層 await（括號包住）": f"{box}.fill('Hunter2');\n{name}.pressSequentially('abc');\n{inner}.type('pass!');",
+            "I1 locator 參數內的 await": f"{box}.fill('Hunter2');\n{name}.pressSequentially('abc');\n"
+                                       "await page.locator(await sel()).pressSequentially('pass!');",
+            "I2 未知欄 Backspace 後補完": f"{box}.fill('Hunter2x');\n{name}.pressSequentially('abc');\n{box}.click();\n"
+                                        "await page.keyboard.press('End');\nawait page.keyboard.press('Backspace');\n"
+                                        f"{box}.pressSequentially('pass!');",
+            "I3 未知欄先打、密碼欄後出現": f"{box}.click();\nawait page.keyboard.type('Hunter2');\n"
+                                        f"{name}.pressSequentially('abc');\n{box}.pressSequentially('pass!');",
+            "I3 前面多一行姓名 fill": f"{name}.fill('王');\n{box}.click();\nawait page.keyboard.type('Hunter2');\n"
+                                    f"{name}.pressSequentially('abc');\n{box}.pressSequentially('pass!');",
+            "M4 optional chaining keyboard": f"{box}.click();\nawait page.keyboard?.type('Hunter2');\n"
+                                            f"{name}.pressSequentially('abc');\n{box}.pressSequentially('pass!');",
+            "M3 await( 緊接括號": f"{box}.fill('Hunter2');\n{name}.pressSequentially('abc');\n"
+                                  "await(await page.$('#pwd')).type('pass!');",
+        }
+        for label, code in cases.items():
+            with self.subTest(label):
+                self.assert_blocked(code, "分段輸入", pw)
+
+    def test_unknown_field_state_direct(self):  # 直接測累積邏輯：refilled 擋不到、只有 "?" 欄機制擋得到的輸入
+        direct = {
+            "M1 未知欄 fill、夾別欄輸入、未知欄補完":
+                "await (await page.$('#pwd')).fill('Hunter2');\nawait x.pressSequentially('abc');\n"
+                "await (await page.$('#pwd')).type('pass!');",
+            "M2 兩個未知欄各自 fill，再補第一個":
+                "await frameA.locator(await s).fill('Hunter2');\nawait frameB.locator(await s).fill('x');\n"
+                "await frameA.locator(await s).type('pass!');",
+        }
+        for label, code in direct.items():
+            with self.subTest(label), self.assertRaises(emit.LeakError):
+                emit._assert_typing_clean(code, {"Hunter2pass!"})
+        with self.subTest("候選數超過上限就 raise（fail-closed）"):
+            code = "await a.fill('x');\n" + "await (await p).press('Backspace');\nawait (await p).type('ab');\n" * 80
             with self.assertRaises(emit.LeakError):
-                emit._assert_typing_clean("await a.fill('Hunter2') await b.pressSequentially('pass!')",
-                                          {"Hunter2pass!"})
-        with self.subTest("不誤擋：姓名 fill、密碼欄 pressSequentially abc；多欄 fill 加 Enter"):
-            self.secrets.write_text("uat-username: qa-user\nuat-password: Hunter2pass!\n", encoding="utf-8")
-            code = (f"{name}.fill('王');\n{box}.pressSequentially('abc');\n"
-                    f"{name}.fill('李');\n{box}.fill('xyz');\nawait page.keyboard.press('Enter');")
-            status, _, err = self.run_cli(inp(case(codegen=code), login=None))
-            self.assertEqual((status, err), (0, ""))
+                emit._assert_typing_clean(code, {"zzzzzzzz"})
+
+    def test_segmented_not_blocked(self):  # 各案例用乾淨目標檔，不依賴 subTest 順序
+        box = "await page.getByRole('textbox', { name: '密碼' })"
+        name = "await page.getByRole('textbox', { name: '姓名' })"
+        allowed = {
+            "姓名 fill、密碼欄 pressSequentially abc、多欄 fill 加 Enter":
+                f"{name}.fill('王');\n{box}.pressSequentially('abc');\n"
+                f"{name}.fill('李');\n{box}.fill('xyz');\nawait page.keyboard.press('Enter');",
+            "密碼欄 fill Hunter2、姓名欄 fill pass!": f"{box}.fill('Hunter2');\n{name}.fill('pass!');",
+        }
+        for label, code in allowed.items():
+            with self.subTest(label):
+                self.playwright_project()
+                self.target.unlink(missing_ok=True)
+                self.secrets.write_text("uat-username: qa-user\nuat-password: Hunter2pass!\n", encoding="utf-8")
+                status, _, err = self.run_cli(inp(case(codegen=code), login=None))
+                self.assertEqual((status, err), (0, ""))
+                self.assertTrue(self.target.exists())
 
     def test_unprintable_keys_and_shortcuts_allowed(self):
         self.playwright_project()

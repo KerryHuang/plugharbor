@@ -36,7 +36,7 @@ ALLOWED_KEY = re.compile(
     r"|F(?:[1-9]|1\d|2[0-4]))"
     r"|(?:Shift\+)*(?:Control|Meta|Alt|ControlOrMeta)\+(?:(?:{m})\+)*(?:[^+]+|\+)".format(m="|".join(MODIFIERS)))
 ARROW_BODY = re.compile(r"=>\s*\{")
-AWAIT = re.compile(r"\bawait\s+")
+AWAIT = re.compile(r"\bawait\b\s*")
 CRED_LINE = re.compile(r"\s*(?:-\s+)?([^\s:]+)-(username|password)\s*:\s*(.*?)\s*")
 
 
@@ -124,10 +124,14 @@ def _has_secret(text: str, secrets: set[str]) -> bool:
         text = decoded
 
 
+MAX_CANDIDATES = 64  # 每欄候選字串上限；超過就拒絕（fail-closed）
+
+
 def _locator_key(text: str, masked: str, call_start: int) -> str:
     """方法呼叫前、同一個陳述式裡的 locator 表達式（空白正規化）。
 
     陳述式起點取 `;`、函式本體的 `=> {`、`await` 三者最後出現的位置（缺分號也切得開）。
+    最後一個 await 若在括號內（到呼叫起點，閉括號比開括號多），它不是陳述式起點，判讀不到。
     沒有 locator（page.keyboard）或判讀不到，一律回 "?"，呼叫端當成每一欄。
     """
     start = masked.rfind(";", 0, call_start) + 1
@@ -135,7 +139,10 @@ def _locator_key(text: str, masked: str, call_start: int) -> str:
         start = mark.end()
     for mark in AWAIT.finditer(masked, start, call_start):
         start = mark.end()
-    expr = " ".join(text[start:call_start].split())
+        piece = masked[start:call_start]
+        if sum(piece.count(c) for c in ")]}") > sum(piece.count(c) for c in "([{"):
+            return "?"
+    expr = " ".join(text[start:call_start].split()).rstrip("?")  # `keyboard?.type` 的可選鏈
     return "?" if not expr or expr.endswith(".keyboard") else expr
 
 
@@ -143,8 +150,16 @@ def _assert_typing_clean(text: str, secrets: set[str]) -> None:
     """逐鍵、分段輸入：press 只放行不會打出字的鍵；其餘輸入方法的值接起來比對。"""
     # 全域三組累積器（不分欄）：typed／edited 不看 fill（別欄的 fill 夾在中間也不能打斷），refilled 在 fill 後重算。
     # fields 依 locator 分開、fill 重設該欄，只當額外一層：同一欄的不同寫法會被當成兩欄，全域累積才是底線。
-    typed, edited, refilled, fields, end = [], [], [], {}, 0
+    # 每欄存候選字串集合：判讀不到 locator（"?"）的輸入可能落在任何欄，Backspace 可能刪也可能沒刪，兩種都留。
+    typed, edited, refilled, fields, end, unknown, fills = [], [], [], {}, 0, {""}, 0
     masked = TOKEN.sub(lambda m: " " * len(m.group(0)), text)  # 字串與註解裡的 `;` 不算陳述式結尾
+
+    def apply(cands: set[str], fn) -> set[str]:
+        out = fn(cands)
+        if len(out) > MAX_CANDIDATES:
+            raise LeakError("分段輸入的可能組合太多，無法確認不含帳密，不落檔；請改用 fill／browser_type 一次輸入")
+        return out
+
     for m in TOKEN.finditer(text):
         call = m.group("str") and TYPING.search(text[end:m.start()])
         call_start, end = end + (call.start() if call else 0), m.end()
@@ -155,22 +170,37 @@ def _assert_typing_clean(text: str, secrets: set[str]) -> None:
         key = _locator_key(text, masked, call_start)
         if method == "fill":  # fill 整欄取代：之後的補字接在它後面
             refilled = list(value)
-            fields[key] = list(value)
-        elif method != "press":
+            if key == "?":  # 不知道是哪一欄：開一個獨立的欄，不動其他欄
+                fills += 1
+                key = f"?{fills}"
+            fields[key] = {value}
+            continue
+        if method == "press" and not ALLOWED_KEY.fullmatch(value):
+            raise LeakError("逐鍵輸入可印字元，無法確認不含帳密，不落檔；請改用 fill／browser_type 一次輸入")
+        if method == "press" and value != "Backspace":
+            continue
+        if key != "?":
+            fields.setdefault(key, set(unknown))  # 新欄第一次出現：帶入先前判讀不到的輸入
+        targets = [*fields] if key == "?" else [key]
+        if method == "press":  # Backspace
+            del edited[-1:]
+            del refilled[-1:]
+            if key == "?":
+                unknown = apply(unknown, lambda c: c | {x[:-1] for x in c})
+                for k in targets:
+                    fields[k] = apply(fields[k], lambda c: c | {x[:-1] for x in c})
+            else:
+                fields[key] = {x[:-1] for x in fields[key]}
+        else:
             typed += value
             edited += value
             refilled += value
-            # 判讀不到 locator（"?"）：保守地算進每一欄
-            for k in dict.fromkeys([*(fields if key == "?" else ()), key]):
-                fields.setdefault(k, []).extend(value)
-        elif not ALLOWED_KEY.fullmatch(value):
-            raise LeakError("逐鍵輸入可印字元，無法確認不含帳密，不落檔；請改用 fill／browser_type 一次輸入")
-        elif value == "Backspace":
-            del edited[-1:]
-            del refilled[-1:]
-            if key != "?":  # 判讀不到時不刪（只會多擋，不會漏）
-                del fields.setdefault(key, [])[-1:]
-    if any(_has_secret("".join(chars), secrets) for chars in (typed, edited, refilled, *fields.values())):
+            if key == "?":
+                unknown = {x + value for x in unknown}
+            for k in targets:
+                fields[k] = {x + value for x in fields[k]}
+    candidates = [typed, edited, refilled, *unknown, *(c for cands in fields.values() for c in cands)]
+    if any(_has_secret("".join(c), secrets) for c in candidates):
         raise LeakError("分段輸入的值接起來含帳密值，不落檔；請改用 fill／browser_type 一次輸入")
 
 
