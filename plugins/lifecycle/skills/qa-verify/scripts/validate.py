@@ -22,6 +22,7 @@ EXECUTOR_VALUES = ["ui", "api"]
 TYPE_VALUES = ["必填", "長度", "唯一", "格式化", "狀態鎖", "流程", "權限", "例外", "範圍", "自動帶入", "按鈕狀態"]
 WRITE_VALUES = ["無", "建立", "修改", "刪除"]
 MSG_CMP_VALUES = ["逐字", "語意"]
+BROWSER_VALUES = ["playwright", "chrome-devtools"]
 CONFIDENCE_VALUES = ["確定", "找不到"]
 FIXTURE_RESULT_VALUES = ["找到", "建立", "無法備妥"]
 FIELD_CHANGE_VALUES = ["值被還原", "值被清空", "值被帶入", "值被截斷", "值被轉換"]
@@ -37,7 +38,7 @@ STALE_NOTE_RE = re.compile(r"(結果記|結果:|預期|不適用|未送出|規�
 _META_KEYS = {"功能", "功能碼", "票號", "規格", "欄位對照", "互動模型"}
 _CASE_KEYS = {"id", "欄位", "依賴互動模型", "來源", "執行器", "類型", "前置資料", "步驟", "預期", "寫入"}
 _EXPECT_KEYS = {"結果", "訊息", "訊息比對", "欄位變化", "視覺標記"}  # 另有選填「畫面斷言」，舊檔無此欄合法
-_RUN_UI_KEYS = {"結果", "訊息", "訊息位置", "欄位變化", "視覺標記", "描述", "步驟失敗次數", "記錄讀值次數", "網路"}  # 另有選填「畫面斷言」
+_RUN_UI_KEYS = {"結果", "訊息", "訊息位置", "欄位變化", "視覺標記", "描述", "步驟失敗次數", "記錄讀值次數", "網路"}  # 另有選填「畫面斷言」「codegen」
 _RUN_API_KEYS = {"請求", "回應"}
 _ENV_KEYS = {"url", "租戶", "允許寫入", "含個資", "依據", "查證"}
 _ENV_REQUIRED = _ENV_KEYS - {"查證"}  # 查證 選填：無 DB 工具就省略
@@ -298,7 +299,11 @@ def validate_run_ui(doc):
     errs, rules = _run_common(doc, "run-ui")
     if rules is None:
         return errs
-    imprecise = doc["_meta"].get("步驟不精確") if isinstance(doc["_meta"], dict) else None
+    meta = doc["_meta"] if isinstance(doc["_meta"], dict) else {}
+    if "browser" in meta:
+        _enum(errs, "run-ui._meta.browser", meta["browser"], BROWSER_VALUES)
+    _str_or_null(errs, "run-ui._meta.login_codegen", meta.get("login_codegen"))
+    imprecise = meta.get("步驟不精確")
     if imprecise is not None:
         if not isinstance(imprecise, list):
             errs.append("run-ui._meta.步驟不精確: 必須是 list")
@@ -311,7 +316,7 @@ def validate_run_ui(doc):
                             errs.append(f"{w}.{k}: 必須是非空 str")
     for rid, o in rules.items():
         w = f"rules[{rid}]"
-        if not _keys(errs, w, o, _RUN_UI_KEYS | {"畫面斷言"}, required=_RUN_UI_KEYS):
+        if not _keys(errs, w, o, _RUN_UI_KEYS | {"畫面斷言", "codegen"}, required=_RUN_UI_KEYS):
             continue
         _int(errs, f"{w}.步驟失敗次數", o.get("步驟失敗次數"))
         _int(errs, f"{w}.記錄讀值次數", o.get("記錄讀值次數"))
@@ -329,6 +334,7 @@ def validate_run_ui(doc):
         _visual_marks(errs, w, o.get("視覺標記"))
         if "畫面斷言" in o:
             _screen_assertions(errs, w, o["畫面斷言"], False)
+        _str_or_null(errs, f"{w}.codegen", o.get("codegen"))
         net = o.get("網路")
         if not isinstance(net, list):
             errs.append(f"{w}.網路: 必須是 list")

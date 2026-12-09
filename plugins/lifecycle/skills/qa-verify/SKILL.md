@@ -22,7 +22,7 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 
 1. `bash <plugin>/skills/qa-verify/scripts/preflight.sh <ws>`；exit ≠ 0 → 照它印的補，補不了就停。
    缺 `qa.environments` 或 `.plugharbor/qa.local.md` → 依 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md` 的提問方式問使用者（環境名／網址／可否寫入／帳號／密碼），經同意後代寫（格式見 `${CLAUDE_PLUGIN_ROOT}/references/config.md`「qa.environments」；密碼只寫進 `qa.local.md`，不回顯）。**寫入前**跑 `git check-ignore -q .plugharbor/qa.local.md`：未被忽略 → 先把該路徑追加到 `git rev-parse --git-path info/exclude` 印出的檔（本機不入版控，worktree 也適用；專案已有慣例要寫 `.gitignore` 則依專案），並告知使用者；非 git repo 則略過。
-2. `ToolSearch("select:mcp__chrome-devtools__navigate_page")` 必須有；缺 → 停，指向 `references/browser-modes.md`。唯讀 DB 查詢工具（專案有提供才有）選配：不可用 → 標記「DB 不可查」（fixtures 省略 `查證`，`依據` 仍必填），plan 有資料斷言時該槽會判「無法比對」。
+2. 決定 `browser`（本輪三個 agent 同一值）：`ToolSearch("select:mcp__playwright__browser_navigate")` 有 → `browser: playwright`；沒有而 `ToolSearch("select:mcp__chrome-devtools__navigate_page")` 有 → `browser: chrome-devtools`，告知使用者「退路：不產 spec」；都沒有 → 停，指向 `references/browser-modes.md`。唯讀 DB 查詢工具（專案有提供才有）選配：不可用 → 標記「DB 不可查」（fixtures 省略 `查證`，`依據` 仍必填），plan 有資料斷言時該槽會判「無法比對」。
 3. 輸入是票號才需要票務工具：經 `tickets:ticket-ops` 的 `get`（讀票）與 `comment`（回票），不直接呼叫任何票務 MCP 或 CLI。ticket-ops 不可用（缺 `ticket.tool` 設定、工具未接）→ 票面模式無法開始，直接停；案例檔模式降級為「只落報告不回票」，明說。帶 `--no-comment` → 不回票，Step 6 改把 `--comment` 輸出寫到 `<工作區>/ticket-comment.md`，由呼叫端統一貼。
 4. 有票號才做**環境版本閘**：讀該票完工留言取交付 commit／版本，比對目標環境是否已部署（做法見 `references/environments.md`「版本比對」；有部署狀態工具就用它）。
    **票面指定的測試環境**不在 `qa.environments` → 不硬跑：`--no-comment` 時直接回報「待人工：票面環境 <名稱> 不在設定」結束本輪；其餘情況 `AskUserQuestion`（補進設定／換環境／停）。換環境跑時，依賴該環境特性的 TC 會 BLOCKED，結果不會是嚴格 PASS。判不出或未部署 → **停**，`AskUserQuestion`：換環境／等部署／照跑（照跑要在報告環境節寫「版本未確認」）。
@@ -39,8 +39,10 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 
 ## Step 2：planner（第一閘門）
 
-派 `lifecycle:qa-planner`（model sonnet）：案例檔路徑與 sha、URL、環境名、`<ws>`（登入用）、輸出 `plan.yml`、`steps.yml`（工作區已有上輪的 `steps.yml` 才給）、isolated_context=qa-planner。
-票面模式：派工改給 票號、功能碼、`<工作區>/ticket.md`、`updatedAt`、URL、環境名、`<ws>`、輸出 `plan.yml`、isolated_context=qa-planner；案例檔／steps.yml 給 null。planner 回傳第一行是 `票面無可驗預期結果` → 沒有 plan，**不走下方三選一**，直接結束本輪並回報「待人工：票面無可驗預期結果」（選項 2／3 都需要 plan，選了會在 Step 3／5 壞掉）。
+Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 id，並行會互踩），每次派工都帶 Step 0 決定的 `browser`。
+
+派 `lifecycle:qa-planner`（model sonnet）：`browser`、案例檔路徑與 sha、URL、環境名、`<ws>`（登入用）、輸出 `plan.yml`、`steps.yml`（工作區已有上輪的 `steps.yml` 才給）、isolated_context=qa-planner。
+票面模式：派工改給 `browser`、票號、功能碼、`<工作區>/ticket.md`、`updatedAt`、URL、環境名、`<ws>`、輸出 `plan.yml`、isolated_context=qa-planner；案例檔／steps.yml 給 null。planner 回傳第一行是 `票面無可驗預期結果` → 沒有 plan，**不走下方三選一**，直接結束本輪並回報「待人工：票面無可驗預期結果」（選項 2／3 都需要 plan，選了會在 Step 3／5 壞掉）。
 回傳第一行有「找不到 ≥ 1」或「不一致」→ **停**，用 `AskUserQuestion` 給使用者看對照表，選：
 1. 先校正案例檔（產「規格校正清單」草稿到報告，結束本輪）
 2. 照對照繼續（無法比對／未執行會自然出現在報告）
@@ -48,14 +50,30 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 
 ## Step 3：fixture
 
-派 `lifecycle:qa-fixture`（sonnet）：plan、環境名、URL、`<ws>`（登入用），輸出 `fixtures.yml`、isolated_context=qa-fixture。
+派 `lifecycle:qa-fixture`（sonnet）：`browser`、plan、環境名、URL、`<ws>`（登入用），輸出 `fixtures.yml`、isolated_context=qa-fixture。
 回傳 `允許寫入 false` 而使用者要求 CRUD → 告知依據（設定 `qa.environments` 該項 `writable`），不硬寫。`允許寫入` 只看設定，與 DB 工具有無無關：沒有 DB 工具只讓 `含個資` 判 `true`、資料斷言回「未查證（無 DB 工具）」。
 
 ## Step 4：runner
 
 `<PY> -B <plugin>/skills/qa-verify/scripts/strip_plan.py <工作區>/plan.yml <工作區>/steps-only.yml <工作區>/db-targets.yml`
-派 `lifecycle:qa-runner-ui`（sonnet）：steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
+每輪第一次派 runner 前先 `rm -f <工作區>/pii-values.local.txt`（避免讀到上一輪的清單）；拆批再派不清。派 `lifecycle:qa-runner-ui`（sonnet）：`browser`、URL、環境名、steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
 票面模式：runner 派工的「案例檔 sha」給 `ticket:<票號>@<updatedAt>`；它產的 `steps.yml` 只留在工作區，下輪也不當快取。
+**帳密落檔檢查**（runner 每次回報後、任何步驟讀 `run-ui.yml` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
+
+```bash
+(ok=1; for K in username password; do
+  V="$(sed -n "s/^<環境名>-$K: *//p" <ws>/.plugharbor/qa.local.md | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"
+  if [ -z "$V" ]; then echo "MISSING $K"; ok=0; continue; fi
+  if [ "$(printf '%s\n' "$V" | wc -l)" -gt 1 ]; then echo "ERROR $K（設定檔有多行同鍵）"; ok=0; continue; fi
+  if [ "$K" = username ]; then printf '%s\n' "'$V'" "\"$V\"" "\`$V\`"
+  else printf '%s\n' "$V"; printf '%s\n' "$V" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
+  fi | grep -qF -f - <工作區>/run-ui.yml
+  case $? in 0) echo "LEAK $K"; ok=0;; 1) echo "CLEAN $K";; *) echo "ERROR $K"; ok=0;; esac
+done; [ "$ok" = 1 ])
+```
+
+exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值（短帳號常出現在網址與訊息裡），密碼比對原文與 JS 跳脫寫法。設定檔的值不加引號、同鍵只寫一行（多行判 `ERROR`）。`MISSING`（取不到值；空字串不能拿去 grep）或 `ERROR`（讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：只把命中的寫法（帳號是含引號的字面值；密碼含跳脫版本）換成 `process.env.<ENV>_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 runner），重跑本檢查。
+
 回傳「觸發自限停止」→ 記進報告環境節，不重派；**例外**：原因是「超出 context 預算」→ 只把未跑的 TC 拆成新的 steps-only 再派一次（一輪最多拆一次）。
 **禁止**用 `general-purpose` 頂替 planner／fixture／runner——它繼承主 session 的模型，瀏覽器操作量大、成本遠高於專用 agent；多張票要驗就逐票走 Step 2–4，不要一次派 20 個通用 agent。
 `run-ui.yml` 的 `_meta.contains_pii: true` → 記下來，Step 6 落檔時在報告環境節註明「截圖含個資」。
@@ -98,6 +116,30 @@ judge 拋錯（TC 集合不一致、欄位缺）→ 那是 runner 的產出壞�
 主 session 只補一件事：讀 verdict 裡 FAIL 的 `證據`，若行為在**任何**案例版本都不合理（如對話框標籤後沒帶值），
 把該列 `歸因傾向` 改成 `疑似實作缺陷` 並在 `備註` 寫一句理由，重跑 report.py。不改狀態、不填處置。
 
+## Step 5b：產 spec（只在 `browser: playwright`）
+
+Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 報告寫「退路：不產 spec」。**`validate.py run-ui` 通過才跑**（轉檔腳本假設輸入已驗過）：逐行跑，第一行沒過就不跑後兩行。
+
+```bash
+<PY> -B <plugin>/skills/qa-verify/scripts/validate.py run-ui <工作區>/run-ui.yml
+<PY> -B <plugin>/skills/qa-verify/scripts/qa_spec_input.py <工作區>/plan.yml <工作區>/run-ui.yml <工作區>/verdict.json <工作區>/spec-input.json
+<PY> -B <plugin>/skills/qa-verify/scripts/emit_spec.py <工作區>/spec-input.json --pii <工作區>/pii-values.local.txt --secrets <ws>/.plugharbor/qa.local.md --prefix <環境名> --base-url <url> --project <ws> --fallback-dir <工作區>/spec
+```
+
+- `qa_spec_input.py` exit 2（`NO_PASS`，沒有 PASS 且有 codegen 的案例）→ 跳過。`寫入: 刪除` 的案例不收（stdout 印 `SKIP_DELETE <id>`），報告註明「刪除類不收 spec」；`寫入 ≠ 無` 的案例印 `WRITES <id> <寫入>`。
+- `emit_spec.py` exit 4（產出含個資清單的值）→ 停，不產 spec；報告「產出的 spec」節列命中位置（case id、清單行號，不列值）。清單檔 `<工作區>/pii-values.local.txt` 由 runner 維護；不存在（exit 1）→ 跳過，報告寫「runner 未建個資清單，未產 spec」，不重派 runner（重跑會再寫一次資料）。
+- `emit_spec.py` exit 1（含「沒有可用的 codegen」、偵測到帳密或主機名稱）或轉檔其他失敗 → 跳過，報告寫明腳本印的原因；不手改輸入硬產，qa-verify 照常往下。
+- exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑，不同意就保留舊檔、跳過。
+- 印 `NO_PLAYWRIGHT`（spec 落在 `<工作區>/spec`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。
+- 其餘情況重跑前先讀 `<config>` 的 `baseURL`（不算註解；含 `projects` 內的）：完全沒有，或每一處都讀 `process.env.BASE_URL` → 可重跑；否則（寫死、讀別的變數、判不出）→ **不重跑**，報告寫「專案 config 自訂 baseURL，未重跑」——spec 會打到 config 指的環境，不一定是本次驗收的。
+- 可重跑就跑一次（`<spec>` 取 `WROTE` 那行，`<config>` 是 `<ws>/playwright.config.{ts,js,mjs,cjs}`；`<ENV>`＝環境名轉大寫、非英數換 `_`；帳密只經命令替換帶入，不回顯）：
+
+```bash
+<ENV>_USERNAME="$(sed -n 's/^<環境名>-username: *//p' <ws>/.plugharbor/qa.local.md | tr -d '\r')" <ENV>_PASSWORD="$(sed -n 's/^<環境名>-password: *//p' <ws>/.plugharbor/qa.local.md | tr -d '\r')" BASE_URL=<url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <工作區>/pw-results
+```
+
+結果寫進 `qa-report.md` 新增的「產出的 spec」節：檔案相對路徑、通過／失敗數、失敗的案例；不貼含輸入值的 call log。紅燈不改 spec，由使用者決定。同節新增「重跑會建立／修改的資料」清單（case id、寫入類型、標題；取自 `WRITES` 行），註明「本輪重跑已執行一次、需要時請自行清理」，不另提問。個資只靠 `--pii` 清單檢查，同節註明「清單只涵蓋 agent 認出的個資」。跳過時同一節寫原因。之後若重跑 `report.py`，這一節要補回。spec 不自行 commit。
+
 ## Step 6：落檔與回票
 
 - 落檔前先驗報告不含內網 IP：`grep -E '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' <工作區>/qa-report.md`，命中 → **停**，
@@ -117,6 +159,7 @@ fixtures `結果: 建立` 的每條，依 `清理` 產 UPDATE 語句列給使用
 
 下列皆成立才算完成：`qa-report.md` 在工作區（或使用者指定的位置）；有票號且 ticket-ops 可用則留言已貼；
 Step 0 已降級者，報告「環境與前置資料」節有一行「未回票：票務工具不可用」；
+Step 5b 有跑，或報告寫明為何跳過；
 `總計` 六個數相加＝plan 的 TC 數（少一條就是 judge 沒跑完，不可回報完成）；
 「規格校正清單」非空時每條都有人填的處置（改規格／接受差異／開 Bug／待 PO），沒有就回報「未收工：校正 N 條待處置」——skill 不代填。
 

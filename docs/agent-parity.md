@@ -67,6 +67,7 @@ Claude 格式是唯一來源；其他 CLI 碰到沒有對應的寫法時照下�
 | 跨 plugin 同名 skill／agent | `validate.py` 擋下（扁平命名會互蓋） | 同左；角色名另加 `<plugin>-` 前綴 | 同左 |
 | hooks | 見上節，沒移植的改成 `AGENTS.md` 文字規則 | 沒有 hook 機制，規則靠 `APPEND_SYSTEM.md` | 只註冊 Stop，其餘靠 `plugharbor-root.md` |
 | SKILL.md 超過 8 KB | 實測不截斷 | 未驗證 | 未驗證 |
+| Playwright MCP（`mcp__playwright__*`） | 已註冊，未實測（2026-12-09 只實測 Claude Code） | 未驗證 | 未驗證 |
 
 agy 的 agent 欄沿用 `runtime.md` 對 Codex、agy 共通的寫法（讀角色定義送進獨立任務），沒有另外實測。
 

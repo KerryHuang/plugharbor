@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.1.1] - 2026-12-09
+
+起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。
+- docs：`runtime-debug` 需登入頁面的前置條件改為在 chrome-devtools 的 isolated 瀏覽器內自己登入；要沿用使用者既有登入的外部後台才用 Claude in Chrome。
+
 ## [1.1.0] - 2026-12-08
 
 起因：plugin 邊界重整階段二（spec 2026-12-08-plugin-boundary-design）

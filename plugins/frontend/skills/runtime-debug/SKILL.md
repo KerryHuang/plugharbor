@@ -17,7 +17,7 @@ description: 用瀏覽器 DevTools（chrome-devtools MCP）除錯執行中的前
 
 - Dev server 執行中（依專案設定，注意 http／https 與 port）
 - chrome-devtools MCP 已安裝並啟用
-- 需登入的頁面：改用可驅動既有登入 session 的瀏覽器工具（如 `claude-in-chrome`），沒有就請使用者先在受控瀏覽器登入
+- 需登入的頁面：在 chrome-devtools 的 isolated 瀏覽器內自己登入；要沿用使用者既有登入的外部後台才用 Claude in Chrome
 
 ## 工具對照
 

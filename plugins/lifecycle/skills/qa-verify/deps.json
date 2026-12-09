@@ -2,5 +2,24 @@
   "include": [
     "plugin"
   ],
-  "deps": []
+  "deps": [
+    {
+      "name": "playwright",
+      "kind": "mcp",
+      "tier": "ask",
+      "optional": false,
+      "fallback": "改走 chrome-devtools 退路（不產 spec）；兩者都沒有才停",
+      "check": "Step 0 第 2 項以 ToolSearch 確認",
+      "install": "見 browser plugin 的 browser-setup 參考檔「Playwright MCP」"
+    },
+    {
+      "name": "chrome-devtools",
+      "kind": "mcp",
+      "tier": "ask",
+      "optional": true,
+      "fallback": "沒有就只走 Playwright；兩者都沒有才停",
+      "check": "Step 0 第 2 項以 ToolSearch 確認",
+      "install": "見 browser plugin 的 browser-setup 參考檔"
+    }
+  ]
 }

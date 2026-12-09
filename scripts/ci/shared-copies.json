@@ -287,6 +287,14 @@
     [
       "plugins/lifecycle/skills/qa-verify/references/environments.md",
       "plugins/tickets/skills/qa-sweep/references/environments.md"
+    ],
+    [
+      "plugins/lifecycle/skills/qa-verify/scripts/emit_spec.py",
+      "plugins/browser/skills/live-drive/scripts/emit_spec.py"
+    ],
+    [
+      "plugins/lifecycle/skills/qa-verify/scripts/test_emit_spec.py",
+      "plugins/browser/skills/live-drive/scripts/test_emit_spec.py"
     ]
   ]
 }

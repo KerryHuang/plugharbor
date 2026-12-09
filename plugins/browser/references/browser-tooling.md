@@ -2,11 +2,30 @@
 
 ## 誰用什麼
 
-| 執行者 | 工具 | 理由 |
+本表是正本，其他檔引用不複製。
+
+| 情境 | 工具 | 理由 |
 |---|---|---|
-| 瀏覽器 agent（如 browser-surveyor） | `chrome-devtools`，固定 | Codex 也要能跑；`claude-in-chrome` 需 Claude Code `/login` 訂閱帳號，Codex 沒有 |
-| 主 session 人機互動（`live-drive` 的 investigate／e2e／explore） | Claude Code 上 `claude-in-chrome` 可當捷徑（沿用使用者已登入的 Chrome、每 session 一個 tab group、跨 session 真隔離）；Codex 或沒裝擴充功能時退回 `chrome-devtools` | 兩者能力邊界不同：`claude-in-chrome` 截圖路徑由工具決定、無 fullPage、無精確尺寸 |
-| 都沒有 | 協助使用者安裝（標準見 [browser-setup.md](browser-setup.md)），不要跳過瀏覽器步驟硬做 | |
+| 驗收、e2e：照步驟跑流程、截圖、產可重跑測試（qa-verify 三個 agent、live-drive e2e 模式） | Playwright MCP | 使用者指定；`--codegen` 讓每個動作附 Playwright 程式碼，可收成 spec |
+| 除錯：頁面慢、API 報錯、console 紅字、trace、前端 state（live-drive investigate／explore、frontend:runtime-debug） | chrome-devtools | network／console 細節與 performance trace 只有它有 |
+| 需要使用者既有登入的後台：Gitea PR 網頁、第三方管理後台（主 session 人機互動） | Claude in Chrome | 沿用使用者已登入的 Chrome；只限主 session（Codex 沒有、同 session 無隔離） |
+| 操作手冊截圖（delivery manual-explorer） | chrome-devtools（不變） | 不屬於上述情境，維持現狀 |
+
+**退路**（首選工具不可用時）：
+
+- 驗收／e2e 退回 chrome-devtools：只產報告與截圖、不產 spec，報告註明。
+- 除錯退回 Playwright MCP：`--caps devtools` 未開時沒有 network 細節，報告註明。`live-drive` 的 investigate／explore 不走這條，缺 chrome-devtools 就停。
+- Claude in Chrome 不可用時不退回別的工具（另外兩個拿不到使用者的登入）：請使用者自己操作，或改在 isolated 瀏覽器內登入。
+- 都沒有 → 協助使用者安裝（標準見 [browser-setup.md](browser-setup.md)），不要跳過瀏覽器步驟硬做。
+
+## Playwright MCP 隔離
+
+- `browser_tabs(action: new, url, isolatedContext: "<名>")` 開出獨立 context：實測另一個 context 讀不到它的 cookie／localStorage，所以各 agent 自己登入。
+- 其他工具**沒有分頁 id**，一律作用在「目前分頁」：同一 session 的 Playwright agent **依序派、不並行**，agent 不切到別的分頁。
+- 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認。
+- 註冊要帶 `--output-dir <絕對暫存路徑>`，否則快照寫進工作目錄的 `.playwright-mcp/`。
+
+以下「隔離模型」到「工具呼叫速查」講的是 chrome-devtools（claude-in-chrome 一節除外）。
 
 ## 隔離模型：每個 session 一個拋棄式 Chrome
 
@@ -37,7 +56,7 @@ MCP 註冊一律 `chrome-devtools-mcp --isolated`（[browser-setup.md](browser-s
 
 驗證：同 session 兩個 agent 同帳號各自 isolatedContext 登入、同時建單，零串頁、零重編、互不踢。
 
-### claude-in-chrome（主 session 捷徑）的隔離
+### claude-in-chrome（只限主 session）的隔離
 
 claude-in-chrome 的隔離以 session 的 tab group 為界，同一 session 內完全沒有隔離：
 
@@ -49,7 +68,7 @@ claude-in-chrome 的隔離以 session 的 tab group 為界，同一 session 內�
 
 - 省略 tabId 是三條裡最危險的：靜默踩到別人的分頁。**多 agent 派工 prompt 必須明寫「每個呼叫都顯式帶自己的 tabId」**——實測兩個 agent 各 6 輪零干擾，靠的是這條紀律，不是工具兜底。
 - 使用者自己的分頁不在 `availableTabs`：group 只裝 MCP 建的分頁（`createIfEmpty` 會開新視窗、新 group 與一個空分頁），`selectedTabId` 不會被搶，操作走背景分頁。
-- 所以 agent 仍固定用 chrome-devtools；claude-in-chrome 只給主 session 人機互動。
+- 所以 agent 不用 claude-in-chrome；它只給主 session 人機互動。
 
 ## 座標與 DPR
 

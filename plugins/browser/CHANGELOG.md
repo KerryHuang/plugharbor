@@ -3,6 +3,19 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.9.0] - 2026-12-09
+
+起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。
+- feat：`browser-doctor` 新增 `--need chrome-devtools|playwright|any`，逐項回報兩個 MCP 的註冊狀態；不帶 `--need` 時輸出與行為不變。
+- docs：`references/browser-setup.md` 新增 Playwright MCP 標準註冊（Claude Code、Codex）；README 補 `--need` 用法。
+- feat：`live-drive` 新增 `scripts/emit_spec.py`（與 `lifecycle` 的 `qa-verify` 同一份），把 Playwright codegen 收成清掉帳密、網址相對的 spec。
+- feat：`live-drive` e2e 改用 Playwright MCP，通過的 target 收成 spec 並重跑一次（含帳密落檔檢查）；沒有 Playwright 退回 chrome-devtools、不產 spec。
+- feat：`browser-surveyor` 新增選填派工欄位 `browser`、`allow_submit`；可寫環境經使用者確認後可按流程裡的送出／儲存，刪除、批次、寄信、付款仍不做。
+- fix：`allow_submit` 授權逐 target（`targets` 標「（送出）」，沒標的遇送出就停）；`safety.md` 新增 §5 例外 4，寫明可寫環境經授權可送出含過帳、結案、拋轉等不可逆送出，刪除、批次、寄信、付款仍禁止。
+- fix（總審修正輪 1）：`emit_spec.py` 與 lifecycle 同步（`--pii` 個資清單檢查 exit 4、`fill` 後補字漏網、檔頭重跑指令、U+2028）；派工新增 `spec_input`、`pii_file` 路徑欄位，live-drive 與 surveyor 共用同一佔位，檔案不在就不產 spec；報告列「重跑會建立／修改的資料」；重跑取帳密補 `tr -d '\r'`、落檔檢查同鍵多行判 ERROR；`playwright` 時 viewport 不適用；`safety.md` §5 補「例外 4 除外」。
+- fix（總審修正輪 2）：`emit_spec.py` 同 lifecycle 同步（分段輸入累積器、個資命中歸屬、exit 3 舊檔個資檢查）；surveyor 個資清單一律追加、不存在才建；移除 live-drive 已無人用的 `<shot_dir>` 佔位定義。
+- docs：`references/browser-tooling.md` 的分工表改為情境分工（正本）並加 Playwright 隔離；`browser-setup.md` 兩處措辭修正。
+
 ## [0.8.0] - 2026-12-09
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

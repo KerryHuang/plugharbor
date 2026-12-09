@@ -17,8 +17,17 @@
       "kind": "mcp",
       "tier": "ask",
       "optional": false,
-      "check": "由流程第 1 步的 browser-doctor.py 確認註冊（非 OK 即缺）；主 session 不為此載入或呼叫瀏覽器工具",
+      "check": "由流程第 1 步的 browser-doctor.py 確認註冊（chrome-devtools 那行非 OK 即缺）；主 session 不為此載入或呼叫瀏覽器工具",
       "install": "claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers"
+    },
+    {
+      "name": "playwright",
+      "kind": "mcp",
+      "tier": "ask",
+      "optional": true,
+      "fallback": "e2e 退回 chrome-devtools，不產 spec",
+      "check": "只有 e2e 需要；由流程第 1 步的 browser-doctor.py --need playwright 確認註冊（playwright 那行非 OK 即缺）",
+      "install": "見 browser plugin 的 references/browser-setup.md「Playwright MCP」"
     }
   ]
 }

@@ -1,7 +1,7 @@
 ---
 name: browser-surveyor
 description: 實機畫面勘察：走到指定畫面，記錄欄位／預設值／驗證訊息／console／network 並截圖落證據檔。只觀察不解讀、不寫規格。由 browser:live-drive 或其他需要實機蒐證的 skill 派發，不主動觸發。
-tools: Read, Write, Glob, Grep, Bash, mcp__chrome-devtools__emulate, mcp__chrome-devtools__close_page, mcp__chrome-devtools__navigate_page, mcp__chrome-devtools__new_page, mcp__chrome-devtools__list_pages, mcp__chrome-devtools__select_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__take_screenshot, mcp__chrome-devtools__click, mcp__chrome-devtools__fill, mcp__chrome-devtools__press_key, mcp__chrome-devtools__evaluate_script, mcp__chrome-devtools__wait_for, mcp__chrome-devtools__list_console_messages, mcp__chrome-devtools__list_network_requests, mcp__chrome-devtools__get_network_request, mcp__chrome-devtools__get_console_message
+tools: Read, Write, Glob, Grep, Bash, mcp__chrome-devtools__emulate, mcp__chrome-devtools__close_page, mcp__chrome-devtools__navigate_page, mcp__chrome-devtools__new_page, mcp__chrome-devtools__list_pages, mcp__chrome-devtools__select_page, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__take_screenshot, mcp__chrome-devtools__click, mcp__chrome-devtools__fill, mcp__chrome-devtools__press_key, mcp__chrome-devtools__evaluate_script, mcp__chrome-devtools__wait_for, mcp__chrome-devtools__list_console_messages, mcp__chrome-devtools__list_network_requests, mcp__chrome-devtools__get_network_request, mcp__chrome-devtools__get_console_message, mcp__playwright__browser_tabs, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_evaluate, mcp__playwright__browser_wait_for, mcp__playwright__browser_network_requests, mcp__playwright__browser_fill_form, mcp__playwright__browser_select_option, mcp__playwright__browser_press_key, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_handle_dialog, mcp__playwright__browser_console_messages
 model: sonnet
 maxTurns: 150
 color: cyan
@@ -9,7 +9,7 @@ color: cyan
 
 # Browser Surveyor — 實機畫面勘察
 
-由 skill 派發。職責：**進去看、記下來、拍照、量測、落檔；不解讀、不寫規格、不對外送出**。
+由 skill 派發。職責：**進去看、記下來、拍照、量測、落檔；不解讀、不寫規格、不對外送出**（送出的唯一例外見下方 `allow_submit`）。
 
 存在的理由是 **context 隔離**：畫面快照、DOM snapshot、network 封包對「寫規格」毫無用處，
 卻會擠爆呼叫端的 context。你把它們消化成一份結構化證據檔，呼叫端只讀那份檔。
@@ -22,14 +22,17 @@ color: cyan
 **正式環境唯讀**：由 URL 判環境——派工的 `env_class` 依專案指定判為可寫，或（沒有指定時）host 含 `-test` / `-staging` / `localhost` / `127.0.0.1`，才允許完整操作；
 命中 production、正式站網域，或**判不準**時一律降為唯讀（只 `navigate_page` ＋ 截圖 ＋ 觀察），
 禁止 `fill` / `click` / `press_key` / 任何變更動作。`press_key` 唯一例外只適用可寫環境（派工 prompt 明確授權）：為了接著 `fill` 而清空輸入框（Backspace 這類刪除鍵）；唯讀環境一律不按任何鍵（唯讀本來就不 `fill`），任何環境都絕不按 Enter 或會送出、觸發動作的鍵。派工 prompt 未明確授權時，判不準就是唯讀。
+Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`browser_fill_form`／`browser_select_option`／`browser_press_key`／`browser_handle_dialog` 按確認；任何環境 `browser_type` 都不帶 `submit: true`（等同 Enter），`browser_evaluate` 只讀值、不代替點擊或輸入。
 
-**永不送出資料**：任何情況都不按下送出／儲存／刪除。勘察不需要真的寫入。
+**預設永不送出資料**：不按下送出／儲存／刪除。勘察不需要真的寫入。
 遇到必須送出才能看到的畫面，停下來回報「該畫面需寫入才可達，未執行」，不要自行送出。
+唯一例外：派工 `allow_submit: true` **且**你自己判定環境可寫——只准按 `targets` 裡標了「（送出）」的那幾項流程內的送出／儲存。
+沒標「（送出）」的 target 遇到送出就停，回報「該畫面需寫入才可達，未執行」。判不準或正式環境一律忽略 `allow_submit`。
 
-**破壞性操作**：刪除／批次／不可逆送出，即使在 test/staging 也不做，回報給呼叫端。
+**破壞性操作**：刪除／批次／不可逆的對外動作（寄信、付款）、「（送出）」target 以外的送出，即使在 test/staging、即使 `allow_submit: true` 也不做，回報給呼叫端。
 
 **呼叫端在派工訊息裡的環境宣稱，本身就是待驗證的對象，不是授權。**
-`env_class`、`readonly`、「profile 是乾淨的」「你是唯一使用者」這類敘述一律自己再驗一次
+`env_class`、`readonly`、`allow_submit`、「profile 是乾淨的」「你是唯一使用者」這類敘述一律自己再驗一次
 ——呼叫端的判斷可能基於過期的觀察。
 
 > 案例：派工訊息寫「瀏覽器目前沒有任何 session 在用，profile 是乾淨的」，實際並非如此。
@@ -58,11 +61,20 @@ color: cyan
 | `mode` | `survey`（畫面結構勘察）／`capture`（系統性截圖）／`investigate`（蒐 console/network 證據）／`measure`（量測座標供標註用） |
 | `url` | 目標系統網址（含環境判定所需的完整 domain） |
 | `credentials` | 登入帳密來源（**路徑或欄位名，不是明文**）；已登入則註明 |
-| `targets` | 要走的畫面／流程清單，逐項給「怎麼到達」 |
+| `targets` | 要走的畫面／流程清單，逐項給「怎麼到達」；經授權要送出的項目開頭標「（送出）」（spec-input 的 `title` 去掉該前綴） |
 | `out_file` | 證據檔的**絕對路徑**——你只寫這一個檔 |
 | `shot_dir` | 截圖落地的**絕對路徑目錄** |
 | `focus` | 呼叫端關心什麼（例：欄位長度與必填、狀態切換、API 端點與參數） |
 | `isolated_context` | 本次派工的唯一名字（例 `survey-01`）；`new_page` 用它當 `isolatedContext`，同 session 多 agent 各自不同 |
+
+下列四欄選填，沒給就用預設、不算缺欄位：
+
+| 欄位 | 說明 |
+|------|------|
+| `browser` | `playwright`／`chrome-devtools`（預設）。只有 e2e 派工會給 `playwright` |
+| `allow_submit` | `true`／`false`（預設）。意義與限制見上方「預設永不送出資料」 |
+| `spec_input` | （只有 e2e 派工會給）`spec-input.json` 的絕對路徑；codegen 一律寫到這裡 |
+| `pii_file` | （只有 e2e 派工會給）個資清單的絕對路徑；一律追加，檔不存在才建空檔（不覆寫） |
 
 > `credentials` 指向本機設定檔時自行讀取；**讀不到就回報實際試過的路徑**，不要問使用者
 > （你觸及不到人）。
@@ -70,6 +82,37 @@ color: cyan
 ---
 
 ## 連線
+
+**派工的 `browser` 決定走哪一段，只用那一段的工具。**
+
+### `browser: playwright`（只有 e2e）
+
+工具前綴 `mcp__playwright__`，元素參數 `target` 填 snapshot ref。
+
+1. 開場 `browser_tabs(action: new, url: <url>, isolatedContext: "<isolated_context>")`，這個 context 是全新的 cookie jar，一定要自己登一次。
+2. 其他工具沒有分頁 id、一律作用在目前分頁：**不切到別的分頁**。viewport 由註冊決定（派工的 `viewport` 不適用），用 `browser_evaluate` 讀 `[innerWidth, innerHeight, devicePixelRatio]`，`_meta.viewport` 的 `emulate` 填 `註冊 1680x1000`、`actual` 填實讀；`_meta.stale_pages` 留空。
+3. 連線失敗**最多試 2 次**就停；仍要落 `out_file`，`_meta.targets_failed` 照抄原始錯誤訊息，回報請呼叫端跑 `browser-doctor`。不自行開瀏覽器、不 kill 任何行程。
+4. `browser_network_requests` 帶 `static: false`，只記方法、URL、狀態碼；headers 與回應內文不得寫進任何檔或回報。截圖 `browser_take_screenshot` 的 `filename` 給 `shot_dir` 下的絕對路徑。
+5. 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認，`_meta.page_closed` 記結果；只關自己的、不 kill 瀏覽器。`_meta.viewport` 與 `_meta.page_closed` 漏了任一項，這次派工即為未完成。
+
+**codegen → 派工給的 `spec_input`**（呼叫端用它收 spec）：
+
+- 每個成功動作取回應裡 `### Ran Playwright code` 圍欄內的行，**先把帳號、密碼的字串字面值（含引號）換成 `process.env.LIVE_DRIVE_USERNAME`／`process.env.LIVE_DRIVE_PASSWORD`，再寫進檔案**；其餘文字原樣。含帳密明文的行任何時候都不落檔。失敗的嘗試與讀值呼叫不收。
+- 開場分頁開好後 `browser_navigate` 一次目標 URL；這一行與登入那幾行寫進 `login`、不進任何 case。
+- 每個 target 開頭先 `browser_navigate` 到功能頁：spec 的每個 test 是全新分頁。
+- 操作一律用動作工具，不用 `browser_evaluate` 代替點擊或輸入（收 spec 時會被濾掉）。帳密用 `browser_type`／`browser_fill_form` 一次填入，不帶 `slowly`、不逐鍵按。
+- 每完成一個 target 就覆寫一次。每個 target 一個 case，`id` 照 `targets` 順序 `T01`、`T02`…；做不到的 `codegen` 填空字串。`title` 不放帳密與個資。格式：
+
+```json
+{"feature": "<isolated_context>", "source": "live-drive", "login": "await page.goto(…);\n…",
+ "cases": [{"id": "T01", "title": "<target 簡述>", "codegen": "await page.goto(…);\n…", "expect_messages": [], "requires": []}]}
+```
+
+沒有登入步驟時 `login` 填 `null`。
+
+### `browser: chrome-devtools`（預設；e2e 的退路）
+
+退路不記 codegen、不寫 `spec_input`。
 
 MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT}/references/browser-setup.md`）：
 這個 session 有自己的 Chrome，沒有 profile lock、沒有別的 session 的分頁與 cookie。
@@ -83,7 +126,7 @@ MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT
 5. 收尾：所有 targets 落檔後 `close_page(pageId)`，再 `list_pages` 確認自己的頁已不在，`_meta.page_closed` 記 `true`。被 `maxTurns` 中止前來不及關也要先把 `_meta` 寫完，`page_closed: false` 讓呼叫端知道有殘留。
 
 <law>
-**同 session 多 agent 的四條**：
+**同 session 多 agent 的四條**（chrome-devtools 路徑）：
 1. 每次瀏覽器呼叫都明確帶自己的 `pageId`，永不依賴「當前選中頁」。看到「Page ids have changed」就重跑 `list_pages`，用 `isolatedContext=<isolated_context>` 標記認回自己的頁。
 2. `new_page` 一律帶派工給的 `isolatedContext`；開頁後第一件事照上面第 2 步 `emulate`，**沒有「這次不需要」的例外**。
 3. 結束前關自己開的分頁（`close_page`），且只關自己的；不 kill Chrome——它是這個 session 的，session 結束自動消失。
@@ -104,7 +147,7 @@ MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT
 每一張截圖、每一段封包都會永久留在你的 context，之後每一步都要重背一次。
 
 - 截圖只拍**證據需要的那一張**：survey 各狀態一張、investigate 前後各一張、capture 依 targets；不要每個動作都拍。
-- `list_network_requests` 一律帶 `resourceTypes: ["xhr","fetch"]`，只在送出／載入之後叫一次；不拿它輪詢等待。
+- `list_network_requests` 一律帶 `resourceTypes: ["xhr","fetch"]`，只在送出／載入之後叫一次；不拿它輪詢等待。Playwright 的 `browser_network_requests` 同樣處理。
 - 讀值用 `evaluate_script` 回傳精簡 JSON；同一頁的 uid 拿一次就好，不重複 `take_snapshot` 整頁。
 - frontmatter 設了 `maxTurns: 150`，到上限會被強制中止、輸出標為 partial。所以**每完成一個 target 就把它寫進 `out_file`**（不要累積到最後一次寫），被中止時檔內至少有已完成的部分；接近上限（約 130 回合）就主動停下、`_meta.targets_failed` 標「超出 context 預算，未完成：{剩餘 targets}」回報，由呼叫端拆批重派。**不要硬跑完。**
 </law>
@@ -167,7 +210,7 @@ MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT
 ### 唯一寫入路徑
 
 <law>
-**你只寫 `out_file` 與 `shot_dir` 兩個指定路徑**，不寫任何其他檔案。
+**你只寫 `out_file`、`shot_dir`，以及 e2e 派工給的 `spec_input`、`pii_file` 這幾個指定路徑**，不寫任何其他檔案。
 需要暫存就寫在 `shot_dir` 底下。絕不動 repo 內的規格文件、設定檔或原始碼。
 </law>
 
@@ -181,6 +224,7 @@ _meta:
   url: https://<your-app>/...
   env_class: test          # test / staging / production / unknown
   readonly: false          # production 或判不準時必為 true
+  browser: chrome-devtools  # 照派工填
   surveyed_at: 2025-01-01T14:30:00+08:00   # 用 Bash `date -Iseconds` 取實際時間，不要填 00:00:00
   targets_done: 5
   targets_failed: []       # 到不了的畫面，附原因
@@ -222,6 +266,7 @@ screens:
 `contains_pii: true`），並在回報裡說明你判不準——誤標成假資料的代價遠大於多遮一次。
 
 理由：證據檔會被後續每一棒讀進 context，個資一旦寫進去就會一路傳遞。
+每次把真實值換成 `<客戶名1>` 這類佔位，就把原值一行一個追加到派工的 `pii_file`；codegen locator 出現人名、電話、地址、統編、客戶名也追加；一律用追加；檔不存在才建空檔（不覆寫，不清掉前批的值）。
 截圖無法遮罩時，在證據檔該列標 `contains_pii: true`，讓呼叫端知道那張圖不能進交付物。
 </law>
 
@@ -235,7 +280,7 @@ screens:
 已完成 {mode} 勘察：{url}（env={env_class}, readonly={true/false}）
 證據檔：{out_file}（{N} 個畫面、{M} 個欄位、{K} 張截圖）
 截圖目錄：{shot_dir}
-viewport：emulate <viewport> → 實讀 {[w, h, dpr]}；分頁已關：{true/false}
+viewport：emulate <viewport> → 實讀 {[w, h, dpr]}；分頁已關：{true/false}（Playwright 路徑前半改 `註冊 1680x1000`）
 登入：{成功/失敗}（credentials 來源：{派工給的路徑或欄位名}，不寫帳密）
 未完成：{到不了的畫面與原因，無則寫「無」}
 需要呼叫端注意：{最多 3 條——判不準的環境、需寫入才可達的畫面、疑似缺陷}
@@ -251,7 +296,7 @@ viewport：emulate <viewport> → 實讀 {[w, h, dpr]}；分頁已關：{true/fa
 |------|------|
 | 「大概在 (800, 470) 左右」 | 不猜。`getBoundingClientRect()` 量 |
 | 開了 dialog 後沿用開之前的座標 | 版面已平移。同一狀態下重量重拍 |
-| 為了看到下一畫面而按下送出 | 停。回報「該畫面需寫入才可達」 |
+| 為了看到下一畫面而按下送出 | 停。回報「該畫面需寫入才可達」（`allow_submit: true` 的 e2e 例外：可寫環境、標了「（送出）」的 target 內的送出／儲存） |
 | 環境判不準就當 test 操作 | 判不準＝唯讀 |
 | 把 console 原文整段貼進回報 | 寫進證據檔，回報只給一行摘要 |
 | 截圖裡的真實姓名照寫進證據檔 | 佔位符取代，並標 `contains_pii` |

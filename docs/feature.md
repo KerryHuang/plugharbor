@@ -188,8 +188,8 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 ## 瀏覽器工具分工：先偵測再依情境選（2026-12-09 規劃）
 
-完成 0／共 1。
+完成 1／共 1。
 
 設計：`docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`。起因：使用者要把 Playwright 納進來、依情境選 chrome-devtools／Playwright／Claude in Chrome（2026-12-09）。
 
-- [ ] 📋 驗收／e2e 改用 Playwright MCP 並以 codegen 產 spec（qa-verify 三個 agent、live-drive e2e 模式）、browser-doctor 偵測兩個 MCP 與退路、runtime-debug 拿掉登入頁改用 Claude in Chrome
+- [x] 驗收／e2e 改用 Playwright MCP 並以 codegen 產 spec（qa-verify 三個 agent、live-drive e2e 模式）、browser-doctor 偵測兩個 MCP 與退路、runtime-debug 拿掉登入頁改用 Claude in Chrome；產 spec 加帳密與個資機械檢查、刪除類不收 spec — 本機 e2e（AC-3、AC-4、live-drive）通過；同名 spec 覆寫詢問未實機觸發
