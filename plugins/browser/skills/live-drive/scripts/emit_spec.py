@@ -131,7 +131,7 @@ def _locator_key(text: str, masked: str, call_start: int) -> str:
     """方法呼叫前、同一個陳述式裡的 locator 表達式（空白正規化）。
 
     陳述式起點取 `;`、函式本體的 `=> {`、`await` 三者最後出現的位置（缺分號也切得開）。
-    最後一個 await 若在括號內（到呼叫起點，閉括號比開括號多），它不是陳述式起點，判讀不到。
+    片段（陳述式起點到呼叫起點）括號不平衡，表示起點在括號內（如 `(await x).type`、`Promise.all([x.type`），判讀不到。
     沒有 locator（page.keyboard）或判讀不到，一律回 "?"，呼叫端當成每一欄。
     """
     start = masked.rfind(";", 0, call_start) + 1
@@ -139,10 +139,10 @@ def _locator_key(text: str, masked: str, call_start: int) -> str:
         start = mark.end()
     for mark in AWAIT.finditer(masked, start, call_start):
         start = mark.end()
-        piece = masked[start:call_start]
-        if sum(piece.count(c) for c in ")]}") > sum(piece.count(c) for c in "([{"):
-            return "?"
-    expr = " ".join(text[start:call_start].split()).rstrip("?")  # `keyboard?.type` 的可選鏈
+    piece = masked[start:call_start]
+    if sum(piece.count(c) for c in ")]}") != sum(piece.count(c) for c in "([{"):
+        return "?"
+    expr = " ".join(text[start:call_start].split()).rstrip("?!")  # `keyboard?.type`、`keyboard!.type`
     return "?" if not expr or expr.endswith(".keyboard") else expr
 
 
@@ -151,7 +151,7 @@ def _assert_typing_clean(text: str, secrets: set[str]) -> None:
     # 全域三組累積器（不分欄）：typed／edited 不看 fill（別欄的 fill 夾在中間也不能打斷），refilled 在 fill 後重算。
     # fields 依 locator 分開、fill 重設該欄，只當額外一層：同一欄的不同寫法會被當成兩欄，全域累積才是底線。
     # 每欄存候選字串集合：判讀不到 locator（"?"）的輸入可能落在任何欄，Backspace 可能刪也可能沒刪，兩種都留。
-    typed, edited, refilled, fields, end, unknown, fills = [], [], [], {}, 0, {""}, 0
+    typed, edited, refilled, fields, end, unknown = [], [], [], {}, 0, {""}
     masked = TOKEN.sub(lambda m: " " * len(m.group(0)), text)  # 字串與註解裡的 `;` 不算陳述式結尾
 
     def apply(cands: set[str], fn) -> set[str]:
@@ -170,10 +170,12 @@ def _assert_typing_clean(text: str, secrets: set[str]) -> None:
         key = _locator_key(text, masked, call_start)
         if method == "fill":  # fill 整欄取代：之後的補字接在它後面
             refilled = list(value)
-            if key == "?":  # 不知道是哪一欄：開一個獨立的欄，不動其他欄
-                fills += 1
-                key = f"?{fills}"
-            fields[key] = {value}
+            if key == "?":  # 不知道是哪一欄：可能是任何一欄，每欄都多一個候選（原內容可能被取代、也可能沒有）
+                unknown = apply(unknown, lambda c: c | {value})
+                for k in fields:
+                    fields[k] = apply(fields[k], lambda c: c | {value})
+            else:
+                fields[key] = {value}
             continue
         if method == "press" and not ALLOWED_KEY.fullmatch(value):
             raise LeakError("逐鍵輸入可印字元，無法確認不含帳密，不落檔；請改用 fill／browser_type 一次輸入")

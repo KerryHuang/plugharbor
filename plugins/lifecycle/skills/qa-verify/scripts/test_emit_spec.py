@@ -444,7 +444,7 @@ class Cli(Workspace):
         for label, code in blocked.items():
             with self.subTest(label):
                 self.assert_blocked(code, "分段輸入", "Hunter2pass!")
-        with self.subTest("密碼欄只有前半、後半打在別欄：fail-closed 擋（只多擋、不漏擋）"):
+        with self.subTest("密碼欄只有前半、後半打在別欄：fail-closed 擋（已接受的誤擋）"):
             self.assert_blocked(f"{box}.fill('Hunter');\n{name}.pressSequentially('2pass!');",
                                 "分段輸入", "Hunter2pass!")
         same_field = {  # 同一個密碼欄的兩種寫法不能被當成兩欄
@@ -475,8 +475,30 @@ class Cli(Workspace):
         no_semi = lambda code: code.replace(";\n", "\n").rstrip(";")  # noqa: E731
         with self.subTest("無分號 b 型（別欄 fill 加 locator Backspace）"):
             self.assert_blocked(no_semi(blocked["別欄 fill 加 Backspace"]), "分段輸入", "Hunter2pass!")
-        with self.subTest("無分號 e4 型（keyboard Backspace）"):
-            self.assert_blocked(no_semi(blocked["keyboard Backspace 作用在最後輸入的欄"]), "分段輸入", "Hunter2pass!")
+        with self.subTest("無分號 未知欄 Backspace（I2 版）"):
+            self.assert_blocked(
+                f"{box}.fill('Hunter2x')\n{name}.pressSequentially('abc')\n{box}.click()\n"
+                f"await page.keyboard.press('Backspace')\n{box}.pressSequentially('pass!')",
+                "分段輸入", "Hunter2pass!")
+        with self.subTest("無分號 I3 版（未知欄先打、密碼欄後出現）"):
+            self.assert_blocked(
+                f"{box}.click()\nawait page.keyboard.type('Hunter2')\n"
+                f"{name}.pressSequentially('abc')\n{box}.pressSequentially('pass!')",
+                "分段輸入", "Hunter2pass!")
+        with self.subTest("N2 括號不平衡（陣列包住、沒有 await）"):
+            self.assert_blocked("await page.locator('#pwd').fill('Hunter2');\n"
+                                "await page.locator('#name').type('abc');\n"
+                                "await Promise.all([page.locator('#pwd').type('pass!')]);",
+                                "分段輸入", "Hunter2pass!")
+        with self.subTest("N4 non-null keyboard!"):
+            self.assert_blocked(f"{box}.click();\nawait page.keyboard!.type('Hunter2');\n"
+                                f"{name}.pressSequentially('abc');\n{box}.pressSequentially('pass!');",
+                                "分段輸入", "Hunter2pass!")
+        with self.subTest("N5 未知欄 fill 之後才出現的已知欄"):
+            self.assert_blocked("await (await page.$('#pwd')).fill('Hunter2');\n"
+                                f"{name}.pressSequentially('abc');\n"
+                                "await page.locator('#pwd').pressSequentially('pass!');",
+                                "分段輸入", "Hunter2pass!")
 
     def test_segmented_unknown_locator(self):  # 判讀不到 locator（內層 await、keyboard）一律保守處理
         self.playwright_project()
