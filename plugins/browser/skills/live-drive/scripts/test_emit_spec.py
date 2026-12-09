@@ -298,6 +298,68 @@ class Cli(Workspace):
         self.assertNotIn("p'w", out + err)
         self.assertEqual(self.written(), [])
 
+    def assert_blocked(self, codegen, message, password="p'w"):
+        self.secrets.write_text(f"uat-username: qa-user\nuat-password: {password}\n", encoding="utf-8")
+        code, out, err = self.run_cli(inp(case(codegen=codegen), login=None))
+        self.assertEqual(code, 1)
+        self.assertIn(message, err)
+        self.assertNotIn(password, out + err)
+        self.assertEqual(self.written(), [])
+
+    def test_per_key_typing_writes_nothing(self):  # 拆段之間夾了別的字面值或按鍵
+        self.playwright_project()
+        box = "await page.getByRole('textbox', { name: '密碼' })"
+        key = "await page.keyboard.press"
+        forms = {
+            "press 帶 locator": [f"{box}.press('p');", f'{box}.press("\'");', f"{box}.press('w');"],
+            "夾 Shift": [f"{key}('p');", f"{key}('Shift');", f'{key}("\'");', f"{key}('w');"],
+            "Backspace 修正": [f"{key}('p');", f"{key}('x');", f"{key}('Backspace');",
+                              f'{key}("\'");', f"{key}('w');"],
+            "code 鍵名": [f"{key}('KeyP');", f"{key}('Quote');", f"{key}('KeyW');"],
+        }
+        for name, lines in forms.items():
+            with self.subTest(name):
+                self.assert_blocked("\n".join(lines), "逐鍵輸入可印字元")
+        with self.subTest("大寫 Shift+X"):
+            self.assert_blocked(f"{key}('p');\n{key}('Shift+W');\n{key}('9');", "逐鍵輸入可印字元", "pW9")
+
+    def test_segmented_typing_writes_nothing(self):
+        self.playwright_project()
+        box = "await page.getByRole('textbox', { name: '密碼' })"
+        for method in ("pressSequentially", "type", "insertText"):
+            with self.subTest(method):
+                self.assert_blocked("\n".join(f"{box}.{method}({json.dumps(v)});" for v in ("p", "'", "w")),
+                                    "分段輸入")
+        with self.subTest("分段加 Backspace 修正"):
+            self.assert_blocked(f"{box}.pressSequentially(\"p'x\");\n{box}.press('Backspace');\n"
+                                f"{box}.pressSequentially('w');", "分段輸入")
+
+    def test_unprintable_keys_and_shortcuts_allowed(self):
+        self.playwright_project()
+        keys = ("Enter", "Tab", "Control+A", "ControlOrMeta+a", "Meta+Shift+Z", "Alt+F4", "Shift", "Shift+Tab",
+                "Escape", "Backspace", "Delete", "ArrowDown", "Home", "End", "PageUp", "PageDown", "F1", "F24")
+        code = "\n".join(f"await page.keyboard.press('{k}');" for k in keys)
+        code += "\nawait page.getByRole('textbox').pressSequentially('請假事由');"
+        status, _, err = self.run_cli(inp(case(codegen=code)))
+        self.assertEqual((status, err), (0, ""))
+        self.assertIn("press('Control+A')", self.target.read_text(encoding="utf-8"))
+
+    def test_other_keys_rejected(self):
+        for key in ("a", "+", " ", "Shift+X", "KeyA", "Digit1", "Quote", "Space", "Numpad1", "F25"):
+            with self.subTest(key=key), self.assertRaises(emit.LeakError):
+                emit.assert_clean(f"await page.keyboard.press('{key}');", SECRETS, BASE)
+
+    def test_secret_formed_by_header_comment(self):  # 檔頭行由多個欄位拼成
+        self.playwright_project()
+        for secret, cid, requires in (("ab：cd", "ab", ["cd"]), ("ab、cd", "TC-01", ["ab", "cd"])):
+            with self.subTest(secret=secret):
+                self.secrets.write_text(f"uat-username: qa-user\nuat-password: p'w\nprod-password: {secret}\n",
+                                        encoding="utf-8")
+                code, out, err = self.run_cli(inp(case(cid, requires=requires)))
+                self.assertEqual(code, 1)
+                self.assertNotIn(secret, out + err)
+                self.assertEqual(self.written(), [])
+
     def test_account_matching_template_words_still_writes(self):  # 樣板自己寫的字不算外洩
         for user in ("test", "qa", "expect", "env"):
             with self.subTest(user=user):

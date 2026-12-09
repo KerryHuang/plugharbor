@@ -26,6 +26,14 @@ TOKEN = re.compile(
     re.S)
 ESCAPE = re.compile(r"\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|.))", re.S)
 SIMPLE = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "\n": "", "\r\n": ""}
+# 緊接在字串字面值前面的輸入類方法呼叫（認方法自己的引數，不認 locator 的字面值）
+TYPING = re.compile(r"\.\s*(press|type|pressSequentially|insertText)\s*\(\s*\Z")
+MODIFIERS = ("Shift", "Control", "Meta", "Alt", "ControlOrMeta")
+# press 允許清單：裸修飾鍵；非可印鍵（可帶修飾鍵）；帶 Shift 以外修飾鍵的快捷鍵
+ALLOWED_KEY = re.compile(
+    r"(?:(?:{m})\+)*(?:{m}|Enter|Tab|Escape|Backspace|Delete|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown"
+    r"|F(?:[1-9]|1\d|2[0-4]))"
+    r"|(?:Shift\+)*(?:Control|Meta|Alt|ControlOrMeta)\+(?:(?:{m})\+)*(?:[^+]+|\+)".format(m="|".join(MODIFIERS)))
 CRED_LINE = re.compile(r"\s*(?:-\s+)?([^\s:]+)-(username|password)\s*:\s*(.*?)\s*")
 
 
@@ -109,8 +117,28 @@ def _has_secret(text: str, secrets: set[str]) -> bool:
         text = decoded
 
 
+def _assert_typing_clean(text: str, secrets: set[str]) -> None:
+    """逐鍵、分段輸入：press 只放行不會打出字的鍵；其餘輸入方法的值接起來比對。"""
+    typed, edited, end = [], [], 0
+    for m in TOKEN.finditer(text):
+        call = m.group("str") and TYPING.search(text[end:m.start()])
+        end = m.end()
+        if not call:
+            continue
+        value = _unescape(m.group("str")[1:-1])
+        if call.group(1) != "press":
+            typed += value
+            edited += value
+        elif not ALLOWED_KEY.fullmatch(value):
+            raise LeakError("逐鍵輸入可印字元，無法確認不含帳密，不落檔；請改用 fill／browser_type 一次輸入")
+        elif value == "Backspace":
+            del edited[-1:]
+    if any(_has_secret("".join(chars), secrets) for chars in (typed, edited)):
+        raise LeakError("分段輸入的值接起來含帳密值，不落檔；請改用 fill／browser_type 一次輸入")
+
+
 def assert_clean(text: str, secrets: set[str], base_url: str) -> None:
-    """查整份輸出：主機名稱，以及拆在多個字串字面值裡的帳密（如逐鍵 press）。
+    """查整份輸出：主機名稱，以及拆開輸入的帳密（字面值串接、逐鍵與分段輸入）。
 
     原文比對不在這裡做（樣板常數會誤擋），見 assert_inputs_clean。
     """
@@ -121,6 +149,7 @@ def assert_clean(text: str, secrets: set[str], base_url: str) -> None:
     # 串原始內容：_has_secret 會先比原文、再逐層解跳脫，兩種寫法都涵蓋
     if _has_secret("".join(v[1:-1] for v in literals), secrets):
         raise LeakError("字串字面值串接後含帳密值，不落檔（逐鍵輸入的帳密，或帳密值太短而湊出來；後者請改用較長的測試帳號）")
+    _assert_typing_clean(text, secrets)
     if host.lower() in _unescape(text).lower():
         raise LeakError("產出仍含 --base-url 的主機名稱（網址沒清乾淨），不落檔")
 
@@ -151,6 +180,9 @@ def assert_inputs_clean(inp: dict, pass_ids: set[str] | None, env: str, secrets:
         for key in ("expect_messages", "requires"):
             for value in case[key]:
                 check(f"cases[{i}].{key}", value)
+        # 檔頭註解行由多個欄位拼成，要比對拼好的樣子
+        check(f"cases[{i}] 檔頭行",
+              _one_line(case["id"]) + "：" + "、".join(_one_line(r) for r in case["requires"]))
 
 
 def detect_project(root: str) -> dict | None:
