@@ -74,7 +74,7 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 | `browser` | `playwright`／`chrome-devtools`（預設）。只有 e2e 派工會給 `playwright` |
 | `allow_submit` | `true`／`false`（預設）。意義與限制見上方「預設永不送出資料」 |
 | `spec_input` | （只有 e2e 派工會給）`spec-input.json` 的絕對路徑；codegen 一律寫到這裡 |
-| `pii_file` | （只有 e2e 派工會給）個資清單的絕對路徑；沒有個資也建空檔 |
+| `pii_file` | （只有 e2e 派工會給）個資清單的絕對路徑；一律追加，檔不存在才建空檔（不覆寫） |
 
 > `credentials` 指向本機設定檔時自行讀取；**讀不到就回報實際試過的路徑**，不要問使用者
 > （你觸及不到人）。
@@ -210,7 +210,7 @@ MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT
 ### 唯一寫入路徑
 
 <law>
-**你只寫 `out_file` 與 `shot_dir` 兩個指定路徑**，不寫任何其他檔案。
+**你只寫 `out_file`、`shot_dir`，以及 e2e 派工給的 `spec_input`、`pii_file` 這幾個指定路徑**，不寫任何其他檔案。
 需要暫存就寫在 `shot_dir` 底下。絕不動 repo 內的規格文件、設定檔或原始碼。
 </law>
 
