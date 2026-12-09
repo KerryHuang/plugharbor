@@ -35,6 +35,7 @@ ALLOWED_KEY = re.compile(
     r"(?:(?:{m})\+)*(?:{m}|Enter|Tab|Escape|Backspace|Delete|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown"
     r"|F(?:[1-9]|1\d|2[0-4]))"
     r"|(?:Shift\+)*(?:Control|Meta|Alt|ControlOrMeta)\+(?:(?:{m})\+)*(?:[^+]+|\+)".format(m="|".join(MODIFIERS)))
+ARROW_BODY = re.compile(r"=>\s*\{")
 CRED_LINE = re.compile(r"\s*(?:-\s+)?([^\s:]+)-(username|password)\s*:\s*(.*?)\s*")
 
 
@@ -122,28 +123,46 @@ def _has_secret(text: str, secrets: set[str]) -> bool:
         text = decoded
 
 
+def _locator_key(text: str, masked: str, call_start: int) -> str | None:
+    """方法呼叫前、同一個陳述式裡的 locator 表達式（空白正規化）。沒有 locator（page.keyboard）回 None。"""
+    start = masked.rfind(";", 0, call_start) + 1
+    for arrow in ARROW_BODY.finditer(masked, start, call_start):  # 函式本體開頭（test 的 `=> {`）也是陳述式起點
+        start = arrow.end()
+    expr = re.sub(r"^await\s+", "", " ".join(text[start:call_start].split()))
+    if re.search(r"\bawait\b", expr) or not expr:  # 判讀不到：歸到同一個未知欄，不放行
+        return "?"
+    return None if expr.endswith(".keyboard") else expr
+
+
 def _assert_typing_clean(text: str, secrets: set[str]) -> None:
     """逐鍵、分段輸入：press 只放行不會打出字的鍵；其餘輸入方法的值接起來比對。"""
-    # 三組累積器：typed／edited 不看 fill（別欄的 fill 夾在中間也不能打斷），refilled 在 fill 後重算
-    typed, edited, refilled, end = [], [], [], 0
+    # typed／edited 不分欄、不看 fill（別欄的 fill 夾在中間也不能打斷）；fields 依 locator 分開，fill 重設該欄
+    typed, edited, fields, last, end = [], [], {}, "?", 0
+    masked = TOKEN.sub(lambda m: " " * len(m.group(0)), text)  # 字串與註解裡的 `;` 不算陳述式結尾
     for m in TOKEN.finditer(text):
         call = m.group("str") and TYPING.search(text[end:m.start()])
-        end = m.end()
+        call_start, end = end + (call.start() if call else 0), m.end()
         if not call:
             continue
         value = _unescape(m.group("str")[1:-1])
-        if call.group(1) == "fill":  # fill 整欄取代：之後的補字接在它後面
-            refilled = list(value)
-        elif call.group(1) != "press":
+        method = call.group(1)
+        key = _locator_key(text, masked, call_start) or last
+        last = key
+        if method == "fill":  # fill 整欄取代：之後的補字接在它後面
+            fields[key] = list(value)
+        elif method != "press":
             typed += value
             edited += value
-            refilled += value
+            # 判讀不到 locator（"?"）：保守地算進每一欄
+            for k in dict.fromkeys([*(fields if key == "?" else ()), key]):
+                fields.setdefault(k, []).extend(value)
         elif not ALLOWED_KEY.fullmatch(value):
             raise LeakError("逐鍵輸入可印字元，無法確認不含帳密，不落檔；請改用 fill／browser_type 一次輸入")
         elif value == "Backspace":
             del edited[-1:]
-            del refilled[-1:]
-    if any(_has_secret("".join(chars), secrets) for chars in (typed, edited, refilled)):
+            if key != "?":  # 判讀不到時不刪（只會多擋，不會漏）
+                del fields.setdefault(key, [])[-1:]
+    if any(_has_secret("".join(chars), secrets) for chars in (typed, edited, *fields.values())):
         raise LeakError("分段輸入的值接起來含帳密值，不落檔；請改用 fill／browser_type 一次輸入")
 
 

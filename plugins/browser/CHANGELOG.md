@@ -3,6 +3,11 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.9.1] - 2026-12-09
+
+起因：PR #124 總審複審實測，密碼欄 fill 一段、別欄輸入、回密碼欄補完時，分段密碼檢查放行。
+- fix：`emit_spec.py` 的分段輸入累積依 locator 分開（fill 重設該欄、Backspace 刪該欄末字、`page.keyboard` 作用在最後輸入的欄、判讀不到 locator 時算進每一欄）；原本不分欄的 `refilled` 累積器由分欄累積取代，別欄輸入不再被誤算進密碼欄。
+
 ## [0.9.0] - 2026-12-09
 
 起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。

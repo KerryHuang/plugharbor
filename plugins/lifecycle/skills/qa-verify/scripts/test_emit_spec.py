@@ -429,6 +429,31 @@ class Cli(Workspace):
             with self.subTest(label):
                 self.assert_blocked(code, "分段輸入", "Hunter2pass!")
 
+    def test_segmented_password_per_locator(self):  # 總審複審：fill 一段、別欄輸入、回密碼欄補完
+        self.playwright_project()
+        box = "await page.getByRole('textbox', { name: '密碼' })"
+        name = "await page.getByRole('textbox', { name: '姓名' })"
+        blocked = {
+            "別欄 pressSequentially 切斷": f"{box}.fill('Hunter2');\n{name}.pressSequentially('abc');\n"
+                                           f"{box}.pressSequentially('pass!');",
+            "別欄 fill 加 Backspace": f"{box}.fill('Hunter2x');\n{name}.fill('ab');\n"
+                                      f"{box}.press('Backspace');\n{box}.pressSequentially('pass!');",
+            "keyboard Backspace 作用在最後輸入的欄": f"{box}.fill('Hunter2x');\n"
+                                                  f"await page.keyboard.press('Backspace');\n{box}.pressSequentially('pass!');",
+        }
+        for label, code in blocked.items():
+            with self.subTest(label):
+                self.assert_blocked(code, "分段輸入", "Hunter2pass!")
+        with self.subTest("判讀不到 locator 一律歸同一個未知欄"):
+            with self.assertRaises(emit.LeakError):
+                emit._assert_typing_clean("await a.fill('Hunter2') await b.pressSequentially('pass!')",
+                                          {"Hunter2pass!"})
+        with self.subTest("密碼欄只有前半、後半打在別欄：放行"):
+            self.secrets.write_text("uat-username: qa-user\nuat-password: Hunter2pass!\n", encoding="utf-8")
+            code = f"{box}.fill('Hunter');\n{name}.pressSequentially('2pass!');"
+            status, _, err = self.run_cli(inp(case(codegen=code), login=None))
+            self.assertEqual((status, err), (0, ""))
+
     def test_unprintable_keys_and_shortcuts_allowed(self):
         self.playwright_project()
         keys = ("Enter", "Tab", "Control+A", "ControlOrMeta+a", "Meta+Shift+Z", "Alt+F4", "Shift", "Shift+Tab",
