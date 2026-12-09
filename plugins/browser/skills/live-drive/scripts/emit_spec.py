@@ -124,7 +124,8 @@ def _has_secret(text: str, secrets: set[str]) -> bool:
 
 def _assert_typing_clean(text: str, secrets: set[str]) -> None:
     """逐鍵、分段輸入：press 只放行不會打出字的鍵；其餘輸入方法的值接起來比對。"""
-    typed, edited, end = [], [], 0
+    # 三組累積器：typed／edited 不看 fill（別欄的 fill 夾在中間也不能打斷），refilled 在 fill 後重算
+    typed, edited, refilled, end = [], [], [], 0
     for m in TOKEN.finditer(text):
         call = m.group("str") and TYPING.search(text[end:m.start()])
         end = m.end()
@@ -132,16 +133,17 @@ def _assert_typing_clean(text: str, secrets: set[str]) -> None:
             continue
         value = _unescape(m.group("str")[1:-1])
         if call.group(1) == "fill":  # fill 整欄取代：之後的補字接在它後面
-            typed += value
-            edited = list(value)
+            refilled = list(value)
         elif call.group(1) != "press":
             typed += value
             edited += value
+            refilled += value
         elif not ALLOWED_KEY.fullmatch(value):
             raise LeakError("逐鍵輸入可印字元，無法確認不含帳密，不落檔；請改用 fill／browser_type 一次輸入")
         elif value == "Backspace":
             del edited[-1:]
-    if any(_has_secret("".join(chars), secrets) for chars in (typed, edited)):
+            del refilled[-1:]
+    if any(_has_secret("".join(chars), secrets) for chars in (typed, edited, refilled)):
         raise LeakError("分段輸入的值接起來含帳密值，不落檔；請改用 fill／browser_type 一次輸入")
 
 
@@ -268,7 +270,7 @@ def assert_no_pii(text: str, pii_path: str, case_ids: list[str]) -> None:
     owner, owned = "（檔頭或登入）", {}
     for cid in case_ids:  # 檔頭 `//   <id>：…` 與 test("<id> …") 區塊都算該案例
         for i, line in enumerate(lines):
-            if line.startswith(f"//   {_one_line(cid)}：") or line.startswith("test(" + _js(cid)[:-1]):
+            if line.startswith(f"//   {_one_line(cid)}：") or re.match(re.escape("test(" + _js(cid)[:-1]) + r"[ ,]", line):
                 owned.setdefault(cid, []).append(i)
     blocks = {}
     for cid, starts in owned.items():
@@ -323,7 +325,8 @@ def _emit(args) -> int:
     text = render(inp, pass_ids, env, bool(project and project["has_base_url"]))
     assert_inputs_clean(inp, pass_ids, env, secrets)
     assert_clean(text, secrets, args.base_url)
-    assert_no_pii(text, args.pii, [c["id"] for c in inp["cases"] if pass_ids is None or c["id"] in pass_ids])
+    case_ids = [c["id"] for c in inp["cases"] if pass_ids is None or c["id"] in pass_ids]
+    assert_no_pii(text, args.pii, case_ids)
     name = f"{feature}.qa.spec.ts"
     assert_clean(feature, secrets, args.base_url)  # 檔名也不能帶主機名稱
     path = os.path.abspath(os.path.join(project["test_dir"] if project else args.fallback_dir, name))
@@ -332,6 +335,12 @@ def _emit(args) -> int:
         with open(path, encoding="utf-8", errors="replace") as f:
             old = f.read()
         if old != text and not args.force:
+            try:
+                assert_no_pii(old, args.pii, case_ids)
+            except PiiError:  # 舊檔可能是手寫的、含個資，不能照印 diff
+                print("舊檔含個資，不顯示 diff")
+                print(f"目標檔已存在且內容不同，未寫入（確認要覆寫再加 --force）：{path}", file=sys.stderr)
+                return 3
             for line in difflib.unified_diff(old.splitlines(), text.splitlines(), path, "新產出", lineterm=""):
                 # 舊檔可能是手寫的、含秘密，不能照印
                 print(f"{line[:1]}（本行含秘密值，不顯示）" if _has_secret(line, secrets) else line)

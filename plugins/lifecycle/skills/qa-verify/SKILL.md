@@ -56,7 +56,7 @@ Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 i
 ## Step 4：runner
 
 `<PY> -B <plugin>/skills/qa-verify/scripts/strip_plan.py <工作區>/plan.yml <工作區>/steps-only.yml <工作區>/db-targets.yml`
-派 `lifecycle:qa-runner-ui`（sonnet）：`browser`、URL、環境名、steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
+派前先 `rm -f <工作區>/pii-values.local.txt`（避免讀到上一輪的清單）。派 `lifecycle:qa-runner-ui`（sonnet）：`browser`、URL、環境名、steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
 票面模式：runner 派工的「案例檔 sha」給 `ticket:<票號>@<updatedAt>`；它產的 `steps.yml` 只留在工作區，下輪也不當快取。
 **帳密落檔檢查**（runner 每次回報後、任何步驟讀 `run-ui.yml` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
 
@@ -127,7 +127,7 @@ Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 
 ```
 
 - `qa_spec_input.py` exit 2（`NO_PASS`，沒有 PASS 且有 codegen 的案例）→ 跳過。`寫入: 刪除` 的案例不收（stdout 印 `SKIP_DELETE <id>`），報告註明「刪除類不收 spec」；`寫入 ≠ 無` 的案例印 `WRITES <id> <寫入>`。
-- `emit_spec.py` exit 4（產出含個資清單的值）→ 停，不產 spec；報告「產出的 spec」節列命中位置（case id、清單行號，不列值）。清單檔 `<工作區>/pii-values.local.txt` 由 runner 維護，不存在（exit 1）即 runner 沒建，重派 runner 補。
+- `emit_spec.py` exit 4（產出含個資清單的值）→ 停，不產 spec；報告「產出的 spec」節列命中位置（case id、清單行號，不列值）。清單檔 `<工作區>/pii-values.local.txt` 由 runner 維護；不存在（exit 1）→ 跳過，報告寫「runner 未建個資清單，未產 spec」，不重派 runner（重跑會再寫一次資料）。
 - `emit_spec.py` exit 1（含「沒有可用的 codegen」、偵測到帳密或主機名稱）或轉檔其他失敗 → 跳過，報告寫明腳本印的原因；不手改輸入硬產，qa-verify 照常往下。
 - exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑，不同意就保留舊檔、跳過。
 - 印 `NO_PLAYWRIGHT`（spec 落在 `<工作區>/spec`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。

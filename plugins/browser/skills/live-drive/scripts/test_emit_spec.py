@@ -287,6 +287,28 @@ class Cli(Workspace):
         self.assertIn("第 2 行", out + err)
         self.assertEqual(self.written(), [])
 
+    def test_pii_owner_with_prefix_ids(self):  # N6：T1 不能吃掉 T10 的命中
+        self.playwright_project()
+        self.pii.write_text("王小明\n", encoding="utf-8")
+        data = inp(case("T1", codegen="await page.goto('/a');"),
+                   case("T10", codegen="await page.getByLabel('姓名').fill('王小明');"), login=None)
+        code, out, err = self.run_cli(data)
+        self.assertEqual(code, 4)
+        self.assertIn("PII T10 第 1 行", out + err)
+        self.assertNotIn("PII T1 ", out + err)
+
+    def test_existing_file_with_pii_diff_hidden(self):  # N7：舊檔含個資不印 diff，仍 exit 3
+        self.playwright_project()
+        self.pii.write_text("王小明\n", encoding="utf-8")
+        self.target.parent.mkdir()
+        self.target.write_text("// 舊內容\n// 客戶 王小明\n", encoding="utf-8")
+        code, out, err = self.run_cli(inp(case()))
+        self.assertEqual(code, 3)
+        self.assertIn("舊檔含個資，不顯示 diff", out + err)
+        self.assertNotIn("王小明", out + err)
+        self.assertNotIn("舊內容", out)
+        self.assertEqual(self.target.read_text(encoding="utf-8"), "// 舊內容\n// 客戶 王小明\n")
+
     def test_pii_file_missing_exit1(self):
         self.playwright_project()
         code, out, err = self.run_cli(inp(case()), pii=str(self.root / "nope.txt"))
@@ -393,6 +415,19 @@ class Cli(Workspace):
         self.assertIn("分段輸入", err)
         self.assertNotIn("Hunter2", out + err)
         self.assertEqual(self.written(), [])
+
+    def test_segmented_password_with_other_field_fill_between(self):  # N1：夾別欄 fill 不能讓分段漏網
+        self.playwright_project()
+        box = "await page.getByRole('textbox', { name: '密碼' })"
+        name = "await page.getByRole('textbox', { name: '姓名' })"
+        forms = {
+            "夾別欄 fill": f"{box}.pressSequentially('Hunter2');\n{name}.fill('王');\n{box}.pressSequentially('pass!');",
+            "夾別欄 fill 與 Backspace": f"{box}.pressSequentially('Hunter2x');\n{name}.fill('ab');\n"
+                                       f"await page.keyboard.press('Backspace');\n{box}.pressSequentially('pass!');",
+        }
+        for label, code in forms.items():
+            with self.subTest(label):
+                self.assert_blocked(code, "分段輸入", "Hunter2pass!")
 
     def test_unprintable_keys_and_shortcuts_allowed(self):
         self.playwright_project()

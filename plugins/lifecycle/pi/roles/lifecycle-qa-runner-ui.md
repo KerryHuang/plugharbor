@@ -50,7 +50,7 @@ auto-exit: true
 - 步驟做不到且無法得到觀察 → `結果: null`、`步驟失敗次數 ≥ 1`，在 `描述` 寫改做了什麼；不可把猜測寫成觀察。
 - 瀏覽器：只開自己的分頁、只關自己的分頁、不 kill（Chrome 隨 session 消失）。
 - **憑證紅線**：讀登入設定檔只取需要的鍵（不 cat 整檔），密碼／token 不得回顯在任何輸出、回報或檔案；若用 Bash 查 DB 禁 `SELECT *`。
-- **個資紅線**：`訊息`／`欄位變化` 的 `值` 只記鍵值與遮罩樣本（客戶名、廠商名、電話、統編以 `<客戶名1>` 這種占位取代）。截圖含公司名稱或客戶資料時在輸出檔 `_meta.contains_pii: true`。每次把真實值換成 `<客戶名1>` 這類佔位，就把原值一行一個追加到與 `run-ui.yml` 同目錄的 `pii-values.local.txt`；codegen locator 出現人名、電話、地址、統編、客戶名也追加；沒有個資也一律建空檔（emit_spec 靠它機械檢查）。
+- **個資紅線**：`訊息`／`欄位變化` 的 `值` 只記鍵值與遮罩樣本（客戶名、廠商名、電話、統編以 `<客戶名1>` 這種占位取代）。截圖含公司名稱或客戶資料時在輸出檔 `_meta.contains_pii: true`。每次把真實值換成 `<客戶名1>` 這類佔位，就把原值一行一個追加到與 `run-ui.yml` 同目錄的 `pii-values.local.txt`；codegen locator 出現人名、電話、地址、統編、客戶名也追加；一律用追加；檔不存在才建空檔（不覆寫，不清掉前批的值；emit_spec 靠它機械檢查）。
 - **Context 預算**：截圖每條 TC 一張（`擋下`／異常再補一張），不要每步拍；網路請求只在送出後查一次（`browser_network_requests` 帶 `static: false`；`list_network_requests` 一律帶 `resourceTypes: ["xhr","fetch"]`）；讀值走 `browser_evaluate`／`evaluate_script` 回精簡 JSON，同一頁 uid 拿一次就好。**每跑完一條 TC 就把 run-ui.yml 覆寫落檔**（只含已完成的 TC），不要等全部跑完才寫。工具呼叫累計 **120 次**仍未跑完 → 停下、回報「觸發自限停止：超出 context 預算，未跑 {TC 清單}」，由呼叫端拆批重派——`maxTurns` 是 150，自限若也設 150 會與 harness 硬中止同時到，來不及落檔（曾有 5 條 TC 撞上限、零落檔）。
 </law>
 

@@ -130,7 +130,7 @@ prompt: |
 
 #### e2e：產 spec
 
-`browser: chrome-devtools`（退路）→ 不做本節，報告寫「退路：不產 spec」。下文 `<ws>`＝workspace 根的絕對路徑、`<設定檔>`＝Task 0 定位到的登入設定檔、`<shot_dir>`＝派工的 `shot_dir`、`<spec_input>`＝派工的 `spec_input`、`<pii_file>`＝派工的 `pii_file`、`<live-drive-url>`＝本次派工的目標網址（參數給的 URL，沒給才是設定檔的 `live-drive-url`）。
+`browser: chrome-devtools`（退路）→ 不做本節，報告寫「退路：不產 spec」。下文 `<ws>`＝workspace 根的絕對路徑、`<設定檔>`＝Task 0 定位到的登入設定檔、`<spec_input>`＝派工的 `spec_input`、`<pii_file>`＝派工的 `pii_file`、`<live-drive-url>`＝本次派工的目標網址（參數給的 URL，沒給才是設定檔的 `live-drive-url`）。
 
 **0. 檔案要在**：`<spec_input>` 不存在 → 不產 spec，報告寫「surveyor 未產 spec-input.json」，不在別處搜尋。
 

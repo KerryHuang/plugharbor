@@ -11,6 +11,7 @@
 - feat：`qa-verify` 派工加 `browser` 欄位、三個 agent 依序派；新增 Step 5b 產 spec 並用專案的 Playwright 重跑一次。
 - fix（總審修正輪 1）：`emit_spec.py` 新增必填 `--pii <清單>`，產出（含檔頭註解）含清單值就 exit 4、只印位置不落檔，runner 於個資紅線維護 `pii-values.local.txt`；`fill` 後 `pressSequentially` 補完的密碼也擋；檔頭加重跑指令；改 `split("\n")` 避免 U+2028 誤斷行。
 - fix（總審修正輪 1）：`qa_spec_input.py` 對 `寫入 ≠ 無` 印 `WRITES`、刪除類不收（`SKIP_DELETE`）；Step 5b 報告列「重跑會建立／修改的資料」；重跑取帳密補 `tr -d '\r'`、落檔檢查遇同鍵多行判 ERROR；runner 可寫分支補被前端驗證擋下記 `擋下`；`qa-verify` 落檔檢查註明值不加引號、同鍵一行。
+- fix（總審修正輪 2）：`emit_spec.py` 分段輸入檢查還原不含 fill 的累積器（夾別欄 fill 的分段密碼不再漏網）、另加 fill 後重算一組；個資命中歸屬比對完整 id（T1／T10）；exit 3 印 diff 前舊檔先過個資檢查。`qa-verify` 個資清單缺檔就跳過、不重派 runner，派 runner 前先 `rm -f` 清單；runner 個資清單一律追加、不存在才建。
 - fix：`qa-verify` 的 `playwright` 相依補退路；runner 回報後機械檢查 `run-ui.yml` 沒有帳密明文；專案 config 自訂 `baseURL` 時不重跑 spec，避免打到別的環境。
 
 ## [5.1.1] - 2026-12-09
