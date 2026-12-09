@@ -53,6 +53,23 @@ class TestBuild(unittest.TestCase):
             p["cases"][0]["預期"].update(訊息=message, 訊息比對=mode)
             self.assertEqual(build(p, r, v)["cases"][0]["expect_messages"], expected, (mode, message))
 
+    def test_writes_reported_and_delete_skipped(self):
+        base = inputs()[0]["cases"][0]
+        print_cases = {"TC-W": "建立", "TC-N": "無", "TC-D": "刪除"}
+        p, r, _ = inputs()
+        p["cases"] = [dict(base, id=i, 寫入=w) for i, w in print_cases.items()]
+        r["rules"] = {i: dict(r["rules"]["TC-C-002"]) for i in print_cases}
+        verdict = {"cases": [{"id": i, "狀態": "PASS"} for i in print_cases]}
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            built = build(p, r, verdict)
+        self.assertEqual([c["id"] for c in built["cases"]], ["TC-W", "TC-N"])
+        lines = out.getvalue().splitlines()
+        self.assertIn("WRITES TC-W 建立", lines)
+        self.assertIn("SKIP_DELETE TC-D", lines)
+        self.assertFalse(any(l.startswith("WRITES TC-N") for l in lines))
+
     def test_title_without_field(self):
         p, r, v = inputs()
         p["cases"][0]["欄位"] = None

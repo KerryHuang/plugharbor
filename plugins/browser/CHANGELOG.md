@@ -12,6 +12,7 @@
 - feat：`live-drive` e2e 改用 Playwright MCP，通過的 target 收成 spec 並重跑一次（含帳密落檔檢查）；沒有 Playwright 退回 chrome-devtools、不產 spec。
 - feat：`browser-surveyor` 新增選填派工欄位 `browser`、`allow_submit`；可寫環境經使用者確認後可按流程裡的送出／儲存，刪除、批次、寄信、付款仍不做。
 - fix：`allow_submit` 授權逐 target（`targets` 標「（送出）」，沒標的遇送出就停）；`safety.md` 新增 §5 例外 4，寫明可寫環境經授權可送出含過帳、結案、拋轉等不可逆送出，刪除、批次、寄信、付款仍禁止。
+- fix（總審修正輪 1）：`emit_spec.py` 與 lifecycle 同步（`--pii` 個資清單檢查 exit 4、`fill` 後補字漏網、檔頭重跑指令、U+2028）；派工新增 `spec_input`、`pii_file` 路徑欄位，live-drive 與 surveyor 共用同一佔位，檔案不在就不產 spec；報告列「重跑會建立／修改的資料」；重跑取帳密補 `tr -d '\r'`、落檔檢查同鍵多行判 ERROR；`playwright` 時 viewport 不適用；`safety.md` §5 補「例外 4 除外」。
 - docs：`references/browser-tooling.md` 的分工表改為情境分工（正本）並加 Playwright 隔離；`browser-setup.md` 兩處措辭修正。
 
 ## [0.8.0] - 2026-12-09

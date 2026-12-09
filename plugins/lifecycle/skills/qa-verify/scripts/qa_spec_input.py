@@ -2,7 +2,7 @@
 """把 qa-verify 的 plan／run-ui／verdict 轉成 emit_spec.py 的中立輸入（spec-input.json）。
 
 qa_spec_input.py <plan.yml> <run-ui.yml> <verdict.json> <out.json>
-只收判定 PASS 且 run-ui 有 codegen 的案例。exit 0 寫出；一條都沒有就印 `NO_PASS`、exit 2、不寫檔。
+只收判定 PASS 且 run-ui 有 codegen 的案例；`寫入: 刪除` 不收（印 `SKIP_DELETE <id>`），其餘 `寫入 ≠ 無` 印 `WRITES <id> <寫入>`。exit 0 寫出；一條都沒有就印 `NO_PASS`、exit 2、不寫檔。
 """
 import json
 import sys
@@ -24,6 +24,11 @@ def build(plan: dict, run_ui: dict, verdict: dict) -> dict:
         if not codegen or not codegen.strip():
             continue
         case, expect = planned[cid], planned[cid]["預期"]
+        if case.get("寫入") == "刪除":  # 刪除類重跑會真的刪資料，不收
+            print(f"SKIP_DELETE {cid}")
+            continue
+        if case.get("寫入", "無") != "無":
+            print(f"WRITES {cid} {case['寫入']}")
         cases.append({
             "id": cid,
             "title": f"{case['類型']} {case['欄位']}" if case["欄位"] is not None else case["類型"],

@@ -92,7 +92,9 @@ prompt: |
   out_file: {workspace 根}/.tmp/live-drive/{session}/evidence.yml
   shot_dir: {workspace 根}/.tmp/live-drive/{session}/shots
   focus: {本次關心什麼}
-  viewport: {專案指定的尺寸；沒指定填 1680x1000x2}
+  spec_input: {workspace 根}/.tmp/live-drive/{session}/spec-input.json   # 只有 e2e 用
+  pii_file: {workspace 根}/.tmp/live-drive/{session}/pii-values.local.txt   # 只有 e2e 用
+  viewport: {專案指定的尺寸；沒指定填 1680x1000x2；`browser: playwright` 時不適用，由 MCP 註冊決定}
   isolated_context: live-drive-{session}   # 見下
   browser: {playwright|chrome-devtools}   # 只有 e2e 給 playwright（Step 1 決定），其餘 chrome-devtools
   allow_submit: {true/false}              # 只有 e2e 可能 true，見下
@@ -102,7 +104,7 @@ prompt: |
 
 **`allow_submit`** 預設 `false`。只有 e2e、Step 1 判定環境可寫、且主 session 先用 `AskUserQuestion` 列出會送出／儲存資料的 targets（含過帳、結案、拋轉這類不可逆送出；註明重跑 spec 會再寫一次）並經同意，才給 `true`。沒有要送出的 target 就不問。刪除、批次、寄信、付款不在授權範圍。
 
-**授權逐 target**：`targets` 裡經同意要送出的項目開頭標「（送出）」，與 `AskUserQuestion` 列的一致；沒標的 target surveyor 遇送出就停。派工前先 `rm -f <shot_dir>/spec-input.json`，避免讀到上一輪的舊檔。
+**授權逐 target**：`targets` 裡經同意要送出的項目開頭標「（送出）」，與 `AskUserQuestion` 列的一致；沒標的 target surveyor 遇送出就停。派工前先 `rm -f <spec_input> <pii_file>`，避免讀到上一輪的舊檔。
 
 **`isolated_context` 是預設帶的,不是選用。** 以下是 chrome-devtools 的情形（Playwright 見 browser-tooling.md「Playwright MCP 隔離」，`viewport` 由註冊決定）：同 session 派多個 agent 時它們共用同一個 Chrome,
 `new_page` 帶 `isolatedContext: "<名字>"` 才各有自己的 cookie jar(同帳號也互不踢)。
@@ -128,17 +130,20 @@ prompt: |
 
 #### e2e：產 spec
 
-`browser: chrome-devtools`（退路）→ 不做本節，報告寫「退路：不產 spec」。下文 `<ws>`＝workspace 根的絕對路徑、`<設定檔>`＝Task 0 定位到的登入設定檔、`<shot_dir>`＝派工的 `shot_dir`、`<live-drive-url>`＝本次派工的目標網址（參數給的 URL，沒給才是設定檔的 `live-drive-url`）。
+`browser: chrome-devtools`（退路）→ 不做本節，報告寫「退路：不產 spec」。下文 `<ws>`＝workspace 根的絕對路徑、`<設定檔>`＝Task 0 定位到的登入設定檔、`<shot_dir>`＝派工的 `shot_dir`、`<spec_input>`＝派工的 `spec_input`、`<pii_file>`＝派工的 `pii_file`、`<live-drive-url>`＝本次派工的目標網址（參數給的 URL，沒給才是設定檔的 `live-drive-url`）。
 
-**1. 帳密落檔檢查**（surveyor 回報後、任何步驟讀 `spec-input.json` 或跑 `emit_spec` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
+**0. 檔案要在**：`<spec_input>` 不存在 → 不產 spec，報告寫「surveyor 未產 spec-input.json」，不在別處搜尋。
+
+**1. 帳密落檔檢查**（surveyor 回報後、任何步驟讀 `<spec_input>` 或跑 `emit_spec` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
 
 ```bash
 (ok=1; for K in username password; do
   V="$(sed -n "s/^live-drive-$K: *//p" <設定檔> | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"
   if [ -z "$V" ]; then echo "MISSING $K"; ok=0; continue; fi
+  if [ "$(printf '%s\n' "$V" | wc -l)" -gt 1 ]; then echo "ERROR $K（設定檔有多行同鍵）"; ok=0; continue; fi
   if [ "$K" = username ]; then printf '%s\n' "'$V'" "\"$V\"" "\`$V\`"
   else printf '%s\n' "$V"; printf '%s\n' "$V" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
-  fi | sed -e 'p' -e 's/\\/\\\\/g' -e 's/"/\\"/g' | grep -qF -f - <shot_dir>/spec-input.json
+  fi | sed -e 'p' -e 's/\\/\\\\/g' -e 's/"/\\"/g' | grep -qF -f - <spec_input>
   case $? in 0) echo "LEAK $K"; ok=0;; 1) echo "CLEAN $K";; *) echo "ERROR $K"; ok=0;; esac
 done; [ "$ok" = 1 ])
 ```
@@ -148,20 +153,21 @@ exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值
 **2. 收 spec**（沒有任何通過的 target → 跳過）：
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/live-drive/scripts/emit_spec.py <shot_dir>/spec-input.json --pass <通過的 id，逗號分隔> --project <ws> --base-url <live-drive-url> --fallback-dir <ws>/.tmp/live-drive/<session>/spec --secrets <設定檔> --prefix live-drive
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/live-drive/scripts/emit_spec.py <spec_input> --pii <pii_file> --pass <通過的 id，逗號分隔> --project <ws> --base-url <live-drive-url> --fallback-dir <ws>/.tmp/live-drive/<session>/spec --secrets <設定檔> --prefix live-drive
 ```
 
 - exit 1（沒有可用的 codegen、偵測到帳密或主機名稱等）→ 跳過，報告寫明腳本印的原因；不手改輸入硬產。
+- exit 4（產出含個資清單的值）→ 停，不產 spec；報告「產出的 spec」節列命中位置（target id、清單行號，不列值）。
 - exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑。
 - 印 `NO_PLAYWRIGHT`（spec 落在 `.tmp`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。
 
 **3. 跑一次 spec**：先讀 `<config>`（`<ws>/playwright.config.{ts,js,mjs,cjs}`）的 `baseURL`（不算註解；含 `projects` 內的）：完全沒有，或每一處都讀 `process.env.BASE_URL` → 可重跑；否則（寫死、讀別的變數、判不出）→ **不重跑**，報告寫「專案 config 自訂 baseURL，未重跑」。可重跑時（`<spec>` 取 `WROTE` 那行；帳密只經命令替換帶入，不回顯）：
 
 ```bash
-LIVE_DRIVE_USERNAME="$(sed -n 's/^live-drive-username: *//p' <設定檔>)" LIVE_DRIVE_PASSWORD="$(sed -n 's/^live-drive-password: *//p' <設定檔>)" BASE_URL=<live-drive-url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <ws>/.tmp/live-drive/<session>/pw-results
+LIVE_DRIVE_USERNAME="$(sed -n 's/^live-drive-username: *//p' <設定檔> | tr -d '\r')" LIVE_DRIVE_PASSWORD="$(sed -n 's/^live-drive-password: *//p' <設定檔> | tr -d '\r')" BASE_URL=<live-drive-url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <ws>/.tmp/live-drive/<session>/pw-results
 ```
 
-**4. 報告**：寫 spec 的相對路徑、通過／失敗數、失敗的 target，跳過時寫原因；不貼含輸入值的 call log。紅燈不改 spec。可寫環境重跑會再寫一次資料，要註明；畫面含個資時註明「spec 的 locator 可能含客戶資料，commit 前人工檢查」。spec 不自行 commit。
+**4. 報告**：寫 spec 的相對路徑、通過／失敗數、失敗的 target，跳過時寫原因；不貼含輸入值的 call log。紅燈不改 spec。收進 spec 的「（送出）」target 列為「重跑會建立／修改的資料」清單（id、標題），註明「本輪重跑已執行一次、需要時請自行清理」，不另提問。個資只靠 `--pii` 清單檢查，註明「清單只涵蓋 agent 認出的個資」。spec 不自行 commit。
 
 **收尾條件**(全部成立才算完成):證據檔存在且 `_meta.targets_failed` 已處理、
 產出檔已寫到指定路徑、`.tmp/live-drive/<session>/` 的暫存已依需要複製或清理、

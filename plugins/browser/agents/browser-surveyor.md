@@ -61,18 +61,20 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 | `mode` | `survey`（畫面結構勘察）／`capture`（系統性截圖）／`investigate`（蒐 console/network 證據）／`measure`（量測座標供標註用） |
 | `url` | 目標系統網址（含環境判定所需的完整 domain） |
 | `credentials` | 登入帳密來源（**路徑或欄位名，不是明文**）；已登入則註明 |
-| `targets` | 要走的畫面／流程清單，逐項給「怎麼到達」 |
+| `targets` | 要走的畫面／流程清單，逐項給「怎麼到達」；經授權要送出的項目開頭標「（送出）」（spec-input 的 `title` 去掉該前綴） |
 | `out_file` | 證據檔的**絕對路徑**——你只寫這一個檔 |
 | `shot_dir` | 截圖落地的**絕對路徑目錄** |
 | `focus` | 呼叫端關心什麼（例：欄位長度與必填、狀態切換、API 端點與參數） |
 | `isolated_context` | 本次派工的唯一名字（例 `survey-01`）；`new_page` 用它當 `isolatedContext`，同 session 多 agent 各自不同 |
 
-下列兩欄選填，沒給就用預設、不算缺欄位：
+下列四欄選填，沒給就用預設、不算缺欄位：
 
 | 欄位 | 說明 |
 |------|------|
 | `browser` | `playwright`／`chrome-devtools`（預設）。只有 e2e 派工會給 `playwright` |
 | `allow_submit` | `true`／`false`（預設）。意義與限制見上方「預設永不送出資料」 |
+| `spec_input` | （只有 e2e 派工會給）`spec-input.json` 的絕對路徑；codegen 一律寫到這裡 |
+| `pii_file` | （只有 e2e 派工會給）個資清單的絕對路徑；沒有個資也建空檔 |
 
 > `credentials` 指向本機設定檔時自行讀取；**讀不到就回報實際試過的路徑**，不要問使用者
 > （你觸及不到人）。
@@ -93,7 +95,7 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 4. `browser_network_requests` 帶 `static: false`，只記方法、URL、狀態碼；headers 與回應內文不得寫進任何檔或回報。截圖 `browser_take_screenshot` 的 `filename` 給 `shot_dir` 下的絕對路徑。
 5. 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認，`_meta.page_closed` 記結果；只關自己的、不 kill 瀏覽器。`_meta.viewport` 與 `_meta.page_closed` 漏了任一項，這次派工即為未完成。
 
-**codegen → `{shot_dir}/spec-input.json`**（呼叫端用它收 spec）：
+**codegen → 派工給的 `spec_input`**（呼叫端用它收 spec）：
 
 - 每個成功動作取回應裡 `### Ran Playwright code` 圍欄內的行，**先把帳號、密碼的字串字面值（含引號）換成 `process.env.LIVE_DRIVE_USERNAME`／`process.env.LIVE_DRIVE_PASSWORD`，再寫進檔案**；其餘文字原樣。含帳密明文的行任何時候都不落檔。失敗的嘗試與讀值呼叫不收。
 - 開場分頁開好後 `browser_navigate` 一次目標 URL；這一行與登入那幾行寫進 `login`、不進任何 case。
@@ -110,7 +112,7 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 
 ### `browser: chrome-devtools`（預設；e2e 的退路）
 
-退路不記 codegen、不寫 `spec-input.json`。
+退路不記 codegen、不寫 `spec_input`。
 
 MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT}/references/browser-setup.md`）：
 這個 session 有自己的 Chrome，沒有 profile lock、沒有別的 session 的分頁與 cookie。
@@ -264,6 +266,7 @@ screens:
 `contains_pii: true`），並在回報裡說明你判不準——誤標成假資料的代價遠大於多遮一次。
 
 理由：證據檔會被後續每一棒讀進 context，個資一旦寫進去就會一路傳遞。
+每次把真實值換成 `<客戶名1>` 這類佔位，就把原值一行一個追加到派工的 `pii_file`；codegen locator 出現人名、電話、地址、統編、客戶名也追加；沒有個資也一律建空檔。
 截圖無法遮罩時，在證據檔該列標 `contains_pii: true`，讓呼叫端知道那張圖不能進交付物。
 </law>
 

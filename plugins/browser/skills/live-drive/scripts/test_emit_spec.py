@@ -35,6 +35,8 @@ class Workspace(unittest.TestCase):
         self.project.mkdir()
         self.secrets = self.root / "qa.local.md"
         self.secrets.write_text(SECRETS_MD, encoding="utf-8")
+        self.pii = self.root / "pii-values.local.txt"
+        self.pii.write_text("", encoding="utf-8")
         self.target = self.project / "e2e" / "LV001.qa.spec.ts"
 
     def playwright_project(self, config=CONFIG, deps=None):
@@ -42,14 +44,15 @@ class Workspace(unittest.TestCase):
         deps = {"devDependencies": {"@playwright/test": "^1.50.0"}} if deps is None else deps
         (self.project / "package.json").write_text(json.dumps(deps), encoding="utf-8")
 
-    def run_cli(self, data, *extra, prefix="uat", base=BASE):
+    def run_cli(self, data, *extra, prefix="uat", base=BASE, pii=True):
         source = self.root / "spec-input.json"
         source.write_text(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False), encoding="utf-8")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = emit.main([str(source), "--secrets", str(self.secrets), "--prefix", prefix,
                               "--base-url", base, "--project", str(self.project),
-                              "--fallback-dir", str(self.fallback), *extra])
+                              "--fallback-dir", str(self.fallback),
+                              *(["--pii", str(self.pii if pii is True else pii)] if pii else []), *extra])
         return code, out.getvalue(), err.getvalue()
 
     def written(self):
@@ -185,6 +188,7 @@ class Render(unittest.TestCase):
         login = emit.scrub(LOGIN, CREDS, "UAT", BASE)
         out = emit.render(inp(case(messages=['已送出 "假單"']), case("TC-02", "查詢"), login=login), None, "UAT", True)
         self.assertTrue(out.startswith("// 由 qa-verify 產生，重跑前先備妥下列前置資料（不在本檔建立）\n"))
+        self.assertIn("// 重跑：BASE_URL=… UAT_USERNAME=… UAT_PASSWORD=… npx playwright test <本檔>\n", out)
         self.assertIn("import { test, expect } from '@playwright/test';", out)
         before = out.split("test.beforeEach(async ({ page }) => {")[1].split("\n});")[0]
         self.assertIn("fill(process.env.UAT_PASSWORD)", before)
@@ -193,6 +197,12 @@ class Render(unittest.TestCase):
         self.assertIn('  await expect(page.getByText("已送出 \\"假單\\"", { exact: true })).toBeVisible();', out)
         self.assertEqual(out.count("toBeVisible"), 1)
         self.assertNotIn("test.use", out)
+
+    def test_render_keeps_unicode_line_separator_in_literal(self):  # U+2028 不是換行
+        out = emit.render(inp(case(codegen="await page.getByText('a\u2028b').click();")), None, "UAT", True)
+        self.assertIn("a\u2028b", out)
+        self.assertEqual(len([l for l in out.split("\n") if "getByText('a" in l]), 1)
+        self.assertEqual(emit.scrub("x('a\u2028b');\ny", CREDS, "UAT", BASE), "x('a\u2028b');\ny")
 
     def test_render_no_login(self):
         out = emit.render(inp(case(), login=None), None, "UAT", True)
@@ -251,6 +261,45 @@ class Detect(Workspace):
 
 
 class Cli(Workspace):
+    def test_pii_hit_exit4_writes_nothing(self):
+        self.playwright_project()
+        self.pii.write_text("王小明\n0912345678\n", encoding="utf-8")
+        code, out, err = self.run_cli(inp(case("TC-07", codegen="await page.getByLabel('姓名').fill('王小明');")))
+        self.assertEqual(code, 4)
+        self.assertIn("PII TC-07 第 1 行", out + err)
+        for value in ("王小明", "0912345678"):
+            self.assertNotIn(value, out + err)
+        self.assertEqual(self.written(), [])
+
+    def test_pii_hit_in_escaped_form(self):
+        self.playwright_project()
+        self.pii.write_text("王小明\n", encoding="utf-8")
+        code, out, err = self.run_cli(inp(case(codegen="await page.getByLabel('姓名').fill('\\u738b\\u5c0f\\u660e');")))
+        self.assertEqual(code, 4)
+        self.assertNotIn("王小明", out + err)
+        self.assertEqual(self.written(), [])
+
+    def test_pii_hit_in_header_requires(self):
+        self.playwright_project()
+        self.pii.write_text("\n王小明\n", encoding="utf-8")
+        code, out, err = self.run_cli(inp(case(requires=["客戶 王小明 存在"])))
+        self.assertEqual(code, 4)
+        self.assertIn("第 2 行", out + err)
+        self.assertEqual(self.written(), [])
+
+    def test_pii_file_missing_exit1(self):
+        self.playwright_project()
+        code, out, err = self.run_cli(inp(case()), pii=str(self.root / "nope.txt"))
+        self.assertEqual(code, 1)
+        self.assertIn("個資清單不存在，無法檢查", err)
+        self.assertEqual(self.written(), [])
+
+    def test_pii_empty_file_passes(self):
+        self.playwright_project()
+        self.pii.write_text("\n \nx\n", encoding="utf-8")  # 空行與長度 < 2 的值略過
+        code, _, _ = self.run_cli(inp(case()))
+        self.assertEqual(code, 0)
+
     def test_writes_into_test_dir(self):
         self.playwright_project()
         code, out, _ = self.run_cli(inp(case(messages=["已送出"])))
@@ -333,6 +382,17 @@ class Cli(Workspace):
         with self.subTest("分段加 Backspace 修正"):
             self.assert_blocked(f"{box}.pressSequentially(\"p'x\");\n{box}.press('Backspace');\n"
                                 f"{box}.pressSequentially('w');", "分段輸入")
+
+    def test_fill_then_press_sequentially_writes_nothing(self):  # fill 一段、再補完
+        self.playwright_project()
+        self.secrets.write_text("uat-username: qa-user\nuat-password: Hunter2pass!\n", encoding="utf-8")
+        box = "await page.getByRole('textbox', { name: '密碼' })"
+        code, out, err = self.run_cli(inp(case(codegen=f"{box}.fill('Hunter2');\n{box}.pressSequentially('pass!');"),
+                                          login=None))
+        self.assertEqual(code, 1)
+        self.assertIn("分段輸入", err)
+        self.assertNotIn("Hunter2", out + err)
+        self.assertEqual(self.written(), [])
 
     def test_unprintable_keys_and_shortcuts_allowed(self):
         self.playwright_project()

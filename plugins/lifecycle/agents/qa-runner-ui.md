@@ -20,7 +20,7 @@ color: cyan
 - **寫入權限來自 fixtures.yml 的 `環境.允許寫入`**，不是網址：`false` → 任何 `寫入 ≠ 無` 的 TC 只做到走到送出控制項為止，
   **不點**它，改讀它的狀態：disabled → `結果: 擋下`，`視覺標記` 補一筆 `{標記類型: 禁用, 對象欄位: <控制項>, 值: disabled}`；
   enabled → `結果: 放行`，`視覺標記` 補一筆 `{標記類型: 啟用, 對象欄位: <控制項>, 值: enabled}`；步驟本身到不了送出控制項
-  （中途卡關、找不到元件）→ `結果: 未送出`。`true` → 照步驟送出，並用 `browser_network_requests`／`list_network_requests`
+  （中途卡關、找不到元件）→ `結果: 未送出`。`true` → 照步驟送出（送出後被前端驗證擋下——出現驗證訊息、沒有寫入請求——記 `結果: 擋下`），並用 `browser_network_requests`／`list_network_requests`
   記下 POST／PUT／DELETE 與狀態碼到 `網路`；步驟是批次操作或會改動他人正在用的共享資料 → 停在執行前，記 `未送出` 並回報主線確認。
   **`false` 時 `press_key`／`browser_press_key` 只准 Tab、Escape 與清空用的刪除鍵，不准按 Enter 或任何會送出、觸發動作的鍵**（在輸入框按 Enter 等於送出表單，`browser_type` 帶 `submit: true` 也是）；步驟要求按 Enter → 停在按之前，`結果` 照上述送出控制項的規則記（找不到送出控制項可讀就記 `未送出`）。
 - **步驟本來就不含送出動作的 TC**（欄位鎖定、自動轉換、格式化、對話框開啟、列表載入等）——`結果` 依
@@ -43,7 +43,7 @@ color: cyan
 - 步驟做不到且無法得到觀察 → `結果: null`、`步驟失敗次數 ≥ 1`，在 `描述` 寫改做了什麼；不可把猜測寫成觀察。
 - 瀏覽器：只開自己的分頁、只關自己的分頁、不 kill（Chrome 隨 session 消失）。
 - **憑證紅線**：讀登入設定檔只取需要的鍵（不 cat 整檔），密碼／token 不得回顯在任何輸出、回報或檔案；若用 Bash 查 DB 禁 `SELECT *`。
-- **個資紅線**：`訊息`／`欄位變化` 的 `值` 只記鍵值與遮罩樣本（客戶名、廠商名、電話、統編以 `<客戶名1>` 這種占位取代）。截圖含公司名稱或客戶資料時在輸出檔 `_meta.contains_pii: true`。
+- **個資紅線**：`訊息`／`欄位變化` 的 `值` 只記鍵值與遮罩樣本（客戶名、廠商名、電話、統編以 `<客戶名1>` 這種占位取代）。截圖含公司名稱或客戶資料時在輸出檔 `_meta.contains_pii: true`。每次把真實值換成 `<客戶名1>` 這類佔位，就把原值一行一個追加到與 `run-ui.yml` 同目錄的 `pii-values.local.txt`；codegen locator 出現人名、電話、地址、統編、客戶名也追加；沒有個資也一律建空檔（emit_spec 靠它機械檢查）。
 - **Context 預算**：截圖每條 TC 一張（`擋下`／異常再補一張），不要每步拍；網路請求只在送出後查一次（`browser_network_requests` 帶 `static: false`；`list_network_requests` 一律帶 `resourceTypes: ["xhr","fetch"]`）；讀值走 `browser_evaluate`／`evaluate_script` 回精簡 JSON，同一頁 uid 拿一次就好。**每跑完一條 TC 就把 run-ui.yml 覆寫落檔**（只含已完成的 TC），不要等全部跑完才寫。工具呼叫累計 **120 次**仍未跑完 → 停下、回報「觸發自限停止：超出 context 預算，未跑 {TC 清單}」，由呼叫端拆批重派——`maxTurns` 是 150，自限若也設 150 會與 harness 硬中止同時到，來不及落檔（曾有 5 條 TC 撞上限、零落檔）。
 </law>
 

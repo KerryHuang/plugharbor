@@ -64,6 +64,7 @@ Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 i
 (ok=1; for K in username password; do
   V="$(sed -n "s/^<環境名>-$K: *//p" <ws>/.plugharbor/qa.local.md | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"
   if [ -z "$V" ]; then echo "MISSING $K"; ok=0; continue; fi
+  if [ "$(printf '%s\n' "$V" | wc -l)" -gt 1 ]; then echo "ERROR $K（設定檔有多行同鍵）"; ok=0; continue; fi
   if [ "$K" = username ]; then printf '%s\n' "'$V'" "\"$V\"" "\`$V\`"
   else printf '%s\n' "$V"; printf '%s\n' "$V" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
   fi | grep -qF -f - <工作區>/run-ui.yml
@@ -71,7 +72,7 @@ Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 i
 done; [ "$ok" = 1 ])
 ```
 
-exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值（短帳號常出現在網址與訊息裡），密碼比對原文與 JS 跳脫寫法。`MISSING`（取不到值；空字串不能拿去 grep）或 `ERROR`（讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：只把命中的寫法（帳號是含引號的字面值；密碼含跳脫版本）換成 `process.env.<ENV>_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 runner），重跑本檢查。
+exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值（短帳號常出現在網址與訊息裡），密碼比對原文與 JS 跳脫寫法。設定檔的值不加引號、同鍵只寫一行（多行判 `ERROR`）。`MISSING`（取不到值；空字串不能拿去 grep）或 `ERROR`（讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：只把命中的寫法（帳號是含引號的字面值；密碼含跳脫版本）換成 `process.env.<ENV>_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 runner），重跑本檢查。
 
 回傳「觸發自限停止」→ 記進報告環境節，不重派；**例外**：原因是「超出 context 預算」→ 只把未跑的 TC 拆成新的 steps-only 再派一次（一輪最多拆一次）。
 **禁止**用 `general-purpose` 頂替 planner／fixture／runner——它繼承主 session 的模型，瀏覽器操作量大、成本遠高於專用 agent；多張票要驗就逐票走 Step 2–4，不要一次派 20 個通用 agent。
@@ -122,10 +123,11 @@ Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 
 ```bash
 <PY> -B <plugin>/skills/qa-verify/scripts/validate.py run-ui <工作區>/run-ui.yml
 <PY> -B <plugin>/skills/qa-verify/scripts/qa_spec_input.py <工作區>/plan.yml <工作區>/run-ui.yml <工作區>/verdict.json <工作區>/spec-input.json
-<PY> -B <plugin>/skills/qa-verify/scripts/emit_spec.py <工作區>/spec-input.json --secrets <ws>/.plugharbor/qa.local.md --prefix <環境名> --base-url <url> --project <ws> --fallback-dir <工作區>/spec
+<PY> -B <plugin>/skills/qa-verify/scripts/emit_spec.py <工作區>/spec-input.json --pii <工作區>/pii-values.local.txt --secrets <ws>/.plugharbor/qa.local.md --prefix <環境名> --base-url <url> --project <ws> --fallback-dir <工作區>/spec
 ```
 
-- `qa_spec_input.py` exit 2（`NO_PASS`，沒有 PASS 且有 codegen 的案例）→ 跳過。
+- `qa_spec_input.py` exit 2（`NO_PASS`，沒有 PASS 且有 codegen 的案例）→ 跳過。`寫入: 刪除` 的案例不收（stdout 印 `SKIP_DELETE <id>`），報告註明「刪除類不收 spec」；`寫入 ≠ 無` 的案例印 `WRITES <id> <寫入>`。
+- `emit_spec.py` exit 4（產出含個資清單的值）→ 停，不產 spec；報告「產出的 spec」節列命中位置（case id、清單行號，不列值）。清單檔 `<工作區>/pii-values.local.txt` 由 runner 維護，不存在（exit 1）即 runner 沒建，重派 runner 補。
 - `emit_spec.py` exit 1（含「沒有可用的 codegen」、偵測到帳密或主機名稱）或轉檔其他失敗 → 跳過，報告寫明腳本印的原因；不手改輸入硬產，qa-verify 照常往下。
 - exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑，不同意就保留舊檔、跳過。
 - 印 `NO_PLAYWRIGHT`（spec 落在 `<工作區>/spec`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。
@@ -133,10 +135,10 @@ Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 
 - 可重跑就跑一次（`<spec>` 取 `WROTE` 那行，`<config>` 是 `<ws>/playwright.config.{ts,js,mjs,cjs}`；`<ENV>`＝環境名轉大寫、非英數換 `_`；帳密只經命令替換帶入，不回顯）：
 
 ```bash
-<ENV>_USERNAME="$(sed -n 's/^<環境名>-username: *//p' <ws>/.plugharbor/qa.local.md)" <ENV>_PASSWORD="$(sed -n 's/^<環境名>-password: *//p' <ws>/.plugharbor/qa.local.md)" BASE_URL=<url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <工作區>/pw-results
+<ENV>_USERNAME="$(sed -n 's/^<環境名>-username: *//p' <ws>/.plugharbor/qa.local.md | tr -d '\r')" <ENV>_PASSWORD="$(sed -n 's/^<環境名>-password: *//p' <ws>/.plugharbor/qa.local.md | tr -d '\r')" BASE_URL=<url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <工作區>/pw-results
 ```
 
-結果寫進 `qa-report.md` 新增的「產出的 spec」節：檔案相對路徑、通過／失敗數、失敗的案例；不貼含輸入值的 call log。紅燈不改 spec，由使用者決定。可寫環境重跑會再寫一次資料，同節註明。fixtures `環境.含個資: true` 或 run-ui `_meta.contains_pii: true` 時，同節註明「spec 的 locator 可能含畫面上的客戶資料，commit 前人工檢查」。跳過時同一節寫原因。之後若重跑 `report.py`，這一節要補回。spec 不自行 commit。
+結果寫進 `qa-report.md` 新增的「產出的 spec」節：檔案相對路徑、通過／失敗數、失敗的案例；不貼含輸入值的 call log。紅燈不改 spec，由使用者決定。同節新增「重跑會建立／修改的資料」清單（case id、寫入類型、標題；取自 `WRITES` 行），註明「本輪重跑已執行一次、需要時請自行清理」，不另提問。個資只靠 `--pii` 清單檢查，同節註明「清單只涵蓋 agent 認出的個資」。跳過時同一節寫原因。之後若重跑 `report.py`，這一節要補回。spec 不自行 commit。
 
 ## Step 6：落檔與回票
 

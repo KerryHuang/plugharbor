@@ -2,9 +2,10 @@
 """把驗收通過的 Playwright codegen 收成 spec：清秘密、網址改相對、補訊息斷言。
 
 emit_spec.py <spec-input.json> --secrets <檔> --prefix <名> --base-url <url>
-             --project <專案根> --fallback-dir <目錄> [--pass ID,ID] [--force]
+             --project <專案根> --fallback-dir <目錄> --pii <個資清單> [--pass ID,ID] [--force]
 exit 0 寫出（最後一行 `WROTE <路徑>`）、1 輸入錯或秘密外洩（不落檔）、
-3 目標檔已存在且內容不同（印 unified diff，不落檔）。只讀寫檔，不執行測試。
+3 目標檔已存在且內容不同（印 unified diff，不落檔）、
+4 產出含個資清單的值（只印 `PII <case id> 第 N 行`，不印值、不落檔）。只讀寫檔，不執行測試。
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ TOKEN = re.compile(
 ESCAPE = re.compile(r"\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(\r\n|.))", re.S)
 SIMPLE = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "\n": "", "\r\n": ""}
 # 緊接在字串字面值前面的輸入類方法呼叫（認方法自己的引數，不認 locator 的字面值）
-TYPING = re.compile(r"\.\s*(press|type|pressSequentially|insertText)\s*\(\s*\Z")
+TYPING = re.compile(r"\.\s*(press|type|pressSequentially|insertText|fill)\s*\(\s*\Z")
 MODIFIERS = ("Shift", "Control", "Meta", "Alt", "ControlOrMeta")
 # press 允許清單：裸修飾鍵；非可印鍵（可帶修飾鍵）；帶 Shift 以外修飾鍵的快捷鍵
 ALLOWED_KEY = re.compile(
@@ -35,6 +36,10 @@ ALLOWED_KEY = re.compile(
     r"|F(?:[1-9]|1\d|2[0-4]))"
     r"|(?:Shift\+)*(?:Control|Meta|Alt|ControlOrMeta)\+(?:(?:{m})\+)*(?:[^+]+|\+)".format(m="|".join(MODIFIERS)))
 CRED_LINE = re.compile(r"\s*(?:-\s+)?([^\s:]+)-(username|password)\s*:\s*(.*?)\s*")
+
+
+class PiiError(Exception):
+    """產出含個資清單的值。訊息只帶位置，不帶值。"""
 
 
 class LeakError(Exception):
@@ -102,7 +107,7 @@ def scrub(code: str, creds: dict[str, str], env: str, base_url: str) -> str:
                 return f"{quote}{rest or '/'}{quote}"
         return literal
 
-    kept = "\n".join(line for line in code.splitlines() if not any(n in line for n in NOISE))
+    kept = "\n".join(line for line in code.split("\n") if not any(n in line for n in NOISE))
     return TOKEN.sub(one, kept)
 
 
@@ -126,7 +131,10 @@ def _assert_typing_clean(text: str, secrets: set[str]) -> None:
         if not call:
             continue
         value = _unescape(m.group("str")[1:-1])
-        if call.group(1) != "press":
+        if call.group(1) == "fill":  # fill 整欄取代：之後的補字接在它後面
+            typed += value
+            edited = list(value)
+        elif call.group(1) != "press":
             typed += value
             edited += value
         elif not ALLOWED_KEY.fullmatch(value):
@@ -217,7 +225,7 @@ def _strings(case: dict, key: str) -> list[str]:
 
 
 def _body(code: str) -> list[str]:
-    return [f"  {line.strip()}" for line in code.splitlines() if line.strip()]
+    return [f"  {line.strip()}" for line in code.split("\n") if line.strip()]
 
 
 def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -> str:
@@ -235,6 +243,7 @@ def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -
         requires = "、".join(_one_line(r) for r in _strings(c, "requires"))
         out.append(f"//   {_one_line(c['id'])}：{requires or '（無）'}")
     out += [f"// 帳密讀環境變數 {env}_USERNAME、{env}_PASSWORD",
+            f"// 重跑：BASE_URL=… {env}_USERNAME=… {env}_PASSWORD=… npx playwright test <本檔>",
             IMPORT]
     if not has_base_url:
         out += ["", "test.use({ baseURL: process.env.BASE_URL });"]
@@ -249,6 +258,33 @@ def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -
                   for m in _strings(c, "expect_messages") if m]
         out += ["", f"test({_js(c['id'] + ' ' + c['title'])}, async ({{ page }}) => {{", *steps, "});"]
     return "\n".join(out) + "\n"
+
+
+def assert_no_pii(text: str, pii_path: str, case_ids: list[str]) -> None:
+    """清單逐行比對整份產出（含檔頭註解）；命中只報案例與清單行號。"""
+    if not os.path.isfile(pii_path):
+        raise ValueError("個資清單不存在，無法檢查")
+    lines = text.split("\n")
+    owner, owned = "（檔頭或登入）", {}
+    for cid in case_ids:  # 檔頭 `//   <id>：…` 與 test("<id> …") 區塊都算該案例
+        for i, line in enumerate(lines):
+            if line.startswith(f"//   {_one_line(cid)}：") or line.startswith("test(" + _js(cid)[:-1]):
+                owned.setdefault(cid, []).append(i)
+    blocks = {}
+    for cid, starts in owned.items():
+        for i in starts:
+            j = i
+            if lines[i].startswith("test("):
+                while j < len(lines) and lines[j] != "});":
+                    j += 1
+            blocks.setdefault(cid, []).append("\n".join(lines[i:j + 1]))
+    for n, line in enumerate(_read(pii_path).split("\n"), 1):
+        value = line.strip()
+        if len(value) < 2:
+            continue
+        if _has_secret(text, {value}):
+            where = next((cid for cid, bs in blocks.items() if _has_secret("\n".join(bs), {value})), owner)
+            raise PiiError(f"PII {where} 第 {n} 行")
 
 
 def _write(path: str, text: str) -> None:
@@ -287,6 +323,7 @@ def _emit(args) -> int:
     text = render(inp, pass_ids, env, bool(project and project["has_base_url"]))
     assert_inputs_clean(inp, pass_ids, env, secrets)
     assert_clean(text, secrets, args.base_url)
+    assert_no_pii(text, args.pii, [c["id"] for c in inp["cases"] if pass_ids is None or c["id"] in pass_ids])
     name = f"{feature}.qa.spec.ts"
     assert_clean(feature, secrets, args.base_url)  # 檔名也不能帶主機名稱
     path = os.path.abspath(os.path.join(project["test_dir"] if project else args.fallback_dir, name))
@@ -315,11 +352,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base-url", required=True)
     ap.add_argument("--project", required=True)
     ap.add_argument("--fallback-dir", required=True)
+    ap.add_argument("--pii", required=True)
     ap.add_argument("--pass", dest="pass_ids")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args(argv)
     try:
         return _emit(args)
+    except PiiError as e:
+        print(e)
+        print("未寫入：產出含個資清單的值（位置如上，不顯示值）", file=sys.stderr)
+        return 4
     except KeyError as e:
         print(f"輸入缺欄位：{e}", file=sys.stderr)
     except (LeakError, ValueError, TypeError, AttributeError, OSError) as e:
