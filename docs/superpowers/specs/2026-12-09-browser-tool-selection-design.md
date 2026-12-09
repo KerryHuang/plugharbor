@@ -1,6 +1,6 @@
 # 瀏覽器工具分工：先偵測、再依情境選 chrome-devtools／Playwright／Claude in Chrome
 
-日期：2026-12-09　狀態：設計待核准
+日期：2026-12-09　狀態：已核准（2026-12-09 計畫階段補定見文末）
 
 ## 起因
 
@@ -54,7 +54,7 @@
 ## qa-verify 改動
 
 - qa-planner、qa-fixture、qa-runner-ui 的 `tools` 從 `mcp__chrome-devtools__*` 換成 Playwright MCP 對應工具（`browser_navigate`、`browser_snapshot`、`browser_click`、`browser_type`、`browser_fill_form`、`browser_select_option`、`browser_press_key`、`browser_take_screenshot`、`browser_evaluate`、`browser_network_requests`、`browser_console_messages`、`browser_wait_for`、`browser_tabs`、`browser_close` 等，實作時以 `@playwright/mcp` 實際工具清單為準）。退路用的 chrome-devtools 工具保留在清單內。
-- **隔離**：Playwright MCP 一個 session 只有一個瀏覽器、一個 context，沒有 `isolatedContext`。規則改為：同一 session 的 Playwright agent **一律依序派、不並行**；每個 agent 開場 `browser_tabs` 開自己的分頁、收尾關自己開的分頁並回報 `分頁已關`；登入狀態在同 session 內會共享，planner→fixture→runner 依序沿用是預期行為。chrome-devtools 的四條規則只在退路時適用。
+- **隔離**：Playwright MCP 一個 session 一個瀏覽器；`browser_tabs(action: new, isolatedContext: <名>)` 可開獨立 context（2026-12-09 實測 cookie／localStorage 互不可見），但所有工具沒有分頁 id、一律作用在「目前分頁」。規則：同一 session 的 Playwright agent **一律依序派、不並行**；每個 agent 開場用自己的 `isolatedContext` 開分頁、自己登入，收尾關自己開的分頁並回報 `分頁已關`。chrome-devtools 的四條規則只在退路時適用。
 - **viewport**：註冊時 `--viewport-size 1680x1000`；回報仍附實讀 `[innerWidth, innerHeight, devicePixelRatio]`（DPR 不再固定 2，截圖倍率照實讀）。
 - **步驟 DSL**：詞彙不變，執行語意改寫成 Playwright 對應（例：`fill` 在 Playwright 是整欄取代，原本「先全選」的權宜做法在 Playwright 路徑不需要；保留給 chrome-devtools 退路）。
 - **產 spec**（新 Step，判定與報告之後）：
@@ -125,6 +125,15 @@
   - emulate：現行只用來定 viewport，由註冊的 `--viewport-size` 取代；步驟 DSL 若出現行動裝置等其他 emulate 需求，該案例退回 chrome-devtools 跑、不產 spec，報告註明。
   - header 遮罩：Playwright MCP 沒有 `--redact-network-headers`，runner 的 `網路` 欄只記方法、URL、狀態碼（現行規則本來就只要這些），禁止把 `browser_network_requests` 的 headers 或回應內文寫進任何檔案或回傳。
 - **版號**：lifecycle 升 major（agent 工具清單與 deps.json 必要依賴改變）；browser 升 minor；frontend 只改文字升 patch。
+
+## 計畫階段實測與補定（2026-12-09）
+
+以 `@playwright/mcp` 0.0.86 實測，細節見 `docs/superpowers/plans/2026-12-09-browser-tool-selection.md` 同名節。
+
+- codegen：動作回應含 `### Ran Playwright code` 段（```` ```js ```` 圍欄、一行一個 `await …;`）；`browser_close`、`browser_evaluate` 也會產碼，收 spec 時濾掉。
+- 隔離：有 `isolatedContext`、無分頁 id，見上方「qa-verify 改動 → 隔離」。
+- 汙染：預設把快照寫進工作目錄的 `.playwright-mcp/`；標準註冊加 `--output-dir <絕對暫存路徑>`，doctor 缺此旗標只警告。
+- 使用者裁決：spec 從 plan 補訊息斷言（`預期.訊息比對 = 逐字` 且訊息非空才補）；live-drive e2e 在可寫環境、經使用者確認後可送出，刪除與批次仍禁止。
 
 ## 留給實作者
 
