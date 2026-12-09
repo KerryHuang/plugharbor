@@ -273,6 +273,28 @@ class TestRunUi(unittest.TestCase):
         d["rules"]["TC-C-002"]["視覺標記"] = [{"標記類型": "啟用", "對象欄位": "check 按鈕", "值": "enabled"}]
         self.assertEqual(validate_run_ui(d), [])
 
+    def test_codegen_optional_str(self):
+        for ok in ("await page.goto('/x');", None):
+            d = run_ui(); d["rules"]["TC-C-002"]["codegen"] = ok
+            self.assertEqual(validate_run_ui(d), [], ok)
+        d = run_ui(); d["rules"]["TC-C-002"]["codegen"] = 1
+        self.assertTrue(any("codegen" in e for e in validate_run_ui(d)))
+
+    def test_meta_login_codegen_type(self):
+        for ok in ("await page.goto('/login');", None):
+            d = run_ui(); d["_meta"]["login_codegen"] = ok
+            self.assertEqual(validate_run_ui(d), [], ok)
+        d = run_ui(); d["_meta"]["login_codegen"] = ["await page.goto('/login');"]
+        self.assertTrue(any("login_codegen" in e for e in validate_run_ui(d)))
+
+    def test_meta_browser_enum(self):
+        for ok in ("playwright", "chrome-devtools"):
+            d = run_ui(); d["_meta"]["browser"] = ok
+            self.assertEqual(validate_run_ui(d), [], ok)
+        for bad in ("firefox", None):
+            d = run_ui(); d["_meta"]["browser"] = bad
+            self.assertTrue(any("browser" in e for e in validate_run_ui(d)), bad)
+
 class TestRunApi(unittest.TestCase):
     def test_valid(self):
         d = {"_meta": {"url": "x"}, "rules": {"TC-A-001": {

@@ -114,9 +114,11 @@
 | _meta | dict | | ✓ | 測試環境元數據 |
 | _meta.url | str | | ✓ | 測試頁面 URL |
 | _meta.surveyed_at | str | | ✓ | 測試時間 |
-| _meta.viewport | dict | | ✓ | `{emulate: "1680x1000x2", actual: [w, h, dpr]}`，emulate 後實讀 |
+| _meta.viewport | dict | | ✓ | `{emulate: "1680x1000x2", actual: [w, h, dpr]}`，emulate 後實讀；Playwright 路徑 `emulate` 填 `註冊 1680x1000`，actual 照實讀 |
 | _meta.page_closed | bool | | ✓ | 收尾 `close_page` 後 `list_pages` 確認 |
 | _meta.步驟不精確 | list | | ✗ | `[{TC, 步驟, 實機}]`：步驟照做不了、實機實際要怎麼做；report.py 據此產 `plan-patch.yml`（去重） |
+| _meta.browser | str | `playwright`、`chrome-devtools` | ✗ | runner 用的瀏覽器工具 |
+| _meta.login_codegen | str / null | | ✗ | 登入步驟的 Playwright 程式碼；`qa_spec_input.py` 收成 spec 的登入段 |
 | rules | dict | | ✓ | 個案觀察紀錄（非空） |
 | rules.<case_id> | dict | | ✓ | 單一個案紀錄 |
 | rules.<case_id>.結果 | str / null | `擋下`、`放行`、`未送出`、`不適用` | ✓ | 實際系統反應（null 只在步驟失敗時合法）——非送出類 TC（欄位鎖定／自動轉換／對話框開啟／列表載入等）也要依動作判 `擋下`／`放行`，`不適用` 只用在情境根本無法建構，不可因為沒有送出控制項就整條記 `不適用` |
@@ -140,6 +142,7 @@
 | rules.<case_id>.網路[].方法 | str | | ✓ | HTTP 方法 |
 | rules.<case_id>.網路[].路徑 | str | | ✓ | API 路徑 |
 | rules.<case_id>.網路[].狀態碼 | int | | ✓ | HTTP 狀態碼 |
+| rules.<case_id>.codegen | str / null | | ✗ | 該 TC 成功步驟的 Playwright 程式碼（工具回應原樣）；只有 PASS 且非空的會收進 spec |
 
 ---
 

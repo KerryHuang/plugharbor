@@ -6,6 +6,7 @@
 
 起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。
 - feat：`qa-verify` 新增 `scripts/emit_spec.py`，把驗收通過案例的 Playwright codegen 收成 spec：帳密換 `process.env`、網址改相對、逐字訊息補斷言；產出含登入設定檔的任何帳密或環境主機名稱就不落檔。
+- feat：`run-ui.yml` 新增選填鍵 `_meta.browser`、`_meta.login_codegen`、`rules.<TC>.codegen`；新增 `qa-verify` 的 `scripts/qa_spec_input.py`，把 PASS 且有 codegen 的案例轉成 `emit_spec.py` 的中立輸入。
 
 ## [5.1.1] - 2026-12-09
 
