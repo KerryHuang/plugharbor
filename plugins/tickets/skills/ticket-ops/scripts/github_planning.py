@@ -91,7 +91,7 @@ def _board_item(node, repo: str, with_area: bool) -> dict:
     """GraphQL 的一個 node。合法 null：content（沒權限看的 item）、欄位沒值。"""
     def option(key):  # 非單選欄位會回 {}，在這裡擋下
         value = _get(node, key, dict, NULL)
-        return None if value is None else _get(value, "name", str)
+        return None if value is None else _get(value, "name", str, NULL)  # schema 允許 name:null
 
     number = None
     content = _get(node, "content", dict, NULL)
@@ -130,6 +130,8 @@ def fetch_board(proj: dict, repo: str, area_field: str | None, run=gh_json) -> d
                 raise Incomplete("看板翻頁讀到重複的 item")
             seen_ids.add(item["item_id"])
             items.append(item)
+        if len(items) > total:
+            raise Incomplete(f"看板翻頁讀到超過 {total} 個 item")
         if not _get(info, "hasNextPage", bool):
             break
         cursor = _get(info, "endCursor", str, NULL)

@@ -104,6 +104,7 @@ class BadIssues(unittest.TestCase):
         "缺 parent": [without(issue(1), "parent")],
         "parent 空物件": [{**issue(1), "parent": {}}],
         "parent url 不是票": [{**issue(1), "parent": {"number": 2, "url": "x"}}],
+        "parent url 是陣列": [{**issue(1), "parent": {"number": 2, "url": [ref(2)["url"]]}}],
         "缺 labels": [without(issue(1), "labels")],
         "label 缺 name": [{**issue(1), "labels": [{}]}],
         "number 是字串": [{**issue(1), "number": "1"}],
@@ -151,9 +152,15 @@ class BadGraphql(unittest.TestCase):
                 "content 空物件": {**good, "content": {}},
                 "Issue 缺 number": {**good, "content": {"__typename": "Issue", "repository": {"nameWithOwner": REPO}}},
                 "Issue 缺 repository": {**good, "content": {"__typename": "Issue", "number": 1}},
-                "欄位不是單選": {**good, "area": {}}}.items():
+                "欄位不是單選": {**good, "area": {}}, "name 型別錯": {**good, "status": {"name": 1}}}.items():
             with self.subTest(name):
                 self.assert_rejected(page([node], 1))
+
+
+    def test_null_option_name_means_no_value(self):
+        run, _ = fake(page([{**item("A", 1), "status": {"name": None}, "area": {"name": None}}], 1))
+        self.assertEqual(gp.fetch_board(PROJ, REPO, "領域", run)["items"],
+                         [{"item_id": "A", "number": 1, "status": None, "area": None}])
 
 
 class BadPaging(unittest.TestCase):
@@ -168,6 +175,13 @@ class BadPaging(unittest.TestCase):
     def test_cursor_cycle(self):
         self.assert_incomplete(page([item("A", 1)], 4, "c1"), page([item("B", 2)], 4, "c2"),
                                page([item("C", 3)], 4, "c1"), page([item("D", 4)], 4))
+
+    def test_more_items_than_total_stops(self):
+        """每頁都是新 item、新游標、永遠 hasNextPage：超過 totalCount 就要停。"""
+        run, calls = fake(*[page([item(f"I{n}", n)], 2, f"c{n}") for n in range(1, 6)])
+        with self.assertRaises(gp.Incomplete):
+            gp.fetch_board(PROJ, REPO, None, run)
+        self.assertEqual(len(calls), 3)
 
     def test_total_changed(self):
         self.assert_incomplete(page([item("A", 1)], 3, "c1"), page([item("B", 2)], 2))

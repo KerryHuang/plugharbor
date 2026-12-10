@@ -215,7 +215,8 @@ class NextSegments(unittest.TestCase):
                 "不是物件": [closed], "nodes 不是 list": {"totalCount": 0, "nodes": {}},
                 "node 不是物件": {"totalCount": 1, "nodes": [None]},
                 "node 缺 number": {"totalCount": 1, "nodes": [{"state": "CLOSED", "url": closed["url"]}]},
-                "url 不是字串": {"totalCount": 1, "nodes": [{**closed, "url": 5}]}}.items():
+                "url 不是字串": {"totalCount": 1, "nodes": [{**closed, "url": 5}]},
+                "url 是陣列": {"totalCount": 1, "nodes": [{**closed, "url": [closed["url"]]}]}}.items():
             with self.subTest(name):
                 r = pl.next_segments(P, REPO, [{**issue(1, ["segment"]), "blockedBy": data}], board(1))
                 self.assertEqual((r["segments"], r["complete"]), ([], False))

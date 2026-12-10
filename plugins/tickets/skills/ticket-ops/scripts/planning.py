@@ -113,7 +113,8 @@ def area_of(p: Planning, labels: set[str], field_value: str | None) -> str | Non
 
 def repo_of(ref: dict) -> str | None:
     """parent／blockedBy 節點所屬的 owner/repo；票號跨 repo 會撞號，只能看 url。"""
-    parts = str(ref.get("url")).split("/")
+    url = ref.get("url")
+    parts = url.split("/") if isinstance(url, str) else []
     return "/".join(parts[-4:-2]) if len(parts) >= 7 and parts[-2] == "issues" else None
 
 
