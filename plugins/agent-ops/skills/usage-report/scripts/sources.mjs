@@ -118,3 +118,30 @@ export function parseCodex(root, since) {
     return { records, skippedLines }
   })
 }
+
+// agy 時間格式：'2026-12-09 02:18:03.203739+00:00'（微秒），轉成 Date 可解析的 ISO
+const agyDate = s => new Date(String(s).replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1'))
+
+export function parseAgy(root, since) {
+  const file = join(root, 'conversation_summaries.db')
+  if (!existsSync(file)) return missing('agy', 'steps', file)
+  return result('agy', 'steps', () => {
+    const sqlite = process.getBuiltinModule?.('node:sqlite')
+    if (!sqlite) throw new Error(`讀 agy 需要 Node 22.13 以上（node:sqlite），目前 ${process.version}`)
+    const db = new sqlite.DatabaseSync(file, { readOnly: true })
+    try {
+      const rows = db.prepare(
+        'SELECT step_count, last_modified_time, workspace_uris FROM conversation_summaries').all()
+      const records = []
+      for (const r of rows) {
+        const ts = agyDate(r.last_modified_time)
+        if (!(ts >= since)) continue
+        let uri
+        try { uri = JSON.parse(r.workspace_uris)?.[0] } catch { uri = undefined }
+        records.push({ cli: 'agy', ts, unit: 'steps', amount: Number(r.step_count) || 0,
+          model: 'unknown', project: projectOf(uri && decodeURIComponent(uri.replace(/^file:\/\//, ''))) })
+      }
+      return { records, skippedLines: 0 }
+    } finally { db.close() }
+  })
+}

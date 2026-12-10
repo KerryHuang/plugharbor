@@ -28,4 +28,5 @@
 - 路徑：`~/.gemini/antigravity-cli/conversation_summaries.db`（SQLite，用唯讀模式開）。
 - 每段對話一筆：量 = `step_count`，時間 = `last_modified_time`，專案 = `workspace_uris` 第一項。
 - 整段對話的 step 都算在最後修改的那一天，長對話跨日時會集中在一天。
-- 沒有 token 數。需要 Node 22.13 以上（`node:sqlite`）；版本太舊時 agy 標 `error`。
+- 沒有 token 數：2026-12-10 試解各對話 `conversations/<id>.db` 的 `gen_metadata`（protobuf），內容是生成設定（模型名、功能旗標，`enable-cost-accumulator` 為關），沒有用量欄位。模型名在其頂層欄位 3 的子欄位 28，目前未取用。
+- 需要 Node 22.13 以上（`node:sqlite`）；版本太舊時 agy 標 `error`。
