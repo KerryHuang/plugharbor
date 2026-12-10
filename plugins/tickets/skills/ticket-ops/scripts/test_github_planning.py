@@ -91,6 +91,88 @@ class FetchBoard(unittest.TestCase):
                 gp.fetch_board(PROJ, REPO, None, run)
 
 
+def without(d, key):
+    return {k: v for k, v in d.items() if k != key}
+
+
+class BadIssues(unittest.TestCase):
+    BAD = {
+        "頂層不是 list": {"message": "x"},
+        "元素不是物件": [None],
+        "state null": [{**issue(1), "state": None}],
+        "state 未知": [{**issue(1), "state": "MERGED"}],
+        "缺 parent": [without(issue(1), "parent")],
+        "parent 空物件": [{**issue(1), "parent": {}}],
+        "parent url 不是票": [{**issue(1), "parent": {"number": 2, "url": "x"}}],
+        "缺 labels": [without(issue(1), "labels")],
+        "label 缺 name": [{**issue(1), "labels": [{}]}],
+        "number 是字串": [{**issue(1), "number": "1"}],
+        "缺 title": [without(issue(1), "title")],
+        "缺 stateReason": [without(issue(1), "stateReason")],
+    }
+
+    def test_fetch_issues_rejects(self):
+        for name, data in self.BAD.items():
+            run, _ = fake(data)
+            with self.subTest(name), self.assertRaises(gp.GhError):
+                gp.fetch_issues(REPO, run)
+
+    def test_real_nulls_accepted(self):
+        data = [{**issue(1), "stateReason": "", "parent": None}, {**issue(2), "stateReason": None}]
+        run, _ = fake(data)
+        self.assertEqual(gp.fetch_issues(REPO, run), data)
+
+
+class BadGraphql(unittest.TestCase):
+    def assert_rejected(self, data, area="領域"):
+        run, _ = fake(data)
+        with self.assertRaises(gp.GhError):
+            gp.fetch_board(PROJ, REPO, area, run)
+
+    def test_errors_with_partial_data(self):
+        self.assert_rejected({**page([item("A", 1)], 1), "errors": [{"message": "FORBIDDEN"}]})
+
+    def test_bad_envelope(self):
+        conn = lambda d: d["data"]["repositoryOwner"]["projectV2"]["items"]  # noqa: E731
+        for key, value in (("nodes", None), ("pageInfo", {}), ("pageInfo", None), ("totalCount", None)):
+            data = page([item("A", 1)], 1)
+            conn(data)[key] = value
+            with self.subTest(key=key, value=value):
+                self.assert_rejected(data)
+        for data in ([], None, {"data": None}):
+            with self.subTest(data=data):
+                self.assert_rejected(data)
+
+    def test_bad_node(self):
+        good = item("A", 1)
+        for name, node in {
+                "null": None, "缺 id": without(good, "id"), "缺 content": without(good, "content"),
+                "缺 status": without(good, "status"), "缺 area": without(good, "area"),
+                "content 空物件": {**good, "content": {}},
+                "Issue 缺 number": {**good, "content": {"__typename": "Issue", "repository": {"nameWithOwner": REPO}}},
+                "Issue 缺 repository": {**good, "content": {"__typename": "Issue", "number": 1}},
+                "欄位不是單選": {**good, "area": {}}}.items():
+            with self.subTest(name):
+                self.assert_rejected(page([node], 1))
+
+
+class BadPaging(unittest.TestCase):
+    def assert_incomplete(self, *pages):
+        run, _ = fake(*pages)
+        with self.assertRaises(gp.Incomplete):
+            gp.fetch_board(PROJ, REPO, None, run)
+
+    def test_duplicate_item(self):
+        self.assert_incomplete(page([item("A", 1)], 2, "c1"), page([item("A", 1)], 2))
+
+    def test_cursor_cycle(self):
+        self.assert_incomplete(page([item("A", 1)], 4, "c1"), page([item("B", 2)], 4, "c2"),
+                               page([item("C", 3)], 4, "c1"), page([item("D", 4)], 4))
+
+    def test_total_changed(self):
+        self.assert_incomplete(page([item("A", 1)], 3, "c1"), page([item("B", 2)], 2))
+
+
 class FetchIssues(unittest.TestCase):
     def test_args(self):
         run, calls = fake([issue(1)])
@@ -192,6 +274,22 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_cli("planning-read", "--id", "99", issues=issues, brd=b)[0], 2)
         self.assertEqual(self.run_cli("next", "--n", "0", issues=issues, brd=b)[0], 2)
         self.assertEqual(self.run_cli("next", "--bogus")[0], 2)
+
+    def test_bad_data_exit_3(self):
+        issues, b = self.sample()
+        for args in (("next",), ("planning-read",)):
+            for bad_issues, bad_board in (([{**issues[0], "state": None}], b), ({}, b),
+                                          (issues, {"items": [{}]}), (issues, [])):
+                code, out, err = self.run_cli(*args, issues=bad_issues, brd=bad_board)
+                self.assertEqual((code, out and out["complete"]), (3, False), err)
+
+    def test_marker_rank_exit_2(self):
+        cfg = {"ticket": {**CFG["ticket"], "planning": {**CFG["ticket"]["planning"], "rank": {"mode": "marker"}}}}
+        issues, b = self.sample()
+        for args in (("next",), ("planning-read",)):
+            code, out, err = self.run_cli(*args, issues=issues, brd=b, cfg=cfg)
+            self.assertEqual((code, out), (2, None))
+            self.assertIn("marker", err)
 
     def test_config_errors_exit_2(self):
         for tool in ("gitea", "linear", "jira"):

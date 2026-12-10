@@ -111,22 +111,26 @@ def area_of(p: Planning, labels: set[str], field_value: str | None) -> str | Non
     return next((a for a in p.areas if AREA_PREFIX + a in labels), None)
 
 
-def _repo_of(ref: dict) -> str | None:
+def repo_of(ref: dict) -> str | None:
     """parent／blockedBy 節點所屬的 owner/repo；票號跨 repo 會撞號，只能看 url。"""
-    parts = (ref.get("url") or "").split("/")
+    parts = str(ref.get("url")).split("/")
     return "/".join(parts[-4:-2]) if len(parts) >= 7 and parts[-2] == "issues" else None
 
 
 def blockers_of(issue: dict, repo: str) -> list[dict] | None:
-    """[{"id", "open"}]；清單截斷或欄位缺漏回 None（不知道有沒有被擋，不能當成沒有）。"""
-    data = issue.get("blockedBy") or {}
+    """[{"id", "open"}]；清單截斷、達上限或形狀不符回 None（不知道有沒有被擋，不能當成沒有）。"""
+    data = issue.get("blockedBy")
+    if not isinstance(data, dict):
+        return None
     nodes, total = data.get("nodes"), data.get("totalCount")
-    if nodes is None or total is None or total > len(nodes):
+    if not isinstance(nodes, list) or type(total) is not int or total != len(nodes) or total >= LIMIT:
         return None
     out = []
     for b in nodes:
-        owner = _repo_of(b)
-        if owner is None or b.get("state") not in ("OPEN", "CLOSED"):
+        if not isinstance(b, dict) or type(b.get("number")) is not int or b.get("state") not in ("OPEN", "CLOSED"):
+            return None
+        owner = repo_of(b)
+        if owner is None:
             return None
         same = owner.lower() == repo.lower()
         out.append({"id": b["number"] if same else f"{owner}#{b['number']}", "open": b["state"] == "OPEN"})
@@ -159,12 +163,7 @@ def next_segments(p: Planning, repo: str, issues: list[dict], board: dict | None
 
     children = {}
     for i in issues:
-        if not (parent := i.get("parent")):
-            continue
-        owner = _repo_of(parent)
-        if owner is None:
-            problems.append(f"#{i['number']} 的父票沒有 url，分不出是哪個 repo")
-        elif owner.lower() == repo.lower():
+        if (parent := i["parent"]) and repo_of(parent).lower() == repo.lower():
             children.setdefault(parent["number"], []).append(i)
 
     ready = []

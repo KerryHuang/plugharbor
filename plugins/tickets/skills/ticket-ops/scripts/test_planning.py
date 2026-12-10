@@ -205,6 +205,21 @@ class NextSegments(unittest.TestCase):
         cut["blockedBy"]["totalCount"] = 2
         self.assertEqual(pl.next_segments(P, REPO, [cut], board(1))["segments"], [])
 
+    def test_bad_blocker_connection_is_incomplete(self):
+        closed = ref(2, "CLOSED")
+        for name, data in {
+                "total 小於 nodes": {"totalCount": 0, "nodes": [closed]},
+                "total 負數": {"totalCount": -1, "nodes": []},
+                "達上限": {"totalCount": 1000, "nodes": [closed] * 1000},
+                "total 不是整數": {"totalCount": "0", "nodes": []},
+                "不是物件": [closed], "nodes 不是 list": {"totalCount": 0, "nodes": {}},
+                "node 不是物件": {"totalCount": 1, "nodes": [None]},
+                "node 缺 number": {"totalCount": 1, "nodes": [{"state": "CLOSED", "url": closed["url"]}]},
+                "url 不是字串": {"totalCount": 1, "nodes": [{**closed, "url": 5}]}}.items():
+            with self.subTest(name):
+                r = pl.next_segments(P, REPO, [{**issue(1, ["segment"]), "blockedBy": data}], board(1))
+                self.assertEqual((r["segments"], r["complete"]), ([], False))
+
     def test_all_segments_closed_is_complete_and_empty(self):
         r = pl.next_segments(P, REPO, [issue(1, ["segment"], state="CLOSED")], board())
         self.assertEqual((r["segments"], r["complete"]), ([], True))

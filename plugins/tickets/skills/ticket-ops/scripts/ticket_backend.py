@@ -24,7 +24,8 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from config import ConfigMissing, DependencyMissing, load_config, require  # noqa: E402
-from github_planning import GhError, Incomplete, fetch_board, fetch_issues  # noqa: E402
+from github_planning import (GhError, Incomplete, check_board, check_issues,  # noqa: E402
+                             fetch_board, fetch_issues)
 from planning import (LIMIT, area_plan, kind_labels, load_planning,  # noqa: E402
                       next_segments, planning_view)
 
@@ -177,6 +178,8 @@ def read_main(command: str, args: list) -> int:
     read = lambda f: json.loads(f.read_text(encoding="utf-8"))  # noqa: E731
     try:
         cfg, p = _planning_config()
+        if p.rank_mode == "marker":
+            raise ValueError("GitHub 尚未支援 ticket.planning.rank.mode marker（可用 native）")
         if command == "next" and a.n < 1:
             raise ValueError("--n 要大於 0")
         repo = require(cfg, "ticket.repo")
@@ -184,8 +187,8 @@ def read_main(command: str, args: list) -> int:
         if proj:
             proj = {**proj, "owner": require(cfg, "ticket.project.owner"),
                     "number": require(cfg, "ticket.project.number")}
-        issues = read(a.issues_json) if a.issues_json else fetch_issues(repo)
-        board = (read(a.board_json) if a.board_json
+        issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(repo)
+        board = (check_board(read(a.board_json)) if a.board_json
                  else fetch_board(proj, repo, p.area_field if p.area_mode == "field" else None) if proj
                  else None)
         if command == "next":
