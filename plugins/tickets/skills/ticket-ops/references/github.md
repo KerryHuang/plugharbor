@@ -69,7 +69,7 @@
 
 ### area（`set_area`、`create` 帶 `area`）
 
-既有的票（`set_area`）一律 `python3 $T area <值> --id N`；`create` 還沒有票號，用 `python3 $T area <值>`、只套 `labels_add`。依回傳的 `mode` 套用，有 `degraded` 要寫進回報：
+既有的票（`set_area`）一律 `python3 $T area <值> --id N`；`create` 還沒有票號，用 `python3 $T area <值>`：label 模式只套 `labels_add`，field 模式建完票拿到票號後寫看板欄位。依回傳的 `mode` 套用，有 `degraded` 要寫進回報：
 
 - `{"mode":"field","owner","number","field","option"}`：照「看板」第 2～4 步改該欄位（票不在看板先加入並回報）；看板沒有該欄位或選項就停下列出實際有的。
 - `{"mode":"label","labels_add":[...],"labels_remove":[...]}`：`gh issue edit N --repo R --add-label … --remove-label …`；`labels_remove` 是空清單就不帶 `--remove-label`。帶 `--id` 讀不到票時退出碼 3，不改票。
