@@ -53,7 +53,7 @@ export function parseClaude(root, since) {
         // 串流時同一則訊息會寫多行，以 message.id 去重、保留最後一行
         byId.set(r.message.id ?? `${f}:${byId.size}`, {
           cli: 'claude', ts: new Date(r.timestamp), unit: 'tokens',
-          amount: breakdown.input + breakdown.output + breakdown.cacheWrite + breakdown.cacheRead,
+          amount: breakdown.input + breakdown.output + breakdown.cacheWrite,  // cache 讀取另列、不計入主要量
           breakdown, model: r.message.model ?? 'unknown', project: projectOf(r.cwd),
         })
       }
@@ -76,7 +76,7 @@ export function parsePi(root, since) {
         if (!u) continue
         records.push({
           cli: 'pi', ts: new Date(r.timestamp ?? r.message.timestamp), unit: 'tokens',
-          amount: u.totalTokens ?? 0,
+          amount: (u.input ?? 0) + (u.output ?? 0) + (u.cacheWrite ?? 0),  // cache 讀取另列、不計入主要量
           breakdown: { input: u.input ?? 0, output: u.output ?? 0, cacheWrite: u.cacheWrite ?? 0, cacheRead: u.cacheRead ?? 0 },
           model: r.message.model ?? 'unknown', project,
         })

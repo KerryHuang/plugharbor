@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync, utimesSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, utimesSync, cpSync, readFileSync, existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { spawnSync } from 'node:child_process'
 import { rangeWindow, aggregate } from './scripts/aggregate.mjs'
@@ -21,8 +21,8 @@ test('parseClaude 去重、加總、跳過壞行、含 subagents', () => {
   const byModel = Object.groupBy(r.records, x => x.model)
   assert.equal(byModel['claude-test'].length, 2)
   assert.equal(byModel['claude-sub'].length, 1)
-  const m1 = r.records.find(x => x.amount === 100)
-  assert.ok(m1, 'msg_1 只算一次且四項加總 100')
+  const m1 = r.records.find(x => x.amount === 60)
+  assert.ok(m1, 'msg_1 只算一次；量 = input + output + cache 寫入，不含 cache 讀取')
   assert.deepEqual(m1.breakdown, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 })
   assert.equal(m1.project, 'proj-a')
   assert.equal(m1.cli, 'claude')
@@ -52,7 +52,7 @@ test('parsePi 取 totalTokens 與 session cwd', () => {
   assert.equal(r.status, 'ok')
   assert.equal(r.records.length, 1)
   const [x] = r.records
-  assert.equal(x.amount, 18)
+  assert.equal(x.amount, 13, 'input + output + cacheWrite，不含 cacheRead')
   assert.equal(x.project, 'proj-pi')
   assert.equal(x.model, 'pi-model')
   assert.deepEqual(x.breakdown, { input: 3, output: 4, cacheWrite: 6, cacheRead: 5 })
@@ -217,4 +217,69 @@ test('全部無資料時顯示本期無使用', () => {
   const html = renderHtml(s)
   assert.ok(html.includes('本期無使用'))
   assert.doesNotMatch(html, /NaN|Infinity/)
+})
+
+const USAGE = fileURLToPath(new URL('./scripts/usage.mjs', import.meta.url))
+function runCli(home, args) {
+  return spawnSync(process.execPath, [USAGE, '--no-open', '--now', '2026-12-05T00:00:00Z', ...args],
+    { env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' })
+}
+
+test('usage.mjs 只有 claude 時 exit 0、產出兩檔、其他家 missing', () => {
+  const home = mkdtempSync(join(tmpdir(), 'usage-home-'))
+  const out = mkdtempSync(join(tmpdir(), 'usage-out-'))
+  try {
+    cpSync(FX('claude'), join(home, '.claude', 'projects'), { recursive: true })
+    const r = runCli(home, ['--range', '7d', '--out', out])
+    assert.equal(r.status, 0, r.stderr)
+    const lines = r.stdout.trim().split('\n')
+    assert.equal(lines[0], `報表：${join(out, 'report.html')}`)
+    assert.equal(lines.at(-1), `資料：${join(out, 'usage.json')}`)
+    assert.ok(existsSync(join(out, 'report.html')))
+    const s = JSON.parse(readFileSync(join(out, 'usage.json'), 'utf8'))
+    assert.equal(s.clis.find(c => c.cli === 'claude').total, 73)
+    assert.equal(s.clis.find(c => c.cli === 'codex').status, 'missing')
+  } finally { rmSync(home, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true }) }
+})
+
+test('usage.mjs --json 印 Summary', () => {
+  const home = mkdtempSync(join(tmpdir(), 'usage-home-'))
+  const out = mkdtempSync(join(tmpdir(), 'usage-out-'))
+  try {
+    cpSync(FX('pi'), join(home, '.pi', 'agent', 'sessions'), { recursive: true })
+    const r = runCli(home, ['--json', '--out', out])
+    assert.equal(r.status, 0, r.stderr)
+    const s = JSON.parse(r.stdout)
+    assert.equal(s.range, '7d')
+    assert.equal(s.clis.find(c => c.cli === 'pi').total, 13)
+  } finally { rmSync(home, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true }) }
+})
+
+test('usage.mjs 非法區間 exit 2', () => {
+  const r = runCli(tmpdir(), ['--range', '2d'])
+  assert.equal(r.status, 2)
+})
+
+test('usage.mjs 四家都沒資料 exit 1', () => {
+  const home = mkdtempSync(join(tmpdir(), 'usage-home-'))
+  const out = mkdtempSync(join(tmpdir(), 'usage-out-'))
+  try { assert.equal(runCli(home, ['--out', out]).status, 1) }
+  finally { rmSync(home, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true }) }
+})
+
+test('有 cache 讀取的家在卡片另列、codex 標含 cache', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const b = { input: 1, output: 2, cacheWrite: 3, cacheRead: 4000 }
+  const html = renderHtml(aggregate([
+    src('claude', [rec('claude', now - DAY, 6, { breakdown: b })]),
+    src('codex', [rec('codex', now - DAY, 10)]),
+  ], '7d', now))
+  assert.match(html, /另有 cache 讀取 4\.0K/)
+  assert.match(html, /含 cache/)
+})
+
+test('排名略過量為 0 的項目', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const c = aggregate([src('claude', [rec('claude', now - DAY, 5, { model: 'a' }), rec('claude', now - DAY, 0, { model: '<synthetic>' })])], '7d', now).clis[0]
+  assert.deepEqual(c.topModels.map(x => x.name), ['a'])
 })

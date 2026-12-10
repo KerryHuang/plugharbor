@@ -3,9 +3,9 @@ const NAMES = { claude: 'Claude Code', codex: 'Codex', pi: 'pi', agy: 'Antigravi
 const SLOT = { claude: 1, codex: 2, pi: 3, agy: 4 }
 const RANGE_LABEL = { '1d': '近 1 天', '7d': '近 7 天', '30d': '近 30 天' }
 const LIMITS = {
-  claude: 'tokens = input + output + cache 寫入 + cache 讀取。',
-  codex: '只有總 token，沒有 input／output 拆分。',
-  pi: 'tokens = totalTokens；經 claude-bridge 跑 Claude 模型時算在 Claude 訂閱額度。',
+  claude: 'tokens = input + output + cache 寫入；cache 讀取對額度消耗低，另列不計入。',
+  codex: '只有總 token（含 cache），沒有 input／output 拆分，無法扣除 cache 讀取。',
+  pi: 'tokens = input + output + cache 寫入，cache 讀取另列；經 claude-bridge 跑 Claude 模型時算在 Claude 訂閱額度。',
   agy: '沒有 token 數，以對話 step 數計；整段對話算在最後修改那天。',
 }
 
@@ -26,7 +26,9 @@ const change = p => (p === null ? '—（前期無使用）' : `${p > 0 ? '+' : 
 function tile(c) {
   const body = c.status === 'ok'
     ? `<div class="big">${fmt(c.total)} <small>${unitLabel(c.unit)}</small></div>
-       <div class="sub">與前期比：${change(c.changePct)}</div>`
+       <div class="sub">與前期比：${change(c.changePct)}</div>${
+         c.breakdown?.cacheRead ? `<div class="sub">另有 cache 讀取 ${fmt(c.breakdown.cacheRead)}</div>`
+         : c.cli === 'codex' ? '<div class="sub">含 cache，無法拆分</div>' : ''}`
     : `<div class="big muted">${c.status === 'missing' ? '無資料' : '解析失敗'}</div>`
   return `<div class="tile"><div class="name"><i style="background:${color(c.cli)}"></i>${NAMES[c.cli] ?? escapeHtml(c.cli)}</div>${body}</div>`
 }
@@ -50,7 +52,7 @@ function lineChart(clis, bucket) {
   const keys = clis[0]?.series.map(p => p.key) ?? []
   const max = Math.max(0, ...clis.flatMap(c => c.series.map(p => p.amount)))
   if (!keys.length || max === 0) return '<p class="muted">本期無使用</p>'
-  const W = 720, H = 220, L = 56, R = 12, T = 12, B = 28
+  const W = 720, H = 220, L = 56, R = 28, T = 12, B = 28
   const xs = i => L + (keys.length === 1 ? 0 : i * (W - L - R) / (keys.length - 1))
   const ys = v => T + (H - T - B) * (1 - v / max)
   const label = k => (bucket === 'hour' ? k.slice(11) + '時' : k.slice(5))

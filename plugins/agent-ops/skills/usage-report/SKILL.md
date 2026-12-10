@@ -30,6 +30,6 @@ node "${CLAUDE_SKILL_DIR}/scripts/usage.mjs" --range <1d|7d|30d>
 4. 對派工的意涵：例如某家佔比過高、可以把哪類工作移到另一家（參考 agent-dispatch 的路由）。
 5. 資料限制：`status` 是 `missing` 或 `error` 的家要明說原因；`skippedLines` 大於 0 時提一句。
 
-單位不同的家（agy 用 steps）不跟 token 的家比大小。各家的單位和限制見 `references/sources.md`。
+單位不同的家（agy 用 steps）不跟 token 的家比大小。claude、pi 的 token 不含 cache 讀取（另列在 `breakdown.cacheRead`），codex 是含 cache 的總數，比較時提一句口徑差異。各家的單位和限制見 `references/sources.md`。
 
 最後附上報表路徑。報表只存在本機，不要上傳或貼到任何外部服務。

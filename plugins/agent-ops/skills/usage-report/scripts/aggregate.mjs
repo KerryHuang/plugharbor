@@ -34,7 +34,7 @@ function allKeys(w) {
 function top(records, field) {
   const m = new Map()
   for (const r of records) m.set(r[field], (m.get(r[field]) ?? 0) + r.amount)
-  return [...m].map(([name, amount]) => ({ name, amount }))
+  return [...m].filter(([, amount]) => amount > 0).map(([name, amount]) => ({ name, amount }))
     .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)).slice(0, TOP_N)
 }
 
