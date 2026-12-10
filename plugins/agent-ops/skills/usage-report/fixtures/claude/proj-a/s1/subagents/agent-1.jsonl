@@ -1,0 +1,1 @@
+{"type":"assistant","timestamp":"2026-12-01T04:00:00.000Z","cwd":"/work/proj-a","message":{"id":"msg_3","model":"claude-sub","usage":{"input_tokens":5,"output_tokens":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}

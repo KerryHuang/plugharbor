@@ -86,7 +86,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | guardrails | — | — |
 | session-style | — | — |
 | governance | `config-doctor` `context-diet` `feedback-review` `retrospective` `context-hygiene` `tidy-memory` | `claudemd-reviewer` `hook-reviewer` `rule-reviewer` `skill-reviewer` `subagent-reviewer` |
-| agent-ops | `agent-dispatch` `agent-mesh-check` `handoff` `team` `tower` `unattended` `project-setup` | — |
+| agent-ops | `agent-dispatch` `agent-mesh-check` `handoff` `team` `tower` `unattended` `project-setup` `usage-report` | — |
 | transcribe | `transcribe` | — |
 | research | `ai-radar` `plugin-harvest` | — |
 | blog | `blog-capture` `publish-check` `write-post` | — |

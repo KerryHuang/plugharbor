@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"s1","timestamp":"2026-12-01T00:00:00.000Z","cwd":"/work/proj-pi"}
+{"type":"message","id":"m1","timestamp":"2026-12-01T00:00:01.000Z","message":{"role":"user","content":[]}}
+{"type":"message","id":"m2","timestamp":"2026-12-01T00:00:02.000Z","message":{"role":"assistant","model":"pi-model","usage":{"input":3,"output":4,"cacheRead":5,"cacheWrite":6,"totalTokens":18}}}

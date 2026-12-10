@@ -1,6 +1,6 @@
 # agent-ops
 
-agent 派工與多 session 協作：7 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended、project-setup）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
+agent 派工與多 session 協作：8 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended、project-setup、usage-report）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
 
 ## 安裝
 
@@ -72,10 +72,14 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
   - 改動碰到安全、資料、DB 結構、公開介面，或超過 300 行時，挑不同家族的模型審查。
   - 額度狀態存在 `~/.local/state/agent-dispatch/state.json`；Windows 存在 `%LOCALAPPDATA%`。
 
+## usage-report
+
+統計本機 claude、codex、agy、pi 的用量：`node skills/usage-report/scripts/usage.mjs --range 1d|7d|30d` 產出 HTML 圖表報表與 `usage.json`，agent 再寫文字解讀，看訂閱額度花在哪。只讀本機紀錄、不連網；各家單位與限制見 `skills/usage-report/references/sources.md`（agy 只有 step 數）。
+
 ## 測試
 
 ```bash
-node --test plugins/agent-ops/skills/agent-dispatch/dispatch.test.mjs plugins/agent-ops/skills/agent-mesh-check/agent-mesh.test.mjs
+node --test plugins/agent-ops/skills/agent-dispatch/dispatch.test.mjs plugins/agent-ops/skills/agent-mesh-check/agent-mesh.test.mjs plugins/agent-ops/skills/usage-report/usage-report.test.mjs
 for t in plugins/agent-ops/skills/project-setup/scripts/test_*.py; do python3 "$t" || exit 1; done
 "$(command -v python || command -v python3)" -m pytest plugins/agent-ops/hooks/tests -v
 for t in plugins/agent-ops/hooks/tests/*.sh plugins/agent-ops/skills/*/tests/*.sh; do bash "$t" || exit 1; done
