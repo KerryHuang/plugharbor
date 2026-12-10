@@ -4,6 +4,21 @@
 
 自動駕駛＝照專案 `docs/roadmap.md` 的段序一段接一段做，使用者在不在場都一樣，直到使用者說「暫停」或「停止自動駕駛」。
 
+## 用票務系統排段（有 `ticket.planning`）
+
+專案的 `.plugharbor/lifecycle.yml` 有 `ticket.planning` 時，段、順序、狀態都以票為準，不讀也不改 roadmap、功能清單。下面幾項取代本檔其他各節裡對應的 roadmap 做法，沒列到的（合併授權、排線上限、插手、暫停、換新、累積報告）照舊。沒有這個設定就略過本節。
+
+指令是 tickets plugin 的 `skills/ticket-ops/scripts/` 下的腳本（plugin 路徑查 `~/.claude/plugins/installed_plugins.json`），在專案 repo 根目錄跑；改票經 `tickets:ticket-ops`。
+
+- **開場檢查**：以 `ticket_backend.py next` 退出碼 0 取代「roadmap 存在」。沒裝 tickets，或退出碼非 0（2 設定或參數錯、3 查詢不完整）就不開自動駕駛，說明原因，照「不成立時」處理；不退回讀 roadmap。
+- **帳本**：第一行之後記 `票務排段`，不記 roadmap 路徑。
+- **取段**：每段開工前跑 `ticket_backend.py next --n 20`，取第一個帳本沒記「略過」的段當主線，其後的段當平行線與合批候選（被擋的段不會列出）；20 段全是略過就加大 `--n`。`notes` 有降級說明就寫進報告。
+- **執行中查詢失敗**：退出碼非 0（含 3）不得當成「沒有下一段」，停下回報。只有退出碼 0 且沒有可取的段，才算做完。
+- **有沒有設計**：段票內文的 `設計：<路徑>` 指到存在、且除了標題還有內容的 spec 才算有；否則是佔位段。「同一份設計」也看這一行。設計草案在使用者回答前不寫進段票的 `設計：`。
+- **改方向**：用 `ticket_backend.py rank-move <id> [--after <id>]`（不給 `--after` 就移到最前），不改檔、不 commit。自己發現順序該調整時只寫進報告。
+- **段收尾**：子票與段票逐張 `set_stage done`，再跑 `reconcile.py --repo <owner/repo> --board-only`，確認本段的票沒有差異（退出碼 1：本段的修掉，別張票的列進報告；其他非 0 停下回報）；不改 md、不為收尾另開 commit。「佔位段查證後發現功能早已實作」的完成註記改成票上留言。
+- **接回與換新**：以帳本、`next`、`git log` 為準。
+
 ## 開場檢查
 
 依序確認，任一項不成立就不開自動駕駛：

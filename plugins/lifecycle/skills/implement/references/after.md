@@ -17,6 +17,7 @@ python3 <plugin 根>/skills/qa-verify/scripts/spec_to_cases.py <設計文件> .t
 
 ## 2. 回填
 
+- `.plugharbor/lifecycle.yml` 有 `ticket.planning` → 只更新票的階段（叫 `tickets:ticket-ops`；沒裝 tickets → 回報票未更新），不動 `docs/feature.md`，跳過下面兩項。
 - `docs/feature.md`（舊名 `docs/feature-checklist.md`）有才打勾並跑腳本更新數字，照 plugin 根 `references/feature-checklist.md`；沒有就略過並回報一行，不建立。
 - 有 `ticket.tool` → 照同檔「同步票」叫 `tickets:ticket-ops`；沒裝 tickets → 只勾清單，回報一行。沒設 → 回報「未設 ticket.tool，略過同步票」。
 - 逐檔 `git add`（不用 `-A`／`.`）、commit；`.tmp/` 不進 git。

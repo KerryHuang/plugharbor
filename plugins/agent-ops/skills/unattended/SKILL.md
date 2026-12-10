@@ -11,7 +11,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 
 ## 自動駕駛模式
 
-使用者說「自動駕駛」「照 roadmap 跑」時，先讀 `references/autopilot.md`：路線改從專案的 `docs/roadmap.md` 一段接一段取，只有使用者說「暫停」「停止自動駕駛」才停，一般訊息處理完就繼續。開場檢查、插手與接回、佔位段、段收尾都照該檔，其餘照本檔。
+使用者說「自動駕駛」「照 roadmap 跑」時，先讀 `references/autopilot.md`：路線改從專案的 `docs/roadmap.md` 一段接一段取，只有使用者說「暫停」「停止自動駕駛」才停，一般訊息處理完就繼續。開場檢查、插手與接回、佔位段、段收尾都照該檔，其餘照本檔。`.plugharbor/lifecycle.yml` 有 `ticket.planning` 的專案，段改從票務系統取（該檔「用票務系統排段」），不讀 roadmap。
 
 ## 0. 開場：先讀專案設定
 
