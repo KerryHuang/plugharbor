@@ -26,3 +26,19 @@
 - 計畫原定網頁拖拉三次，實做兩次（table、board 各一）。
 - `item-add` 之後立刻讀看板曾少一筆，幾秒後才齊：寫後讀回要重試。
 - 檢視若自己設了排序欄位，畫面順序不看 POSITION；拖拉排段要用不設排序的檢視。
+
+## 實作後實測（Task 7）
+
+同一個拋棄式 repo：3 張段票各掛 1 子票、段 B 被段 A 擋住（原生 dependencies）、看板加單選欄位「領域」。
+
+| 指令 | 結果 |
+|---|---|
+| `next` | 段 A、段 C；段 B 因被擋不列；未上看板的段 C `rank` 為 null 並寫 notes |
+| `planning-read --id <段 A>` | `kind`、`area`（讀看板欄位）、`rank` 正確 |
+| `rank-move B`、`rank-move A` | 移到最前，讀回通過 |
+| `rank-move C --after A`（C 原本不在看板） | `added: true`，看板順序 A、C、B |
+| `reconcile.py --board-only` | 一致時差異 0、退出碼 0；把段 A 的 Status 改成 In Progress 後報 `board`、退出碼 1 |
+
+- 子票在 `--parent` 建立後自動出現在看板上，新加入的 item 自動帶 Status `Todo`（這個 Project 的內建 workflow）。
+- API 排完的順序未再到網頁核對。
+- 超過 100 個 item 的跨頁讀回沒有實測（只有假資料測試）。
