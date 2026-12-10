@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync, utimesSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { spawnSync } from 'node:child_process'
 import { rangeWindow, aggregate } from './scripts/aggregate.mjs'
+import { renderHtml } from './scripts/render.mjs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -174,4 +175,46 @@ test('breakdown 依區間加總（只有 claude／pi）', () => {
   assert.deepEqual(c.breakdown, { input: 2, output: 4, cacheWrite: 6, cacheRead: 8 })
   const d = aggregate([src('codex', [rec('codex', now - DAY, 1)])], '7d', now).clis[0]
   assert.equal(d.breakdown, undefined)
+})
+
+function sampleSummary({ project = 'proj', withPrev = false } = {}) {
+  const now = new Date('2026-12-10T12:00:00Z')
+  return aggregate([
+    src('claude', [rec('claude', now - DAY, 30, { project }), ...(withPrev ? [rec('claude', now - 8 * DAY, 10)] : [])]),
+    src('codex', [rec('codex', now - 2 * DAY, 10)]),
+    { cli: 'pi', status: 'missing', unit: 'tokens', reason: '找不到 /x/.pi', records: [], skippedLines: 0 },
+    src('agy', [rec('agy', now - DAY, 9, { unit: 'steps' })], { unit: 'steps', skippedLines: 2 }),
+  ], '7d', now)
+}
+
+test('renderHtml 是完整文件且無外部資源', () => {
+  const html = renderHtml(sampleSummary())
+  assert.match(html, /^<!DOCTYPE html>/)
+  assert.doesNotMatch(html, /(src|href)=["']?https?:/)
+  assert.match(html, /<svg/)
+})
+
+test('renderHtml 跳脫專案名', () => {
+  const html = renderHtml(sampleSummary({ project: '<script>x</script>' }))
+  assert.ok(!html.includes('<script>x'))
+  assert.ok(html.includes('&lt;script&gt;x'))
+})
+
+test('missing 的家在資料說明列出原因、skippedLines 有提', () => {
+  const html = renderHtml(sampleSummary())
+  assert.ok(html.includes('找不到 /x/.pi'))
+  assert.match(html, /略過 2 行/)
+})
+
+test('前期為 0 顯示 —、無 NaN／Infinity', () => {
+  const html = renderHtml(sampleSummary())
+  assert.doesNotMatch(html, /NaN|Infinity|undefined/)
+  assert.ok(html.includes('—'))
+})
+
+test('全部無資料時顯示本期無使用', () => {
+  const s = aggregate([src('claude', [])], '7d', new Date('2026-12-10T12:00:00Z'))
+  const html = renderHtml(s)
+  assert.ok(html.includes('本期無使用'))
+  assert.doesNotMatch(html, /NaN|Infinity/)
 })
