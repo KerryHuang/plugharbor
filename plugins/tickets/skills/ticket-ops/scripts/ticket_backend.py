@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""票務工具層中不需要 MCP 的純函式：抽象階段轉工具原生值、規劃操作（kind／area 轉換、next、planning-read）、GitHub 附圖計畫、送出前外洩檢查。
+"""票務工具層中不需要 MCP 的純函式：抽象階段轉工具原生值、規劃操作（kind／area 轉換、next、planning-read、rank-move）、GitHub 附圖計畫、送出前外洩檢查。
 
 用法：
   python3 ticket_backend.py stage <stage>   （讀目前目錄的 .plugharbor/lifecycle.yml，輸出 JSON）
@@ -10,10 +10,14 @@
   python3 ticket_backend.py next [--n 3]    （接下來可做的段 → {"segments", "complete", "notes"}）
   python3 ticket_backend.py planning-read [--id <票號>]   （每張票的 {"id","kind","area","rank","blockedBy"}；沒設看板時多 degraded）
     next、planning-read 讀不完整或 gh 失敗：退出碼 3，stdout 帶 "complete": false。--issues-json／--board-json 給檔案就不打 gh（測試或離線用）。
-    kind、area、next、planning-read 只支援 github 且要有 ticket.planning；否則退出碼 2。
+  python3 ticket_backend.py rank-move <票號> [--after <票號>]   （段在看板上排到 --after 那段後面，沒給就移到最前；不在看板會先加入 → {"ok", "added"}）
+    1 寫入失敗或讀回不符；3 讀不完整（訊息會寫明寫入是否已送出）；2 設定或參數錯。
+    kind、area、next、planning-read、rank-move 只支援 github 且要有 ticket.planning；否則退出碼 2。
   python3 ticket_backend.py leak <檔案>     （依序用 $LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、目前目錄 repo 的 .leak-denylist 掃內文）
     0 無命中；4 有命中（stdout 每行 `L<行號> <命中>`）；5 找不到 denylist。
 """
+from __future__ import annotations  # 本機可能是 Python 3.9
+
 import argparse
 import json
 import os
@@ -25,7 +29,7 @@ from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from config import ConfigMissing, DependencyMissing, load_config, require  # noqa: E402
 from github_planning import (GhError, Incomplete, check_board, check_issues,  # noqa: E402
-                             fetch_board, fetch_issues)
+                             fetch_board, fetch_issues, rank_move)
 from planning import (LIMIT, area_plan, kind_labels, load_planning,  # noqa: E402
                       next_segments, planning_view)
 
@@ -162,6 +166,35 @@ def planning_main(command: str, value: str) -> int:
     return 0
 
 
+def _project(cfg: dict) -> dict | None:
+    proj = cfg["ticket"].get("project")
+    if proj:
+        proj = {**proj, "owner": require(cfg, "ticket.project.owner"),
+                "number": require(cfg, "ticket.project.number")}
+    return proj
+
+
+def rank_main(args: list) -> int:
+    ap = argparse.ArgumentParser(prog="ticket_backend.py rank-move")
+    ap.add_argument("id", type=int)
+    ap.add_argument("--after", type=int)
+    try:
+        a = ap.parse_args(args)
+    except SystemExit as e:
+        return e.code
+    try:
+        cfg, p = _planning_config()
+        result, code = rank_move(p, _project(cfg), require(cfg, "ticket.repo"), a.id, a.after), 0
+    except Incomplete as e:
+        result, code = {"ok": False, "complete": False, "notes": [str(e)]}, 3
+    except GhError as e:
+        result, code = {"ok": False, "notes": [str(e)]}, 1
+    except (ConfigMissing, ValueError) as e:
+        return _config_error(e)
+    print(json.dumps(result, ensure_ascii=False))
+    return code
+
+
 def read_main(command: str, args: list) -> int:
     """next、planning-read：唯讀；讀不完整或 gh 失敗一律退出碼 3。"""
     ap = argparse.ArgumentParser(prog=f"ticket_backend.py {command}")
@@ -183,10 +216,7 @@ def read_main(command: str, args: list) -> int:
         if command == "next" and a.n < 1:
             raise ValueError("--n 要大於 0")
         repo = require(cfg, "ticket.repo")
-        proj = cfg["ticket"].get("project")
-        if proj:
-            proj = {**proj, "owner": require(cfg, "ticket.project.owner"),
-                    "number": require(cfg, "ticket.project.number")}
+        proj = _project(cfg)
         issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(repo)
         board = (check_board(read(a.board_json)) if a.board_json
                  else fetch_board(proj, repo, p.area_field if p.area_mode == "field" else None) if proj
@@ -222,12 +252,14 @@ def read_main(command: str, args: list) -> int:
 def main(argv):
     if len(argv) >= 2 and argv[1] in ("next", "planning-read"):
         return read_main(argv[1], argv[2:])
+    if len(argv) >= 2 and argv[1] == "rank-move":
+        return rank_main(argv[2:])
     if len(argv) == 3 and argv[1] == "leak":
         return leak_main(argv[2])
     if len(argv) == 3 and argv[1] in ("kind", "area"):
         return planning_main(argv[1], argv[2])
     if len(argv) != 3 or argv[1] not in ("stage", "project-option"):
-        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值>｜next [--n 3]｜planning-read [--id n]｜leak <檔案>", file=sys.stderr)
+        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值>｜next [--n 3]｜planning-read [--id n]｜rank-move <id> [--after id]｜leak <檔案>", file=sys.stderr)
         return 2
     if argv[1] == "project-option":
         try:

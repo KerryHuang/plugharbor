@@ -1,12 +1,14 @@
-"""規劃操作的 GitHub 讀取（gh CLI）。判定邏輯在 planning.py。"""
+"""規劃操作的 GitHub 讀取與排序寫入（gh CLI）。判定邏輯在 planning.py。"""
 from __future__ import annotations  # 本機可能是 Python 3.9
 
 import json
 import subprocess
+import time
 
-from planning import repo_of
+from planning import HINT, ConfigMissing, kinds_of, labels_of, repo_of
 
 LIMIT = 1000
+READBACK_TRIES, READBACK_WAIT = 5, 2  # 看板讀取會落後寫入
 ISSUE_FIELDS = "number,title,state,stateReason,labels,parent,blockedBy,url"
 
 
@@ -141,3 +143,70 @@ def fetch_board(proj: dict, repo: str, area_field: str | None, run=gh_json) -> d
     if len(items) != total:
         raise Incomplete(f"看板翻頁讀到 {len(items)} 個 item，應有 {total} 個")
     return {"project_id": _get(project, "id", str), "items": items}
+
+
+def _move_item(project_id: str, item_id: str, after_item: str | None, run) -> None:
+    """after_item=None：不帶 afterId，移到最前。"""
+    head, field = (",$a:ID!", ",afterId:$a") if after_item else ("", "")
+    query = (f"mutation($p:ID!,$i:ID!{head}){{updateProjectV2ItemPosition("
+             f"input:{{projectId:$p,itemId:$i{field}}}){{clientMutationId}}}}")
+    data = run(["api", "graphql", "-f", f"query={query}", "-f", f"p={project_id}", "-f", f"i={item_id}"]
+               + (["-f", f"a={after_item}"] if after_item else []))
+    if isinstance(data, dict) and data.get("errors"):
+        raise GhError(f"排序寫入回傳 errors：{data['errors']}")
+
+
+def rank_move(p, proj: dict | None, repo: str, issue_id: int, after_id: int | None,
+              run=gh_json, sleep=None) -> dict:
+    """把段 issue_id 排到段 after_id 後面（None＝最前），讀回確認。
+    ValueError／ConfigMissing：參數或設定錯；Incomplete：讀不完整；GhError：寫入失敗或讀回不符。"""
+    if p.rank_mode == "marker":
+        raise ValueError("GitHub 尚未支援 ticket.planning.rank.mode marker（可用 native）")
+    if not proj:
+        raise ConfigMissing("ticket.project", HINT.format(key="ticket.project"))
+    if issue_id == after_id:
+        raise ValueError(f"--after 不能是自己（#{issue_id}）")
+    try:  # 寫入前的讀取失敗都算「讀不完整」，與寫入失敗分開
+        issues = fetch_issues(repo, run)
+        if not issues:
+            raise Incomplete("repo 查回 0 張票")
+        by_number = {i["number"]: i for i in issues}
+        for n in (issue_id, after_id):
+            if n is None:
+                continue
+            if n not in by_number:
+                raise ValueError(f"repo 沒有票 #{n}")
+            if "segment" not in kinds_of(p, labels_of(by_number[n])):
+                raise ValueError(f"票 #{n} 不是段，只有段能排序")
+        board = fetch_board(proj, repo, None, run)
+    except GhError as e:
+        raise Incomplete(str(e)) from e
+    items = {x["number"]: x["item_id"] for x in board["items"] if x["number"] is not None}
+    if after_id is not None and after_id not in items:
+        raise ValueError(f"票 #{after_id} 不在看板上，不能排在它後面")
+    after_item, item_id = items.get(after_id), items.get(issue_id)
+
+    added = item_id is None
+    if added:  # 用回傳的 id：剛加的 item 不一定馬上讀得到
+        item_id = _get(run(["project", "item-add", str(proj["number"]), "--owner", proj["owner"],
+                            "--url", by_number[issue_id]["url"], "--format", "json"]), "id", str)
+    try:
+        _move_item(board["project_id"], item_id, after_item, run)
+    except GhError as e:
+        raise GhError(f"#{issue_id} 已加進看板，但排序失敗：{e}" if added else str(e)) from e
+
+    for attempt in range(READBACK_TRIES):
+        if attempt:
+            (sleep or time.sleep)(READBACK_WAIT)
+        try:
+            order = [x["item_id"] for x in fetch_board(proj, repo, None, run)["items"]]
+        except (GhError, Incomplete) as e:
+            unread = e
+            continue
+        unread = None
+        want = 0 if after_item is None else order.index(after_item) + 1 if after_item in order else None
+        if want is not None and order[want:want + 1] == [item_id]:
+            return {"ok": True, "added": added}
+    if unread:
+        raise Incomplete(f"寫入已送出，但讀回無法完成，順序未確認：{unread}")
+    raise GhError(f"寫入已送出，但讀回 {READBACK_TRIES} 次順序仍不符（#{issue_id}）")

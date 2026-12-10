@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""github_planning 與 next／planning-read 子命令的測試。直接執行：python3 test_github_planning.py"""
+"""github_planning 與 next／planning-read／rank-move 子命令的測試。直接執行：python3 test_github_planning.py"""
 import contextlib
 import io
 import json
@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import github_planning as gp  # noqa: E402
 import ticket_backend as tb  # noqa: E402
 from test_planning import CFG, REPO, board, issue, ref  # noqa: E402
+from planning import load_planning  # noqa: E402
+from config import ConfigMissing  # noqa: E402
 
 PROJ = {"owner": "example-org", "number": 3}
 
@@ -37,7 +39,10 @@ def fake(*pages):
 
     def run(args):
         calls.append(args)
-        return queue.pop(0)
+        result = queue.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
     return run, calls
 
 
@@ -315,6 +320,157 @@ class Cli(unittest.TestCase):
             code, out, err = self.run_cli("planning-read", cfg=cfg)
             self.assertEqual((code, out), (2, None))
             self.assertIn(f"ticket.{drop}", err)
+
+
+MOVED = {"data": {"updateProjectV2ItemPosition": {"clientMutationId": None}}}
+SEGMENTS = [issue(1, ["segment"]), issue(2, ["segment"]), issue(3)]
+
+
+def ordered(*ids):
+    """看板一頁：I<票號> 是本 repo 的票，D 是草稿，F 是別 repo 撞號的票。"""
+    nodes = [item(i, kind="DraftIssue") if i == "D" else item(i, 2, repo="example-org/other") if i == "F"
+             else item(i, int(i[1:])) for i in ids]
+    return page(nodes, len(nodes))
+
+
+def mutations(calls):
+    return [c for c in calls if any("updateProjectV2ItemPosition" in a for a in c)]
+
+
+def writes(calls):
+    return [c for c in calls if c in mutations(calls) or c[:2] == ["project", "item-add"]]
+
+
+class RankMove(unittest.TestCase):
+    P = load_planning(CFG)
+
+    def move(self, issue_id, after_id, *results, proj=PROJ, p=None):
+        run, self.calls = fake(*results)
+        self.sleeps = []
+        return gp.rank_move(p or self.P, proj, REPO, issue_id, after_id, run, self.sleeps.append)
+
+    def test_to_top_omits_after_id(self):
+        r = self.move(1, None, SEGMENTS, ordered("D", "I2", "I1"), MOVED, ordered("I1", "D", "I2"))
+        self.assertEqual(r, {"ok": True, "added": False})
+        (m,) = mutations(self.calls)
+        self.assertFalse(any("afterId" in a or a.startswith("a=") for a in m))
+        self.assertIn("p=P", m)
+        self.assertIn("i=I1", m)
+        self.assertEqual(self.sleeps, [])
+
+    def test_after_uses_that_tickets_own_item_id(self):
+        self.move(1, 2, SEGMENTS, ordered("I1", "D", "I2", "F"), MOVED, ordered("D", "I2", "I1", "F"))
+        (m,) = mutations(self.calls)
+        self.assertTrue(any("afterId:$a" in a for a in m))
+        self.assertIn("a=I2", m)
+        self.assertIn("i=I1", m)
+
+    def test_not_on_board_is_added_first(self):
+        r = self.move(1, 2, SEGMENTS, ordered("I2"), {"id": "NEW"}, MOVED,
+                      page([item("I2", 2), item("NEW", 1)], 2))
+        self.assertEqual(r, {"ok": True, "added": True})
+        self.assertEqual(self.calls[2], ["project", "item-add", "3", "--owner", "example-org",
+                                         "--url", SEGMENTS[0]["url"], "--format", "json"])
+        self.assertIn("i=NEW", mutations(self.calls)[0])
+
+    def test_readback_retries_until_visible(self):
+        r = self.move(1, None, SEGMENTS, ordered("I2"), {"id": "I1"}, MOVED,
+                      ordered("I2"), ordered("I2", "I1"), gp.GhError("HTTP 502"), ordered("I1", "I2"))
+        self.assertEqual(r, {"ok": True, "added": True})
+        self.assertEqual(self.sleeps, [2, 2, 2])
+
+    def test_readback_mismatch_is_gh_error(self):
+        for after, wrong in ((None, ordered("I2", "I1")), (2, ordered("I2", "D", "I1")),
+                             (2, ordered("I1", "I2")), (2, ordered("I2"))):
+            with self.subTest(after=after, wrong=wrong), self.assertRaises(gp.GhError):
+                self.move(1, after, SEGMENTS, ordered("I2", "I1"), MOVED, *[wrong] * 5)
+            self.assertEqual((len(self.calls), self.sleeps), (8, [2] * 4))
+
+    def test_readback_unreadable_says_write_happened(self):
+        with self.assertRaisesRegex(gp.Incomplete, "寫入已送出.*HTTP 502"):
+            self.move(1, None, SEGMENTS, ordered("I2", "I1"), MOVED, *[gp.GhError("HTTP 502")] * 5)
+
+    def test_bad_arguments_write_nothing(self):
+        for issue_id, after, brd in ((3, None, ordered("I2", "I3")), (99, None, ordered("I2")),
+                                     (1, 3, ordered("I1", "I3")), (1, 99, ordered("I1")),
+                                     (1, 2, ordered("I1", "F")), (1, 2, ordered("D")),
+                                     (1, 1, ordered("I1"))):
+            with self.subTest(issue_id=issue_id, after=after):
+                with self.assertRaises(ValueError):
+                    self.move(issue_id, after, SEGMENTS, brd)
+                self.assertEqual(writes(self.calls), [])
+
+    def test_no_project(self):
+        with self.assertRaises(ConfigMissing) as c:
+            self.move(1, None, proj=None)
+        self.assertEqual((c.exception.key, self.calls), ("ticket.project", []))
+
+    def test_marker_mode(self):
+        cfg = {"ticket": {**CFG["ticket"], "planning": {**CFG["ticket"]["planning"], "rank": {"mode": "marker"}}}}
+        with self.assertRaisesRegex(ValueError, "marker"):
+            self.move(1, None, p=load_planning(cfg))
+        self.assertEqual(self.calls, [])
+
+    def test_unreadable_before_write_is_incomplete(self):
+        for results in ((gp.GhError("HTTP 502"),), ([],), (SEGMENTS, gp.GhError("HTTP 502")),
+                        (SEGMENTS, page([item("I1", 1)], 1000, "c1")), (SEGMENTS, gp.Incomplete("x"))):
+            with self.subTest(results=results[-1:]):
+                with self.assertRaises(gp.Incomplete):
+                    self.move(1, None, *results)
+                self.assertEqual(writes(self.calls), [])
+
+    def test_write_failures_are_gh_error(self):
+        errors = {**MOVED, "errors": [{"message": "FORBIDDEN"}]}
+        for results in ((gp.GhError("item-add 失敗"),), ({},), ({"id": "I1"}, gp.GhError("HTTP 502")),
+                        ({"id": "I1"}, errors)):
+            with self.subTest(results=results), self.assertRaises(gp.GhError):
+                self.move(1, None, SEGMENTS, ordered("I2"), *results)
+            self.assertEqual(self.calls[-1], writes(self.calls)[-1])  # 寫失敗就不讀回
+        self.assertRaisesRegex(gp.GhError, "已加進看板", self.move, 1, None,
+                               SEGMENTS, ordered("I2"), {"id": "I1"}, errors)
+
+
+class RankMoveCli(unittest.TestCase):
+    def run_cli(self, *args, results=(), cfg=CFG):
+        queue = [r if isinstance(r, subprocess.CompletedProcess)
+                 else subprocess.CompletedProcess([], 0, json.dumps(r), "") for r in results]
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(tb, "load_config", return_value=cfg), \
+                mock.patch.object(gp.subprocess, "run", side_effect=queue) as run, \
+                mock.patch.object(gp.time, "sleep"), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = tb.main(["ticket_backend.py", "rank-move", *args])
+        self.calls = [c.args[0][1:] for c in run.call_args_list]
+        return code, json.loads(out.getvalue()) if out.getvalue() else None, err.getvalue()
+
+    def test_ok(self):
+        code, out, err = self.run_cli("1", "--after", "2",
+                                      results=[SEGMENTS, ordered("I1", "I2"), MOVED, ordered("I2", "I1")])
+        self.assertEqual((code, out), (0, {"ok": True, "added": False}), err)
+        self.assertIn("a=I2", mutations(self.calls)[0])
+
+    def test_exit_codes(self):
+        failed = subprocess.CompletedProcess([], 1, "", "HTTP 502")
+        code, out, _ = self.run_cli("1", results=[failed])
+        self.assertEqual((code, out["ok"], out["complete"]), (3, False, False))
+        code, out, _ = self.run_cli("1", results=[SEGMENTS, ordered("I2", "I1"), failed])
+        self.assertEqual((code, out["ok"]), (1, False))
+        self.assertIn("HTTP 502", out["notes"][0])
+        code, out, _ = self.run_cli("1", results=[SEGMENTS, ordered("I2", "I1"), MOVED] + [ordered("I2", "I1")] * 5)
+        self.assertEqual((code, out["ok"]), (1, False))
+
+    def test_config_and_argument_errors_exit_2(self):
+        self.assertEqual(self.run_cli("1", "--after", "1")[0], 2)
+        self.assertEqual(self.run_cli()[0], 2)
+        self.assertEqual(self.run_cli("x")[0], 2)
+        for drop in ("project", "planning", "repo"):
+            cfg = {"ticket": {k: v for k, v in CFG["ticket"].items() if k != drop}}
+            code, _, err = self.run_cli("1", cfg=cfg)
+            self.assertEqual((code, self.calls), (2, []))
+            self.assertIn(f"ticket.{drop}", err)
+        code, _, err = self.run_cli("1", cfg={"ticket": {**CFG["ticket"], "tool": "gitea"}})
+        self.assertEqual(code, 2)
+        self.assertIn("gitea 尚未實作規劃操作", err)
 
 
 if __name__ == "__main__":
