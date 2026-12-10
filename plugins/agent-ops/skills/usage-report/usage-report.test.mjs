@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync, utimesSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { spawnSync } from 'node:child_process'
+import { rangeWindow, aggregate } from './scripts/aggregate.mjs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -91,4 +93,85 @@ test('parseAgy 沒有資料庫回 missing', () => {
   const dir = mkdtempSync(join(tmpdir(), 'usage-agy-'))
   try { assert.equal(parseAgy(dir, EPOCH).status, 'missing') }
   finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+const DAY = 864e5
+const rec = (cli, ts, amount, extra = {}) =>
+  ({ cli, ts: new Date(ts), unit: 'tokens', amount, model: 'm', project: 'p', ...extra })
+const src = (cli, records, extra = {}) =>
+  ({ cli, status: 'ok', unit: 'tokens', records, skippedLines: 0, ...extra })
+
+test('rangeWindow 7d 與前期相鄰', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const w = rangeWindow('7d', now)
+  assert.equal(w.end.getTime(), now.getTime())
+  assert.equal(w.end - w.start, 7 * DAY)
+  assert.equal(w.prevEnd.getTime(), w.start.getTime())
+  assert.equal(w.start - w.prevStart, 7 * DAY)
+  assert.equal(w.bucket, 'day')
+  assert.equal(rangeWindow('1d', now).bucket, 'hour')
+  assert.throws(() => rangeWindow('2d', now))
+})
+
+test('本機日界分桶（Asia/Taipei）', () => {
+  const code = `
+    import { aggregate } from ${JSON.stringify(new URL('./scripts/aggregate.mjs', import.meta.url).href)}
+    const r = (ts) => ({ cli: 'claude', ts: new Date(ts), unit: 'tokens', amount: 1, model: 'm', project: 'p' })
+    const s = aggregate([{ cli: 'claude', status: 'ok', unit: 'tokens', skippedLines: 0,
+      records: [r('2026-12-08T15:59:00Z'), r('2026-12-08T16:01:00Z')] }], '7d', new Date('2026-12-10T00:00:00Z'))
+    console.log(JSON.stringify(s.clis[0].series.filter(x => x.amount)))`
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', code],
+    { env: { ...process.env, TZ: 'Asia/Taipei' }, encoding: 'utf8' })
+  assert.equal(out.status, 0, out.stderr)
+  assert.deepEqual(JSON.parse(out.stdout), [{ key: '2026-12-08', amount: 1 }, { key: '2026-12-09', amount: 1 }])
+})
+
+test('series 涵蓋整個區間、空桶補 0、區間外不計', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const s = aggregate([src('claude', [rec('claude', now - DAY, 5), rec('claude', now - 20 * DAY, 99)])], '7d', now)
+  const c = s.clis[0]
+  assert.ok(c.series.length >= 7 && c.series.length <= 8)
+  assert.equal(c.series.reduce((a, x) => a + x.amount, 0), 5)
+  assert.equal(c.total, 5)
+  assert.equal(c.prevTotal, 0)
+})
+
+test('前期為 0 → changePct 為 null；有前期 → 百分比', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const s = aggregate([
+    src('claude', [rec('claude', now - DAY, 5)]),
+    src('pi', [rec('pi', now - DAY, 30), rec('pi', now - 8 * DAY, 20)]),
+  ], '7d', now)
+  assert.equal(s.clis[0].changePct, null)
+  assert.equal(s.clis[1].changePct, 50)
+})
+
+test('非 ok 的家保留 status、不計入 tokenShare', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const s = aggregate([
+    src('claude', [rec('claude', now - DAY, 30)]),
+    src('codex', [rec('codex', now - DAY, 10)]),
+    { cli: 'pi', status: 'missing', unit: 'tokens', reason: '找不到', records: [], skippedLines: 0 },
+    src('agy', [rec('agy', now - DAY, 9, { unit: 'steps' })], { unit: 'steps' }),
+  ], '7d', now)
+  assert.equal(s.clis.find(c => c.cli === 'pi').status, 'missing')
+  assert.equal(s.clis.find(c => c.cli === 'pi').reason, '找不到')
+  assert.deepEqual(s.tokenShare, [{ cli: 'claude', pct: 75 }, { cli: 'codex', pct: 25 }])
+})
+
+test('topProjects／topModels 前 5 名、由大到小', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const rs = [1, 2, 3, 4, 5, 6].map(i => rec('claude', now - DAY, i, { project: `p${i}`, model: i % 2 ? 'a' : 'b' }))
+  const c = aggregate([src('claude', rs)], '7d', now).clis[0]
+  assert.deepEqual(c.topProjects.map(x => x.name), ['p6', 'p5', 'p4', 'p3', 'p2'])
+  assert.deepEqual(c.topModels, [{ name: 'b', amount: 12 }, { name: 'a', amount: 9 }])
+})
+
+test('breakdown 依區間加總（只有 claude／pi）', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const b = { input: 1, output: 2, cacheWrite: 3, cacheRead: 4 }
+  const c = aggregate([src('claude', [rec('claude', now - DAY, 10, { breakdown: b }), rec('claude', now - DAY, 10, { breakdown: b })])], '7d', now).clis[0]
+  assert.deepEqual(c.breakdown, { input: 2, output: 4, cacheWrite: 6, cacheRead: 8 })
+  const d = aggregate([src('codex', [rec('codex', now - DAY, 1)])], '7d', now).clis[0]
+  assert.equal(d.breakdown, undefined)
 })
