@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 52／共 71（另有 3 項決定不做）；進行中 1、已規劃 6、構想 12；待確認 0 項。更新於 2026-12-10。
+總計：完成 53／共 71（另有 3 項決定不做）；進行中 1、已規劃 5、構想 12；待確認 0 項。更新於 2026-12-10。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -208,4 +208,4 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 設計：`docs/superpowers/specs/2026-12-10-usage-report-design.md`；計畫：`docs/superpowers/plans/2026-12-10-usage-report.md`。起因：使用者要看訂閱額度花在哪（2026-12-10）。
 
-- [ ] 📋 本機解析 claude／codex／agy／pi 紀錄，產出 1d／7d／30d 的 HTML 報表＋文字解讀（agy 的 token 數限時試著解碼） #131
+- [x] 本機解析 claude／codex／agy／pi 紀錄，產出 1d／7d／30d 的 HTML 報表＋文字解讀；token 主要量不含 cache 讀取（使用者裁決）；agy 解碼試過無 token，只計 step（agent-ops 0.55.0） #131

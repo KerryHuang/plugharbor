@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.55.0] - 2026-12-10
+
+起因：使用者要看訂閱額度花在哪，各 CLI 用量分散在不同格式的本機紀錄裡（2026-12-10）。
+- feat：新增 `usage-report` skill：解析本機 claude、codex、agy、pi 紀錄，產出 1d／7d／30d 的 HTML 圖表報表與 `usage.json`，agent 再寫文字解讀。token 主要量不含 cache 讀取（另列）；agy 只有 step 數。
+
 ## [0.54.0] - 2026-12-10
 
 起因：formwright 的 feature.md／roadmap.md／票三邊同步成本太高（使用者 2026-12-10）。
