@@ -390,6 +390,49 @@ class RankMove(unittest.TestCase):
         with self.assertRaisesRegex(gp.Incomplete, "寫入已送出.*HTTP 502"):
             self.move(1, None, SEGMENTS, ordered("I2", "I1"), MOVED, *[gp.GhError("HTTP 502")] * 5)
 
+    # 跨兩頁的看板：after（I2）是第一頁最後一個，目標（I1）是第二頁第一個
+    FIRST = page([item("D", kind="DraftIssue"), item("I2", 2)], 4, "c1")
+    SECOND = page([item("I1", 1), item("X", kind="DraftIssue")], 4)
+    SHORT = page([item("D", kind="DraftIssue")], 4, "cD")  # 只讀到 anchor 前一個，拿它的游標
+
+    def test_pair_across_pages_is_confirmed_in_one_response(self):
+        confirm = page([item("I2", 2), item("I1", 1)], 4, "c9")
+        r = self.move(1, 2, SEGMENTS, ordered("I1", "I2"), MOVED, self.FIRST, self.SECOND, self.SHORT, confirm)
+        self.assertEqual(r, {"ok": True, "added": False})
+        short, last = self.calls[-2:]
+        self.assertTrue(any("items(first:1," in a for a in short))
+        self.assertFalse(any(a.startswith("after=") for a in short))
+        self.assertTrue(any("items(first:100," in a for a in last))
+        self.assertIn("after=cD", last)
+
+    def test_stitched_pages_are_not_success(self):
+        moved = page([item("I2", 2), item("D2", kind="DraftIssue")], 4, "c9")
+        with self.assertRaisesRegex(gp.GhError, "順序仍不符"):
+            self.move(1, 2, SEGMENTS, ordered("I1", "I2"), MOVED, *[self.FIRST, self.SECOND, self.SHORT, moved] * 5)
+
+    def test_anchor_alone_on_its_page_rereads_from_that_page(self):
+        pages = (page([item("D", kind="DraftIssue")], 3, "c1"), page([item("I2", 2)], 3, "c2"),
+                 page([item("I1", 1)], 3))
+        confirm = page([item("I2", 2), item("I1", 1)], 3)
+        self.assertTrue(self.move(1, 2, SEGMENTS, ordered("I1", "I2"), MOVED, *pages, confirm)["ok"])
+        self.assertIn("after=c1", self.calls[-1])
+
+    def test_pair_inside_a_later_page_needs_no_extra_read(self):
+        pages = (page([item("D", kind="DraftIssue")], 3, "c1"), page([item("I2", 2), item("I1", 1)], 3))
+        self.assertTrue(self.move(1, 2, SEGMENTS, ordered("I1", "I2"), MOVED, *pages)["ok"])
+        self.assertEqual(len(self.calls), 5)
+
+    def test_confirm_read_failure_says_write_happened(self):
+        failed = [self.FIRST, self.SECOND, self.SHORT, gp.GhError("HTTP 502")]
+        with self.assertRaisesRegex(gp.Incomplete, "寫入已送出.*HTTP 502"):
+            self.move(1, 2, SEGMENTS, ordered("I1", "I2"), MOVED, *failed * 5)
+
+    def test_mutation_without_success_payload_is_write_failure(self):
+        for data in (None, {}, [], {"data": None}, {"data": {}}, {"data": {"updateProjectV2ItemPosition": None}}):
+            with self.subTest(data=data), self.assertRaisesRegex(gp.GhError, "排序寫入"):
+                self.move(1, None, SEGMENTS, ordered("I2", "I1"), data, ordered("I1", "I2"))
+            self.assertEqual(self.calls[-1], mutations(self.calls)[0])  # 不讀回
+
     def test_bad_arguments_write_nothing(self):
         for issue_id, after, brd in ((3, None, ordered("I2", "I3")), (99, None, ordered("I2")),
                                      (1, 3, ordered("I1", "I3")), (1, 99, ordered("I1")),
@@ -458,6 +501,11 @@ class RankMoveCli(unittest.TestCase):
         self.assertIn("HTTP 502", out["notes"][0])
         code, out, _ = self.run_cli("1", results=[SEGMENTS, ordered("I2", "I1"), MOVED] + [ordered("I2", "I1")] * 5)
         self.assertEqual((code, out["ok"]), (1, False))
+
+    def test_bad_mutation_response_exit_1(self):
+        for data in (None, {}, {"data": {"updateProjectV2ItemPosition": None}}):
+            code, out, err = self.run_cli("1", results=[SEGMENTS, ordered("I2", "I1"), data, ordered("I1", "I2")])
+            self.assertEqual((code, out["ok"], len(self.calls)), (1, False, 3), err)
 
     def test_config_and_argument_errors_exit_2(self):
         self.assertEqual(self.run_cli("1", "--after", "1")[0], 2)

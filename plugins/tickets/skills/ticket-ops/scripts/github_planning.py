@@ -104,6 +104,14 @@ def _board_item(node, repo: str, with_area: bool) -> dict:
             "status": option("status"), "area": option("area") if with_area else None}
 
 
+def _connection(data, proj: dict) -> tuple[dict, dict]:
+    """看板查詢的一次回應 → (projectV2, items)。"""
+    if isinstance(data, dict) and data.get("errors"):
+        raise GhError(f"讀看板 {proj['owner']} #{proj['number']} 回傳 errors：{data['errors']}")
+    project = _get(_get(_get(data, "data", dict), "repositoryOwner", dict), "projectV2", dict)
+    return project, _get(project, "items", dict)
+
+
 def fetch_board(proj: dict, repo: str, area_field: str | None, run=gh_json) -> dict:
     """看板的全部 item（POSITION 順序）。number 只有本 repo 的 Issue 才填。"""
     args = ["api", "graphql", "-f", f"query={_board_query(bool(area_field))}",
@@ -115,10 +123,7 @@ def fetch_board(proj: dict, repo: str, area_field: str | None, run=gh_json) -> d
     seen_ids, seen_cursors = set(), set()
     while True:
         data = run(args + (["-f", f"after={cursor}"] if cursor else []))
-        if isinstance(data, dict) and data.get("errors"):
-            raise GhError(f"讀看板 {proj['owner']} #{proj['number']} 回傳 errors：{data['errors']}")
-        project = _get(_get(_get(data, "data", dict), "repositoryOwner", dict), "projectV2", dict)
-        conn = _get(project, "items", dict)
+        project, conn = _connection(data, proj)
         info, count = _get(conn, "pageInfo", dict), _get(conn, "totalCount", int)
         if total not in (None, count):
             raise Incomplete(f"翻頁途中看板 item 數從 {total} 變成 {count}")
@@ -154,6 +159,38 @@ def _move_item(project_id: str, item_id: str, after_item: str | None, run) -> No
                + (["-f", f"a={after_item}"] if after_item else []))
     if isinstance(data, dict) and data.get("errors"):
         raise GhError(f"排序寫入回傳 errors：{data['errors']}")
+    result = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(result, dict) or not isinstance(result.get("updateProjectV2ItemPosition"), dict):
+        raise GhError(f"排序寫入沒有成功回應：{data!r}")
+
+
+def _adjacent(order: list, pair: list) -> bool:
+    return any(order[i:i + 2] == pair for i in range(len(order)))
+
+
+def _followed_by(proj: dict, repo: str, pair: list, run) -> bool:
+    """看板上 pair 是否相鄰，且在同一次回應裡看得到（跨頁拼出的順序可能從沒存在過）。"""
+    reads = []
+
+    def record(args):
+        reads.append((args, run(args)))
+        return reads[-1][1]
+
+    def ids(data):
+        return [_get(n, "id", str) for n in _get(_connection(data, proj)[1], "nodes", list)]
+
+    if not _adjacent([x["item_id"] for x in fetch_board(proj, repo, None, record)["items"]], pair):
+        return False
+    pages = [(args, ids(data)) for args, data in reads]
+    if any(_adjacent(page, pair) for _, page in pages):
+        return True
+    # 剛好跨頁：從 anchor 前一個的游標再讀一頁，讓兩個落在同一次回應
+    args, page = next((a, page) for a, page in pages if page[-1:] == pair[:1])
+    if len(page) > 1:  # 游標＝同一頁只讀到 anchor 前一個時的 endCursor
+        short = [a.replace("items(first:100,", f"items(first:{len(page) - 1},") for a in args]
+        cursor = _get(_get(_connection(run(short), proj)[1], "pageInfo", dict), "endCursor", str)
+        args = reads[0][0] + ["-f", f"after={cursor}"]
+    return _adjacent(ids(run(args)), pair)
 
 
 def rank_move(p, proj: dict | None, repo: str, issue_id: int, after_id: int | None,
@@ -199,13 +236,15 @@ def rank_move(p, proj: dict | None, repo: str, issue_id: int, after_id: int | No
         if attempt:
             (sleep or time.sleep)(READBACK_WAIT)
         try:
-            order = [x["item_id"] for x in fetch_board(proj, repo, None, run)["items"]]
+            if after_item is None:  # 第一個 item 一定在第一次回應裡
+                moved = [x["item_id"] for x in fetch_board(proj, repo, None, run)["items"][:1]] == [item_id]
+            else:
+                moved = _followed_by(proj, repo, [after_item, item_id], run)
         except (GhError, Incomplete) as e:
             unread = e
             continue
         unread = None
-        want = 0 if after_item is None else order.index(after_item) + 1 if after_item in order else None
-        if want is not None and order[want:want + 1] == [item_id]:
+        if moved:
             return {"ok": True, "added": added}
     if unread:
         raise Incomplete(f"寫入已送出，但讀回無法完成，順序未確認：{unread}")
