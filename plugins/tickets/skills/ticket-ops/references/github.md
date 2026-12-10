@@ -80,7 +80,13 @@
 
 `python3 $T next [--n 3]` → `{"segments", "complete", "notes"}`。退出碼 0 正常；3 不完整（`gh` 失敗、0 張票、沒有任何段票、截斷、blocker 清單不全、有開著的段但看板沒有本 repo 的票、內文關係指到查不到的票、`--board-json` 達 1000 筆），不得當成「沒有下一段」。沒設 `ticket.project` 時依票號排、`notes` 寫降級；沒上看板的段排最後、`rank` 為 null。
 
-除了原生的 sub-issue 與 dependencies，`next`、`planning-read`、`reconcile.py --board-only` 也讀「父子票」「blocked-by」兩節的內文退路：整行恰好是 `parent: #p` 或 `blocked-by: #n`（本 repo 票號，其他寫法不認）。用到時會寫降級（`next` 在 `notes`、`planning-read` 在該票的 `degraded`、對帳印「降級」行），照實回報；指到的票不在查回的清單裡算不完整（退出碼 3）。
+除了原生的 sub-issue 與 dependencies，下列操作也讀「父子票」「blocked-by」兩節的內文退路：整行恰好是 `parent: #p` 或 `blocked-by: #n`（本 repo 票號，其他寫法不認）。「懸空」指該行的票號不在查回的清單裡，且原生關係沒有記同一張。
+
+- `next`：`parent:` 讀查回的**每一張票**（不分開關與種類），任一行懸空就退出碼 3；`blocked-by:` 只讀開著的段（全部，不只前 `--n` 個），這些段上懸空回 3，其他票上的忽略。
+- `planning-read`：只讀 `blocked-by:`，`parent:` 一律忽略。沒帶 `--id` 時任一張票（含已關）懸空回 3；帶 `--id` 時只看那張票，別張的忽略。
+- `reconcile.py --board-only`：只讀 `parent:`，`blocked-by:` 一律忽略。沒被排除的票（含已關）懸空回 3；被排除的票（`[測試]`、`--exclude-label`、開著的 triage 或沒掛 `stage:*`）上的忽略。
+
+用到內文關係時會寫降級（`next` 在 `notes`、`planning-read` 在該票的 `degraded`、對帳印「降級」行），照實回報。
 
 ### planning-read（併入 `query`／`get`）
 
