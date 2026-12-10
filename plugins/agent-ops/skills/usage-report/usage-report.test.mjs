@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { parseClaude, parsePi, walk } from './scripts/sources.mjs'
+import { parseClaude, parsePi, parseCodex, walk } from './scripts/sources.mjs'
 
 const FX = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 const EPOCH = new Date(0)
@@ -53,3 +53,15 @@ test('parsePi 取 totalTokens 與 session cwd', () => {
   assert.equal(x.model, 'pi-model')
   assert.deepEqual(x.breakdown, { input: 3, output: 4, cacheWrite: 6, cacheRead: 5 })
 })
+
+test('parseCodex 以累計差值產生增量', () => {
+  const r = parseCodex(FX('codex'), EPOCH)
+  assert.equal(r.status, 'ok')
+  assert.deepEqual(r.records.map(x => x.amount), [100, 150])
+  assert.equal(r.records[0].model, 'gpt-test')
+  assert.equal(r.records[0].project, 'proj-codex')
+  assert.equal(r.records[1].ts.toISOString(), '2026-12-01T05:00:00.000Z')
+})
+
+test('parseCodex 目錄不存在回 missing', () =>
+  assert.equal(parseCodex('/nonexistent-usage-report', EPOCH).status, 'missing'))

@@ -85,3 +85,36 @@ export function parsePi(root, since) {
     return { records, skippedLines }
   })
 }
+
+function findModel(v) {
+  if (!v || typeof v !== 'object') return null
+  if (v.provenance?.type === 'model' && v.provenance.model) return v.provenance.model
+  for (const x of Object.values(v)) { const m = findModel(x); if (m) return m }
+  return null
+}
+
+export function parseCodex(root, since) {
+  if (!existsSync(root)) return missing('codex', 'tokens', root)
+  return result('codex', 'tokens', () => {
+    const records = []
+    let skippedLines = 0
+    for (const f of walk(root, '.jsonl', since)) {
+      const { rows, skipped } = readJsonl(f)
+      skippedLines += skipped
+      const project = projectOf(rows.find(r => r.type === 'session_meta')?.payload?.cwd)
+      let model = null
+      for (const r of rows) { model = findModel(r); if (model) break }
+      // total_tokens 是 session 累計值：每筆取與前一筆的差，跨區間時只算區間內增量
+      let prev = 0
+      for (const r of rows) {
+        const total = r.type === 'event_msg' && r.payload?.type === 'token_count'
+          ? r.payload.info?.total_token_usage?.total_tokens : undefined
+        if (typeof total !== 'number') continue
+        records.push({ cli: 'codex', ts: new Date(r.timestamp), unit: 'tokens',
+          amount: Math.max(0, total - prev), model: model ?? 'unknown', project })
+        prev = total
+      }
+    }
+    return { records, skippedLines }
+  })
+}

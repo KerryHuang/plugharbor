@@ -1,0 +1,5 @@
+{"timestamp":"2026-12-01T00:00:00.000Z","type":"session_meta","payload":{"id":"s1","cwd":"/work/proj-codex","model_provider":"openai"}}
+{"timestamp":"2026-12-01T00:00:01.000Z","type":"response_item","payload":{"type":"message","provenance":{"type":"model","model":"gpt-test"}}}
+{"timestamp":"2026-12-01T00:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":0,"output_tokens":0,"total_tokens":100}},"rate_limits":null}}
+{"timestamp":"2026-12-01T00:00:03.000Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":null}}
+{"timestamp":"2026-12-01T05:00:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":0,"output_tokens":0,"total_tokens":250}},"rate_limits":null}}
