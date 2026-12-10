@@ -2,7 +2,7 @@
 
 `setup/install.sh [--check] [--force] [--yes] [--with-home]` 會把這裡的東西裝進 `~/.claude/`，並替有裝的 CLI（claude、codex、agy、pi、herdr）註冊 user 層 plugin；`setup/uninstall.sh` 只移除它放進去的東西。
 
-`home/` 是作者的個人規則（繁中回覆、溝通與派工偏好等），**預設不裝**，免得別人的 user 層被混進這些規則（`rules/` 會自動載入）。
+`home/` 是一套 user 層規則範本（繁中回覆、溝通與派工偏好等），**預設不裝**，免得既有的 user 層被混進這些規則（`rules/` 會自動載入）。
 要裝就加 `--with-home`：會留標記檔 `~/.config/plugharbor/with-home`，之後重跑 install.sh 和 Codex 的 session-start 同步都照裝，`uninstall.sh` 會移除這個標記。
 沒有標記、但 `~/.claude/CLAUDE.md` 與 `home/CLAUDE.md` 完全相同的舊機器，視為已經採用，自動補上標記。
 想參考的人可以直接讀 `home/`，挑需要的放進自己的 `~/.claude/`。
@@ -73,9 +73,9 @@ install.sh 不替你搬 plugin 名寫在設定檔鍵裡的偏好，自己加過�
 - `context-hygiene` 從 workspace 搬到 governance。
 - `agent-orchestration` 移除；`dual-tool-mirror` 併入 `project-setup`。專案 `.claude/scripts/` 有舊鏡像腳本 `sync-codex-mirror.mjs` 的，照 agent-ops 的 `skills/project-setup/references/dual-tool.md`「持續同步」換掉。
 
-## 公司只裝通用層
+## 只裝通用層
 
-公司環境（不帶個人習慣）只裝這幾個。直接 `claude plugin install <p>@plugharbor` 最乾淨；用 `PLUGHARBOR_PLUGINS` 跑 install.sh 也行，但 install.sh 仍會合併作者的 settings 範本（statusLine、autoCompactWindow、`herdr-parent-tag` hook、skillOverrides 等），不想要就別用：
+只要通用能力、不要對話風格與派工偏好時，只裝這幾個。直接 `claude plugin install <p>@plugharbor` 最乾淨；用 `PLUGHARBOR_PLUGINS` 跑 install.sh 也行，但 install.sh 仍會合併 settings 範本（statusLine、autoCompactWindow、`herdr-parent-tag` hook、skillOverrides 等），不想要就別用：
 
 - guardrails：git 紅線 guard、失敗迴圈提醒、通知
 - workspace：commit、worktree、品質檢查等工作流
@@ -85,7 +85,7 @@ install.sh 不替你搬 plugin 名寫在設定檔鍵裡的偏好，自己加過�
 - doc-convert：PDF 轉 Word／Excel
 - graphify：資料夾轉知識圖譜（上游授權已確認為 Apache-2.0，需保留 NOTICE）
 
-不裝 session-style（個人對話風格）與 agent-ops（派工、多 session 協作）。
+不裝 session-style（對話風格）與 agent-ops（派工、多 session 協作）。
 
 ## Claude Code 的 marketplace 來源
 
@@ -94,7 +94,7 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 
 | 目錄 | 內容 | 裝到 |
 |---|---|---|
-| `home/` | `CLAUDE.md`、`shared/`、`rules/`（作者的工作原則與語言規則，`--with-home` 才裝） | `~/.claude/` |
+| `home/` | `CLAUDE.md`、`shared/`、`rules/`（工作原則與語言規則範本，`--with-home` 才裝） | `~/.claude/` |
 | `config/claude-settings.template.json` | settings 範本，深度合併進 `~/.claude/settings.json` | `~/.claude/settings.json` |
 | `config/statusline.sh` | 狀態列 | `~/.claude/statusline.sh` |
 | `config/subagent-statusline.sh` | agent 面板每列（類型、模型／effort、進度、token） | `~/.claude/subagent-statusline.sh` |

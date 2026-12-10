@@ -27,7 +27,7 @@ claude plugin install agent-ops@plugharbor
 | PostToolUse `SendMessage` | `send-retry-hint.py` | 收件人找不到（改名後）時提示用 ListAgents 找回目前名稱、重送一次 |
 | UserPromptSubmit、PostToolUse `Bash\|Write\|Edit\|MultiEdit\|Agent`、PreCompact `auto`、Stop、SessionEnd | `autopilot.py` | 只在自動駕駛中的 session 作用：commit 邊界超過 context 門檻時提醒換手；有 worker 在跑、帳本沒有空檔紀錄時擋下結束回合（只有這項會攔截，判斷不了就放行）；主控閒置太久時喚醒並發系統通知。設定見 `hooks/autopilot.json` 與 `skills/unattended/references/autopilot.md` |
 
-回覆語言、提問格式、context 提醒、自動標題、compact 後指路等個人對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin；暫存區 hook（`scratch-ledger`、`rm-scratch-allow`）在 `workspace`，`implement-gate` 在 implement 所屬的 plugin，transcribe skill 在 `transcribe` plugin。
+回覆語言、提問格式、context 提醒、自動標題、compact 後指路等對話風格 hook 在 `session-style` plugin；回饋收集、memory 注入、停用 skill 補救與 retrospective 到期提醒（含 config-doctor、context-diet、tidy-memory、feedback-review、retrospective 與 5 支 reviewer agents）在 `governance` plugin；暫存區 hook（`scratch-ledger`、`rm-scratch-allow`）在 `workspace`，`implement-gate` 在 implement 所屬的 plugin，transcribe skill 在 `transcribe` plugin。
 
 ## 分層 guard
 

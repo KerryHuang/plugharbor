@@ -1,6 +1,6 @@
 # session-style
 
-個人對話風格 hooks：回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff。
+對話風格 hooks：回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff。
 需要統一對話習慣時才裝；只要通用護欄請裝 `guardrails`。安裝後自動註冊，不需改 `settings.json`。
 
 ## 安裝

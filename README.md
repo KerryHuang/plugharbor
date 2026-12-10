@@ -3,7 +3,7 @@
 公開的 Claude Code plugin marketplace，也是 Claude Code、Codex、pi、agy 共用的 AI 工作模式唯一來源：plugin 加上 user 層設定（`setup/`）。
 只要 Claude Code 的 plugin 就走 marketplace；要 user 層設定或用其他 CLI，跑 `setup/install.sh`（各 CLI 差異見 [docs/agent-parity.md](./docs/agent-parity.md)）。
 
-plugin 依安裝範圍分兩層：user 層（guardrails、agent-ops、session-style、governance、transcribe、research、graphify、browser、doc-convert、workspace）每個專案都有；其餘是專案層，用 `setup/install-project.sh` 依專案安裝。另依「公司要不要裝」分通用層與個人層（見 [setup/README.md](./setup/README.md)「公司只裝通用層」），與安裝範圍是兩件事。
+plugin 依安裝範圍分兩層：user 層（guardrails、agent-ops、session-style、governance、transcribe、research、graphify、browser、doc-convert、workspace）每個專案都有；其餘是專案層，用 `setup/install-project.sh` 依專案安裝。
 
 ## 安裝
 
@@ -21,6 +21,8 @@ claude plugin install workspace@plugharbor                # user 層
 cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專案層，只在這個專案啟用
 ```
 
+任一個 plugin 都能單獨安裝：`claude plugin install <名稱>@plugharbor`，名稱見下表；Codex、agy、pi 的對應指令見 [docs/agent-parity.md](./docs/agent-parity.md) 的安裝表。
+
 安裝後 skills 會自動被發現，用 `/` 或自然語言觸發即可；agents 由主流程按需求派工。
 `install.sh` 的行為與 user 層設定見 [setup/README.md](./setup/README.md)，各 CLI 的差異見 [docs/agent-parity.md](./docs/agent-parity.md)。
 
@@ -30,7 +32,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 
 1. **前置**：Git（Windows 用 Git for Windows，下列指令在 Git Bash 執行）；Python 3（各 plugin 的 hook（含 guardrails 的 git 紅線 guard）、pi packages 註冊與 `settings.json` 合併都需要；沒有的話 install.sh 會 WARN，但 hook 會靜默放行、guard 形同沒有，務必先裝）；Node（可選，Codex／pi／agy 的 user 層副本需要）；各 CLI 本身（Claude Code、Codex、pi、agy）自行安裝並登入。
 2. **一行安裝**：上面的 `curl … | bash`，裝 user 層 10 個 plugin（上列）。可用環境變數 `PLUGHARBOR_SRC` 改 clone 位置、`PLUGHARBOR_PLUGINS="guardrails agent-ops research"` 改 user 層要裝哪些；`install.sh --check` 只比對不改。
-   `setup/home` 是作者的個人規則，預設不裝；要一起裝就在指令最後加 `-s -- --with-home`（見 [setup/README.md](./setup/README.md)）。
+   `setup/home`（user 層規則範本）預設不裝；要一起裝就在指令最後加 `-s -- --with-home`（見 [setup/README.md](./setup/README.md)）。
    **專案層**：在常用專案各跑一次 `bash ~/plugharbor/setup/install-project.sh <專案根> lifecycle backend …`（預設只自己用，`--shared` 寫進專案設定與團隊共用）。
 3. **其他 marketplace**（Claude Code 登入後）：`claude plugin install superpowers@claude-plugins-official`；其餘依需要。
 4. **通用 MCP**（金鑰與登入各自處理，不入版控）：例如 `claude mcp add --scope user chrome-devtools -- npx -y chrome-devtools-mcp@latest`。
@@ -56,11 +58,11 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [database](./plugins/database/README.md) | 1.3.0 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
 | [ui-ux](./plugins/ui-ux/README.md) | 2.1.0 | UI/UX 畫面規範——風格與版面細節規則、互動慣例、設計新畫面、唯讀審查；受眾（如兒童）規範以附錄載入 |
 | [desktop](./plugins/desktop/README.md) | 1.3.0 | 桌面應用——MVVM、建置與發佈；附 Avalonia 附錄 |
-| [guardrails](./plugins/guardrails/README.md) | 0.1.1 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣 |
+| [guardrails](./plugins/guardrails/README.md) | 0.1.1 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知 |
 | [governance](./plugins/governance/README.md) | 0.2.0 | agent 設定治理——設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
-| [session-style](./plugins/session-style/README.md) | 0.1.1 | 個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
+| [session-style](./plugins/session-style/README.md) | 0.1.1 | 對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
 | [agent-ops](./plugins/agent-ops/README.md) | 0.53.1 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard |
-| [transcribe](./plugins/transcribe/README.md) | 0.3.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」 |
+| [transcribe](./plugins/transcribe/README.md) | 0.3.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問 |
 | [research](./plugins/research/README.md) | 0.8.1 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.2 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
 | [browser](./plugins/browser/README.md) | 0.9.1 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |

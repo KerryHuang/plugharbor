@@ -100,7 +100,7 @@
     {
       "name": "guardrails",
       "source": "./plugins/guardrails",
-      "description": "通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知；不含任何個人習慣",
+      "description": "通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知",
       "version": "0.1.1",
       "author": {
         "name": "KerryHuang"
@@ -118,7 +118,7 @@
     {
       "name": "session-style",
       "source": "./plugins/session-style",
-      "description": "個人對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff",
+      "description": "對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff",
       "version": "0.1.1",
       "author": {
         "name": "KerryHuang"
