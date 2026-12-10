@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 52／共 70（另有 3 項決定不做）；進行中 1、已規劃 5、構想 12；待確認 0 項。更新於 2026-12-10。
+總計：完成 52／共 71（另有 3 項決定不做）；進行中 1、已規劃 6、構想 12；待確認 0 項。更新於 2026-12-10。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -203,3 +203,9 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [x] 契約加 kind、area、rank、`set_area`、`rank_move`、`next`、`reconcile --board-only`，四平台對應與退回做法寫進 contract；只實作 GitHub（第一步排序 spike）（tickets 1.10.0） #127
 - [x] 叫用端跟上：unattended 自動駕駛取段、tower 警告、feature-checklist、commit 檢查在有 `ticket.planning` 時改走票；`setup/home` 裡的 `rules/superpowers.md` 改成可選（agent-ops 0.54.0） #128
 - [ ] 💡 GitLab、Gitea、Azure DevOps 實作新操作（有專案要用時） #129
+
+## agent-ops：usage-report（用量統計） #130
+
+設計：`docs/superpowers/specs/2026-12-10-usage-report-design.md`；計畫：`docs/superpowers/plans/2026-12-10-usage-report.md`。起因：使用者要看訂閱額度花在哪（2026-12-10）。
+
+- [ ] 📋 本機解析 claude／codex／agy／pi 紀錄，產出 1d／7d／30d 的 HTML 報表＋文字解讀（agy 的 token 數限時試著解碼） #131
