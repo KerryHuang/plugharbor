@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""票務工具層中不需要 MCP 的純函式：抽象階段轉工具原生值、GitHub 附圖計畫、送出前外洩檢查。
+"""票務工具層中不需要 MCP 的純函式：抽象階段轉工具原生值、規劃操作的 kind／area 轉換、GitHub 附圖計畫、送出前外洩檢查。
 
 用法：
   python3 ticket_backend.py stage <stage>   （讀目前目錄的 .plugharbor/lifecycle.yml，輸出 JSON）
     缺設定或階段不合法：退出碼 2，stderr 一行說明。
   python3 ticket_backend.py project-option <stage>   （有設 ticket.project 時印看板對照 JSON，沒設印 null）
+  python3 ticket_backend.py kind <k>[,<k>]   （item、segment、idea、chore → {"labels_add": [...]}）
+  python3 ticket_backend.py area <值>        （欄位模式回看板欄位與選項；label 模式回 labels_add／labels_remove；退回 label 時多 degraded）
+    kind、area 只支援 github 且要有 ticket.planning；否則退出碼 2。
   python3 ticket_backend.py leak <檔案>     （依序用 $LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、目前目錄 repo 的 .leak-denylist 掃內文）
     0 無命中；4 有命中（stdout 每行 `L<行號> <命中>`）；5 找不到 denylist。
 """
@@ -17,6 +20,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from config import ConfigMissing, DependencyMissing, load_config, require  # noqa: E402
+from planning import area_plan, kind_labels, load_planning  # noqa: E402
 
 STAGES = ("backlog", "todo", "in-progress", "in-review", "done", "canceled")
 CLOSING = {"done": "completed", "canceled": "not planned"}
@@ -127,11 +131,29 @@ def leak_main(path: str) -> int:
     return 4 if hits else 0
 
 
+def planning_main(command: str, value: str) -> int:
+    try:
+        cfg = load_config(Path.cwd(), "ticket.planning")
+        tool = require(cfg, "ticket.tool")
+        if tool != "github":
+            raise ValueError(f"{tool} 尚未實作規劃操作")
+        p = load_planning(cfg)
+        result = ({"labels_add": kind_labels(p, value.split(","))} if command == "kind"
+                  else area_plan(cfg, p, value))
+    except (ConfigMissing, ValueError) as e:
+        print(e.hint if isinstance(e, ConfigMissing) else e, file=sys.stderr)
+        return 3 if isinstance(e, ConfigMissing) and e.key == "(rename)" else 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def main(argv):
     if len(argv) == 3 and argv[1] == "leak":
         return leak_main(argv[2])
+    if len(argv) == 3 and argv[1] in ("kind", "area"):
+        return planning_main(argv[1], argv[2])
     if len(argv) != 3 or argv[1] not in ("stage", "project-option"):
-        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜leak <檔案>", file=sys.stderr)
+        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值>｜leak <檔案>", file=sys.stderr)
         return 2
     if argv[1] == "project-option":
         try:
