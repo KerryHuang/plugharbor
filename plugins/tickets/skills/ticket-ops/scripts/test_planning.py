@@ -133,6 +133,89 @@ class Area(unittest.TestCase):
         self.assertIsNone(pl.area_of(p, set(), "核心平台"))
 
 
+REPO = "example-org/example-repo"
+P = pl.load_planning(CFG)
+
+
+def issue(n, labels=(), state="OPEN", parent=None, blockers=(), repo=REPO):
+    return {"number": n, "title": f"票 {n}", "state": state, "stateReason": None,
+            "url": f"https://github.com/{repo}/issues/{n}",
+            "labels": [{"name": x} for x in labels], "parent": parent,
+            "blockedBy": {"totalCount": len(blockers), "nodes": list(blockers)}}
+
+
+def ref(n, state="OPEN", repo=REPO):
+    return {"number": n, "state": state, "url": f"https://github.com/{repo}/issues/{n}"}
+
+
+def board(*numbers):
+    return {"project_id": "P", "items": [{"item_id": f"I{n}", "number": n, "status": None, "area": None}
+                                         for n in numbers]}
+
+
+class NextSegments(unittest.TestCase):
+    def test_next_orders_by_board_and_skips_blocked_and_closed(self):
+        issues = [issue(1, ["segment"]), issue(2, ["segment"], blockers=[ref(9)]),
+                  issue(3, ["segment"], blockers=[ref(8, "CLOSED")]), issue(4, ["segment"], state="CLOSED"),
+                  issue(5, ["segment"]), issue(6, ["stage:todo"], parent=ref(3))]
+        r = pl.next_segments(P, REPO, issues, board(3, 2, 4, 1), n=3)
+        self.assertEqual([s["id"] for s in r["segments"]], [3, 1, 5])
+        self.assertEqual([s["rank"] for s in r["segments"]], [1, 4, None])
+        self.assertEqual(r["segments"][0]["children"], [{"id": 6, "title": "票 6", "stage": "todo"}])
+        self.assertEqual(r["segments"][0]["blockers"], [{"id": 8, "open": False}])
+        self.assertTrue(r["complete"])
+        self.assertTrue(any("#5" in x for x in r["notes"]), r["notes"])
+
+    def test_n_limits_segments(self):
+        issues = [issue(1, ["segment"]), issue(2, ["segment"])]
+        self.assertEqual([s["id"] for s in pl.next_segments(P, REPO, issues, board(2, 1), n=1)["segments"]], [2])
+
+    def test_foreign_parent_is_not_a_child(self):
+        issues = [issue(1, ["segment"]), issue(2, parent=ref(1, repo="example-org/other"))]
+        self.assertEqual(pl.next_segments(P, REPO, issues, board(1))["segments"][0]["children"], [])
+
+    def test_repo_name_compare_ignores_case(self):
+        issues = [issue(1, ["segment"]), issue(2, parent=ref(1, repo="Example-Org/Example-Repo"))]
+        r = pl.next_segments(P, REPO, issues, board(1))
+        self.assertEqual([c["id"] for c in r["segments"][0]["children"]], [2])
+
+    def test_foreign_blocker_id_has_repo(self):
+        other = "example-org/other"
+        blocked = [issue(1, ["segment"], blockers=[ref(1, repo=other)])]
+        self.assertEqual(pl.next_segments(P, REPO, blocked, board(1))["segments"], [])
+        done = [issue(1, ["segment"], blockers=[ref(1, "CLOSED", repo=other)])]
+        self.assertEqual(pl.next_segments(P, REPO, done, board(1))["segments"][0]["blockers"],
+                         [{"id": "example-org/other#1", "open": False}])
+
+    def test_incomplete_cases(self):
+        cut = issue(1, ["segment"], blockers=[ref(2, "CLOSED")])
+        cut["blockedBy"]["totalCount"] = 2
+        nostate = issue(1, ["segment"], blockers=[{"number": 2, "url": ref(2)["url"]}])
+        missing = issue(1, ["segment"])
+        del missing["blockedBy"]
+        for issues, b in [([], board()), ([issue(1)], board(1)), ([issue(1, ["segment"])], board()),
+                          ([cut], board(1)), ([nostate], board(1)), ([missing], board(1)),
+                          ([issue(i, ["segment"]) for i in range(1000)], board(1))]:
+            r = pl.next_segments(P, REPO, issues, b)
+            self.assertFalse(r["complete"])
+            self.assertTrue(r["notes"])
+
+    def test_unknown_blockers_not_listed_as_unblocked(self):
+        cut = issue(1, ["segment"], blockers=[ref(2, "CLOSED")])
+        cut["blockedBy"]["totalCount"] = 2
+        self.assertEqual(pl.next_segments(P, REPO, [cut], board(1))["segments"], [])
+
+    def test_all_segments_closed_is_complete_and_empty(self):
+        r = pl.next_segments(P, REPO, [issue(1, ["segment"], state="CLOSED")], board())
+        self.assertEqual((r["segments"], r["complete"]), ([], True))
+
+    def test_without_board_orders_by_number_and_says_degraded(self):
+        r = pl.next_segments(P, REPO, [issue(5, ["segment"]), issue(2, ["segment"])], None)
+        self.assertEqual([(s["id"], s["rank"]) for s in r["segments"]], [(2, None), (5, None)])
+        self.assertEqual(r["notes"], ["降級：沒設 ticket.project，順序是票號不是排序"])
+        self.assertTrue(r["complete"])
+
+
 class Cli(unittest.TestCase):
     def run_cli(self, cfg, *args):
         import yaml

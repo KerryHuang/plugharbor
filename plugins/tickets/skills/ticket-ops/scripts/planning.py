@@ -1,4 +1,4 @@
-"""`ticket.planning` 的設定解讀與 kind／area 轉換（只做轉換，不做 I/O）。"""
+"""`ticket.planning` 的設定解讀、kind／area 轉換、段與下一段的判定（不做 I/O）。"""
 from __future__ import annotations  # 本機可能是 Python 3.9：`str | None` 不能在執行期求值
 
 import sys
@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from config import HINT, ConfigMissing, require  # noqa: E402
+from reconcile import LIMIT, gh_stage, labels_of  # noqa: E402
 
 KINDS = ("item", "segment", "idea", "chore")
 AREA_PREFIX = "area:"
@@ -108,3 +109,93 @@ def area_of(p: Planning, labels: set[str], field_value: str | None) -> str | Non
     if p.area_mode != "label" and field_value:
         return field_value
     return next((a for a in p.areas if AREA_PREFIX + a in labels), None)
+
+
+def _repo_of(ref: dict) -> str | None:
+    """parent／blockedBy 節點所屬的 owner/repo；票號跨 repo 會撞號，只能看 url。"""
+    parts = (ref.get("url") or "").split("/")
+    return "/".join(parts[-4:-2]) if len(parts) >= 7 and parts[-2] == "issues" else None
+
+
+def blockers_of(issue: dict, repo: str) -> list[dict] | None:
+    """[{"id", "open"}]；清單截斷或欄位缺漏回 None（不知道有沒有被擋，不能當成沒有）。"""
+    data = issue.get("blockedBy") or {}
+    nodes, total = data.get("nodes"), data.get("totalCount")
+    if nodes is None or total is None or total > len(nodes):
+        return None
+    out = []
+    for b in nodes:
+        owner = _repo_of(b)
+        if owner is None or b.get("state") not in ("OPEN", "CLOSED"):
+            return None
+        same = owner.lower() == repo.lower()
+        out.append({"id": b["number"] if same else f"{owner}#{b['number']}", "open": b["state"] == "OPEN"})
+    return out
+
+
+def segment_ranks(p: Planning, issues: list[dict], board: dict | None) -> dict[int, int]:
+    """{段票號: 在看板順序裡的 1 起算序號}，只數段（含已關的）。"""
+    segments = {i["number"] for i in issues if "segment" in kinds_of(p, labels_of(i))}
+    ordered = [x["number"] for x in (board or {}).get("items", []) if x["number"] in segments]
+    return {n: rank for rank, n in enumerate(ordered, 1)}
+
+
+def next_segments(p: Planning, repo: str, issues: list[dict], board: dict | None, n: int = 3) -> dict:
+    """接下來可做的段：開著、沒有開著的 blocker，照看板順序。board=None 表示沒設看板。"""
+    notes, problems = [], []
+    segments = [i for i in issues if "segment" in kinds_of(p, labels_of(i))]
+    opened = [i for i in segments if i["state"] == "OPEN"]
+    if not issues:
+        problems.append("repo 查回 0 張票")
+    elif len(issues) >= LIMIT:
+        problems.append(f"票可能截斷（取得 {len(issues)} 張，已達上限 {LIMIT}）")
+    elif not segments:
+        problems.append(f"整個 repo 沒有任何段票（label {p.kinds['segment']!r}，多半是設定錯）")
+    if board is None:
+        notes.append("降級：沒設 ticket.project，順序是票號不是排序")
+    elif opened and not any(x["number"] is not None for x in board["items"]):
+        problems.append("有開著的段，但看板讀回 0 張本 repo 的票")
+    ranks = segment_ranks(p, issues, board)
+
+    children = {}
+    for i in issues:
+        if not (parent := i.get("parent")):
+            continue
+        owner = _repo_of(parent)
+        if owner is None:
+            problems.append(f"#{i['number']} 的父票沒有 url，分不出是哪個 repo")
+        elif owner.lower() == repo.lower():
+            children.setdefault(parent["number"], []).append(i)
+
+    ready = []
+    for s in sorted(opened, key=lambda s: (ranks.get(s["number"], float("inf")), s["number"])):
+        blockers = blockers_of(s, repo)
+        if blockers is None:
+            problems.append(f"#{s['number']} 的 blocker 清單不完整")
+        elif not any(b["open"] for b in blockers):
+            ready.append({"id": s["number"], "title": s["title"], "rank": ranks.get(s["number"]),
+                          "children": [{"id": c["number"], "title": c["title"], "stage": gh_stage(c)}
+                                       for c in sorted(children.get(s["number"], []), key=lambda c: c["number"])],
+                          "blockers": blockers})
+    unranked = [f"#{s['id']}" for s in ready if s["rank"] is None]
+    if board is not None and unranked:
+        notes.append(f"沒上看板的段排在最後、依票號：{'、'.join(unranked)}")
+    return {"segments": ready[:n], "complete": not problems, "notes": problems + notes}
+
+
+def planning_view(p: Planning, repo: str, issues: list[dict], board: dict | None) -> tuple[list, list]:
+    """每張票的規劃欄位（給 query／get 併入），以及讓結果不完整的原因。"""
+    ranks = segment_ranks(p, issues, board)
+    fields = {x["number"]: x["area"] for x in (board or {}).get("items", []) if x["number"] is not None}
+    tickets, problems = [], []
+    for i in sorted(issues, key=lambda i: i["number"]):
+        n, labels = i["number"], labels_of(i)
+        blockers = blockers_of(i, repo)
+        if blockers is None:
+            problems.append(f"#{n} 的 blocker 清單不完整")
+        ticket = {"id": n, "kind": kinds_of(p, labels), "area": area_of(p, labels, fields.get(n)),
+                  "rank": ranks.get(n), "blockedBy": blockers}
+        if board is None:
+            ticket["degraded"] = "沒設 ticket.project，沒有 rank，area 只看 label"
+        tickets.append(ticket)
+    return tickets, problems
