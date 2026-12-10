@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.0.2] - 2026-12-10
+
+起因：formwright 的 feature.md／roadmap.md／票三邊同步成本太高（使用者 2026-12-10）。
+- docs：`config.md` 加 `ticket.planning`；`feature-checklist.md` 與 `implement` 收尾說明有 `ticket.planning` 時改走票務系統。
+
 ## [6.0.1] - 2026-12-09
 
 起因：PR #124 總審複審實測，密碼欄 fill 一段、別欄輸入、回密碼欄補完時，分段密碼檢查放行。
