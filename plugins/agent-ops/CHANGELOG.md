@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.54.0] - 2026-12-10
+
+起因：formwright 的 feature.md／roadmap.md／票三邊同步成本太高（使用者 2026-12-10）。
+- feat：`unattended` 自動駕駛在有 `ticket.planning` 的專案改從票務系統取段，不讀寫 roadmap 與功能清單。
+- feat：`tower` 在有 `ticket.planning` 的專案不再提示 `docs/feature.md`。
+
 ## [0.53.1] - 2026-12-09
 
 起因：12/09 自動駕駛中，opus 審查 subagent 長時間推理（數十分鐘沒有工具呼叫），看門狗在 10:19、13:03、13:36 誤判主控閒置而喚醒（`~/.claude/autopilot-state/log.txt`）。

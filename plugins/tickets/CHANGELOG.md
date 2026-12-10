@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.10.0] - 2026-12-10
+
+起因：formwright 的 feature.md／roadmap.md／票三邊同步成本太高（使用者 2026-12-10）。
+- feat：`ticket.planning` 設定與規劃操作（GitHub）——`kind`、`area`、`next`、`planning-read`、`rank-move`；段的順序用 GitHub Projects 的項目順序，網頁拖拉即可改。
+- feat：`reconcile.py --board-only`，不讀任何 md，只核對票與看板。
+- docs：契約加規劃操作與四平台能力表（GitHub 以外未實作）；`ticket-ops` description 縮短。
+
 ## [1.9.1] - 2026-12-09
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。

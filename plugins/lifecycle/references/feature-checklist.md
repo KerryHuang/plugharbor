@@ -1,5 +1,7 @@
 # 功能清單（feature.md）
 
+`.plugharbor/lifecycle.yml` 有 `ticket.planning` 的專案，本檔整份不適用：不建、不更新功能清單，進度以票為準。
+
 讓使用者一眼看出哪些做完、哪些在做、哪些已規劃、哪些只是構想。每個專案一份，放 repo 的 `docs/feature.md`（舊名 `docs/feature-checklist.md` 腳本仍讀得到，改名用 `git mv`）（不是規格，不放 `<spec.dir>`）；README 開頭連到它。`docs/` 是文件站、submodule 或有落檔白名單時，本清單與 `docs/todo.md`、`docs/roadmap.md` 改放 repo 根目錄（`FEATURES.md`、`TODO.md`、`ROADMAP.md`），腳本帶路徑參數。
 
 ## 格式

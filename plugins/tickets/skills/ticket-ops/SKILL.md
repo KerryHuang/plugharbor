@@ -1,6 +1,6 @@
 ---
 name: ticket-ops
-description: "票務工具層：對 Linear／GitHub／Gitea 做建票（含父子）、改階段、留言、附圖、查詢、blocked-by，依 ticket.tool 設定載入對應做法。其他 skill 需要操作票時叫用，不單獨觸發。觸發：「開票」「改票狀態」「在票上留言」「ticket-ops」。"
+description: "票務工具層：對 Linear／GitHub／Gitea 操作票與排段，依 ticket.tool 設定載入做法。其他 skill 需要操作票時叫用，不單獨觸發。觸發：「開票」「改票狀態」「在票上留言」「ticket-ops」。"
 argument-hint: "<操作名> [參數…]"
 model: sonnet
 ---
@@ -33,7 +33,9 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool
 | `jira` | **先告知「Jira 只有設定對照範例（`${CLAUDE_SKILL_DIR}/references/jira-example.md`），沒有實測過的實作」，使用者明確確認要繼續才往下**；確認後依範例與 Jira MCP／REST 自行對映，結果標「未實測」 |
 | 其他值 | 停下，列出合法值請使用者更正設定 |
 
-操作名稱、參數與回傳一律以 `${CLAUDE_SKILL_DIR}/references/contract.md` 為準：`create`、`set_stage`、`comment`、`attach`、`query`、`get`、`link_blocked_by`。
+操作名稱、參數與回傳一律以 `${CLAUDE_SKILL_DIR}/references/contract.md` 為準：`create`、`set_stage`、`comment`、`attach`、`query`、`get`、`link_blocked_by`、`set_area`、`rank_move`、`next`、`reconcile`。
+
+`set_area`、`rank_move`、`next` 與 `kind`／`area`／`rank` 欄位要有 `ticket.planning`，目前只實作 GitHub，指令見 `github.md`「規劃操作」。腳本退出碼 2（沒設定、其他工具）→ 回報 stderr，不自行用別的做法代替。
 
 ## 2. 執行
 
@@ -64,6 +66,16 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/reconcile.py --repo <owner/repo> [--log <jso
 ```
 
 比對清單與 todo 的行尾 `#n` 對票的階段、parent、看板 Status，列出缺票號、孤兒票、未分類項。🚧 對 `in-progress` 或 `in-review` 都算一致；「[測試]」票、掛 `--exclude-label`（預設 `test`）的票、已關的 todo 票、還在 triage（掛 `triage` 或沒有 `stage:*`）的票不計。parent 預設讀 issue 的原生 parent 欄位，內文慣例的 repo 用 `--parents-json`（票號 → 父票號）覆寫；有設 `ticket.project` 才比看板，只收本 repo 的 Issue。退出碼 0 差異 0、1 有差異、3 查詢可能截斷（不得當成對帳結果）。
+
+## 對帳（`--board-only`）
+
+有 `ticket.planning` 的專案不比 md，改跑：
+
+```bash
+python3 ${CLAUDE_SKILL_DIR}/scripts/reconcile.py --repo <owner/repo> --board-only [--log <jsonl>]
+```
+
+檢查項目見 contract 的 `reconcile`；「[測試]」票、`--exclude-label`、還在 triage 的開著的票只計張數。退出碼 0 差異 0、1 有差異、2 設定或參數錯（含設了 `ticket.project` 卻缺 `options` 或用得到的階段對照）、3 查詢不完整（含 `gh` 失敗、0 張票、截斷、內文關係指到查不到的票，不得當成對帳結果）、6 缺 PyYAML。輸出有「降級」行（沒設 `ticket.project`、用了內文記的父子關係）時照實回報。
 
 ## 紅線
 

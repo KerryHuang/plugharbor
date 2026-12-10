@@ -48,11 +48,11 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 
 | 外掛 | 版本 | 內容 |
 |------|------|------|
-| [lifecycle](./plugins/lifecycle/README.md) | 6.0.1 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
-| [tickets](./plugins/tickets/README.md) | 1.9.1 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
-| [discovery](./plugins/discovery/README.md) | 2.2.1 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
-| [delivery](./plugins/delivery/README.md) | 1.8.1 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
-| [workspace](./plugins/workspace/README.md) | 3.0.0 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、品質檢查、跨平台 |
+| [lifecycle](./plugins/lifecycle/README.md) | 6.0.2 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
+| [tickets](./plugins/tickets/README.md) | 1.10.0 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
+| [discovery](./plugins/discovery/README.md) | 2.2.2 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
+| [delivery](./plugins/delivery/README.md) | 1.8.2 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
+| [workspace](./plugins/workspace/README.md) | 3.0.1 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、品質檢查、跨平台 |
 | [backend](./plugins/backend/README.md) | 1.3.0 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
 | [frontend](./plugins/frontend/README.md) | 1.1.1 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
 | [database](./plugins/database/README.md) | 1.3.0 | 資料庫——schema 慣例、migration、ORM 同步、資料表說明；附 SQL Server／PostgreSQL／MySQL／SQLite 方言與 EF Core 附錄 |
@@ -61,7 +61,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [guardrails](./plugins/guardrails/README.md) | 0.1.1 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知 |
 | [governance](./plugins/governance/README.md) | 0.2.0 | agent 設定治理——設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.1.1 | 對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
-| [agent-ops](./plugins/agent-ops/README.md) | 0.53.1 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard |
+| [agent-ops](./plugins/agent-ops/README.md) | 0.54.0 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard |
 | [transcribe](./plugins/transcribe/README.md) | 0.3.0 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問 |
 | [research](./plugins/research/README.md) | 0.8.1 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.2 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |

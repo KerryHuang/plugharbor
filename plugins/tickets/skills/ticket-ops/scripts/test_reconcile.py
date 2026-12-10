@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """reconcile 的測試。直接執行：python3 test_reconcile.py"""
 import json
+import os
+import site
 import subprocess
 import sys
 import tempfile
@@ -238,6 +240,198 @@ class Cli(unittest.TestCase):
             self.assertEqual(len(rows), 2)
             self.assertEqual(set(rows[0]), {"date", "repo", "counts", "diff_total"})
             self.assertEqual(rows[0]["diff_total"], 0)
+
+
+REPO = "example-org/example-repo"
+OPTS = {"backlog": "Backlog", "todo": "Todo", "in-progress": "In Progress", "in-review": "In Review",
+        "done": "Done", "canceled": "Canceled"}
+PLANNING = {"kinds": {"segment": "segment", "chore": "chore", "idea": "idea"}, "areas": ["甲", "乙"],
+            "area": {"mode": "label"}, "rank": {"mode": "native"}}
+
+
+def pissue(n, state="OPEN", stage="todo", labels=(), title=None, parent=None, repo=REPO, body=""):
+    reason = "COMPLETED" if state == "CLOSED" else None
+    i = issue(n, state, stage if state == "OPEN" else None, reason, labels, title)
+    i["body"] = body
+    i["url"] = f"https://github.com/{REPO}/issues/{n}"
+    i["parent"] = parent and {"number": parent, "url": f"https://github.com/{repo}/issues/{parent}"}
+    return i
+
+
+def board_of(*pairs):
+    return {"project_id": "P", "items": [{"item_id": f"I{n}", "number": n, "status": s, "area": None}
+                                         for n, s in pairs]}
+
+
+def board_issues():
+    return [pissue(1, labels=["segment"]), pissue(2, parent=1, labels=["area:甲"]),
+            pissue(3, "CLOSED", parent=1)]
+
+
+GOOD_BOARD = board_of((1, "Todo"), (2, "Todo"), (3, "Done"))
+
+
+class BoardDiffs(unittest.TestCase):
+    def diffs(self, issues, board=GOOD_BOARD, options=OPTS):
+        import planning
+        p = planning.load_planning({"ticket": {"planning": PLANNING}})
+        return planning.board_diffs(p, REPO, issues, board, options)
+
+    def one(self, r, kind, ref):
+        self.assertEqual([(d["kind"], d["ref"]) for d in r["diffs"]], [(kind, ref)], r["diffs"])
+        self.assertEqual(r["diff_total"], 1)
+
+    def test_all_match_zero_diff(self):
+        r = self.diffs(board_issues())
+        self.assertEqual((r["diffs"], r["diff_total"]), ([], 0))
+        self.assertEqual(r["excluded"], {"test": 0, "triage": 0})
+
+    def test_board_status(self):
+        self.one(self.diffs(board_issues(), board_of((1, "Todo"), (2, "Done"), (3, "Done"))), "board", "#2")
+
+    def test_board_multiple_stage_labels(self):
+        iss = board_issues()
+        iss[1] = pissue(2, parent=1, labels=["stage:backlog"])
+        self.one(self.diffs(iss, board_of((1, "Todo"), (2, "Backlog"), (3, "Done"))), "board", "#2")
+
+    def test_option_missing_for_a_needed_stage_raises(self):
+        opts = {k: v for k, v in OPTS.items() if k != "done"}
+        with self.assertRaisesRegex(ValueError, "options 缺階段 done"):
+            self.diffs(board_issues(), board_of((1, "Todo"), (2, "Todo"), (3, None)), opts)
+
+    def test_body_parent_counts_and_is_disclosed(self):
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, body="parent: #1")]
+        r = self.diffs(iss, board_of((1, "Done"), (2, "Todo")))
+        self.one(r, "segment_closed", "#1")
+        self.assertEqual(r["notes"], ["降級：用了內文記的關係：#2 parent #1"])
+        self.assertEqual(r["problems"], [])
+
+    def test_unknown_body_parent_is_a_problem(self):
+        r = self.diffs([pissue(2, body="parent: #99")], board_of((2, "Todo")))
+        self.assertIn("#99", r["problems"][0])
+
+    def test_segment_closed_with_open_child(self):
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, parent=1), pissue(3, "CLOSED", parent=1)]
+        self.one(self.diffs(iss, board_of((1, "Done"), (2, "Todo"), (3, "Done"))), "segment_closed", "#1")
+
+    def test_other_repo_parent_is_not_a_child(self):
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, parent=1, repo="example-org/other-repo")]
+        self.assertEqual(self.diffs(iss, board_of((1, "Done"), (2, "Todo")))["diffs"], [])
+
+    def test_missing_on_board_only_open_items(self):
+        iss = board_issues() + [pissue(4), pissue(5, labels=["chore"]), pissue(6, "CLOSED"),
+                                pissue(7, labels=["segment"])]
+        self.one(self.diffs(iss), "missing_on_board", "#4")
+
+    def test_two_areas(self):
+        iss = board_issues()
+        iss[1] = pissue(2, parent=1, labels=["area:甲", "area:乙"])
+        self.one(self.diffs(iss), "area", "#2")
+
+    def test_segment_and_chore(self):
+        iss = board_issues()
+        iss[0] = pissue(1, labels=["segment", "chore"])
+        self.one(self.diffs(iss), "kind", "#1")
+
+    def test_excluded_only_counted(self):
+        bad = ["area:甲", "area:乙", "segment", "chore"]
+        no_stage = pissue(12, stage=None, labels=bad, parent=1)
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(10, title="[測試] x", labels=bad, parent=1),
+               pissue(11, labels=["triage"], parent=1), no_stage, pissue(13, labels=["test"], parent=1)]
+        r = self.diffs(iss, board_of((1, "Done"), (10, "WRONG")))
+        self.assertEqual(r["diffs"], [])
+        self.assertEqual(r["excluded"], {"test": 2, "triage": 2})
+
+    def test_no_board_skips_board_checks(self):
+        iss = board_issues() + [pissue(4, labels=["area:甲", "area:乙"])]
+        self.one(self.diffs(iss, None, None), "area", "#4")
+
+
+class BoardOnlyCli(unittest.TestCase):
+    def cli(self, d, issues, board=GOOD_BOARD, planning=PLANNING, tool="github", extra=(),
+            project={"owner": "example-org", "number": 1, "options": OPTS}):
+        import yaml
+        d = Path(d)
+        (d / ".plugharbor").mkdir(exist_ok=True)
+        ticket = {"tool": tool, "repo": REPO, "states": {s: f"stage:{s}" for s in rc.STAGES}}
+        if project:
+            ticket["project"] = project
+        if planning:
+            ticket["planning"] = planning
+        (d / ".plugharbor" / "lifecycle.yml").write_text(
+            yaml.safe_dump({"ticket": ticket}, allow_unicode=True), encoding="utf-8")
+        args = ["--feature", str(d / "no-such.md")]
+        for name, data in (("issues", issues), ("board", board)):
+            if data is not None:
+                (d / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+                args += [f"--{name}-json", str(d / f"{name}.json")]
+        # PATH 清空：萬一沒用到 json 檔也打不到真的 gh
+        env = {**os.environ, "PATH": str(d), "PYTHONUSERBASE": site.getuserbase()}
+        return subprocess.run([sys.executable, str(Path(rc.__file__).resolve()), "--repo", REPO, "--board-only",
+                               *args, *extra], cwd=d, env=env, capture_output=True, text=True, encoding="utf-8")
+
+    def code(self, want, *args, **kw):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.cli(d, *args, **kw)
+            self.assertEqual(r.returncode, want, r.stdout + r.stderr)
+            return r
+
+    def test_zero_diff_exit_0(self):
+        r = self.code(0, board_issues())
+        self.assertEqual(r.stdout.strip().splitlines()[-1], "差異 0")
+        self.assertIn("不計入：test 0、triage 0", r.stdout)
+
+    def test_diff_exit_1(self):
+        r = self.code(1, board_issues() + [pissue(4)])
+        self.assertIn("[missing_on_board] #4", r.stdout)
+
+    def test_zero_issues_exit_3(self):
+        self.code(3, [])
+
+    def test_truncated_exit_3(self):
+        self.code(3, [pissue(n) for n in range(1, 1001)])
+
+    def test_gh_failure_exit_3(self):
+        self.code(3, None)          # 讀票時沒有 gh
+        self.code(3, board_issues(), None)  # 讀看板時沒有 gh
+
+    def test_bad_board_json_shape_exit_3(self):
+        self.code(3, board_issues(), {"items": [{"number": 1, "area": None}]})
+
+    def test_body_parent_note_and_diff(self):
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, body="parent: #1")]
+        r = self.code(1, iss, board_of((1, "Done"), (2, "Todo")))
+        self.assertIn("降級：用了內文記的關係：#2 parent #1", r.stdout)
+
+    def test_unknown_body_parent_exit_3(self):
+        self.assertIn("#99", self.code(3, [pissue(2, body="parent: #99")], board_of((2, "Todo"))).stdout)
+
+    def test_board_json_at_limit_exit_3(self):
+        board = board_of((1, "Todo"))
+        board["items"] += [{"item_id": f"D{n}", "number": None, "status": None, "area": None} for n in range(999)]
+        self.code(3, [pissue(1)], board)
+
+    def test_project_without_usable_options_exit_2(self):
+        for options in (None, {}, "Todo", {k: v for k, v in OPTS.items() if k != "todo"}):
+            with self.subTest(options=options):
+                project = {"owner": "example-org", "number": 1, "options": options}
+                self.assertIn("options", self.code(2, board_issues(), project=project).stderr)
+
+    def test_without_project_is_disclosed_downgrade(self):
+        r = self.code(0, board_issues(), None, project=None)
+        self.assertIn("降級：沒設 ticket.project", r.stdout)
+
+    def test_no_planning_exit_2(self):
+        self.code(2, board_issues(), planning=None)
+
+    def test_other_tool_exit_2(self):
+        self.assertIn("gitea 尚未實作規劃操作", self.code(2, board_issues(), tool="gitea").stderr)
+
+    def test_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.cli(d, board_issues(), extra=("--log", str(Path(d) / "log.jsonl")))
+            row = json.loads((Path(d) / "log.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual((row["mode"], row["diff_total"]), ("board-only", 0))
 
 
 if __name__ == "__main__":

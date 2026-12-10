@@ -1,6 +1,6 @@
 # tickets：跨平台的專案規劃操作（段、領域、排序、取下一段）
 
-日期：2026-12-10。狀態：設計待使用者核可。第一個使用者：formwright（見該 repo 的 `docs/superpowers/specs/2026-12-10-project-management-migration-design.md`）。
+日期：2026-12-10。狀態：已核可（2026-12-10）。第一個使用者：formwright（見該 repo 的 `docs/superpowers/specs/2026-12-10-project-management-migration-design.md`）。
 
 ## 意圖
 

@@ -17,6 +17,53 @@ def git(cwd, *args):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
 
 
+PLANNING_CASES = [
+    ("ticket:\n  tool: github\n  planning:\n    areas: [a]\n", True),
+    ("ticket:\n  planning: {rank: {mode: native}}\n", True),
+    ("ticket: {tool: github, planning: {areas: [a]}}\n", True),
+    ("ticket:\n  tool: github\n  # planning:\n  #   areas: [a]\n", False),
+    ("ticket:\n  tool: github\n  planning:\n", False),
+    ("ticket:\n  tool: github\nother:\n  planning: {x: 1}\n", False),
+    ("ticket:\n  project:\n    planning: x\n", False),
+    # 空值：和 tickets 的 require() 同一套判定
+    ('ticket:\n  planning: ""\n', False),
+    ("ticket:\n  planning: ''\n", False),
+    ("ticket:\n  planning: ~\n", False),
+    ("ticket:\n  planning:\n    null\n", False),
+    ("ticket:\n  planning:\n    ~\n", False),
+    ('ticket:\n  planning:\n    ""\n', False),
+    ('ticket: {planning: ""}\n', False),
+    ("ticket: {planning: null}\n", False),
+    ("ticket: {tool: github, planning: }\n", False),
+    # {} tickets 讀得進去（全用預設值），算有設
+    ("ticket:\n  planning: {}\n", True),
+    ("ticket:\n  planning:\n    {}\n", True),
+    ("ticket: {planning: {}}\n", True),
+]
+
+
+def write_config(root, text):
+    d = Path(root) / ".plugharbor"
+    d.mkdir(exist_ok=True)
+    (d / "lifecycle.yml").write_text(text, encoding="utf-8")
+
+
+class HasTicketPlanningTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_cases(self):
+        for text, expected in PLANNING_CASES:
+            with self.subTest(text=text):
+                write_config(self.root, text)
+                self.assertIs(tower.has_ticket_planning(self.root), expected)
+
+    def test_no_config_file(self):
+        self.assertIs(tower.has_ticket_planning(self.root), False)
+
+
 class TowerTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -341,6 +388,12 @@ class TowerTest(unittest.TestCase):
         self.fake(self.B, work={"feature": "登入流程"})
         self.assertEqual(self.take("--feature", "登入流程")["warnings"], [])
 
+    def test_ticket_planning_silences_stale_feature_warning(self):
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "feature.md").write_text("- [ ] 🚧 登入流程\n")
+        write_config(self.repo, PLANNING_CASES[0][0])
+        self.assertEqual(self.take("--feature", "登入流程")["warnings"], [])
+
     def test_non_dict_flight_json_skipped(self):
         self.takeoff()
         (self.tdir / "flights" / "arr.json").write_text("[1]")
@@ -548,6 +601,14 @@ class TowerTest(unittest.TestCase):
         _, out = self.land(wa)
         self.assertTrue(any("feature.md" in w for w in out["warnings"]), out)
         fm.write_text("- [x] 塔台\n")
+        _, out = self.land(wa)
+        self.assertFalse(any("feature.md" in w for w in out["warnings"]), out)
+
+    def test_ticket_planning_silences_unchecked_feature_warning(self):
+        wa, _ = self.mkwt("fa", feature="塔台")
+        (wa / "docs").mkdir()
+        (wa / "docs" / "feature.md").write_text("- [ ] 🚧 塔台\n")
+        write_config(wa, PLANNING_CASES[0][0])
         _, out = self.land(wa)
         self.assertFalse(any("feature.md" in w for w in out["warnings"]), out)
 

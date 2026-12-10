@@ -11,7 +11,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 
 ## 自動駕駛模式
 
-使用者說「自動駕駛」「照 roadmap 跑」時，先讀 `references/autopilot.md`：路線改從專案的 `docs/roadmap.md` 一段接一段取，只有使用者說「暫停」「停止自動駕駛」才停，一般訊息處理完就繼續。開場檢查、插手與接回、佔位段、段收尾都照該檔，其餘照本檔。
+使用者說「自動駕駛」「照 roadmap 跑」時，先讀 `references/autopilot.md`：路線改從專案的 `docs/roadmap.md` 一段接一段取，只有使用者說「暫停」「停止自動駕駛」才停，一般訊息處理完就繼續。開場檢查、插手與接回、佔位段、段收尾都照該檔，其餘照本檔。`.plugharbor/lifecycle.yml` 有 `ticket.planning` 的專案，段改從票務系統取（該檔「用票務系統排段」），不讀 roadmap。
 
 ## 0. 開場：先讀專案設定
 
@@ -56,7 +56,7 @@ description: Use when 使用者說「無人值守」「自動駕駛」「照 roa
 
 | 候選 | 條件 |
 |---|---|
-| 空檔來源的項目（開 worktree 動手前也照第 1 步 takeoff；沒登記，land-check 只回「沒有航班」等於沒檢查）（待辦檔「近期可開工」、roadmap 近期段的前置、派設計 worker、審查與報告留下的缺陷、flaky／CI 紀錄、文件落差；來源與欄位見 `references/speed-rules.md`） | 依賴已滿足；唯讀或文件類不吃 CPU、不改程式碼，永遠可做 |
+| 空檔來源的項目（開 worktree 動手前也照第 1 步 takeoff；沒登記，land-check 只回「沒有航班」等於沒檢查）（待辦檔「近期可開工」、近期段的前置、派設計 worker、審查與報告留下的缺陷、flaky／CI 紀錄、文件落差；來源與欄位見 `references/speed-rules.md`） | 依賴已滿足；唯讀或文件類不吃 CPU、不改程式碼，永遠可做 |
 | 另一個 worktree 實作別的單元 | 和進行中的單元沒有共用檔（專案設定的共用檔清單；同檔不同段落也算共用），重測試經 `scripts/test-lock.sh` 排隊 |
 | 改到同一批檔案的單元 | 不做，照順序 |
 

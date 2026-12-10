@@ -257,7 +257,63 @@ def compute_overlaps(tdir, flight):
                     shared_globs(flight.get("worktree") or "."))
 
 
+def _flow_value(text, key):
+    """flow mapping（`{a: 1, b: {...}}`）第一層 key 的值；沒有回空字串。"""
+    depth, part, parts = 0, "", []
+    for ch in text:
+        depth += (ch in "{[") - (ch in "}]")
+        if depth == 0:
+            break
+        if depth == 1 and ch in "{,":
+            parts.append(part)
+            part = ""
+        else:
+            part += ch
+    for p in [*parts, part]:
+        k, _, v = p.partition(":")
+        if k.strip() == key:
+            return v.strip()
+    return ""
+
+
+def has_ticket_planning(worktree):
+    """.plugharbor/lifecycle.yml 的 ticket.planning 有沒有值。
+
+    本 plugin 不依賴 PyYAML，只按縮排判讀。空值的判定照 tickets 的 config.require：
+    空字串與 null 算沒設，`{}` 算有設。
+    """
+    try:
+        text = (Path(worktree) / ".plugharbor" / "lifecycle.yml").read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return False
+    lines = [c for c in (re.sub(r"(^|\s)#.*", "", x).rstrip() for x in text.splitlines()) if c]
+    empty = ("", '""', "''", "~", "null", "Null", "NULL")
+    for i, line in enumerate(lines):
+        if not line.startswith("ticket:"):
+            continue
+        rest, block = line[len("ticket:"):].strip(), lines[i + 1:]
+        if rest.startswith("{"):
+            return _flow_value(" ".join([rest, *block]), "planning") not in empty
+        child = None  # ticket 直接子鍵的縮排
+        for j, sub in enumerate(block):
+            indent = len(sub) - len(sub.lstrip())
+            if indent == 0:
+                break
+            child = child or indent
+            if indent == child and sub.lstrip().startswith("planning:"):
+                value = sub.lstrip()[len("planning:"):].strip()
+                if value:
+                    return value not in empty
+                after = block[j + 1:j + 2]
+                return (bool(after) and len(after[0]) - len(after[0].lstrip()) > indent
+                        and after[0].strip() not in empty)
+        return False
+    return False
+
+
 def feature_warnings(tdir, flight):
+    if has_ticket_planning(flight["worktree"]):
+        return []
     feat = (flight.get("work") or {}).get("feature")
     if not feat:
         return []
@@ -391,6 +447,8 @@ def land_check(tdir, me):
 
 
 def _feature_unchecked(flight):
+    if has_ticket_planning(flight["worktree"]):
+        return []
     feat = (flight.get("work") or {}).get("feature")
     if not feat:
         return []

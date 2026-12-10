@@ -1,6 +1,6 @@
 # 功能清單
 
-總計：完成 50／共 70（另有 3 項決定不做）；進行中 1、已規劃 7、構想 12；待確認 0 項。更新於 2026-12-10。
+總計：完成 52／共 70（另有 3 項決定不做）；進行中 1、已規劃 5、構想 12；待確認 0 項。更新於 2026-12-10。
 
 ## workspace：unattended（自動駕駛） #8
 
@@ -194,12 +194,12 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 
 - [x] 驗收／e2e 改用 Playwright MCP 並以 codegen 產 spec（qa-verify 三個 agent、live-drive e2e 模式）、browser-doctor 偵測兩個 MCP 與退路、runtime-debug 拿掉登入頁改用 Claude in Chrome；產 spec 加帳密與個資機械檢查、刪除類不收 spec — 本機 e2e（AC-3、AC-4、live-drive）通過；同名 spec 覆寫詢問未實機觸發
 
-## tickets：跨平台的專案規劃操作（2026-12-10 規劃）
+## tickets：跨平台的專案規劃操作（2026-12-10 規劃） #126
 
-完成 0／共 3。
+完成 2／共 3。
 
 設計：`docs/superpowers/specs/2026-12-10-tickets-planning-ops-design.md`。起因：Formwright 的 feature.md／roadmap.md／票三邊同步成本太高，使用者決定票務系統當唯一來源，且 GitHub、GitLab、Gitea、Azure DevOps 行為一致（2026-12-10）。
 
-- [ ] 📋 契約加 kind、area、rank、`set_area`、`rank_move`、`next`、`reconcile --board-only`，四平台對應與退回做法寫進 contract；只實作 GitHub（第一步排序 spike）
-- [ ] 📋 叫用端跟上：unattended 自動駕駛取段、tower 警告、feature-checklist、commit 檢查在有 `ticket.planning` 時改走票；`setup/home` 裡的 `rules/superpowers.md` 改成可選
-- [ ] 💡 GitLab、Gitea、Azure DevOps 實作新操作（有專案要用時）
+- [x] 契約加 kind、area、rank、`set_area`、`rank_move`、`next`、`reconcile --board-only`，四平台對應與退回做法寫進 contract；只實作 GitHub（第一步排序 spike）（tickets 1.10.0） #127
+- [x] 叫用端跟上：unattended 自動駕駛取段、tower 警告、feature-checklist、commit 檢查在有 `ticket.planning` 時改走票；`setup/home` 裡的 `rules/superpowers.md` 改成可選（agent-ops 0.54.0） #128
+- [ ] 💡 GitLab、Gitea、Azure DevOps 實作新操作（有專案要用時） #129

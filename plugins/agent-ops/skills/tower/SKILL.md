@@ -30,7 +30,7 @@ tower.py takeoff --goal "<一句話目標>" --paths <預計會改的路徑或 gl
 - `--card`：這班屬於哪張工作卡（`agent-ops:team`）；`team.py card claim` 在 repo 裡會自動帶上。撞檔提醒與 land-check 的 `collisions` 會帶出對方的卡 id。
 - 此 worktree 已有航班時退出碼 2，stdout 印既有航班 id；沿用它，不重複登記。
 - 主控替 Agent tool subagent 登記（subagent 不送心跳）：在該 worktree 內加 `--proxy`，航班不因沒心跳判 `lost`（radar 標 `flying*`，worktree 不在了才算 lost）；收尾由主控 `release --id <航班 id>`（id 看 takeoff 輸出或 radar），忘了釋放就會一直算活的。
-- 輸出 JSON：`id`、`overlaps`（與他班的重疊）、`warnings`（如 feature.md 標 🚧 卻沒有活航班）。
+- 輸出 JSON：`id`、`overlaps`（與他班的重疊）、`warnings`（如 feature.md 標 🚧 卻沒有活航班；`.plugharbor/lifecycle.yml` 有 `ticket.planning` 時不檢查 feature.md）。
 
 ### 2. 看到重疊：只提醒，由使用者選
 
@@ -76,7 +76,7 @@ shared:
 - 落地後：`tower.py landed`。
 - 全部做完、不再使用此航班：`tower.py release`（刪除登記）。
 - 有票號且裝了 tickets plugin：經 `tickets:ticket-ops` 更新票（comment 與狀態），不直接呼叫票務 MCP 或 CLI；沒裝就在回報裡寫明票未更新。
-- 有 `docs/feature.md` 的專案，把對應項目勾成 `[x]`（land-check 會提醒）。
+- 有 `docs/feature.md` 的專案，把對應項目勾成 `[x]`（land-check 會提醒）。`.plugharbor/lifecycle.yml` 有 `ticket.planning` 時改成更新票的階段（沒裝 tickets 就在回報寫明票未更新），不動 feature.md。
 
 ## 子指令速查
 
