@@ -317,6 +317,54 @@ class Cli(unittest.TestCase):
             self.assertEqual((code, out), (2, None))
             self.assertIn("marker", err)
 
+    def test_field_mode_without_field_name_exit_2(self):
+        cfg = {"ticket": {**CFG["ticket"], "planning": {**CFG["ticket"]["planning"], "area": {"mode": "field"}}}}
+        for args in (("next",), ("planning-read", "--id", "1"), ("rank-move", "1"), ("kind", "segment"),
+                     ("area", "會計")):
+            with mock.patch.object(gp.subprocess, "run", side_effect=AssertionError("不該呼叫 gh")):
+                code, out, err = self.run_cli(*args, cfg=cfg)
+            self.assertEqual((code, out), (2, None), args)
+            self.assertIn("ticket.planning.area.field", err)
+
+    def label_cfg(self, project=True):
+        ticket = {k: v for k, v in CFG["ticket"].items() if project or k != "project"}
+        planning = {**ticket["planning"], "areas": ["核心平台", "會計"]}
+        if project:
+            planning["area"] = {"mode": "label"}
+        return {"ticket": {**ticket, "planning": planning}}
+
+    def viewed(self, *names):
+        return subprocess.CompletedProcess([], 0, json.dumps({"labels": [{"name": n} for n in names]}), "")
+
+    def test_area_with_id_removes_every_other_area_label_on_ticket(self):
+        for project in (True, False):  # False：field 模式沒設 Project，退回 label
+            with mock.patch.object(gp.subprocess, "run", return_value=self.viewed(
+                    "area:舊領域", "area:會計", "area:核心平台", "segment")) as run:
+                code, out, err = self.run_cli("area", "會計", "--id", "5", cfg=self.label_cfg(project))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(out["labels_add"], ["area:會計"])
+            self.assertEqual(out["labels_remove"], ["area:核心平台", "area:舊領域"])
+            self.assertEqual(run.call_args[0][0],
+                             ["gh", "issue", "view", "5", "--repo", REPO, "--json", "labels"])
+
+    def test_area_without_id_does_not_read(self):
+        with mock.patch.object(gp.subprocess, "run", side_effect=AssertionError("不該呼叫 gh")):
+            code, out, err = self.run_cli("area", "會計", cfg=self.label_cfg())
+        self.assertEqual((code, out["labels_remove"]), (0, ["area:核心平台"]), err)
+
+    def test_area_field_mode_with_id_does_not_read(self):
+        with mock.patch.object(gp.subprocess, "run", side_effect=AssertionError("不該呼叫 gh")):
+            code, out, err = self.run_cli("area", "會計", "--id", "5")
+        self.assertEqual((code, out["mode"]), (0, "field"), err)
+
+    def test_area_with_id_unreadable_ticket_exit_3(self):
+        for result in (subprocess.CompletedProcess([], 1, "", "HTTP 502"),
+                       subprocess.CompletedProcess([], 0, "{}", "")):
+            with mock.patch.object(gp.subprocess, "run", return_value=result):
+                code, out, _ = self.run_cli("area", "會計", "--id", "5", cfg=self.label_cfg())
+            self.assertEqual((code, out["complete"]), (3, False))
+            self.assertNotIn("labels_remove", out)
+
     def test_config_errors_exit_2(self):
         for tool in ("gitea", "linear", "jira"):
             code, _, err = self.run_cli("next", cfg={"ticket": {**CFG["ticket"], "tool": tool}})

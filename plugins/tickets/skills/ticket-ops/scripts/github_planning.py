@@ -81,6 +81,12 @@ def fetch_issues(repo: str, run=gh_json) -> list[dict]:
     return issues
 
 
+def fetch_labels(repo: str, issue_id: int, run=gh_json) -> set[str]:
+    """一張票現在掛著的 label。"""
+    data = run(["issue", "view", str(issue_id), "--repo", repo, "--json", "labels"])
+    return {_get(label, "name", str) for label in _get(data, "labels", list)}
+
+
 def _board_query(with_area: bool) -> str:
     value = "{... on ProjectV2ItemFieldSingleSelectValue{name}}"
     return ("query($o:String!,$n:Int!,$status:String!,$after:String" + (",$area:String!" if with_area else "") + "){"

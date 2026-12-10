@@ -56,6 +56,12 @@ class LoadPlanning(unittest.TestCase):
             self.assert_rejected(with_planning(**{key: value}), f"ticket.planning.{key}")
         self.assert_rejected(with_planning(kinds={"segment": ["段"]}), "ticket.planning.kinds.segment")
 
+    def test_field_mode_without_field_name_is_config_missing(self):
+        for area in ({"mode": "field"}, {"mode": "field", "field": ""}, {"mode": "field", "field": None}):
+            with self.assertRaises(ConfigMissing) as cm:
+                pl.load_planning(with_planning(area=area))
+            self.assertEqual(cm.exception.key, "ticket.planning.area.field")
+
     def test_unknown_kind_key_and_modes_rejected(self):
         self.assert_rejected(with_planning(kinds={"epic": "epic"}), "ticket.planning.kinds")
         self.assert_rejected(with_planning(area={"mode": "tag"}), "ticket.planning.area.mode")
@@ -114,8 +120,7 @@ class Area(unittest.TestCase):
 
     def test_area_missing_settings_raise_config_missing(self):
         for override, key in (({"areas": []}, "ticket.planning.areas"),
-                              ({"area": None}, "ticket.planning.area.mode"),
-                              ({"area": {"mode": "field"}}, "ticket.planning.area.field")):
+                              ({"area": None}, "ticket.planning.area.mode")):
             cfg = with_planning(**override)
             with self.assertRaises(ConfigMissing) as cm:
                 pl.area_plan(cfg, pl.load_planning(cfg), "會計")

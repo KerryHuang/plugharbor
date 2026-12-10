@@ -25,6 +25,20 @@ PLANNING_CASES = [
     ("ticket:\n  tool: github\n  planning:\n", False),
     ("ticket:\n  tool: github\nother:\n  planning: {x: 1}\n", False),
     ("ticket:\n  project:\n    planning: x\n", False),
+    # 空值：和 tickets 的 require() 同一套判定
+    ('ticket:\n  planning: ""\n', False),
+    ("ticket:\n  planning: ''\n", False),
+    ("ticket:\n  planning: ~\n", False),
+    ("ticket:\n  planning:\n    null\n", False),
+    ("ticket:\n  planning:\n    ~\n", False),
+    ('ticket:\n  planning:\n    ""\n', False),
+    ('ticket: {planning: ""}\n', False),
+    ("ticket: {planning: null}\n", False),
+    ("ticket: {tool: github, planning: }\n", False),
+    # {} tickets 讀得進去（全用預設值），算有設
+    ("ticket:\n  planning: {}\n", True),
+    ("ticket:\n  planning:\n    {}\n", True),
+    ("ticket: {planning: {}}\n", True),
 ]
 
 

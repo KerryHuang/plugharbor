@@ -6,7 +6,8 @@
     缺設定或階段不合法：退出碼 2，stderr 一行說明。
   python3 ticket_backend.py project-option <stage>   （有設 ticket.project 時印看板對照 JSON，沒設印 null）
   python3 ticket_backend.py kind <k>[,<k>]   （item、segment、idea、chore → {"labels_add": [...]}）
-  python3 ticket_backend.py area <值>        （欄位模式回看板欄位與選項；label 模式回 labels_add／labels_remove；退回 label 時多 degraded）
+  python3 ticket_backend.py area <值> [--id <票號>]   （欄位模式回看板欄位與選項；label 模式回 labels_add／labels_remove；退回 label 時多 degraded）
+    --id：label 模式改讀那張票，labels_remove 是票上其他所有 area:*；讀不到退出碼 3。
   python3 ticket_backend.py next [--n 3]    （接下來可做的段 → {"segments", "complete", "notes"}）
   python3 ticket_backend.py planning-read [--id <票號>]   （每張票的 {"id","kind","area","rank","blockedBy"}；沒設看板時多 degraded）
     next、planning-read 讀不完整或 gh 失敗：退出碼 3，stdout 帶 "complete": false。--issues-json／--board-json 給檔案就不打 gh（測試或離線用）。
@@ -29,9 +30,9 @@ from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from config import ConfigMissing, DependencyMissing, load_config, require  # noqa: E402
 from github_planning import (GhError, Incomplete, check_board, check_issues,  # noqa: E402
-                             fetch_board, fetch_issues, rank_move)
+                             fetch_board, fetch_issues, fetch_labels, rank_move)
 from planning import (LIMIT, area_plan, kind_labels, load_planning,  # noqa: E402
-                      next_segments, planning_view)
+                      next_segments, other_areas, planning_view)
 
 STAGES = ("backlog", "todo", "in-progress", "in-review", "done", "canceled")
 CLOSING = {"done": "completed", "canceled": "not planned"}
@@ -155,15 +156,31 @@ def _config_error(e) -> int:
     return 3 if isinstance(e, ConfigMissing) and e.key == "(rename)" else 2
 
 
-def planning_main(command: str, value: str) -> int:
+def planning_main(command: str, args: list) -> int:
+    ap = argparse.ArgumentParser(prog=f"ticket_backend.py {command}")
+    ap.add_argument("value")
+    if command == "area":
+        ap.add_argument("--id", type=int)
+    try:
+        a = ap.parse_args(args)
+    except SystemExit as e:
+        return e.code
+    code = 0
     try:
         cfg, p = _planning_config()
-        result = ({"labels_add": kind_labels(p, value.split(","))} if command == "kind"
-                  else area_plan(cfg, p, value))
+        if command == "kind":
+            result = {"labels_add": kind_labels(p, a.value.split(","))}
+        else:
+            result = area_plan(cfg, p, a.value)
+            if a.id is not None and result["mode"] == "label":
+                labels = fetch_labels(require(cfg, "ticket.repo"), a.id)
+                result["labels_remove"] = other_areas(labels, a.value)
+    except GhError as e:  # 讀不到票上的 label 就不給移除清單
+        result, code = {"complete": False, "notes": [str(e)]}, 3
     except (ConfigMissing, ValueError) as e:
         return _config_error(e)
     print(json.dumps(result, ensure_ascii=False))
-    return 0
+    return code
 
 
 def _project(cfg: dict) -> dict | None:
@@ -256,10 +273,10 @@ def main(argv):
         return rank_main(argv[2:])
     if len(argv) == 3 and argv[1] == "leak":
         return leak_main(argv[2])
-    if len(argv) == 3 and argv[1] in ("kind", "area"):
-        return planning_main(argv[1], argv[2])
+    if len(argv) >= 2 and argv[1] in ("kind", "area"):
+        return planning_main(argv[1], argv[2:])
     if len(argv) != 3 or argv[1] not in ("stage", "project-option"):
-        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值>｜next [--n 3]｜planning-read [--id n]｜rank-move <id> [--after id]｜leak <檔案>", file=sys.stderr)
+        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值> [--id n]｜next [--n 3]｜planning-read [--id n]｜rank-move <id> [--after id]｜leak <檔案>", file=sys.stderr)
         return 2
     if argv[1] == "project-option":
         try:

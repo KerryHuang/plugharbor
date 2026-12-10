@@ -57,10 +57,13 @@ def load_planning(cfg: dict) -> Planning:
         raise ValueError(f"ticket.planning.areas 必須是字串清單，不是 {areas!r}")
     area = _mapping(raw.get("area"), "ticket.planning.area")
     rank = _mapping(raw.get("rank"), "ticket.planning.rank")
+    area_mode = _mode(area, "ticket.planning.area.mode", AREA_MODES)
+    if area_mode == "field":  # 讀取端缺欄位名會把設定缺漏當成「票沒有 area」
+        require(cfg, "ticket.planning.area.field")
     return Planning(
         kinds={k: kinds.get(k) or k for k in KINDS},
         areas=tuple(areas),
-        area_mode=_mode(area, "ticket.planning.area.mode", AREA_MODES),
+        area_mode=area_mode,
         area_field=area.get("field"),
         rank_mode=_mode(rank, "ticket.planning.rank.mode", RANK_MODES),
     )
@@ -90,7 +93,7 @@ def area_plan(cfg: dict, p: Planning, value: str) -> dict:
     mode = require(cfg, "ticket.planning.area.mode")
     degraded = None
     if mode == "field":
-        field = require(cfg, "ticket.planning.area.field")
+        field = p.area_field
         if (cfg.get("ticket") or {}).get("project"):
             return {"mode": "field", "owner": require(cfg, "ticket.project.owner"),
                     "number": require(cfg, "ticket.project.number"), "field": field, "option": value}
@@ -102,6 +105,11 @@ def area_plan(cfg: dict, p: Planning, value: str) -> dict:
     if degraded:
         result["degraded"] = degraded
     return result
+
+
+def other_areas(labels: set[str], value: str) -> list[str]:
+    """票上除了 value 以外的 area label，含已經不在 areas 裡的舊值。"""
+    return sorted(x for x in labels if x.startswith(AREA_PREFIX) and x != AREA_PREFIX + value)
 
 
 def area_of(p: Planning, labels: set[str], field_value: str | None) -> str | None:
