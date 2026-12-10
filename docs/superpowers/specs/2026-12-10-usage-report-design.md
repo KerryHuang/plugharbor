@@ -1,6 +1,6 @@
 # usage-report：各 agent CLI 用量統計報表
 
-日期：2026-12-10　狀態：設計待核准
+日期：2026-12-10　狀態：已核准、已實作（agent-ops 0.55.0）
 
 ## 意圖
 
@@ -23,13 +23,14 @@
 | claude | `~/.claude/projects/**/*.jsonl` | 每則 assistant 訊息 `message.usage`（input／output／cache_creation／cache_read；主要量不含 cache_read）、`message.model`、cwd→專案 | 每行 `timestamp` |
 | pi | `~/.pi/agent/sessions/*/*.jsonl` | 每則回應 `usage`（input／output／cacheRead／cacheWrite／totalTokens）、模型 | 每行 |
 | codex | `~/.codex/sessions/YYYY/MM/DD/*.jsonl` | `event_msg` 型 `token_count` 的 `total_token_usage.total_tokens`（累計值，取 session 內最後一筆；input/output 拆分實測皆 0）、`model` | 每行 `timestamp` |
-| agy | `~/.gemini/antigravity-cli/conversation_summaries.db`（SQLite） | 對話數、`step_count`、`last_user_input_time`、`workspace_uris`→專案；token 數可能在各對話 `conversations/<id>.db` 的 `gen_metadata` protobuf blob（⚠️ 未驗證） | `last_modified_time` 等 |
+| agy | `~/.gemini/antigravity-cli/conversation_summaries.db`（SQLite） | 對話數、`step_count`、`last_user_input_time`、`workspace_uris`→專案；token 數：實作時試解各對話 `gen_metadata`，是生成設定、無用量欄位，確定沒有 | `last_modified_time` 等 |
 
 注意：
 - **主要量不含 cache 讀取**（使用者 2026-12-10 裁決）：實測 claude 近 7 天 97.6% 是 cache 讀取，計入會讓佔比與趨勢失真；claude／pi 的 cache 讀取另列在卡片上，codex 無法拆分、照總數並標「含 cache」。
 - claude 同一則訊息可能因串流寫多行，需以 message id 去重（實作時驗證）。
 - codex 的 `total_tokens` 是 session 累計；跨區間邊界的 session 以「最後一筆落在區間內的增量」計（實作者裁決，記在程式註解）。
-- agy 的 token 解碼列為 spike：限時嘗試，解不出就只報對話數與 step 數，報表上標「agy 無 token 資料」。
+- agy 的 token 解碼已試做，無資料：只報對話數與 step 數，報表上標「agy 無 token 資料」。
+- **前期資料不完整**：前期有量、但讀到的最舊紀錄晚於前期起點超過 max(1 天, 區間 10%) 時，`prevIncomplete` 為 true、不給增減（起因：Claude Code 預設只保留 30 天，30d 實測會報出 +3153%）。
 
 ## 做法比較（已選 1）
 

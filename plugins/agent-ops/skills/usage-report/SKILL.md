@@ -25,7 +25,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/usage.mjs" --range <1d|7d|30d>
 讀 `usage.json`，在對話寫 3～5 點，每點一行：
 
 1. 本期最大宗：哪一家、佔 token 總量多少（只在 `tokenShare` 裡的家之間比）。
-2. 與前期比較：各家 `changePct`，`null` 代表前期為 0，寫「前期無使用」，不寫百分比。
+2. 與前期比較：各家 `changePct`。`prevIncomplete` 為 true 寫「前期資料不完整」（紀錄已被清除，如 Claude Code 預設只留 30 天）；否則 `null` 代表前期為 0，寫「前期無使用」。這兩種都不寫百分比。agy 的整段對話算在最後修改那天，增減只當參考。
 3. 異常日：`series` 裡明顯高於其他天的那一天，以及當天的前幾名專案。
 4. 對派工的意涵：例如某家佔比過高、可以把哪類工作移到另一家（參考 agent-dispatch 的路由）。
 5. 資料限制：`status` 是 `missing` 或 `error` 的家要明說原因；`skippedLines` 大於 0 時提一句。

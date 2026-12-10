@@ -1,5 +1,5 @@
 // 四家 agent CLI 本機紀錄 → 統一的 Record。欄位對應見 ../references/sources.md。
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 const projectOf = p => (p ? basename(String(p).replace(/[\\/]+$/, '')) || 'unknown' : 'unknown')
@@ -10,20 +10,39 @@ export function walk(root, ext, since) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name)
       if (e.isDirectory()) visit(p)
-      else if (e.name.endsWith(ext) && statSync(p).mtime >= since) out.push(p)
+      else if (e.name.endsWith(ext)) {
+        // 檔案可能剛被清掉或是斷掉的 symlink：單檔略過，不拖垮整家
+        let st
+        try { st = statSync(p) } catch { continue }
+        if (st.isFile() && st.mtime >= since) out.push(p)
+      }
     }
   }
   visit(root)
   return out.sort()
 }
 
-export function readJsonl(file) {
+// 分塊讀取，避免單檔數百 MB 時整檔進記憶體；只 parse 含 match 任一關鍵字的行
+export function readJsonl(file, { match = [], chunkSize = 4 << 20 } = {}) {
   const rows = []
   let skipped = 0
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    if (!line.trim()) continue
+  const take = line => {
+    if (!line.trim() || (match.length && !match.some(m => line.includes(m)))) return
     try { rows.push(JSON.parse(line)) } catch { skipped++ }
   }
+  let fd
+  try { fd = openSync(file, 'r') } catch { return { rows, skipped } }
+  try {
+    const buf = Buffer.alloc(chunkSize)
+    let rest = Buffer.alloc(0)
+    for (let n; (n = readSync(fd, buf, 0, chunkSize, null)) > 0;) {
+      let data = Buffer.concat([rest, buf.subarray(0, n)])
+      let i
+      while ((i = data.indexOf(10)) !== -1) { take(data.subarray(0, i).toString('utf8')); data = data.subarray(i + 1) }
+      rest = Buffer.from(data)
+    }
+    take(rest.toString('utf8'))
+  } finally { closeSync(fd) }
   return { rows, skipped }
 }
 
@@ -41,7 +60,7 @@ export function parseClaude(root, since) {
     const byId = new Map()
     let skippedLines = 0
     for (const f of walk(root, '.jsonl', since)) {
-      const { rows, skipped } = readJsonl(f)
+      const { rows, skipped } = readJsonl(f, { match: ['"usage"'] })
       skippedLines += skipped
       for (const r of rows) {
         const u = r?.message?.usage
@@ -68,7 +87,7 @@ export function parsePi(root, since) {
     const records = []
     let skippedLines = 0
     for (const f of walk(root, '.jsonl', since)) {
-      const { rows, skipped } = readJsonl(f)
+      const { rows, skipped } = readJsonl(f, { match: ['"usage"', '"type":"session"'] })
       skippedLines += skipped
       const project = projectOf(rows.find(r => r.type === 'session')?.cwd)
       for (const r of rows) {
@@ -99,7 +118,7 @@ export function parseCodex(root, since) {
     const records = []
     let skippedLines = 0
     for (const f of walk(root, '.jsonl', since)) {
-      const { rows, skipped } = readJsonl(f)
+      const { rows, skipped } = readJsonl(f, { match: ['"token_count"', '"session_meta"', '"provenance"'] })
       skippedLines += skipped
       const project = projectOf(rows.find(r => r.type === 'session_meta')?.payload?.cwd)
       let model = null
@@ -136,10 +155,11 @@ export function parseAgy(root, since) {
       for (const r of rows) {
         const ts = agyDate(r.last_modified_time)
         if (!(ts >= since)) continue
-        let uri
-        try { uri = JSON.parse(r.workspace_uris)?.[0] } catch { uri = undefined }
+        let path
+        try { path = decodeURIComponent(String(JSON.parse(r.workspace_uris)?.[0] ?? '').replace(/^file:\/\//, '')) }
+        catch { path = undefined }
         records.push({ cli: 'agy', ts, unit: 'steps', amount: Number(r.step_count) || 0,
-          model: 'unknown', project: projectOf(uri && decodeURIComponent(uri.replace(/^file:\/\//, ''))) })
+          model: 'unknown', project: projectOf(path) })
       }
       return { records, skippedLines: 0 }
     } finally { db.close() }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync, utimesSync, cpSync, readFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, utimesSync, cpSync, readFileSync, existsSync, symlinkSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { spawnSync } from 'node:child_process'
 import { rangeWindow, aggregate } from './scripts/aggregate.mjs'
@@ -8,7 +8,7 @@ import { renderHtml } from './scripts/render.mjs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { parseClaude, parsePi, parseCodex, parseAgy, walk } from './scripts/sources.mjs'
+import { parseClaude, parsePi, parseCodex, parseAgy, walk, readJsonl } from './scripts/sources.mjs'
 
 const FX = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 const EPOCH = new Date(0)
@@ -141,7 +141,7 @@ test('前期為 0 → changePct 為 null；有前期 → 百分比', () => {
   const now = new Date('2026-12-10T12:00:00Z')
   const s = aggregate([
     src('claude', [rec('claude', now - DAY, 5)]),
-    src('pi', [rec('pi', now - DAY, 30), rec('pi', now - 8 * DAY, 20)]),
+    src('pi', [rec('pi', now - DAY, 30), rec('pi', now - 13.5 * DAY, 20)]),
   ], '7d', now)
   assert.equal(s.clis[0].changePct, null)
   assert.equal(s.clis[1].changePct, 50)
@@ -282,4 +282,80 @@ test('排名略過量為 0 的項目', () => {
   const now = new Date('2026-12-10T12:00:00Z')
   const c = aggregate([src('claude', [rec('claude', now - DAY, 5, { model: 'a' }), rec('claude', now - DAY, 0, { model: '<synthetic>' })])], '7d', now).clis[0]
   assert.deepEqual(c.topModels.map(x => x.name), ['a'])
+})
+
+test('readJsonl 分塊讀取跨塊邊界、只 parse 含關鍵字的行', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-jsonl-'))
+  try {
+    const f = join(dir, 'a.jsonl')
+    writeFileSync(f, ['{"usage":1,"pad":"' + 'x'.repeat(30) + '"}', '{"other":2}', '{"usage":3}', '{"usage":', '{"skip":'].join('\n'))
+    const r = readJsonl(f, { match: ['"usage"'], chunkSize: 7 })
+    assert.deepEqual(r.rows.map(x => x.usage), [1, 3])
+    assert.equal(r.skipped, 1, '只算含關鍵字的壞行')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('walk 遇到斷掉的 symlink 不丟例外', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-walk-'))
+  try {
+    writeFileSync(join(dir, 'ok.jsonl'), '')
+    symlinkSync(join(dir, 'gone.jsonl'), join(dir, 'dangling.jsonl'))
+    const files = walk(dir, '.jsonl', EPOCH).map(f => f.split(/[\\/]/).pop())
+    assert.deepEqual(files, ['ok.jsonl'])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('parseAgy 單筆 URI 編碼錯誤不拖垮整家', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-agy-'))
+  try {
+    const db = new DatabaseSync(join(dir, 'conversation_summaries.db'))
+    db.exec(`CREATE TABLE conversation_summaries (conversation_id text, step_count integer,
+      last_modified_time datetime, workspace_uris text)`)
+    db.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?, ?)')
+      .run('c1', 4, '2026-12-09 02:18:03+00:00', '["file:///work/bad%zz"]')
+    db.close()
+    const r = parseAgy(dir, EPOCH)
+    assert.equal(r.status, 'ok')
+    assert.equal(r.records[0].amount, 4)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('前期紀錄起點晚於前期起點 → prevIncomplete、changePct null', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const c = aggregate([src('claude', [rec('claude', now - DAY, 30), rec('claude', now - 8 * DAY, 1)])], '7d', now).clis[0]
+  assert.equal(c.prevIncomplete, true)
+  assert.equal(c.changePct, null)
+  const d = aggregate([src('claude', [rec('claude', now - DAY, 30), rec('claude', now - 13.5 * DAY, 10)])], '7d', now).clis[0]
+  assert.equal(d.prevIncomplete, false)
+  assert.equal(d.changePct, 200)
+})
+
+test('aggregate 記錄本期筆數（agy 即對話數）', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const c = aggregate([src('agy', [rec('agy', now - DAY, 3, { unit: 'steps' }), rec('agy', now - DAY, 4, { unit: 'steps' })], { unit: 'steps' })], '7d', now).clis[0]
+  assert.equal(c.count, 2)
+})
+
+test('renderHtml 顯示前期不完整與 agy 對話數', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const html = renderHtml(aggregate([
+    src('claude', [rec('claude', now - DAY, 30), rec('claude', now - 8 * DAY, 1)]),
+    src('agy', [rec('agy', now - DAY, 3, { unit: 'steps' }), rec('agy', now - DAY, 4, { unit: 'steps' })], { unit: 'steps' }),
+  ], '7d', now))
+  assert.match(html, /前期資料不完整/)
+  assert.match(html, /2 段對話/)
+})
+
+test('aggregate 能處理數十萬筆紀錄', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const rs = Array.from({ length: 300000 }, (_, i) => rec('claude', now - (i % 14) * DAY - 1, 1))
+  const c = aggregate([src('claude', rs)], '7d', now).clis[0]
+  assert.equal(c.prevIncomplete, false)
+})
+
+test('前期量為 0 時不判不完整，顯示前期無使用', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  const c = aggregate([src('codex', [rec('codex', now - DAY, 5)])], '7d', now).clis[0]
+  assert.equal(c.prevIncomplete, false)
+  assert.equal(c.changePct, null)
 })

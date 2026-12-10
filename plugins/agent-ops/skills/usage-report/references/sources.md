@@ -8,6 +8,8 @@
 - 取 `type` 為 `assistant` 的行的 `message.usage`；量 = `input_tokens`＋`output_tokens`＋`cache_creation_input_tokens`；`cache_read_input_tokens`（cache 讀取）另列、不計入主要量（使用者 2026-12-10 裁決：實測 claude 九成七以上是 cache 讀取，計入會讓佔比失真）。
 - 串流時同一則訊息會寫多行，以 `message.id` 去重。
 - 模型：`message.model`；專案：`cwd` 的最後一層。
+- Claude Code 預設只保留 30 天紀錄（`cleanupPeriodDays`），30d 的前期通常不完整，報表會標「前期資料不完整」、不給增減。
+- 設了 `CLAUDE_CONFIG_DIR` 時紀錄不在 `~/.claude`，會顯示無資料。
 
 ## pi（單位：tokens）
 
@@ -21,7 +23,8 @@
 - 路徑：`~/.codex/sessions/YYYY/MM/DD/*.jsonl`。
 - `event_msg` 中 `payload.type` 為 `token_count` 的 `info.total_token_usage.total_tokens` 是該 session 的累計值；每筆取與前一筆的差，所以跨區間的 session 只算區間內的增量。
 - input／output 拆分實測都是 0，報表只有總量（含 cache，無法扣除 cache 讀取，和 claude／pi 的口徑不完全相同）。
-- 模型：檔內第一個 `provenance.model`；專案：`session_meta.payload.cwd`。
+- 模型：檔內第一個 `provenance.model`（session 中途換模型時整檔算給第一個）；專案：`session_meta.payload.cwd`。
+- 不讀 `~/.codex/archived_sessions/` 與 `CODEX_HOME`。
 
 ## agy（單位：steps）
 

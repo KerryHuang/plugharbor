@@ -47,7 +47,8 @@ if (args.json) console.log(JSON.stringify(summary, null, 2))
 else {
   console.log(`報表：${htmlPath}`)
   for (const c of summary.clis) {
-    const pct = c.changePct === null ? '前期無使用' : `${c.changePct > 0 ? '+' : ''}${c.changePct}%`
+    const pct = c.prevIncomplete ? '前期資料不完整' : c.changePct === null ? '前期無使用'
+      : `${c.changePct > 0 ? '+' : ''}${c.changePct}%`
     console.log(c.status === 'ok'
       ? `${c.cli}：${c.total} ${c.unit}（與前期比 ${pct}）`
       : `${c.cli}：${c.status}，${c.reason ?? ''}`)

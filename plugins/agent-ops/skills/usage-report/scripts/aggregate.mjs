@@ -48,6 +48,9 @@ export function aggregate(results, range, now) {
     const prev = r.records.filter(x => x.ts >= w.prevStart && x.ts < w.prevEnd)
     const total = cur.reduce((a, x) => a + x.amount, 0)
     const prevTotal = prev.reduce((a, x) => a + x.amount, 0)
+    // 前期有量、但讀到的最舊紀錄明顯晚於前期起點＝前期只剩一部分（如 Claude Code 預設只留 30 天），不給增減
+    const oldest = r.records.reduce((m, x) => Math.min(m, x.ts.getTime()), Infinity)
+    const prevIncomplete = prevTotal > 0 && oldest > w.prevStart.getTime() + Math.max(864e5, (w.end - w.start) * 0.1)
     const byKey = new Map(keys.map(k => [k, 0]))
     for (const x of cur) {
       const k = bucketKey(x.ts, w.bucket)
@@ -60,7 +63,8 @@ export function aggregate(results, range, now) {
     }
     return {
       cli: r.cli, status: r.status, ...(r.reason ? { reason: r.reason } : {}), unit: r.unit,
-      total, prevTotal, changePct: prevTotal === 0 ? null : round1((total - prevTotal) / prevTotal * 100),
+      total, count: cur.length, prevTotal, prevIncomplete,
+      changePct: prevTotal === 0 || prevIncomplete ? null : round1((total - prevTotal) / prevTotal * 100),
       ...(breakdown ? { breakdown } : {}), skippedLines: r.skippedLines,
       series: [...byKey].map(([key, amount]) => ({ key, amount })),
       topProjects: top(cur, 'project'), topModels: top(cur, 'model'),

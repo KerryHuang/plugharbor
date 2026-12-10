@@ -21,12 +21,13 @@ function fmt(n) {
 }
 const unitLabel = u => (u === 'steps' ? 'steps' : 'tokens')
 const color = cli => `var(--series-${SLOT[cli] ?? 1})`
-const change = p => (p === null ? '—（前期無使用）' : `${p > 0 ? '+' : ''}${p}%`)
+const change = c => (c.prevIncomplete ? '—（前期資料不完整）' : c.changePct === null ? '—（前期無使用）'
+  : `${c.changePct > 0 ? '+' : ''}${c.changePct}%`)
 
 function tile(c) {
   const body = c.status === 'ok'
     ? `<div class="big">${fmt(c.total)} <small>${unitLabel(c.unit)}</small></div>
-       <div class="sub">與前期比：${change(c.changePct)}</div>${
+       <div class="sub">與前期比：${change(c)}</div>${c.unit === 'steps' ? `<div class="sub">${c.count} 段對話</div>` : ''}${
          c.breakdown?.cacheRead ? `<div class="sub">另有 cache 讀取 ${fmt(c.breakdown.cacheRead)}</div>`
          : c.cli === 'codex' ? '<div class="sub">含 cache，無法拆分</div>' : ''}`
     : `<div class="big muted">${c.status === 'missing' ? '無資料' : '解析失敗'}</div>`
