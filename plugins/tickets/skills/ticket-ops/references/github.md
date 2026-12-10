@@ -59,6 +59,48 @@
 
 退路：gh 沒有 `--add-blocked-by` 或 API 回錯時，被擋票 body 加一行 `blocked-by: #n`、掛 `blocked` label（無此 label 先 `gh label create blocked --repo R`），對 blocker 留言 `blocks #m`；回報寫明降級。
 
+## 規劃操作
+
+`.plugharbor/lifecycle.yml` 有 `ticket.planning` 才用。指令在專案根跑（讀目前目錄的設定），`T=${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py`。沒設 planning、`ticket.tool` 不是 `github`、參數或設定錯：退出碼 2，把 stderr 回報，不猜值。kind、area 用到的 label 要先 `gh label create`（含各個 `area:<值>`，移除不存在的 label 會報錯）。
+
+### kind（`create` 帶 `kind`）
+
+`python3 $T kind <k>[,<k>]` → `{"labels_add": [...]}`，併入 `gh issue create --label`。只有 `item` 時是空清單（不掛 label）。段票內文要有一行 `設計：<repo 相對路徑>`；子票用 `--parent <段票號>`。
+
+### area（`set_area`、`create` 帶 `area`）
+
+`python3 $T area <值>`，依回傳的 `mode` 套用，有 `degraded` 要寫進回報：
+
+- `{"mode":"field","owner","number","field","option"}`：照「看板」第 2～4 步改該欄位（票不在看板先加入並回報）；看板沒有該欄位或選項就停下列出實際有的。
+- `{"mode":"label","labels_add":[...],"labels_remove":[...]}`：`gh issue edit N --repo R --add-label … --remove-label …`。
+
+改完讀回確認。
+
+### next
+
+`python3 $T next [--n 3]` → `{"segments", "complete", "notes"}`。退出碼 0 正常；3 不完整（`gh` 失敗、0 張票、沒有任何段票、截斷、blocker 清單不全、有開著的段但看板沒有本 repo 的票），不得當成「沒有下一段」。沒設 `ticket.project` 時依票號排、`notes` 寫降級；沒上看板的段排最後、`rank` 為 null。
+
+`next` 只看原生的 sub-issue 與 dependencies。上面「父子票」「blocked-by」的內文退路它讀不到（被擋的段會被當成可做），有 `ticket.planning` 的專案遇到要走退路時停下回報。
+
+### planning-read（併入 `query`／`get`）
+
+`python3 $T planning-read [--id N]` → 每張票 `{"id","kind","area","rank","blockedBy":[{"id","open"}]}`（`--id` 時是單一物件）；別的 repo 的 blocker，`id` 是 `owner/repo#n`。沒設看板多一個 `degraded`（沒有 rank，area 只看 label）。依 `id` 併進 `query`／`get` 的結果。退出碼 3（`{"complete": false, "notes"}`）時不填這些欄位，回報寫明不完整。
+
+### rank-move（`rank_move`）
+
+`python3 $T rank-move <段票號> [--after <段票號>]`：排到 `--after` 那段後面，沒給就移到最前 → `{"ok", "added"}`。要有 `ticket.project`；`--after` 必須是看板上的另一個段。`added: true` 代表剛補加進看板、還沒有 Status，接著照「看板」第 4 步補上並回報。
+
+| 退出碼 | 意義 |
+|---|---|
+| 0 | 已寫入且讀回確認 |
+| 1 | 寫入失敗或讀回不符（`notes` 會寫票是否已加進看板） |
+| 2 | 設定或參數錯，沒有寫入 |
+| 3 | 讀不完整；`notes` 會寫寫入是否已送出，送出過就先確認看板再重試 |
+
+`ticket.planning.rank.mode: marker` 尚未支援（`next`、`planning-read`、`rank-move` 退出碼 2）。
+
+人要手動排段時，在 Project 指定一個**不設排序**的檢視拖拉（table 或 board 皆可）；檢視設了排序欄位，畫面順序就不是 rank。
+
 ## 附圖
 
 GitHub 沒有官方的圖片上傳 API（網頁拖放走的是未公開端點，`gh` 與 REST 都不支援）。唯一做法是把圖存進 repo，用連結內嵌。連結**只有檔案 push 到預設分支後才有效**，所以步驟不可跳：

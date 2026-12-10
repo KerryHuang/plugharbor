@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from config import HINT, ConfigMissing, require  # noqa: E402
-from reconcile import LIMIT, gh_stage, labels_of  # noqa: E402
+from reconcile import LIMIT, gh_stage, labels_of, stage_labels  # noqa: E402
 
 KINDS = ("item", "segment", "idea", "chore")
 AREA_PREFIX = "area:"
@@ -199,3 +199,51 @@ def planning_view(p: Planning, repo: str, issues: list[dict], board: dict | None
             ticket["degraded"] = "沒設 ticket.project，沒有 rank，area 只看 label"
         tickets.append(ticket)
     return tickets, problems
+
+
+def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, options: dict | None,
+                exclude_label: str = "test") -> dict:
+    """reconcile --board-only 的檢查（不讀 md）。board=None 表示沒設看板；options 是階段 → 看板欄位值。"""
+    diffs, excluded, kept = [], {"test": 0, "triage": 0}, []
+    for i in sorted(issues, key=lambda i: i["number"]):
+        labels = labels_of(i)
+        if i["title"].startswith("[測試]") or exclude_label in labels:
+            excluded["test"] += 1
+        elif i["state"] == "OPEN" and ("triage" in labels or gh_stage(i) is None):
+            excluded["triage"] += 1
+        else:
+            kept.append(i)
+
+    def diff(kind, i, detail):
+        diffs.append({"kind": kind, "ref": f"#{i['number']}", "detail": f"{i['title']}：{detail}"})
+
+    status = {x["number"]: x["status"] for x in (board or {}).get("items", []) if x["number"] is not None}
+    open_children = {}
+    for i in kept:
+        if i["state"] == "OPEN" and (parent := i["parent"]) and repo_of(parent).lower() == repo.lower():
+            open_children.setdefault(parent["number"], []).append(f"#{i['number']}")
+
+    for i in kept:
+        n, labels = i["number"], labels_of(i)
+        kinds = kinds_of(p, labels)
+        if "segment" in kinds and "chore" in kinds:
+            diff("kind", i, "同時是 segment 與 chore（互斥）")
+        areas = sorted(x for x in labels if x.startswith(AREA_PREFIX))
+        if len(areas) > 1:
+            diff("area", i, f"掛了多個 area label {areas}")
+        if "segment" in kinds and i["state"] != "OPEN" and n in open_children:
+            diff("segment_closed", i, f"段已關，子票 {'、'.join(open_children[n])} 還開著")
+        if board is None:
+            continue
+        if n not in status:
+            if i["state"] == "OPEN" and "item" in kinds:
+                diff("missing_on_board", i, "開著的 item 不在看板上")
+        elif options:
+            want = options.get(gh_stage(i))
+            if i["state"] == "OPEN" and len(stage_labels(i)) > 1:
+                diff("board", i, f"同時掛多個 stage label {stage_labels(i)}")
+            elif want is None:
+                diff("board", i, f"ticket.project.options 缺階段 {gh_stage(i)}，無法比對看板")
+            elif status[n] != want:
+                diff("board", i, f"看板 Status {status[n]!r}、依 label／開關應為 {want!r}")
+    return {"diffs": diffs, "excluded": excluded, "diff_total": len(diffs)}
