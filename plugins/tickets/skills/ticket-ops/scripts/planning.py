@@ -10,6 +10,8 @@ from config import HINT, ConfigMissing, require  # noqa: E402
 
 KINDS = ("item", "segment", "idea", "chore")
 AREA_PREFIX = "area:"
+AREA_MODES = ("field", "label", "area-path")
+RANK_MODES = ("native", "marker")
 
 
 @dataclass(frozen=True)
@@ -21,16 +23,42 @@ class Planning:
     rank_mode: str | None      # "native"｜"marker"
 
 
+def _mapping(value, key: str) -> dict:
+    if value is None or value == "":
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{key} 必須是 key: value 的對應，不是 {value!r}")
+    return value
+
+
+def _mode(section: dict, key: str, valid: tuple[str, ...]):
+    mode = section.get("mode")
+    if mode not in (None, "", *valid):
+        raise ValueError(f"未知的 {key} {mode!r}，合法值：{', '.join(valid)}")
+    return mode
+
+
 def load_planning(cfg: dict) -> Planning:
-    raw = require(cfg, "ticket.planning")
-    kinds = raw.get("kinds") or {}
-    area = raw.get("area") or {}
+    raw = _mapping(require(cfg, "ticket.planning"), "ticket.planning")
+    kinds = _mapping(raw.get("kinds"), "ticket.planning.kinds")
+    for k, label in kinds.items():
+        if k not in KINDS:
+            raise ValueError(f"ticket.planning.kinds 有未知的 kind {k!r}，合法值：{', '.join(KINDS)}")
+        if label is not None and not isinstance(label, str):
+            raise ValueError(f"ticket.planning.kinds.{k} 必須是字串，不是 {label!r}")
+    areas = raw.get("areas")
+    if areas is None or areas == "":
+        areas = []
+    if not isinstance(areas, list) or not all(isinstance(a, str) for a in areas):
+        raise ValueError(f"ticket.planning.areas 必須是字串清單，不是 {areas!r}")
+    area = _mapping(raw.get("area"), "ticket.planning.area")
+    rank = _mapping(raw.get("rank"), "ticket.planning.rank")
     return Planning(
         kinds={k: kinds.get(k) or k for k in KINDS},
-        areas=tuple(raw.get("areas") or ()),
-        area_mode=area.get("mode"),
+        areas=tuple(areas),
+        area_mode=_mode(area, "ticket.planning.area.mode", AREA_MODES),
         area_field=area.get("field"),
-        rank_mode=(raw.get("rank") or {}).get("mode"),
+        rank_mode=_mode(rank, "ticket.planning.rank.mode", RANK_MODES),
     )
 
 

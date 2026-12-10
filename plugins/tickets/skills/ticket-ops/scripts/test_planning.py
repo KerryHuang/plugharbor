@@ -2,6 +2,7 @@
 """planning 的測試。直接執行：python3 test_planning.py"""
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,25 @@ class LoadPlanning(unittest.TestCase):
     def test_missing_planning_raises(self):
         with self.assertRaises(ConfigMissing):
             pl.load_planning({"ticket": {"tool": "github"}})
+
+
+    def assert_rejected(self, cfg, key):
+        with self.assertRaises(ValueError) as cm:
+            pl.load_planning(cfg)
+        self.assertIn(key, str(cm.exception))
+
+    def test_wrong_types_name_the_key(self):
+        for planning in ("native", ["segment"]):
+            self.assert_rejected({"ticket": {"planning": planning}}, "ticket.planning")
+        for key, value in (("kinds", ["segment"]), ("area", "label"), ("rank", "native"),
+                           ("areas", "核心平台"), ("areas", [2026]), ("areas", {"會計": 1})):
+            self.assert_rejected(with_planning(**{key: value}), f"ticket.planning.{key}")
+        self.assert_rejected(with_planning(kinds={"segment": ["段"]}), "ticket.planning.kinds.segment")
+
+    def test_unknown_kind_key_and_modes_rejected(self):
+        self.assert_rejected(with_planning(kinds={"epic": "epic"}), "ticket.planning.kinds")
+        self.assert_rejected(with_planning(area={"mode": "tag"}), "ticket.planning.area.mode")
+        self.assert_rejected(with_planning(rank={"mode": "manual"}), "ticket.planning.rank.mode")
 
 
 class Kind(unittest.TestCase):
@@ -123,7 +143,7 @@ class Cli(unittest.TestCase):
                 yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
             return subprocess.run([sys.executable, str(script), *args], cwd=d, capture_output=True,
                                   text=True, encoding="utf-8",
-                                  env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
+                                  env={**os.environ, "PYTHONIOENCODING": "utf-8"})
 
     @needs_yaml
     def test_kind_and_area_print_json(self):
@@ -139,6 +159,16 @@ class Cli(unittest.TestCase):
         r = self.run_cli(CFG, "area", "行銷")
         self.assertEqual((r.returncode, r.stdout), (2, ""))
         self.assertIn("核心平台", r.stderr)
+
+    @needs_yaml
+    def test_wrong_types_exit_2_without_traceback(self):
+        for key, value, args in (("areas", "核心平台", ("area", "核")), ("areas", [2026], ("area", "會計")),
+                                 ("kinds", ["segment"], ("kind", "segment")),
+                                 ("area", "label", ("area", "會計")), ("rank", "native", ("kind", "segment"))):
+            r = self.run_cli(with_planning(**{key: value}), *args)
+            self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+            self.assertIn(f"ticket.planning.{key}", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
 
     @needs_yaml
     def test_other_tools_not_implemented_exit_2(self):
