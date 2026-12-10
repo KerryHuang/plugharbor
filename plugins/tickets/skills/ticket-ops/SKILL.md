@@ -75,7 +75,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/reconcile.py --repo <owner/repo> [--log <jso
 python3 ${CLAUDE_SKILL_DIR}/scripts/reconcile.py --repo <owner/repo> --board-only [--log <jsonl>]
 ```
 
-檢查項目見 contract 的 `reconcile`；「[測試]」票、`--exclude-label`、還在 triage 的開著的票只計張數。退出碼 0 差異 0、1 有差異、2 設定或參數錯、3 查詢不完整（含 `gh` 失敗、0 張票，不得當成對帳結果）、6 缺 PyYAML。輸出有「降級」行時照實回報。
+檢查項目見 contract 的 `reconcile`；「[測試]」票、`--exclude-label`、還在 triage 的開著的票只計張數。退出碼 0 差異 0、1 有差異、2 設定或參數錯（含設了 `ticket.project` 卻缺 `options` 或用得到的階段對照）、3 查詢不完整（含 `gh` 失敗、0 張票、截斷、內文關係指到查不到的票，不得當成對帳結果）、6 缺 PyYAML。輸出有「降級」行（沒設 `ticket.project`、用了內文記的父子關係）時照實回報。
 
 ## 紅線
 

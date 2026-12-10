@@ -1,6 +1,7 @@
 """`ticket.planning` 的設定解讀、kind／area 轉換、段與下一段的判定（不做 I/O）。"""
 from __future__ import annotations  # 本機可能是 Python 3.9：`str | None` 不能在執行期求值
 
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,8 @@ from reconcile import LIMIT, gh_stage, labels_of, stage_labels  # noqa: E402
 
 KINDS = ("item", "segment", "idea", "chore")
 AREA_PREFIX = "area:"
+# references/github.md 的退路寫法，整行比對（網頁編輯的內文是 CRLF）
+BODY_RELATION = re.compile(r"^(parent|blocked-by): #([0-9]+)\r?$", re.M)
 AREA_MODES = ("field", "label", "area-path")
 RANK_MODES = ("native", "marker")
 
@@ -138,6 +141,50 @@ def blockers_of(issue: dict, repo: str) -> list[dict] | None:
     return out
 
 
+def body_refs(issue: dict, relation: str) -> list[int]:
+    """內文記的 parent／blocked-by 票號（本 repo），去重。"""
+    found = BODY_RELATION.findall(issue["body"] or "")
+    return list(dict.fromkeys(int(n) for name, n in found if name == relation))
+
+
+def body_note(used: list[str]) -> list[str]:
+    return [f"降級：用了內文記的關係：{'、'.join(used)}"] if used else []
+
+
+def all_blockers(issue: dict, repo: str, by_number: dict) -> tuple[list | None, list[str], str | None]:
+    """原生 blockedBy 加內文行 → (清單, 內文補上的關係, 不完整的原因)；有原因時清單是 None。"""
+    n = issue["number"]
+    blockers = blockers_of(issue, repo)
+    if blockers is None:
+        return None, [], f"#{n} 的 blocker 清單不完整"
+    native = {b["id"] for b in blockers}
+    extra = [r for r in body_refs(issue, "blocked-by") if r not in native]
+    unknown = [f"#{r}" for r in extra if r not in by_number]
+    if unknown:
+        return None, [], f"#{n} 內文的 blocked-by 指到查不到狀態的票 {'、'.join(unknown)}"
+    blockers += [{"id": r, "open": by_number[r]["state"] == "OPEN"} for r in extra]
+    return blockers, [f"#{n} blocked-by #{r}" for r in extra], None
+
+
+def children_of(children: list[dict], repo: str, by_number: dict) -> tuple[dict, list, list[str]]:
+    """→ ({父票號: [子票]}, 內文補上的 (子, 父), 不完整的原因)。原生 sub-issue 加內文行。"""
+    out, from_body, problems = {}, [], []
+    for i in children:
+        native = None
+        if (parent := i["parent"]) and repo_of(parent).lower() == repo.lower():
+            native = parent["number"]
+            out.setdefault(native, []).append(i)
+        for r in body_refs(i, "parent"):
+            if r == native:
+                continue
+            if r not in by_number:
+                problems.append(f"#{i['number']} 內文的 parent 指到查不到狀態的票 #{r}")
+            else:
+                out.setdefault(r, []).append(i)
+                from_body.append((i["number"], r))
+    return out, from_body, problems
+
+
 def segment_ranks(p: Planning, issues: list[dict], board: dict | None) -> dict[int, int]:
     """{段票號: 在看板順序裡的 1 起算序號}，只數段（含已關的）。"""
     segments = {i["number"] for i in issues if "segment" in kinds_of(p, labels_of(i))}
@@ -162,16 +209,18 @@ def next_segments(p: Planning, repo: str, issues: list[dict], board: dict | None
         problems.append("有開著的段，但看板讀回 0 張本 repo 的票")
     ranks = segment_ranks(p, issues, board)
 
-    children = {}
-    for i in issues:
-        if (parent := i["parent"]) and repo_of(parent).lower() == repo.lower():
-            children.setdefault(parent["number"], []).append(i)
+    by_number = {i["number"]: i for i in issues}
+    children, from_body, unknown = children_of(issues, repo, by_number)
+    problems += unknown
+    open_ids = {s["number"] for s in opened}
+    used = [f"#{c} parent #{parent}" for c, parent in from_body if parent in open_ids]
 
     ready = []
     for s in sorted(opened, key=lambda s: (ranks.get(s["number"], float("inf")), s["number"])):
-        blockers = blockers_of(s, repo)
-        if blockers is None:
-            problems.append(f"#{s['number']} 的 blocker 清單不完整")
+        blockers, extra, problem = all_blockers(s, repo, by_number)
+        used += extra
+        if problem:
+            problems.append(problem)
         elif not any(b["open"] for b in blockers):
             ready.append({"id": s["number"], "title": s["title"], "rank": ranks.get(s["number"]),
                           "children": [{"id": c["number"], "title": c["title"], "stage": gh_stage(c)}
@@ -180,30 +229,35 @@ def next_segments(p: Planning, repo: str, issues: list[dict], board: dict | None
     unranked = [f"#{s['id']}" for s in ready if s["rank"] is None]
     if board is not None and unranked:
         notes.append(f"沒上看板的段排在最後、依票號：{'、'.join(unranked)}")
-    return {"segments": ready[:n], "complete": not problems, "notes": problems + notes}
+    return {"segments": ready[:n], "complete": not problems, "notes": problems + notes + body_note(used)}
 
 
 def planning_view(p: Planning, repo: str, issues: list[dict], board: dict | None) -> tuple[list, list]:
     """每張票的規劃欄位（給 query／get 併入），以及讓結果不完整的原因。"""
     ranks = segment_ranks(p, issues, board)
     fields = {x["number"]: x["area"] for x in (board or {}).get("items", []) if x["number"] is not None}
+    by_number = {i["number"]: i for i in issues}
     tickets, problems = [], []
     for i in sorted(issues, key=lambda i: i["number"]):
         n, labels = i["number"], labels_of(i)
-        blockers = blockers_of(i, repo)
-        if blockers is None:
-            problems.append(f"#{n} 的 blocker 清單不完整")
+        blockers, extra, problem = all_blockers(i, repo, by_number)
+        if problem:
+            problems.append(problem)
         ticket = {"id": n, "kind": kinds_of(p, labels), "area": area_of(p, labels, fields.get(n)),
                   "rank": ranks.get(n), "blockedBy": blockers}
-        if board is None:
-            ticket["degraded"] = "沒設 ticket.project，沒有 rank，area 只看 label"
+        degraded = ["沒設 ticket.project，沒有 rank，area 只看 label"] if board is None else []
+        if extra:
+            degraded.append(f"用了內文記的關係：{'、'.join(extra)}")
+        if degraded:
+            ticket["degraded"] = "；".join(degraded)
         tickets.append(ticket)
     return tickets, problems
 
 
 def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, options: dict | None,
                 exclude_label: str = "test") -> dict:
-    """reconcile --board-only 的檢查（不讀 md）。board=None 表示沒設看板；options 是階段 → 看板欄位值。"""
+    """reconcile --board-only 的檢查（不讀 md）。board=None 表示沒設看板；options 是階段 → 看板欄位值。
+    problems 非空代表資料不完整，diffs 不可用；options 缺用得到的階段就 raise ValueError。"""
     diffs, excluded, kept = [], {"test": 0, "triage": 0}, []
     for i in sorted(issues, key=lambda i: i["number"]):
         labels = labels_of(i)
@@ -218,10 +272,12 @@ def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, 
         diffs.append({"kind": kind, "ref": f"#{i['number']}", "detail": f"{i['title']}：{detail}"})
 
     status = {x["number"]: x["status"] for x in (board or {}).get("items", []) if x["number"] is not None}
-    open_children = {}
-    for i in kept:
-        if i["state"] == "OPEN" and (parent := i["parent"]) and repo_of(parent).lower() == repo.lower():
-            open_children.setdefault(parent["number"], []).append(f"#{i['number']}")
+    by_number = {i["number"]: i for i in issues}
+    children, from_body, problems = children_of(kept, repo, by_number)
+    open_children = {parent: [f"#{c['number']}" for c in kids if c["state"] == "OPEN"]
+                     for parent, kids in children.items()}
+    segments = {i["number"] for i in kept if "segment" in kinds_of(p, labels_of(i))}
+    used = [f"#{c} parent #{parent}" for c, parent in from_body if parent in segments]
 
     for i in kept:
         n, labels = i["number"], labels_of(i)
@@ -231,7 +287,7 @@ def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, 
         areas = sorted(x for x in labels if x.startswith(AREA_PREFIX))
         if len(areas) > 1:
             diff("area", i, f"掛了多個 area label {areas}")
-        if "segment" in kinds and i["state"] != "OPEN" and n in open_children:
+        if "segment" in kinds and i["state"] != "OPEN" and open_children.get(n):
             diff("segment_closed", i, f"段已關，子票 {'、'.join(open_children[n])} 還開著")
         if board is None:
             continue
@@ -242,8 +298,9 @@ def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, 
             want = options.get(gh_stage(i))
             if i["state"] == "OPEN" and len(stage_labels(i)) > 1:
                 diff("board", i, f"同時掛多個 stage label {stage_labels(i)}")
-            elif want is None:
-                diff("board", i, f"ticket.project.options 缺階段 {gh_stage(i)}，無法比對看板")
+            elif not want:
+                raise ValueError(f"ticket.project.options 缺階段 {gh_stage(i)}，無法比對看板")
             elif status[n] != want:
                 diff("board", i, f"看板 Status {status[n]!r}、依 label／開關應為 {want!r}")
-    return {"diffs": diffs, "excluded": excluded, "diff_total": len(diffs)}
+    return {"diffs": diffs, "excluded": excluded, "diff_total": len(diffs),
+            "notes": body_note(used), "problems": problems}

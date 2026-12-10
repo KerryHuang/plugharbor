@@ -242,16 +242,18 @@ class Cli(unittest.TestCase):
             self.assertEqual(rows[0]["diff_total"], 0)
 
 
+REPO = "example-org/example-repo"
 OPTS = {"backlog": "Backlog", "todo": "Todo", "in-progress": "In Progress", "in-review": "In Review",
         "done": "Done", "canceled": "Canceled"}
 PLANNING = {"kinds": {"segment": "segment", "chore": "chore", "idea": "idea"}, "areas": ["甲", "乙"],
             "area": {"mode": "label"}, "rank": {"mode": "native"}}
 
 
-def pissue(n, state="OPEN", stage="todo", labels=(), title=None, parent=None, repo="o/r"):
+def pissue(n, state="OPEN", stage="todo", labels=(), title=None, parent=None, repo=REPO, body=""):
     reason = "COMPLETED" if state == "CLOSED" else None
     i = issue(n, state, stage if state == "OPEN" else None, reason, labels, title)
-    i["url"] = f"https://github.com/o/r/issues/{n}"
+    i["body"] = body
+    i["url"] = f"https://github.com/{REPO}/issues/{n}"
     i["parent"] = parent and {"number": parent, "url": f"https://github.com/{repo}/issues/{parent}"}
     return i
 
@@ -273,7 +275,7 @@ class BoardDiffs(unittest.TestCase):
     def diffs(self, issues, board=GOOD_BOARD, options=OPTS):
         import planning
         p = planning.load_planning({"ticket": {"planning": PLANNING}})
-        return planning.board_diffs(p, "o/r", issues, board, options)
+        return planning.board_diffs(p, REPO, issues, board, options)
 
     def one(self, r, kind, ref):
         self.assertEqual([(d["kind"], d["ref"]) for d in r["diffs"]], [(kind, ref)], r["diffs"])
@@ -292,16 +294,28 @@ class BoardDiffs(unittest.TestCase):
         iss[1] = pissue(2, parent=1, labels=["stage:backlog"])
         self.one(self.diffs(iss, board_of((1, "Todo"), (2, "Backlog"), (3, "Done"))), "board", "#2")
 
-    def test_board_option_missing_for_stage_is_not_a_match(self):
+    def test_option_missing_for_a_needed_stage_raises(self):
         opts = {k: v for k, v in OPTS.items() if k != "done"}
-        self.one(self.diffs(board_issues(), board_of((1, "Todo"), (2, "Todo"), (3, None)), opts), "board", "#3")
+        with self.assertRaisesRegex(ValueError, "options 缺階段 done"):
+            self.diffs(board_issues(), board_of((1, "Todo"), (2, "Todo"), (3, None)), opts)
+
+    def test_body_parent_counts_and_is_disclosed(self):
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, body="parent: #1")]
+        r = self.diffs(iss, board_of((1, "Done"), (2, "Todo")))
+        self.one(r, "segment_closed", "#1")
+        self.assertEqual(r["notes"], ["降級：用了內文記的關係：#2 parent #1"])
+        self.assertEqual(r["problems"], [])
+
+    def test_unknown_body_parent_is_a_problem(self):
+        r = self.diffs([pissue(2, body="parent: #99")], board_of((2, "Todo")))
+        self.assertIn("#99", r["problems"][0])
 
     def test_segment_closed_with_open_child(self):
         iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, parent=1), pissue(3, "CLOSED", parent=1)]
         self.one(self.diffs(iss, board_of((1, "Done"), (2, "Todo"), (3, "Done"))), "segment_closed", "#1")
 
     def test_other_repo_parent_is_not_a_child(self):
-        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, parent=1, repo="o/other")]
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, parent=1, repo="example-org/other-repo")]
         self.assertEqual(self.diffs(iss, board_of((1, "Done"), (2, "Todo")))["diffs"], [])
 
     def test_missing_on_board_only_open_items(self):
@@ -334,12 +348,14 @@ class BoardDiffs(unittest.TestCase):
 
 
 class BoardOnlyCli(unittest.TestCase):
-    def cli(self, d, issues, board=GOOD_BOARD, planning=PLANNING, tool="github", extra=()):
+    def cli(self, d, issues, board=GOOD_BOARD, planning=PLANNING, tool="github", extra=(),
+            project={"owner": "example-org", "number": 1, "options": OPTS}):
         import yaml
         d = Path(d)
         (d / ".plugharbor").mkdir(exist_ok=True)
-        ticket = {"tool": tool, "repo": "o/r", "states": {s: f"stage:{s}" for s in rc.STAGES},
-                  "project": {"owner": "o", "number": 1, "options": OPTS}}
+        ticket = {"tool": tool, "repo": REPO, "states": {s: f"stage:{s}" for s in rc.STAGES}}
+        if project:
+            ticket["project"] = project
         if planning:
             ticket["planning"] = planning
         (d / ".plugharbor" / "lifecycle.yml").write_text(
@@ -351,7 +367,7 @@ class BoardOnlyCli(unittest.TestCase):
                 args += [f"--{name}-json", str(d / f"{name}.json")]
         # PATH 清空：萬一沒用到 json 檔也打不到真的 gh
         env = {**os.environ, "PATH": str(d), "PYTHONUSERBASE": site.getuserbase()}
-        return subprocess.run([sys.executable, str(Path(rc.__file__).resolve()), "--repo", "o/r", "--board-only",
+        return subprocess.run([sys.executable, str(Path(rc.__file__).resolve()), "--repo", REPO, "--board-only",
                                *args, *extra], cwd=d, env=env, capture_output=True, text=True, encoding="utf-8")
 
     def code(self, want, *args, **kw):
@@ -381,6 +397,29 @@ class BoardOnlyCli(unittest.TestCase):
 
     def test_bad_board_json_shape_exit_3(self):
         self.code(3, board_issues(), {"items": [{"number": 1, "area": None}]})
+
+    def test_body_parent_note_and_diff(self):
+        iss = [pissue(1, "CLOSED", labels=["segment"]), pissue(2, body="parent: #1")]
+        r = self.code(1, iss, board_of((1, "Done"), (2, "Todo")))
+        self.assertIn("降級：用了內文記的關係：#2 parent #1", r.stdout)
+
+    def test_unknown_body_parent_exit_3(self):
+        self.assertIn("#99", self.code(3, [pissue(2, body="parent: #99")], board_of((2, "Todo"))).stdout)
+
+    def test_board_json_at_limit_exit_3(self):
+        board = board_of((1, "Todo"))
+        board["items"] += [{"item_id": f"D{n}", "number": None, "status": None, "area": None} for n in range(999)]
+        self.code(3, [pissue(1)], board)
+
+    def test_project_without_usable_options_exit_2(self):
+        for options in (None, {}, "Todo", {k: v for k, v in OPTS.items() if k != "todo"}):
+            with self.subTest(options=options):
+                project = {"owner": "example-org", "number": 1, "options": options}
+                self.assertIn("options", self.code(2, board_issues(), project=project).stderr)
+
+    def test_without_project_is_disclosed_downgrade(self):
+        r = self.code(0, board_issues(), None, project=None)
+        self.assertIn("降級：沒設 ticket.project", r.stdout)
 
     def test_no_planning_exit_2(self):
         self.code(2, board_issues(), planning=None)

@@ -115,6 +115,7 @@ class BadIssues(unittest.TestCase):
         "number 是字串": [{**issue(1), "number": "1"}],
         "缺 title": [without(issue(1), "title")],
         "缺 stateReason": [without(issue(1), "stateReason")],
+        "缺 body": [without(issue(1), "body")],
     }
 
     def test_fetch_issues_rejects(self):
@@ -197,7 +198,7 @@ class FetchIssues(unittest.TestCase):
         run, calls = fake([issue(1)])
         self.assertEqual(gp.fetch_issues(REPO, run), [issue(1)])
         self.assertEqual(calls[0], ["issue", "list", "--repo", REPO, "--state", "all", "--limit", "1000",
-                                    "--json", "number,title,state,stateReason,labels,parent,blockedBy,url"])
+                                    "--json", "number,title,state,stateReason,labels,parent,blockedBy,url,body"])
 
     def test_at_limit_is_incomplete(self):
         run, _ = fake([issue(i) for i in range(1000)])
@@ -301,6 +302,12 @@ class Cli(unittest.TestCase):
                                           (issues, {"items": [{}]}), (issues, [])):
                 code, out, err = self.run_cli(*args, issues=bad_issues, brd=bad_board)
                 self.assertEqual((code, out and out["complete"]), (3, False), err)
+
+    def test_board_json_at_limit_exit_3(self):
+        for args in (("next",), ("planning-read",)):
+            code, out, err = self.run_cli(*args, issues=[issue(1, ["segment"])], brd=board(*range(1, 1001)))
+            self.assertEqual((code, out["complete"]), (3, False), err)
+            self.assertIn("上限", out["notes"][0])
 
     def test_marker_rank_exit_2(self):
         cfg = {"ticket": {**CFG["ticket"], "planning": {**CFG["ticket"]["planning"], "rank": {"mode": "marker"}}}}
@@ -471,6 +478,20 @@ class RankMove(unittest.TestCase):
             self.assertEqual(self.calls[-1], writes(self.calls)[-1])  # 寫失敗就不讀回
         self.assertRaisesRegex(gp.GhError, "已加進看板", self.move, 1, None,
                                SEGMENTS, ordered("I2"), {"id": "I1"}, errors)
+
+
+    def test_every_failure_after_item_add_says_it_was_added(self):
+        for name, error, results in (
+                ("讀回不符", gp.GhError, [{"id": "I1"}, MOVED] + [ordered("I2", "I1")] * 5),
+                ("讀回失敗", gp.Incomplete, [{"id": "I1"}, MOVED] + [gp.GhError("HTTP 502")] * 5),
+                ("item-add 回應沒有 id", gp.GhError, [{}])):
+            with self.subTest(name), self.assertRaisesRegex(error, "#1 .*加進看板"):
+                self.move(1, None, SEGMENTS, ordered("I2"), *results)
+
+    def test_failure_without_item_add_does_not_claim_it(self):
+        with self.assertRaises(gp.GhError) as c:
+            self.move(1, None, SEGMENTS, ordered("I2", "I1"), MOVED, *[ordered("I2", "I1")] * 5)
+        self.assertNotIn("加進看板", str(c.exception))
 
 
 class RankMoveCli(unittest.TestCase):

@@ -9,7 +9,7 @@ from planning import HINT, ConfigMissing, kinds_of, labels_of, repo_of
 
 LIMIT = 1000
 READBACK_TRIES, READBACK_WAIT = 5, 2  # 看板讀取會落後寫入
-ISSUE_FIELDS = "number,title,state,stateReason,labels,parent,blockedBy,url"
+ISSUE_FIELDS = "number,title,state,stateReason,labels,parent,blockedBy,url,body"
 
 
 class Incomplete(Exception):
@@ -49,6 +49,7 @@ def check_issues(issues) -> list[dict]:
         _get(i, "number", int)
         _get(i, "title", str)
         _get(i, "url", str)
+        _get(i, "body", str, NULL)
         _get(i, "stateReason", str, NULL)
         if _get(i, "state", str) not in ("OPEN", "CLOSED"):
             raise GhError(f"票 #{i['number']} 的 state 是未知值 {i['state']!r}")
@@ -63,7 +64,10 @@ def check_issues(issues) -> list[dict]:
 
 def check_board(board) -> dict:
     """--board-json 的入口檢查（fetch_board 的輸出形狀）。"""
-    for x in _get(board, "items", list):
+    items = _get(board, "items", list)
+    if len(items) >= LIMIT:
+        raise Incomplete(f"看板可能截斷（{len(items)} 個 item，已達上限 {LIMIT}）")
+    for x in items:
         _get(x, "number", int, NULL)
         _get(x, "area", str, NULL)
     return board
@@ -225,12 +229,17 @@ def rank_move(p, proj: dict | None, repo: str, issue_id: int, after_id: int | No
 
     added = item_id is None
     if added:  # 用回傳的 id：剛加的 item 不一定馬上讀得到
-        item_id = _get(run(["project", "item-add", str(proj["number"]), "--owner", proj["owner"],
-                            "--url", by_number[issue_id]["url"], "--format", "json"]), "id", str)
+        response = run(["project", "item-add", str(proj["number"]), "--owner", proj["owner"],
+                        "--url", by_number[issue_id]["url"], "--format", "json"])
+        try:
+            item_id = _get(response, "id", str)
+        except GhError as e:
+            raise GhError(f"#{issue_id} 可能已加進看板（item-add 回應看不懂），沒有排序：{e}") from e
+    note = f"#{issue_id} 已加進看板；" if added else ""
     try:
         _move_item(board["project_id"], item_id, after_item, run)
     except GhError as e:
-        raise GhError(f"#{issue_id} 已加進看板，但排序失敗：{e}" if added else str(e)) from e
+        raise GhError(f"{note}排序失敗：{e}" if added else str(e)) from e
 
     for attempt in range(READBACK_TRIES):
         if attempt:
@@ -247,5 +256,5 @@ def rank_move(p, proj: dict | None, repo: str, issue_id: int, after_id: int | No
         if moved:
             return {"ok": True, "added": added}
     if unread:
-        raise Incomplete(f"寫入已送出，但讀回無法完成，順序未確認：{unread}")
-    raise GhError(f"寫入已送出，但讀回 {READBACK_TRIES} 次順序仍不符（#{issue_id}）")
+        raise Incomplete(f"{note}寫入已送出，但讀回無法完成，順序未確認：{unread}")
+    raise GhError(f"{note}寫入已送出，但讀回 {READBACK_TRIES} 次順序仍不符（#{issue_id}）")

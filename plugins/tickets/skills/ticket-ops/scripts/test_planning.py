@@ -137,9 +137,9 @@ REPO = "example-org/example-repo"
 P = pl.load_planning(CFG)
 
 
-def issue(n, labels=(), state="OPEN", parent=None, blockers=(), repo=REPO):
+def issue(n, labels=(), state="OPEN", parent=None, blockers=(), repo=REPO, body=""):
     return {"number": n, "title": f"票 {n}", "state": state, "stateReason": None,
-            "url": f"https://github.com/{repo}/issues/{n}",
+            "url": f"https://github.com/{repo}/issues/{n}", "body": body,
             "labels": [{"name": x} for x in labels], "parent": parent,
             "blockedBy": {"totalCount": len(blockers), "nodes": list(blockers)}}
 
@@ -230,6 +230,55 @@ class NextSegments(unittest.TestCase):
         self.assertEqual([(s["id"], s["rank"]) for s in r["segments"]], [(2, None), (5, None)])
         self.assertEqual(r["notes"], ["降級：沒設 ticket.project，順序是票號不是排序"])
         self.assertTrue(r["complete"])
+
+
+class BodyRelations(unittest.TestCase):
+    """github.md 的退路寫法：內文 `parent: #p`、`blocked-by: #n`。"""
+
+    def test_body_blocker_blocks_and_is_disclosed(self):
+        issues = [issue(1, ["segment", "blocked"], body="說明\r\nblocked-by: #9\r\n"), issue(9)]
+        r = pl.next_segments(P, REPO, issues, board(1))
+        self.assertEqual((r["segments"], r["complete"]), ([], True))
+        self.assertEqual(r["notes"], ["降級：用了內文記的關係：#1 blocked-by #9"])
+
+    def test_closed_body_blocker_does_not_block(self):
+        issues = [issue(1, ["segment"], body="blocked-by: #9"), issue(9, state="CLOSED")]
+        r = pl.next_segments(P, REPO, issues, board(1))
+        self.assertEqual(r["segments"][0]["blockers"], [{"id": 9, "open": False}])
+        self.assertIn("#1 blocked-by #9", r["notes"][0])
+
+    def test_body_parent_is_a_child(self):
+        r = pl.next_segments(P, REPO, [issue(1, ["segment"]), issue(2, body="parent: #1")], board(1))
+        self.assertEqual([c["id"] for c in r["segments"][0]["children"]], [2])
+        self.assertEqual(r["notes"], ["降級：用了內文記的關係：#2 parent #1"])
+
+    def test_native_relation_is_not_repeated_or_disclosed(self):
+        issues = [issue(1, ["segment"], blockers=[ref(9, "CLOSED")], body="blocked-by: #9"),
+                  issue(2, parent=ref(1), body="parent: #1"), issue(9, state="CLOSED")]
+        r = pl.next_segments(P, REPO, issues, board(1))
+        self.assertEqual(r["segments"][0]["blockers"], [{"id": 9, "open": False}])
+        self.assertEqual([c["id"] for c in r["segments"][0]["children"]], [2])
+        self.assertEqual(r["notes"], [])
+
+    def test_other_wordings_are_not_relations(self):
+        body = "- blocked-by: #9\n  blocked-by: #9\nBlocked-by: #9\nblocked-by: #9 之後\nblocked-by:\n#9"
+        r = pl.next_segments(P, REPO, [issue(1, ["segment"], body=body), issue(9)], board(1))
+        self.assertEqual([s["id"] for s in r["segments"]], [1])
+
+    def test_unknown_referenced_ticket_is_incomplete(self):
+        for issues in ([issue(1, ["segment"], body="blocked-by: #99")],
+                       [issue(1, ["segment"]), issue(2, body="parent: #99")]):
+            r = pl.next_segments(P, REPO, issues, board(1))
+            self.assertFalse(r["complete"])
+            self.assertIn("#99", r["notes"][0])
+
+    def test_planning_view_includes_body_blockers(self):
+        tickets, problems = pl.planning_view(P, REPO, [issue(1, body="blocked-by: #2"), issue(2)], board(1, 2))
+        self.assertEqual(tickets[0]["blockedBy"], [{"id": 2, "open": True}])
+        self.assertIn("內文", tickets[0]["degraded"])
+        self.assertEqual(problems, [])
+        _, problems = pl.planning_view(P, REPO, [issue(1, body="blocked-by: #99")], board(1))
+        self.assertTrue(problems[0].startswith("#1 "), problems)
 
 
 class Cli(unittest.TestCase):

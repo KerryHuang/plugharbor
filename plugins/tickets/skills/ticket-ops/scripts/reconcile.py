@@ -241,6 +241,9 @@ def board_only(a):
         if proj:
             proj = {**proj, "owner": require(cfg, "ticket.project.owner"),
                     "number": require(cfg, "ticket.project.number")}
+        options = (proj or {}).get("options")
+        if proj and (not options or not isinstance(options, dict)):
+            raise ValueError("ticket.project.options 沒設或不是對照表，無法比對看板階段")
         issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(a.repo)
         if not issues or len(issues) >= LIMIT:
             raise Incomplete(f"查回 {len(issues)} 張票（0 張或達上限 {LIMIT} 都不算完整）")
@@ -251,15 +254,16 @@ def board_only(a):
                 raise GhError("看板資料缺 status")
         elif proj:
             board = fetch_board(proj, a.repo, None)
-        options = (proj or {}).get("options")
         r = planning.board_diffs(p, a.repo, issues, board, options, a.exclude_label)
+        if r["problems"]:
+            raise Incomplete("；".join(r["problems"]))
         out = [f"# 對帳 {a.repo}（board-only，{datetime.date.today().isoformat()}）", "",
                "不計入：" + "、".join(f"{k} {v}" for k, v in r["excluded"].items())]
         if board is None:
             out.append("降級：沒設 ticket.project，未比對看板（階段、item 是否上看板）")
-        elif not options:
-            out.append("降級：缺 ticket.project.options，未比對看板階段")
-        out.append("")
+        elif not proj:
+            out.append("降級：沒設 ticket.project，未比對看板階段")
+        out += r["notes"] + [""]
         out += [f"- [{d['kind']}] {d['ref']} {d['detail']}" for d in r["diffs"]] or ["（無逐項差異）"]
         print("\n".join(out + ["", f"差異 {r['diff_total']}"]))
         if a.log:
