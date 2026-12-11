@@ -9,7 +9,7 @@ plugharbor 同時服務 Claude Code、Codex、pi、agy。來源只有一份（�
 | Claude Code | marketplace `plugharbor`，`claude plugin install <name>@plugharbor` | `~/.claude/CLAUDE.md`、`shared/`、`rules/`（install.sh `--with-home` 才複製；Codex／agy／pi 的規則副本同） | plugin 內 `hooks/hooks.json` 自動註冊；herdr 的 `herdr-parent-tag` 在 settings 範本 | `claude plugin marketplace update plugharbor`，install.sh 版號不同時自動做 |
 | Codex | `codex plugin add <name>@plugharbor` | adapter 產生 `~/.codex/AGENTS.md`、`~/.codex/agents`（reviewer 轉 TOML，read-only sandbox） | adapter 合併進 `~/.codex/hooks.json`；另外 Codex 也會載入 plugin 內的 `hooks/hooks.json`（各 plugin 的 hooks，需經 `/hooks` 信任，見下） | 快照安裝；marketplace 指向本機 clone，pull 後重跑 install.sh（版號不同才重裝） |
 | agy | `agy plugin install <repo>/plugins/<name>` | adapter 產生 `plugharbor-home` plugin（`rules/plugharbor-root.md`，`trigger: always_on`；path-scoped rule 轉 globs） | 該 plugin 根目錄的 `hooks.json` | 快照安裝；重跑 install.sh |
-| pi | 只有 `package.json` 帶 `pi` 欄位的 plugin 會寫進 `~/.pi/agent/settings.json` 的 packages | `~/.pi/agent/APPEND_SYSTEM.md`；`~/.claude/rules` 需外部 pi-code 套件（`claude-rules.ts`）載入，須先把 pi-code 加進 `~/.pi/agent/settings.json` 的 `packages` | 無（見下） | 重跑 install.sh |
+| pi | 只有 `package.json` 帶 `pi` 欄位的 plugin 會寫進 `~/.pi/agent/settings.json` 的 packages | `~/.pi/agent/APPEND_SYSTEM.md`；`~/.claude/rules` 需外部 pi-code 套件（`claude-rules.ts`）載入，須先把 pi-code 加進 `~/.pi/agent/settings.json` 的 `packages`。整包裝 pi-code 時它的 `context-imports` 已載入 `~/.claude/CLAUDE.md`，adapter 不再產生（並移除）`APPEND_SYSTEM.md`，避免重複注入 | 無（見下） | 重跑 install.sh |
 
 adapter 是 `setup/adapters/sync-user.mjs`，用 manifest 記錄自己產生的檔，不覆蓋使用者的其他檔案。
 Codex 另有 user `SessionStart` hook（`session-start.mjs`）：session 開始時若 repo 有更新，自動重新同步副本。
@@ -30,7 +30,7 @@ loop-guard 不受影響：Codex 0.166 解析 plugin `hooks.json` 時忽略不認
 |---|---|---|---|---|---|
 | `guard.py`（分層 guard） | guardrails | ✅ PreToolUse | 部分：`tool-policy.mjs`（PreToolUse `^Bash$`）只擋直接 git 命令與常見 `sh -c`，涵蓋 `git add -A`、force push 等；不讀 `guards/*.md`，也不管 Write／Edit | 無：adapter 只替 agy 註冊 Stop | 無：pi 沒有 hook 機制 |
 | `agent-model-guard.py` | agent-ops | ✅ PreToolUse `Agent` | 無：Codex 的 subagent 沿用 runtime 預設模型，沒有 `sonnet`／`opus` 參數可檢查 | 無：未接 agy 的 hook（adapter 只註冊 Stop） | 無：pi 沒有 hook 機制 |
-| `ask-question-guard.py` | session-style | ✅ PreToolUse `AskUserQuestion` | 無：Codex 沒有 `AskUserQuestion`，提問規則改寫在 `AGENTS.md` | 無：同左，規則靠 `plugharbor-root.md` | 無：規則靠 `APPEND_SYSTEM.md` |
+| `ask-question-guard.py` | session-style | ✅ PreToolUse `AskUserQuestion` | 無：Codex 沒有 `AskUserQuestion`，提問規則改寫在 `AGENTS.md` | 無：同左，規則靠 `plugharbor-root.md` | 無：規則靠 `APPEND_SYSTEM.md`（裝 pi-code 時改由它載入的 CLAUDE.md） |
 | `auto-session-title.py` | session-style | ✅ UserPromptSubmit | 無：Codex 用自己的 session 標題，可 `/rename`；不為產標題背景啟動 Claude，也不寫 Codex 內部 session DB | 無：未接 agy 的 hook（adapter 只註冊 Stop） | 無：沒有 hook；`setup/herdr/pi/session-title-prompt.md` 只是命名用提示詞，不是 hook。各 CLI 的 terminal title 在 herdr 內會由 sidebar plugin 同步到預設名稱的 tab |
 | `feedback-capture.py` | governance | ✅ UserPromptSubmit | 無：回饋佇列只在 Claude 收集；未接 Codex 的 UserPromptSubmit | 無 | 無 |
 | `feedback-reminder.py` | governance | ✅ SessionStart `startup` | 無：同上，佇列只有 Claude 端會寫入 | 無 | 無 |
@@ -65,7 +65,7 @@ Claude 格式是唯一來源；其他 CLI 碰到沒有對應的寫法時照下�
 | `${CLAUDE_PLUGIN_ROOT}` | hooks 會代換；skill 內文由模型依 realpath 換算 | 不代換，模型換成絕對路徑 | 同 Codex |
 | `<plugin>:<skill>` 叫用 | 從安裝快取讀 skill | 名稱不帶前綴，讀 SKILL.md 照做 | 同 Codex |
 | 跨 plugin 同名 skill／agent | `validate.py` 擋下（扁平命名會互蓋） | 同左；角色名另加 `<plugin>-` 前綴 | 同左 |
-| hooks | 見上節，沒移植的改成 `AGENTS.md` 文字規則 | 沒有 hook 機制，規則靠 `APPEND_SYSTEM.md` | 只註冊 Stop，其餘靠 `plugharbor-root.md` |
+| hooks | 見上節，沒移植的改成 `AGENTS.md` 文字規則 | 沒有 hook 機制，規則靠 `APPEND_SYSTEM.md`（裝 pi-code 時改由它載入的 CLAUDE.md） | 只註冊 Stop，其餘靠 `plugharbor-root.md` |
 | SKILL.md 超過 8 KB | 實測不截斷 | 未驗證 | 未驗證 |
 | Playwright MCP（`mcp__playwright__*`） | 已註冊，未實測（2026-12-09 只實測 Claude Code） | 未驗證 | 未驗證 |
 

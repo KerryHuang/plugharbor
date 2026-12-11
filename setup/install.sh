@@ -563,6 +563,9 @@ if command -v herdr >/dev/null 2>&1; then
   if ! cmp -s "$REPO_DIR/setup/herdr/config.toml" "$HCONF"; then
     echo "NOTE: herdr 的 config.toml 不自動覆蓋（new_cwd 等各機器不同），需要的話對照 $REPO_DIR/setup/herdr/config.toml 手動改 $HCONF"
   fi
+elif command -v herdr-core >/dev/null 2>&1; then
+  # Herdr.app／Herdr Core 沒有 herdr plugin 與 config.toml，這一段只管舊版 herdr CLI
+  echo "SKIP: herdr（偵測到 Herdr Core；側欄 plugin 與 config.toml 只適用舊版 herdr CLI，Core 不需要）"
 else
   echo "SKIP: herdr（未安裝）"
 fi

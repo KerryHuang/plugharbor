@@ -167,7 +167,12 @@ else
   echo "$OUT" | grep -q '^SKIP: node' || fail "沒有 node 應印 SKIP: node：$OUT"
 fi
 OUT="$(run "$H")" || fail "沒有 herdr 時 exit 非 0"
-echo "$OUT" | grep -q '^SKIP: herdr' || fail "沒有 herdr 應印 SKIP: herdr"
+echo "$OUT" | grep -q '^SKIP: herdr（未安裝）' || fail "沒有 herdr 應印 SKIP: herdr（未安裝）"
+# 只有 Herdr Core（herdr-core，沒有舊版 herdr CLI）：不報未安裝，說明 Core 不需要側欄 plugin
+printf '#!/usr/bin/env bash\nexit 0\n' > "$STUB/herdr-core"; chmod +x "$STUB/herdr-core"
+OUT="$(run "$H")" || fail "只有 Herdr Core 時 exit 非 0"
+echo "$OUT" | grep -q '^SKIP: herdr（偵測到 Herdr Core' || fail "只有 Herdr Core 應印偵測到 Core：$OUT"
+rm "$STUB/herdr-core"
 mv "$TMP/herdr.off" "$STUB/herdr"
 
 # ---------- 8) 預設只裝 user 層 10 個（PH_USER_PLUGINS） ----------
