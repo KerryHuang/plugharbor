@@ -264,6 +264,18 @@ def inbox_count(body):
     return sum(1 for line in section_get(body, "收件匣").split("\n") if INBOX_OPEN.match(line))
 
 
+def close_inbox(body):
+    """結案：未勾的收件匣事項勾掉並註明沒處理。回 (新本文, 沒處理的事項)。"""
+    left, lines = [], []
+    for line in section_get(body, "收件匣").split("\n"):
+        if INBOX_OPEN.match(line):
+            text = re.sub(r"^\s*- \[ \]\s*", "", line).strip()
+            left.append(text)
+            line = f"- [x] {text}（結案時未處理）"
+        lines.append(line)
+    return (section_set(body, "收件匣", "\n".join(lines)) if left else body), left
+
+
 # ---- 名冊 ----
 
 def roster_entry(card):
@@ -577,6 +589,34 @@ def wake_stats(entries, now, alive):
         elif now - ts <= INFLIGHT:
             st["live"].append({"wid": e["wid"], "pane": None, "mux": None, "to": to})
     return st
+
+
+def user_spoke_after(sid, when, env=None):
+    """Claude Code transcript 裡，when 之後使用者有沒有親自打字（含 ! 指令與斜線指令）。
+    找不到 transcript、空檔或有讀不懂的行回 None。其他 session 的訊息與背景任務通知不算。"""
+    env = os.environ if env is None else env
+    root = Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    logs = list(root.glob(f"*/{sid}.jsonl")) if sid else []
+    if not logs:
+        return None
+    seen = False
+    for log in logs:
+        with open(log, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    d = json.loads(line)
+                    seen = True
+                    if d.get("type") != "user" or d.get("isMeta") or d.get("isSidechain"):
+                        continue
+                    content = d.get("message", {}).get("content")
+                    typed = (d.get("origin") or {}).get("kind") == "human" or (
+                        isinstance(content, str) and content.startswith(("<bash-input>", "<command-name>")))
+                    ts = parse_time(str(d.get("timestamp")).replace("Z", "+00:00"))
+                except (ValueError, AttributeError):
+                    return None  # 可能是還沒寫完的新訊息
+                if typed and (ts is None or ts > when):  # 時間看不懂就當有，寧可不關
+                    return True
+    return False if seen else None
 
 
 def _mentions(word, blob):

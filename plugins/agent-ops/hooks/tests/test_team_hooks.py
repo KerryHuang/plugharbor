@@ -99,6 +99,11 @@ class TeamHookTest(unittest.TestCase):
         self.assertIn("收件匣 2 件", out)
         self.assertIn("全部 3 張", out)
 
+    def test_session_start_ignores_done_card_inbox(self):
+        self.card("web--a", self.repo, inbox="- [ ] x")
+        self.card("web--b", self.repo, status="done", inbox="- [ ] y")
+        self.assertIn("收件匣 1 件", self.start())
+
     def test_session_start_in_worktree_counts_repo(self):
         self.card("web--a", self.repo)
         self.card("web--b", self.repo, status="vacant")

@@ -19,7 +19,7 @@ claude plugin install agent-ops@plugharbor
 | PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 plugin 自己的 guard 規則檔攔截（deny／ask）；有 `guards/.plugin-only`，不讀 user 層與專案層 |
 | PreToolUse `.*`、PostToolUse `Edit\|Write\|MultiEdit`、UserPromptSubmit、Stop | `tower-track.py` | 塔台心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的租約續約與被接手提示 |
 | PreToolUse `Bash` | `tower-landing.py` | commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問 |
-| Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
+| Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次（在等背景 subagent 等會叫醒它的工作時放行）；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
 | Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
 | SessionStart | `herdr-env-context.py` | 在 herdr 或 Herdr.app 內時注入一行狀態，agent 不必再檢查能否開 worker；Herdr.app 內另記錄 session id 供 `mux.py session` 取用 |
 | SessionStart | `tower-context.py` | 摘要在飛航班 |
@@ -42,9 +42,9 @@ claude plugin install agent-ops@plugharbor
 
 ## team
 
-跨 repo 的工作卡與名冊（`skills/team/scripts/team.py`）：session 靠 30 分鐘租約持有卡，`card new／claim／update／release`、`beat`、`roster`、`board`。卡放機器本機的狀態目錄（`$XDG_STATE_HOME/agent-team/`，Windows `%LOCALAPPDATA%\agent-team\`），不進 repo。租約過期後，持有者有 pane 就用 `mux.py alive` 確認不在、沒有 pane 就等最後心跳滿 4 小時，才算空缺；認領用跨平台檔案鎖互斥。`board` 依 repo 分組，空缺或結案滿 14 天、收件匣無未勾項目的卡自動封存。Claude Code 由 `team-context.py`（SessionStart）與 `tower-track.py`（續約、被接手提示）自動配合。
+跨 repo 的工作卡與名冊（`skills/team/scripts/team.py`）：session 靠 30 分鐘租約持有卡，`card new／claim／update／release`、`beat`、`roster`、`board`。卡放機器本機的狀態目錄（`$XDG_STATE_HOME/agent-team/`，Windows `%LOCALAPPDATA%\agent-team\`），不進 repo。租約過期後，持有者有 pane 就用 `mux.py alive` 確認不在、沒有 pane 就等最後心跳滿 4 小時，才算空缺；認領用跨平台檔案鎖互斥。`board` 依 repo 分組，結案、或空缺且收件匣無未勾項目的卡滿 14 天自動封存；`card release --done` 順便收掉未勾收件匣與該卡的塔台航班。Claude Code 由 `team-context.py`（SessionStart）與 `tower-track.py`（續約、被接手提示）自動配合。
 
-轉交：`route` 依票號 → 功能名 → 路徑 → 關鍵字找出負責的卡，回 `self`／`send`／`wake`／`new`／`none`／`limit`／`untrusted`；`deliver` 寫進對方收件匣，持有者在就回傳 SendMessage 位址（其他 CLI 給 `mux.py send` 指令），卡空缺就自己用 `mux.py spawn` 開新 claude pane、送接手 prompt。防失控上限在狀態目錄的 `limits.json`（同時活著的團隊 pane 3、每日喚醒 8、派工深度 2、同卡 1 小時 1 次），每次 send／wake／排隊記進 `ledger.jsonl`，`board` 最後一行是今日派工額度。不在 herdr／Herdr.app 內時只寫收件匣。
+轉交：`route` 依票號 → 功能名 → 路徑 → 關鍵字找出負責的卡，回 `self`／`send`／`wake`／`new`／`none`／`limit`／`untrusted`；`deliver` 寫進對方收件匣，持有者在就回傳 SendMessage 位址（其他 CLI 給 `mux.py send` 指令），卡空缺就自己用 `mux.py spawn` 開新 claude pane、送接手 prompt。防失控上限在狀態目錄的 `limits.json`（同時活著的團隊 pane 3、每日喚醒 8、派工深度 2、同卡 1 小時 1 次），每次 send／wake／排隊記進 `ledger.jsonl`，`board` 最後一行是今日派工額度，已收尾、可安全關掉的團隊 pane 另列指令。不在 herdr／Herdr.app 內時只寫收件匣。
 
 ## tower
 
