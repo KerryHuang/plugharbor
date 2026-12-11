@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install.sh 驗證。HOME 導到暫存目錄、CLI 全換成 stub，不碰真的 ~/.claude 與真的 CLI。
 set -euo pipefail
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 INSTALL="$REPO_DIR/setup/install.sh"
