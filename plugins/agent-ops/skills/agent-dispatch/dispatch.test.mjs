@@ -406,12 +406,13 @@ function writeShim(f, code) {
 }
 
 // 假 CLI：環境變數 SHIM_<名稱>=quota 時印額度錯誤；=long 時印 20000 字；否則印「answer from <名稱>」
-function shimDir() {
+function shimDir(agy = false) {
   const d = mkdtempSync(join(tmpdir(), 'ad-bin-'))
-  for (const name of ['claude', 'codex']) {
+  for (const name of agy ? ['claude', 'codex', 'agy'] : ['claude', 'codex']) {
     const f = join(d, name)
     writeShim(f, `
 const mode = process.env['SHIM_${name.toUpperCase()}']
+if (mode === 'empty') process.exit(0)
 if (mode === 'quota') { console.log('Error: usage limit reached, try again in 2 hours'); process.exit(1) }
 const asked = process.argv[process.argv.indexOf('-m') + 1]
 if (mode === 'nomodel' && process.argv.includes('-m') || mode === 'nomodel-always') { console.log("ERROR: The '" + asked + "' model is not supported when using Codex with a ChatGPT account."); process.exit(1) }
@@ -436,7 +437,7 @@ function ask(args, env = {}) {
   const prompt = join(work, 'p.md'); writeFileSync(prompt, 'question')
   const state = join(work, 'state.json')
   const r = spawnSync(process.execPath, [ASK, '--state', state, '--mesh', join(work, 'none.json'), ...args, prompt], {
-    encoding: 'utf8', env: { ...process.env, PATH: withSystem(shimDir()), ...env } })
+    encoding: 'utf8', env: { ...process.env, PATH: withSystem(shimDir(args.includes('--reviewer'))), ...env } })
   return { ...r, state: readState(state), work, prompt }
 }
 
@@ -1335,6 +1336,56 @@ test('ask：帳號不支援指定模型 → 拿掉 -m 用預設模型重試一�
   assert.match(r.stdout, /answer from codex .*model_reasoning_effort=high/)
   assert.ok(!r.stdout.includes('gpt-x'))
   assert.equal(r.state.blocks.codex, undefined)
+})
+
+test('ask：指定的跨家族 Codex 交付最終答案即採用', () => {
+  const r = ask(['--reviewer', 'claude'], { SHIM_CODEX: 'log' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /交給 codex.*跨家族/)
+  assert.match(r.stdout, /final answer/)
+})
+
+test('ask：重要審查遇到不支援的模型 → 跳到另一家，不降級也不封鎖', () => {
+  const r = ask(['--reviewer', 'claude'], { SHIM_CODEX: 'nomodel' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /codex 不支援模型.*略過/)
+  assert.match(r.stdout, /交給 agy（gemini-4-hydrogen-high／high）.*跨家族/)
+  assert.match(r.stdout, /answer from agy .*--model gemini-4-hydrogen-high/s)
+  assert.doesNotMatch(r.stdout, /預設模型|answer from claude/)
+  assert.deepEqual(r.state.blocks, {})
+})
+
+test('ask：跨家族沒有合格回覆 → 明示同家審查，仍失敗則回非零', () => {
+  const env = { SHIM_CODEX: 'empty', SHIM_AGY: 'badlaunch' }
+  const same = ask(['--reviewer', 'claude'], env)
+  assert.equal(same.status, 0, same.stderr)
+  assert.match(same.stdout, /交給 claude（opus／high）.*同家/)
+  assert.deepEqual(same.state.blocks, {})
+  const fail = ask(['--reviewer', 'claude'], { ...env, SHIM_CLAUDE: 'empty' })
+  assert.equal(fail.status, 75)
+  assert.match(fail.stderr, /未完成合格審查/)
+  assert.equal(fail.stdout, '')
+})
+
+test('ask：重要審查按實際作者家族排除同家候選', () => {
+  const r = ask(['--reviewer', 'codex'], { SHIM_CODEX: 'log' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /交給 claude（opus／high）.*跨家族/)
+  assert.doesNotMatch(r.stdout, /final answer/)
+})
+
+test('ask：重要審查從未參與實作的家族開始', () => {
+  const r = ask(['--reviewer', 'claude,codex'], { SHIM_CODEX: 'log' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /交給 agy.*跨家族/)
+})
+
+test('ask：review-critical 的指定模型被拒時不改用預設模型', () => {
+  const r = ask(['--type', 'review-critical'], { SHIM_CODEX: 'nomodel' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /codex 不支援模型.*略過/)
+  assert.match(r.stdout, /交給 claude（opus／high）/)
+  assert.deepEqual(r.state.blocks, {})
 })
 
 test('ask：預設模型也不支援 → 只重試一次，回非零', () => {

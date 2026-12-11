@@ -84,18 +84,30 @@ export function needsCrossReview({ paths = [], lines = 0 }, routing) {
   return lines > maxLines || paths.some(p => pathPatterns.some(re => new RegExp(re, 'i').test(p.replace(/\\/g, '/'))))
 }
 
+export function finalReviewers({ author, ...ctx }) {
+  const authors = [].concat(author)
+  const families = new Set(authors.map(cli => ctx.routing.family[cli]))
+  const pool = candidates({ ...ctx, tier: 'top' }).map(c => ({
+    ...c, crossFamily: !families.has(ctx.routing.family[c.cli])
+  }))
+  return [
+    ...pool.filter(c => c.crossFamily),
+    ...pool.filter(c => !c.crossFamily && !authors.includes(c.cli)),
+    ...pool.filter(c => authors.includes(c.cli))
+  ]
+}
+
 // 審查者：top 候選裡第一個不同家族的；湊不到就退回同家（crossFamily:false，回報要寫明）。
 // 退回同家時預設用 standard 等級（effort 拉到 high），final（最終審查、高風險改動）才維持 top。
 export function reviewer({ author, routing, state, available, now = Date.now(), env = process.env, final = false }) {
+  if (final) return finalReviewers({ author, routing, state, available, now, env })[0] ?? null
   const pool = candidates({ tier: 'top', routing, state, available, now, env })
   const fam = routing.family[author]
   const other = pool.find(c => routing.family[c.cli] !== fam)
   if (other) return { ...other, crossFamily: true }
-  if (!final) {
-    const std = candidates({ tier: 'standard', routing, state, available, now, env })
-    const s = std.find(c => c.cli !== author) ?? std[0]
-    if (s) return { ...s, effort: 'high', crossFamily: false }
-  }
+  const std = candidates({ tier: 'standard', routing, state, available, now, env })
+  const s = std.find(c => c.cli !== author) ?? std[0]
+  if (s) return { ...s, effort: 'high', crossFamily: false }
   const same = pool.find(c => c.cli !== author) ?? pool[0]
   return same ? { ...same, crossFamily: false } : null
 }

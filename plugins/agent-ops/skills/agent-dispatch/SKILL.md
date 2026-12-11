@@ -65,13 +65,10 @@ argument-hint: "[對象] <任務>"
 
 - 下列情況要**跨家族審查**（同家換型號不算獨立）：改動碰到安全、資料、DB 結構、公開介面（路徑樣式在 `routing.json` 的 `crossReview`），或變更超過 300 行。
 - 其他小改只做同家審查。
-- 挑審查者：用 `route.mjs` 的 `reviewer()` 規則——top 等級候選裡第一個跟作者不同家族的。家族：claude、claude-api 與 pi 是 anthropic、codex 是 openai、agy 是 google。
-- 每次派審查前都先跑 `node "${CLAUDE_SKILL_DIR}/scripts/route.mjs" reviewer <作者 CLI>`，不沿用上一次的審查者。回傳的 `crossFamily` 是 `false` 就直接走同家審查，不要先送別家再等失敗。
-- 退回同家時 `reviewer` 預設回 standard 等級（sonnet）並把 effort 拉到 high；整支分支的最終審查，或改動碰 `crossReview` 路徑樣式、超過 `maxLines` 行，才加 `--final` 維持 top 等級（opus）。
-- 湊不到別家（都沒裝、沒登入或封鎖中）就退回同家審查，回報寫「湊不到別家，退回同家審查」，不問使用者。同家審查用新的 context：同家 CLI 的短問答，或 Agent subagent。
-- 只有 `reviewer` 正常回傳 JSON 且 `crossFamily` 是 `false` 才算湊不到別家。腳本報錯、印出用法或輸出不是 JSON 是**工具故障**：用 Base directory 的腳本重試一次；仍失敗才同家審查，回報寫「工具故障，退回同家審查」並附錯誤訊息，不能寫成湊不到別家。
-- 審查用短問答（`--to <查到的審查者> --model … --effort high`），diff 先落檔、prompt 給路徑。prompt 從 `references/review-prompt.md` 的範本開始寫，大檔照它的「大檔先排除」處理。
-- 審查 prompt 要給明確範圍（要讀的檔）與時限。逾時（124）不要原樣重送：先縮範圍或降一級 effort 再試一次，卡住（無輸出逾時）同樣適用；仍逾時就退回同家審查，回報寫「codex 逾時，退回同家審查」（codex 以外照實寫 CLI 名）。
+- 以實際寫程式的模型家族認定作者：claude、claude-api 與 pi 是 Anthropic，codex 是 OpenAI，agy 路由的 Gemini 是 Google。手動用 Agy 跑 Claude 時，作者填 `claude`。
+- 最終審查、有 `crossReview` 路徑或超過 `maxLines` 時，用 `node "${CLAUDE_SKILL_DIR}/scripts/ask.mjs" --reviewer <作者 CLI> <prompt 檔>`。多人實作時用逗號列出所有作者 CLI。腳本先試跨家族的 top 候選，再試同家 top 候選。指定模型被拒就略過該候選，不改用預設模型也不封鎖整家。結果會標明跨家族或退回同家。exit 75 表示未完成合格審查，不能當成通過。
+- 一般複審先跑 `route.mjs reviewer <作者 CLI>`，照回傳的 `cli`／`model`／`effort` 用 `ask.mjs --to` 派。退回同家時用 standard／high，回報照實寫。查表報錯、印出用法或輸出不是 JSON 時，先用 Base directory 的腳本重試一次，仍失敗就以「工具故障」回報。
+- diff 先落檔；prompt 依 `references/review-prompt.md` 設範圍、時限，排除過大檔案。一般複審逾時時，先縮範圍或降 effort 再試一次，仍逾時才退回同家。
 - 封鎖到期後同一家又因沒額度失敗：用 `route.mjs block <cli> <到期時間>` 手動延長封鎖，並在回報裡寫明。
 
 ## 5. 長任務：依環境選一層

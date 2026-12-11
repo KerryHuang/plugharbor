@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 派工短問答：把 prompt 檔交給另一個 agent CLI 以唯讀模式跑一輪。
 // 對象：--to 指定，或 --type／--tier 查 ../references/routing.json 依序挑；額度用盡就封鎖該家、改派下一家。
-// codex 回「帳號不支援這個模型」時拿掉 -m、同一家重試一次（stderr 會說明），不封鎖。
+// 一般派工遇到 codex 回「帳號不支援這個模型」時拿掉 -m、同一家重試一次（stderr 會說明），不封鎖。
 // 第一行固定印「[ask] 交給 <cli>（<模型>／<等級>），理由：…」；輸出超過 16000 字元時全文寫進結果檔，只印摘要；codex 另把最終答案存 *.answer.md。
 // exit：目標 CLI 的 exit code；逾時（含無輸出逾時）124；PATH 上找不到 127；用法錯誤 2；所有候選都不能用 75。
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,10 +10,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CLIS, resolveBin, buildArgs, cliEnv, run, quotaInfo, blockInfo, launchError, modelUnsupported } from '../../agent-mesh-check/scripts/clis.mjs'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
-import { loadRouting, statePath, readState, blockCli, readMesh, candidates } from './route.mjs'
+import { loadRouting, statePath, readState, blockCli, readMesh, candidates, finalReviewers } from './route.mjs'
 import { diffWarning } from './diff-size.mjs'
 
-const usage = `用法：node ask.mjs (--to <${CLIS.join('|')}> | --type <類型> | --tier <top|standard|cheap>)
+const usage = `用法：node ask.mjs (--to <${CLIS.join('|')}> | --reviewer <作者 CLI，以逗號分隔> | --type <類型> | --tier <top|standard|cheap>)
   [--model <模型>] [--effort <low|medium|high|xhigh|max>] [--timeout <秒，預設 600>] [--idle-timeout <秒，預設 480，0 關閉>] [--cwd <目錄>]
   [--out <結果檔，預設 <prompt 檔>.out.md>] [--state <狀態檔>] [--mesh <agent-mesh last.json>] <prompt 檔>`
 
@@ -39,13 +39,21 @@ async function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--help' || a === '-h') { console.log(usage); return 0 }
-    const key = { '--to': 'to', '--type': 'type', '--tier': 'tier', '--model': 'model', '--effort': 'effort',
+    const key = { '--to': 'to', '--reviewer': 'reviewer', '--type': 'type', '--tier': 'tier', '--model': 'model', '--effort': 'effort',
       '--timeout': 'timeout', '--idle-timeout': 'idleTimeout', '--cwd': 'cwd', '--out': 'out', '--state': 'state', '--mesh': 'mesh' }[a]
-    if (key) o[key] = argv[++i]
+    if (key) {
+      if (!argv[i + 1] || argv[i + 1].startsWith('--')) { console.error(usage); return 2 }
+      o[key] = argv[++i]
+    }
     else if (!file) file = a
     else { console.error(usage); return 2 }
   }
-  if (!file || (o.to ? !CLIS.includes(o.to) : !(o.type || o.tier))) { console.error(usage); return 2 }
+  const authors = o.reviewer?.split(',')
+  if (!file || (o.to ? !CLIS.includes(o.to) : !(o.type || o.tier || o.reviewer)) ||
+      (o.reviewer && (authors.some(cli => !CLIS.includes(cli)) || o.to || o.type || o.tier || o.model || o.effort))) {
+    console.error(usage); return 2
+  }
+  const strict = Boolean(o.reviewer) || o.type === 'review-critical'
   o.timeout = Number(o.timeout)
   if (!(Number.isFinite(o.timeout) && o.timeout > 0)) { console.error(`--timeout 要是正數（秒）\n${usage}`); return 2 }
   o.idleTimeout = Number(o.idleTimeout)
@@ -64,8 +72,9 @@ async function main(argv) {
     list = [{ cli: o.to }]; reason = '使用者指定'
   } else {
     try {
-      list = candidates({ type: o.type, tier: o.tier, routing, state: readState(stateFile),
-        available: readMesh(o.mesh ?? meshStatePath(process.env)), now: Date.now() })
+      const ctx = { routing, state: readState(stateFile), available: readMesh(o.mesh ?? meshStatePath(process.env)) }
+      list = o.reviewer ? finalReviewers({ author: authors, ...ctx })
+        : candidates({ type: o.type, tier: o.tier, ...ctx })
     } catch (e) { console.error(e.message); return 2 }
     reason = o.type ?? o.tier
   }
@@ -74,6 +83,10 @@ async function main(argv) {
   const guarded = `唯讀任務：不要建立、修改或刪除任何檔案，不要執行有副作用的指令；只讀取與回答；結果直接在回覆中交付（不能寫檔，呼叫端會存檔）。\n\n${prompt}`
   for (let i = 0; i < list.length; i++) {
     const c = { ...list[i], ...(o.model && { model: o.model }), ...(o.effort && { effort: o.effort }) }
+    if (strict && !c.model) {
+      console.error(`[ask] ${c.cli} 沒有指定審查模型，略過`)
+      continue
+    }
     if (c.defaultModel) delete c.model  // 帳號不支援指定模型的重試（--model 也一併拿掉）
     const bin = resolveBin(c.cli)
     if (!bin) {
@@ -95,6 +108,10 @@ async function main(argv) {
     let last = ''
     if (tmp) { try { last = readFileSync(lastFile, 'utf8').trim() } catch {} rmSync(tmp, { recursive: true, force: true }) }
     if (c.model && r.code !== 0 && !r.timedOut && !last && modelUnsupported(c.cli, r.out, c.model)) {
+      if (strict) {
+        console.error(`[ask] ${c.cli} 不支援模型 ${c.model}，略過此候選`)
+        continue
+      }
       console.error(`[ask] ${c.cli} 不支援模型 ${c.model}（登入帳號的方案沒有），改用預設模型重試；能力可能較低，回報要寫明`)
       list[i] = { ...list[i], defaultModel: true }
       i--
@@ -109,13 +126,20 @@ async function main(argv) {
       if (o.to) { process.stdout.write(r.out); return r.code ?? 1 }
       continue
     }
-    if (r.code !== 0 && !r.timedOut && !last && launchError(r.out)) {  // 啟動參數錯誤：同 bg.mjs，封 1 小時、改派下一家
+    if (!o.reviewer && r.code !== 0 && !r.timedOut && !last && launchError(r.out)) {  // 啟動參數錯誤：同 bg.mjs，封 1 小時、改派下一家
       blockCli(stateFile, c.cli, Date.now() + 3_600_000, 'launch', { keepLonger: true })
       const next = list.slice(i + 1).find(n => resolveBin(n.cli))
       console.error(`[ask] ${c.cli} 啟動參數錯誤（${r.out.trim().split('\n')[0].slice(0, 200)}），封鎖 1 小時${next && !o.to ? `，改派 ${next.cli}` : ''}`)
       if (o.to) { process.stdout.write(r.out); return r.code ?? 1 }
       continue
     }
+    if (strict && (r.code !== 0 || r.timedOut || !(c.cli === 'codex' ? last : r.out.trim()))) {
+      const failure = r.timedOut ? '逾時' : r.code !== 0 ? `exit ${r.code}` : '沒有審查結果'
+      console.error(`[ask] ${c.cli}（${c.model}）審查失敗（${failure}），略過此候選`)
+      if (r.out.trim()) console.error(r.out.trim().slice(-2000))
+      continue
+    }
+    if (o.reviewer) reason = c.crossFamily ? '重要審查（跨家族）' : '重要審查（退回同家審查）'
     const out = o.out ?? `${file}.out.md`
     console.log(`[ask] 交給 ${c.cli}（${c.model ?? '預設模型'}／${c.effort ?? '預設等級'}），理由：${reason}`)
     if (last) {  // 有獨立的最後答案：只印答案，執行紀錄存檔備查
@@ -132,8 +156,10 @@ async function main(argv) {
     }
     return r.code ?? 1
   }
+  const exhausted = strict ? '未完成合格審查：沒有候選使用指定模型交付結果'
+    : '沒有可用的候選（未安裝、未通過 agent-mesh-check 或額度封鎖中）'
   const blocks = Object.values(readState(stateFile).blocks).map(b => b.until).filter(t => t > Date.now())
-  console.error(`[ask] 沒有可用的候選（未安裝、未通過 agent-mesh-check 或額度封鎖中）${blocks.length ? `；最早 ${fmt(Math.min(...blocks))} 解封` : ''}`)
+  console.error(`[ask] ${exhausted}${blocks.length ? `；最早 ${fmt(Math.min(...blocks))} 解封` : ''}`)
   return 75
 }
 

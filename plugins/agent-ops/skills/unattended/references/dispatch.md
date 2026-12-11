@@ -51,7 +51,7 @@ SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 
 
 帳本每個 worker 記一行：ws 路徑、單元 worktree、輪次。context 壓縮或換 session 接回時，先對帳本裡還沒收尾的每個 ws 跑 `node "$BG" status --ws <ws>`：`running` 就重掛第 2 步的 `wait`、不重派、不動那個 worktree；其他照第 3 步判讀。還有 running 的背景 worker 時不 self-rotate（`references/autopilot.md`「換新」的前提）。
 
-審查的作者 CLI：取最後一輪 `status.json` 的 `cli`；任一輪的 `attempts` 顯示有改派（前一家可能也動過檔），`route.mjs reviewer` 挑出的審查者不能和動過檔的任何一家同家族，同家族就退回同家審查並照實寫。`bg/` 底下的工作目錄收工時列進回來報告的暫存清單，不在無人值守中途刪。
+審查的作者 CLI 取實際寫檔的家族。背景 worker 看 `status.json` 的 `cli`，Agent subagent 填 `claude`。多輪改派時也查 `attempts`，曾寫檔或無法排除有寫檔的家族都列入 `ask.mjs --reviewer`，以逗號分隔。手動用 Agy 的 Claude 時填 `claude`。`bg/` 底下的工作目錄收工時列進回來報告的暫存清單，不在無人值守中途刪。
 
 ## 回報與計數
 
