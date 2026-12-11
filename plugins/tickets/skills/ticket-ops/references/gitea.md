@@ -10,7 +10,7 @@ curl -sS -w "\n%{http_code}" -H "Authorization: token $GITEA_TOKEN" -H "Content-
 
 **成敗看狀態碼**：不帶 `-f` 時 4xx／5xx 不會讓 curl 失敗，每次都用 `-w "%{http_code}"` 取狀態碼判斷（最後一行即狀態碼），不是 2xx 就依下文降級或回報，不當成功。
 
-先 `curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: token $GITEA_TOKEN" U/api/v1/user`：非 200（含 `GITEA_TOKEN` 沒設）就停下請使用者設好 token，不猜。JSON body 用 `--data-binary @<檔>`（檔由 python 的 `json.dumps` 寫出，避免 shell 跳脫與中文編碼問題）。本檔以 Gitea 28.4 實測。
+先 `curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: token $GITEA_TOKEN" U/api/v1/repos/R`：非 200（含 `GITEA_TOKEN` 沒設）就停下請使用者設好 token，不猜。token 要 `write:issue` 與 `write:repository`；不查 `/api/v1/user`，那要另外的 `read:user`。JSON body 用 `--data-binary @<檔>`（檔由 python 的 `json.dumps` 寫出，避免 shell 跳脫與中文編碼問題）。本檔以 Gitea 28.4 實測。
 
 ## 操作對映
 
