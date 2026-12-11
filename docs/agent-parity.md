@@ -28,30 +28,32 @@ loop-guard 不受影響：Codex 0.166 解析 plugin `hooks.json` 時忽略不認
 
 | Hook | 擁有者 | Claude | Codex | agy | pi |
 |---|---|---|---|---|---|
-| `guard.py`（分層 guard） | guardrails | ✅ PreToolUse | 部分：`tool-policy.mjs`（PreToolUse `^Bash$`）只擋直接 git 命令與常見 `sh -c`，涵蓋 `git add -A`、force push 等；不讀 `guards/*.md`，也不管 Write／Edit | 無：adapter 只替 agy 註冊 Stop | 無：pi 沒有 hook 機制 |
-| `agent-model-guard.py` | agent-ops | ✅ PreToolUse `Agent` | 無：Codex 的 subagent 沿用 runtime 預設模型，沒有 `sonnet`／`opus` 參數可檢查 | 無：未接 agy 的 hook（adapter 只註冊 Stop） | 無：pi 沒有 hook 機制 |
+| `guard.py`（分層 guard） | guardrails | ✅ PreToolUse | 部分：`tool-policy.mjs`（PreToolUse `^Bash$`）只擋直接 git 命令與常見 `sh -c`，涵蓋 `git add -A`、force push 等；不讀 `guards/*.md`，也不管 Write／Edit | 無：adapter 只替 agy 註冊 Stop | ✅ guardrails／agent-ops 的 `pi/guard.ts`（`tool_call` 事件）轉給同一支 `guard.py`；deny 一律擋，ask 有介面就請使用者確認、沒介面擋下 |
+| `agent-model-guard.py` | agent-ops | ✅ PreToolUse `Agent` | 無：Codex 的 subagent 沿用 runtime 預設模型，沒有 `sonnet`／`opus` 參數可檢查 | 無：未接 agy 的 hook（adapter 只註冊 Stop） | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
 | `ask-question-guard.py` | session-style | ✅ PreToolUse `AskUserQuestion` | 無：Codex 沒有 `AskUserQuestion`，提問規則改寫在 `AGENTS.md` | 無：同左，規則靠 `plugharbor-root.md` | 無：規則靠 `APPEND_SYSTEM.md`（裝 pi-code 時改由它載入的 CLAUDE.md） |
 | `auto-session-title.py` | session-style | ✅ UserPromptSubmit | 無：Codex 用自己的 session 標題，可 `/rename`；不為產標題背景啟動 Claude，也不寫 Codex 內部 session DB | 無：未接 agy 的 hook（adapter 只註冊 Stop） | 無：沒有 hook；`setup/herdr/pi/session-title-prompt.md` 只是命名用提示詞，不是 hook。各 CLI 的 terminal title 在 herdr 內會由 sidebar plugin 同步到預設名稱的 tab |
 | `feedback-capture.py` | governance | ✅ UserPromptSubmit | 無：回饋佇列只在 Claude 收集；未接 Codex 的 UserPromptSubmit | 無 | 無 |
 | `feedback-reminder.py` | governance | ✅ SessionStart `startup` | 無：同上，佇列只有 Claude 端會寫入 | 無 | 無 |
-| `herdr-env-context.py` | agent-ops | ✅ SessionStart | 無：adapter 未移植；照 dispatch 規則自行查 `HERDR_ENV` | 無 | 無：pi 沒有 hook 機制 |
+| `herdr-env-context.py` | agent-ops | ✅ SessionStart | 無：adapter 未移植；照 dispatch 規則自行查 `HERDR_ENV` | 無 | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
 | `memory-context.py`（唯讀注入 Claude auto-memory 索引） | governance | 不輸出（Claude 自己載入） | ✅ 經 plugin `hooks/hooks.json` 的 SessionStart（Windows：0.36.2 起不再逾時，2026-11-23 實測注入；macOS 未驗） | ✅ 同左（agy 的 SessionStart 改輸出 `injectSteps`、cwd 取 `workspacePaths[0]`，2026-11-23 實測） | ✅ `pi/memory.ts`（`before_agent_start` 寫進 `claude-memory` 區段）；三者都只讀，不寫記憶 |
-| `compact-context.py` | session-style | ✅ SessionStart `compact` | 無：adapter 未移植 | 無 | 無：pi 沒有 hook 機制 |
-| `rm-scratch-allow.py` | workspace | ✅ PermissionRequest `Bash` | 無：adapter 未移植 | 無：adapter 未移植 | 無：pi 沒有 hook 機制 |
-| `reply-language-guard.py` | session-style | ✅ Stop；PreToolUse `Bash\|PowerShell` 檢查 description | 無：adapter 未移植 | 無：adapter 未移植 | 無：pi 沒有 hook 機制 |
-| `text-question-guard.py` | session-style | ✅ Stop | 無：Codex 沒有 `AskUserQuestion`，提問規則改寫在 `AGENTS.md` | 無：同左 | 無：pi 沒有 hook 機制 |
+| `compact-context.py` | session-style | ✅ SessionStart `compact` | 無：adapter 未移植 | 無 | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
+| `rm-scratch-allow.py` | workspace | ✅ PermissionRequest `Bash` | 無：adapter 未移植 | 無：adapter 未移植 | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
+| `reply-language-guard.py` | session-style | ✅ Stop；PreToolUse `Bash\|PowerShell` 檢查 description | 無：adapter 未移植 | 無：adapter 未移植 | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
+| `text-question-guard.py` | session-style | ✅ Stop | 無：Codex 沒有 `AskUserQuestion`，提問規則改寫在 `AGENTS.md` | 無：同左 | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
 | `disabled-skills.py` | governance | ✅ SessionStart、UserPromptSubmit | 無：只讀 Claude Code 的 `enabledPlugins`／`skillOverrides` | 無 | 無 |
-| `retro-due-reminder.py` | governance | ✅ SessionStart `startup` | 無：adapter 未移植；在 Codex 手動跑 retrospective | 無 | 無：pi 沒有 hook 機制 |
-| `scratch-ledger.py` | workspace | ✅ PostToolUse、SessionEnd、SessionStart `startup` | 無（未驗證：Codex 可能經 plugin hooks.json 載入；Codex 有 SessionEnd、shell 工具名也是 `Bash`，腳本對沒有 `reason` 的 payload 照樣運作）；`sweep` 可手動跑 | 無；`sweep` 可手動跑 | 無：pi 沒有 hook 機制；`sweep` 可手動跑 |
-| `loop-guard.py` | guardrails | ✅ PostToolUseFailure、UserPromptSubmit（重置主 session） | ✅ PostToolUse：`loop-guard.mjs` 轉給同一支 `loop-guard.py`。Codex 沒有失敗事件、`tool_response` 只有輸出字串，成敗改查 `transcript_path` 裡同 `tool_use_id` 的 `item_completed`（`status: failed`／`exit_code`）；輪界用 `turn_id`；subagent 帶 `agent_id`。狀態在 `~/.codex/loop-guard/` | 無：adapter 只替 agy 註冊 Stop | 無：pi 沒有 hook 機制 |
+| `retro-due-reminder.py` | governance | ✅ SessionStart `startup` | 無：adapter 未移植；在 Codex 手動跑 retrospective | 無 | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
+| `scratch-ledger.py` | workspace | ✅ PostToolUse、SessionEnd、SessionStart `startup` | 無（未驗證：Codex 可能經 plugin hooks.json 載入；Codex 有 SessionEnd、shell 工具名也是 `Bash`，腳本對沒有 `reason` 的 payload 照樣運作）；`sweep` 可手動跑 | 無；`sweep` 可手動跑 | 無：pi 沒有原生 hook（裝 pi-code 見表下）；`sweep` 可手動跑 |
+| `loop-guard.py` | guardrails | ✅ PostToolUseFailure、UserPromptSubmit（重置主 session） | ✅ PostToolUse：`loop-guard.mjs` 轉給同一支 `loop-guard.py`。Codex 沒有失敗事件、`tool_response` 只有輸出字串，成敗改查 `transcript_path` 裡同 `tool_use_id` 的 `item_completed`（`status: failed`／`exit_code`）；輪界用 `turn_id`；subagent 帶 `agent_id`。狀態在 `~/.codex/loop-guard/` | 無：adapter 只替 agy 註冊 Stop | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
 | `context-size-reminder.py` | session-style | ✅ Stop | 無：依賴 Claude transcript 格式與 context 級距；Codex 自己管理 context | 無 | 無 |
-| `notification.sh` | guardrails | ✅ Notification、Stop | ✅ Stop：`notify.mjs` 把 stdin 轉給 repo 內的 `notification.sh`，通知規則只維護一處（無 Notification 事件） | ✅ Stop：同一支 `notify.mjs`，經 `hooks.json` 的 `plugharbor-notify` | 無：pi 沒有 hook 機制 |
+| `notification.sh` | guardrails | ✅ Notification、Stop | ✅ Stop：`notify.mjs` 把 stdin 轉給 repo 內的 `notification.sh`，通知規則只維護一處（無 Notification 事件） | ✅ Stop：同一支 `notify.mjs`，經 `hooks.json` 的 `plugharbor-notify` | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
 | `tower-context.py` | agent-ops | ✅ SessionStart | 無（未驗證：Codex 可能經 plugin hooks.json 載入） | 無，照 skill 手動 | 無，照 skill 手動 |
 | `tower-track.py` | agent-ops | ✅ PreToolUse、UserPromptSubmit、PostToolUse `Edit\|Write\|MultiEdit` | 無（未驗證：Codex 可能經 plugin hooks.json 載入） | 無，照 skill 手動 | 無，照 skill 手動 |
 | `tower-landing.py` | agent-ops | ✅ PreToolUse `Bash` | 無（未驗證：Codex 可能經 plugin hooks.json 載入） | 無，照 skill 手動 | 無，照 skill 手動 |
 
 「無」的原因是該 CLI 沒有對應事件，或該 hook 讀的資料（Claude transcript、`~/.claude/feedback-loop/`）只有 Claude 會產生。
 要補的話是各 CLI 自己寫 adapter，不是搬 Python hook。
+
+pi 裝了 pi-code 時，pi 欄的「無」不一定成立：pi-code 會在 pi 裡執行 `~/.claude/settings.json` 的 hooks，以及已啟用的 Claude plugin 的 `hooks/hooks.json`。plugin 啟不啟用照 Claude 的 `enabledPlugins`，pi 設定的 `piCode.enabledPlugins` 可單獨覆寫。實測（2026-12-11，Windows）governance 與 agent-ops 的 SessionStart 注入會出現在 pi；其餘 hook 逐條未驗證。同一個 plugin 同時是 pi package 又經 pi-code 載入時會重複，例如 governance 的 `pi/memory.ts` 與 `memory-context.py` 各注入一次記憶索引。
 
 ## 來源寫法的降級對照
 
@@ -65,7 +67,7 @@ Claude 格式是唯一來源；其他 CLI 碰到沒有對應的寫法時照下�
 | `${CLAUDE_PLUGIN_ROOT}` | hooks 會代換；skill 內文由模型依 realpath 換算 | 不代換，模型換成絕對路徑 | 同 Codex |
 | `<plugin>:<skill>` 叫用 | 從安裝快取讀 skill | 名稱不帶前綴，讀 SKILL.md 照做 | 同 Codex |
 | 跨 plugin 同名 skill／agent | `validate.py` 擋下（扁平命名會互蓋） | 同左；角色名另加 `<plugin>-` 前綴 | 同左 |
-| hooks | 見上節，沒移植的改成 `AGENTS.md` 文字規則 | 沒有 hook 機制，規則靠 `APPEND_SYSTEM.md`（裝 pi-code 時改由它載入的 CLAUDE.md） | 只註冊 Stop，其餘靠 `plugharbor-root.md` |
+| hooks | 見上節，沒移植的改成 `AGENTS.md` 文字規則 | 沒有原生 hook，規則靠 `APPEND_SYSTEM.md`；裝 pi-code 時規則改由它載入的 CLAUDE.md，Claude 的 hooks 也會執行（見 hook 表下） | 只註冊 Stop，其餘靠 `plugharbor-root.md` |
 | SKILL.md 超過 8 KB | 實測不截斷 | 未驗證 | 未驗證 |
 | Playwright MCP（`mcp__playwright__*`） | 已註冊，未實測（2026-12-09 只實測 Claude Code） | 未驗證 | 未驗證 |
 
