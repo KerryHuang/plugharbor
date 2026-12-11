@@ -283,6 +283,42 @@ class Hardening(unittest.TestCase):
             with self.assertRaises(GhError, msg=key):
                 gt.fetch_issues(CFG, fake)
 
+    def test_wrong_types(self):
+        for key, value in (("labels", {}), ("labels", ""), ("body", ["x"]), ("title", None),
+                           ("number", "1"), ("html_url", None), ("state", "x")):
+            fake = Fake().add(1)
+            fake.issues[1][key] = value
+            with self.assertRaises(GhError, msg=f"{key}={value!r}"):
+                gt.fetch_issues(CFG, fake, blockers=False)
+
+    def test_transport_error_text_is_not_echoed(self):
+        with mock.patch.dict(os.environ, {"GITEA_TOKEN": "t0ken"}):
+            opener = mock.Mock()
+            opener.open.side_effect = ValueError("Invalid header value b'token t0ken'")
+            with mock.patch("urllib.request.build_opener", return_value=opener):
+                with self.assertRaises(GhError) as cm:
+                    gt.connect(CFG)("GET", "issues")
+        self.assertNotIn("t0ken", str(cm.exception))
+
+    def test_missing_configured_column(self):
+        def run(method, path, body=None):
+            return ([{"id": 1, "title": "待辦"}], 1)
+        with self.assertRaisesRegex(ValueError, "進行中"):
+            gt.fetch_board(CFG, run)
+
+    def test_readback_failure_after_write_is_not_a_config_error(self):
+        for fail in ("issues/1", "projects/7/columns/1/issues"):
+            fake = Fake().add(1, "stage:todo")
+            real = fake.__call__
+
+            def run(method, path, body=None):
+                if method == "GET" and path.split("?")[0] == fail and fake.writes():
+                    raise gt.NotFound("404")
+                return real(method, path, body)
+
+            with self.assertRaisesRegex(GhError, "已送出", msg=fail):
+                gt.board_sync(CFG, 1, run)
+
     def test_bad_shapes_are_gh_errors(self):
         fake = Fake().add(1).add(2)
         fake.deps[1] = [2]

@@ -54,7 +54,8 @@ def connect(cfg: dict):
             kind = NotFound if e.code == 404 else GhError
             raise kind(f"{what} 回 {e.code}") from e
         except (OSError, ValueError) as e:  # 連不上、回應不是 JSON
-            raise GhError(f"{what} 失敗：{e}") from e
+            # 只給例外種類：訊息內容可能帶著 header
+            raise GhError(f"{what} 失敗（{type(e).__name__}）") from None
 
     return run
 
@@ -86,6 +87,8 @@ def _paged(run, path: str) -> list:
 def _raw_labels(issue: dict) -> set[str]:
     """Gitea 一定回 labels（沒有就是空清單），缺鍵代表資料不對，不能當成沒有。"""
     try:
+        if not isinstance(issue["labels"], list):
+            raise TypeError("labels 不是清單")
         return {x["name"] for x in issue["labels"]}
     except (KeyError, TypeError) as e:
         raise GhError(f"票的 labels 缺漏或型別不符：{e!r}") from e
@@ -97,6 +100,11 @@ def _normalize(cfg: dict, issue: dict) -> dict:
         states = require(cfg, "ticket.states")
         names = {states[s]: f"stage:{s}" for s in STAGE_ORDER[:4] if states.get(s)}
         raw = _raw_labels(issue)
+        for key, kind in (("number", int), ("id", int), ("title", str), ("html_url", str), ("body", (str, type(None)))):
+            if not isinstance(issue[key], kind):
+                raise TypeError(f"{key} 型別不符")
+        if issue["state"] not in ("open", "closed"):
+            raise TypeError("state 是未知值")
         closed = issue["state"] == "closed"
         parent = next((int(x[len("parent:#"):]) for x in sorted(raw)
                        if x.startswith("parent:#") and x[len("parent:#"):].isdigit()), None)
@@ -169,8 +177,10 @@ def fetch_board(cfg: dict, run) -> dict | None:
     if not all(isinstance(c["title"], str) for c in columns):
         raise GhError("看板欄位缺標題")
     titles = [c["title"] for c in columns]
-    if doubled := sorted({t for t in options.values() if titles.count(t) > 1}):  # 只比標題，重名就分不出階段
-        raise ValueError(f"看板有重名的欄位：{'、'.join(doubled)}")
+    # 對帳與同步都只比標題：設定用到的每個標題要剛好有一欄
+    if bad := sorted({str(t) for t in options.values() if titles.count(t) != 1}):
+        raise ValueError(f"ticket.project.options 的欄位 {'、'.join(bad)} 在看板上要剛好一欄，"
+                         f"實際欄位：{'、'.join(titles) or '（沒有欄位）'}")
 
     def order(column):
         return min((i for i, s in enumerate(STAGE_ORDER) if options.get(s) == column["title"]),
@@ -199,11 +209,7 @@ def _target_column(issue: dict, options: dict, columns: list) -> dict:
     want = options.get(stage)
     if not want:
         raise ValueError(f"ticket.project.options 缺階段 {stage}")
-    matches = [c for c in columns if c["title"] == want]
-    if len(matches) != 1:
-        titles = "、".join(c["title"] for c in columns) or "（沒有欄位）"
-        raise ValueError(f"看板要剛好有一欄叫 {want!r}，實際欄位：{titles}")
-    return matches[0]
+    return next(c for c in columns if c["title"] == want)  # fetch_board 已驗過剛好一欄
 
 
 def _place(cfg: dict, issue: dict, board: dict, run) -> tuple[dict, bool]:
@@ -233,9 +239,13 @@ def board_sync(cfg: dict, issue_id: int, run) -> dict | None:
         raise Incomplete(str(e)) from e
     column, moved = _place(cfg, issue, board, run)
     if moved:
-        if issue["db_id"] not in _column_cards(cfg, column["id"], run):
-            raise GhError(f"#{issue_id} 已送出移動，但讀回不在 {column['title']!r} 欄")
-        now = fetch_issue(cfg, issue_id, run)  # 途中有人改階段的話，剛才可能把卡搬回舊欄
+        try:
+            cards = _column_cards(cfg, column["id"], run)
+            now = fetch_issue(cfg, issue_id, run)  # 途中有人改階段的話，剛才可能把卡搬回舊欄
+        except (GhError, Incomplete, ValueError) as e:
+            raise GhError(f"#{issue_id} 移動已送出，但讀回失敗：{e}") from e
+        if issue["db_id"] not in cards:
+            raise GhError(f"#{issue_id} 移動已送出，但讀回不在 {column['title']!r} 欄")
         if gh_stage(now) != gh_stage(issue):
             raise GhError(f"#{issue_id} 的階段在同步途中改了，請重跑 board-sync")
     return {"ok": True, "column": column["title"], "moved": moved}
