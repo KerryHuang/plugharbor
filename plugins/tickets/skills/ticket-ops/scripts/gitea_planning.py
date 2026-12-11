@@ -1,0 +1,257 @@
+"""規劃操作與看板同步的 Gitea REST 讀寫。判定邏輯在 planning.py，資料形狀轉成和 github_planning 一樣。
+
+以 Gitea 28.4 實測：看板的加票、移票用資料庫 id（不是票號）；POST columns/<c>/issues/<id> 一律落在欄底；
+move 只改單張的排序值，要排序就得整欄重新編號。
+"""
+from __future__ import annotations  # 本機可能是 Python 3.9
+
+import json
+import os
+import urllib.error
+import urllib.request
+
+from planning import HINT, ConfigMissing, kinds_of, labels_of  # 要最先 import：它把 config 的目錄加進 sys.path
+from config import require
+from github_planning import LIMIT, GhError, Incomplete
+from reconcile import gh_stage, stage_labels
+
+PAGE = 50
+# 看板沒有跨欄的整體順序：欄位依它對應的階段排，越前面越接近「正在做」
+STAGE_ORDER = ("in-review", "in-progress", "todo", "backlog", "done", "canceled")
+
+
+class NotFound(GhError):
+    """Gitea 回 404。"""
+
+
+def connect(cfg: dict):
+    """→ run(method, path, body=None) -> (資料, X-Total-Count)；path 相對於 repo 的 API 根。"""
+    root = f"{require(cfg, 'ticket.gitea.url').rstrip('/')}/api/v1/repos/{require(cfg, 'ticket.repo')}/"
+    token = os.environ.get("GITEA_TOKEN")
+    if not token:
+        raise ValueError("環境變數 GITEA_TOKEN 沒設")
+
+    def run(method: str, path: str, body: dict | None = None):
+        what = f"{method} {path.split('?')[0]}"
+        request = urllib.request.Request(
+            root + path, method=method, data=None if body is None else json.dumps(body).encode(),
+            headers={"Authorization": f"token {token}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                raw, total = response.read(), response.headers.get("X-Total-Count")
+            return (json.loads(raw) if raw else None), (None if total is None else int(total))
+        except urllib.error.HTTPError as e:
+            kind = NotFound if e.code == 404 else GhError
+            raise kind(f"{what} 回 {e.code}") from e
+        except (OSError, ValueError) as e:  # 連不上、回應不是 JSON
+            raise GhError(f"{what} 失敗：{e}") from e
+
+    return run
+
+
+def _paged(run, path: str) -> list:
+    """分頁取完。伺服器的每頁上限可能低於要求的，所以用總數判斷，不用「這頁不足」。"""
+    sep = "&" if "?" in path else "?"
+    rows, total, page = [], None, 1
+    while True:
+        data, count = run("GET", f"{path}{sep}limit={PAGE}&page={page}")
+        if not isinstance(data, list) or count is None:
+            raise Incomplete(f"{path.split('?')[0]} 的回應沒有清單或總數")
+        if total not in (None, count):
+            raise Incomplete(f"翻頁途中總數從 {total} 變成 {count}")
+        total = count
+        if total >= LIMIT:
+            raise Incomplete(f"可能截斷（{total} 筆，已達上限 {LIMIT}）")
+        rows += data
+        if len(rows) >= total or not data:
+            break
+        page += 1
+    if len(rows) != total or len({r["id"] for r in rows}) != total:
+        raise Incomplete(f"{path.split('?')[0]} 翻頁讀到 {len(rows)} 筆，應有 {total} 筆")
+    return rows
+
+
+def _raw_labels(issue: dict) -> set[str]:
+    return {x["name"] for x in issue.get("labels") or []}
+
+
+def _normalize(cfg: dict, issue: dict) -> dict:
+    """Gitea 的 issue → planning 吃的形狀。階段 label 一律改成 stage:<抽象階段>。"""
+    try:
+        states = require(cfg, "ticket.states")
+        names = {states[s]: f"stage:{s}" for s in STAGE_ORDER[:4] if states.get(s)}
+        raw = _raw_labels(issue)
+        closed = issue["state"] == "closed"
+        parent = next((int(x[len("parent:#"):]) for x in sorted(raw)
+                       if x.startswith("parent:#") and x[len("parent:#"):].isdigit()), None)
+        url = issue["html_url"]
+        return {
+            "number": issue["number"], "db_id": issue["id"], "title": issue["title"], "url": url,
+            "body": issue.get("body"), "state": "CLOSED" if closed else "OPEN",
+            "stateReason": ("NOT_PLANNED" if states.get("canceled") in raw else "COMPLETED") if closed else None,
+            "labels": [{"name": names.get(x, x)} for x in sorted(raw)],
+            "parent": None if parent is None else
+                      {"number": parent, "url": f"{url.rsplit('/', 1)[0]}/{parent}"},
+        }
+    except (KeyError, TypeError, AttributeError) as e:
+        raise GhError(f"票的資料缺漏或型別不符：{e!r}") from e
+
+
+def _blocked_by(run, number: int) -> dict:
+    try:
+        rows = _paged(run, f"issues/{number}/dependencies")
+    except NotFound as e:  # 沒開功能時 404；當成「沒有 blocker」會讓 next 誤判
+        raise Incomplete(f"#{number} 的 dependencies 讀不到（repo 設定沒開 Issue Dependencies？）") from e
+    return {"totalCount": len(rows), "nodes": [
+        {"number": b["number"], "state": b["state"].upper(), "url": b["html_url"]} for b in rows]}
+
+
+def fetch_issues(cfg: dict, run, blockers: bool = True) -> list[dict]:
+    """全部的票（不含 PR）。blockers 要逐張查，用不到的呼叫端關掉。"""
+    issues = [_normalize(cfg, i) for i in _paged(run, "issues?state=all&type=issues")]
+    if blockers:
+        for issue in issues:
+            issue["blockedBy"] = _blocked_by(run, issue["number"])
+    return sorted(issues, key=lambda i: i["number"])
+
+
+def fetch_issue(cfg: dict, issue_id: int, run) -> dict:
+    try:
+        data, _ = run("GET", f"issues/{issue_id}")
+    except NotFound as e:
+        raise ValueError(f"repo 沒有票 #{issue_id}") from e
+    return _normalize(cfg, data)
+
+
+def fetch_labels(cfg: dict, issue_id: int, run) -> set[str]:
+    """一張票現在掛著的 label（原名）。"""
+    data, _ = run("GET", f"issues/{issue_id}")
+    return _raw_labels(data)
+
+
+def _project(cfg: dict) -> tuple[int, dict] | None:
+    """→ (看板號, {階段: 欄位標題})；沒設 ticket.project 回 None。"""
+    if not (cfg.get("ticket") or {}).get("project"):
+        return None
+    options = require(cfg, "ticket.project.options")
+    if not isinstance(options, dict):
+        raise ValueError("ticket.project.options 不是對照表")
+    return require(cfg, "ticket.project.number"), options
+
+
+def fetch_board(cfg: dict, run) -> dict | None:
+    """{"columns": [...], "items": [...]}，items 是整體順序；number 只有本 repo 的 issue 才填。"""
+    project = _project(cfg)
+    if project is None:
+        return None
+    number, options = project
+    repo = require(cfg, "ticket.repo").lower()
+    columns = [{"id": c["id"], "title": c["title"]} for c in _paged(run, f"projects/{number}/columns")]
+
+    def order(column):
+        return min((i for i, s in enumerate(STAGE_ORDER) if options.get(s) == column["title"]),
+                   default=len(STAGE_ORDER))
+
+    items = []
+    for column in sorted(columns, key=order):
+        for card in _paged(run, f"projects/{number}/columns/{column['id']}/issues"):
+            own = not card.get("pull_request") and \
+                ((card.get("repository") or {}).get("full_name") or "").lower() == repo
+            items.append({"number": card["number"] if own else None, "db_id": card["id"],
+                          "column_id": column["id"], "status": column["title"], "area": None})
+    return {"columns": columns, "items": items}
+
+
+def _target_column(issue: dict, options: dict, columns: list) -> dict:
+    n = issue["number"]
+    if issue["state"] == "OPEN" and len(stage_labels(issue)) > 1:
+        raise ValueError(f"票 #{n} 同時掛多個階段 label {stage_labels(issue)}，先改成一個")
+    stage = gh_stage(issue)
+    if stage is None:
+        raise ValueError(f"票 #{n} 沒有階段 label，不知道要放哪一欄")
+    want = options.get(stage)
+    if not want:
+        raise ValueError(f"ticket.project.options 缺階段 {stage}")
+    matches = [c for c in columns if c["title"] == want]
+    if len(matches) != 1:
+        titles = "、".join(c["title"] for c in columns) or "（沒有欄位）"
+        raise ValueError(f"看板要剛好有一欄叫 {want!r}，實際欄位：{titles}")
+    return matches[0]
+
+
+def _place(cfg: dict, issue: dict, board: dict, run) -> tuple[dict, bool]:
+    """讓票在它階段對應的欄 → (欄, 有沒有移動)。已經在那欄就不動：重加會掉到欄底。"""
+    number, options = _project(cfg)
+    column = _target_column(issue, options, board["columns"])
+    here = [x for x in board["items"] if x["db_id"] == issue["db_id"]]
+    if here and here[0]["column_id"] == column["id"]:
+        return column, False
+    run("POST", f"projects/{number}/columns/{column['id']}/issues/{issue['db_id']}")
+    return column, True
+
+
+def _column_cards(cfg: dict, column_id: int, run) -> list[int]:
+    number, _ = _project(cfg)
+    return [c["id"] for c in _paged(run, f"projects/{number}/columns/{column_id}/issues")]
+
+
+def board_sync(cfg: dict, issue_id: int, run) -> dict | None:
+    """把票移到它現在階段對應的欄，讀回確認。沒設看板回 None。"""
+    if _project(cfg) is None:
+        return None
+    try:  # 同 rank_move：寫入前讀不到算「讀不完整」
+        issue = fetch_issue(cfg, issue_id, run)
+        board = fetch_board(cfg, run)
+    except GhError as e:
+        raise Incomplete(str(e)) from e
+    column, moved = _place(cfg, issue, board, run)
+    if moved and issue["db_id"] not in _column_cards(cfg, column["id"], run):
+        raise GhError(f"#{issue_id} 已送出移動，但讀回不在 {column['title']!r} 欄")
+    return {"ok": True, "column": column["title"], "moved": moved}
+
+
+def rank_move(p, cfg: dict, issue_id: int, after_id: int | None, run) -> dict:
+    """把段 issue_id 排到同一欄的段 after_id 後面（None＝欄頂），整欄重新編號後讀回。"""
+    if p.rank_mode == "marker":
+        raise ValueError("Gitea 尚未支援 ticket.planning.rank.mode marker（可用 native）")
+    if _project(cfg) is None:
+        raise ConfigMissing("ticket.project", HINT.format(key="ticket.project"))
+    number, options = _project(cfg)
+    if issue_id == after_id:
+        raise ValueError(f"--after 不能是自己（#{issue_id}）")
+    try:  # 寫入前的讀取失敗都算「讀不完整」，與寫入失敗分開
+        issues = {n: fetch_issue(cfg, n, run) for n in (issue_id, after_id) if n is not None}
+        board = fetch_board(cfg, run)
+    except GhError as e:
+        raise Incomplete(str(e)) from e
+    for n, issue in issues.items():
+        if "segment" not in kinds_of(p, labels_of(issue)):
+            raise ValueError(f"票 #{n} 不是段，只有段能排序")
+    cards = {x["db_id"]: x for x in board["items"]}
+    moving = issues[issue_id]["db_id"]
+    column = (next(c for c in board["columns"] if c["id"] == cards[moving]["column_id"])
+              if moving in cards else _target_column(issues[issue_id], options, board["columns"]))
+    after = None
+    if after_id is not None:
+        after = issues[after_id]["db_id"]
+        if after not in cards:
+            raise ValueError(f"票 #{after_id} 不在看板上，不能排在它後面")
+        if cards[after]["column_id"] != column["id"]:
+            raise ValueError(f"Gitea 只能在同一欄內排序：#{issue_id} 在 {column['title']!r}、"
+                             f"#{after_id} 在 {cards[after]['status']!r}，先改階段")
+
+    added = moving not in cards
+    note = f"#{issue_id} 已加進看板；" if added else ""
+    try:
+        if added:
+            run("POST", f"projects/{number}/columns/{column['id']}/issues/{moving}")
+        order = [i for i in _column_cards(cfg, column["id"], run) if i != moving]
+        order.insert(0 if after is None else order.index(after) + 1, moving)
+        for sorting, card in enumerate(order):
+            run("POST", f"projects/{number}/issues/{card}/move", {"column_id": column["id"], "sorting": sorting})
+        got = _column_cards(cfg, column["id"], run)
+    except (GhError, Incomplete, ValueError) as e:  # ValueError：途中 after 被別人移走
+        raise GhError(f"{note}排序失敗，欄內順序可能只改了一部分：{e}") from e
+    if got != order:
+        raise GhError(f"{note}寫入已送出，但讀回順序不符（#{issue_id}）")
+    return {"ok": True, "added": added}

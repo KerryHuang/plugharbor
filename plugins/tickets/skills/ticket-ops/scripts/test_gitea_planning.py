@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""gitea_planning 與 gitea 設定下規劃子命令的測試。直接執行：python3 test_gitea_planning.py"""
+import contextlib
+import io
+import json
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gitea_planning as gt  # noqa: E402
+import reconcile  # noqa: E402
+import ticket_backend as tb  # noqa: E402
+from config import ConfigMissing  # noqa: E402
+from github_planning import GhError, Incomplete  # noqa: E402
+from planning import load_planning  # noqa: E402
+
+REPO = "example-org/example-repo"
+CFG = {"ticket": {
+    "tool": "gitea", "repo": REPO, "gitea": {"url": "https://gitea.example.com/"},
+    "states": {"backlog": "stage:backlog", "todo": "stage:todo", "in-progress": "doing",
+               "in-review": "stage:in-review", "done": "closed", "canceled": "canceled"},
+    "project": {"number": 7, "options": {"backlog": "待辦", "todo": "待辦", "in-progress": "進行中",
+                                         "in-review": "審查中", "done": "完成", "canceled": "完成"}},
+    "planning": {"kinds": {"segment": "segment"}, "areas": ["甲", "乙"], "area": {"mode": "label"}},
+}}
+COLUMNS = {1: "待辦", 2: "進行中", 3: "審查中", 4: "完成"}
+
+
+def cfg_with(**ticket):
+    return {"ticket": {**CFG["ticket"], **ticket}}
+
+
+class Fake:
+    """記憶體裡的 Gitea：只實作本模組用到的端點。資料庫 id ＝ 票號 + 100。"""
+
+    def __init__(self, page_size=2, deps_disabled=False, ignore_move=False):
+        self.issues, self.deps, self.calls = {}, {}, []
+        self.columns = {c: [] for c in COLUMNS}  # column id → [db id]
+        self.page_size, self.deps_disabled, self.ignore_move = page_size, deps_disabled, ignore_move
+        self.sorting = {}
+
+    def add(self, n, *labels, state="open", column=None, title=None):
+        self.issues[n] = {"number": n, "id": n + 100, "title": title or f"票{n}", "state": state, "body": "",
+                          "html_url": f"https://gitea.example.com/{REPO}/issues/{n}",
+                          "labels": [{"name": x} for x in labels], "repository": {"full_name": REPO}}
+        if column:
+            self.columns[column].append(n + 100)
+        return self
+
+    def by_db(self, db):
+        return self.issues[db - 100]
+
+    def page(self, rows, query):
+        size = min(int(query.get("limit", ["30"])[0]), self.page_size)
+        start = (int(query.get("page", ["1"])[0]) - 1) * size
+        return rows[start:start + size], len(rows)
+
+    def __call__(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        url = urlsplit(path)
+        route, query = url.path, parse_qs(url.query)
+        if route == "issues":
+            return self.page(list(self.issues.values()), query)
+        if m := re.fullmatch(r"issues/(\d+)", route):
+            n = int(m[1])
+            if n not in self.issues:
+                raise gt.NotFound("404")
+            return self.issues[n], None
+        if m := re.fullmatch(r"issues/(\d+)/dependencies", route):
+            if self.deps_disabled:
+                raise gt.NotFound("404")
+            return self.page([self.issues[b] for b in self.deps.get(int(m[1]), [])], query)
+        if route == "projects/7/columns":
+            return self.page([{"id": c, "title": t} for c, t in COLUMNS.items()], query)
+        if m := re.fullmatch(r"projects/7/columns/(\d+)/issues", route):
+            return self.page([self.by_db(db) for db in self.columns[int(m[1])]], query)
+        if m := re.fullmatch(r"projects/7/columns/(\d+)/issues/(\d+)", route):
+            column, db = int(m[1]), int(m[2])
+            for ids in self.columns.values():
+                if db in ids:
+                    ids.remove(db)
+            self.columns[column].append(db)
+            return None, None
+        if m := re.fullmatch(r"projects/7/issues/(\d+)/move", route):
+            db, column = int(m[1]), body["column_id"]
+            if not self.ignore_move:
+                self.sorting[db] = body["sorting"]
+                self.columns[column].sort(key=lambda i: self.sorting.get(i, 10 ** 6))
+            return None, None
+        raise AssertionError(f"沒預期的呼叫 {method} {path}")
+
+    def writes(self):
+        return [c for c in self.calls if c[0] != "GET"]
+
+    def numbers(self, column):
+        return [db - 100 for db in self.columns[column]]
+
+
+class Connect(unittest.TestCase):
+    def test_missing_token(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "GITEA_TOKEN"):
+                gt.connect(CFG)
+
+    def test_missing_url(self):
+        with self.assertRaises(ConfigMissing):
+            gt.connect(cfg_with(gitea={}))
+
+
+class FetchIssues(unittest.TestCase):
+    def test_pages_until_total(self):
+        fake = Fake().add(1).add(2).add(3)
+        self.assertEqual([i["number"] for i in gt.fetch_issues(CFG, fake)], [1, 2, 3])
+
+    def test_short_read_is_incomplete(self):
+        def run(method, path, body=None):
+            return ([], 3)
+        with self.assertRaises(Incomplete):
+            gt.fetch_issues(CFG, run)
+
+    def test_missing_total_is_incomplete(self):
+        def run(method, path, body=None):
+            return ([], None)
+        with self.assertRaises(Incomplete):
+            gt.fetch_issues(CFG, run)
+
+    def test_shape(self):
+        fake = Fake().add(4, "segment").add(5, "parent:#4", "doing").add(6, "canceled", state="closed")
+        fake.add(7, state="closed")
+        fake.deps[5] = [4]
+        got = {i["number"]: i for i in gt.fetch_issues(CFG, fake)}
+        self.assertEqual(got[5]["parent"]["number"], 4)
+        self.assertEqual(got[5]["db_id"], 105)
+        self.assertIn({"name": "stage:in-progress"}, got[5]["labels"])
+        self.assertEqual(got[5]["blockedBy"]["totalCount"], 1)
+        self.assertEqual(got[5]["blockedBy"]["nodes"][0]["state"], "OPEN")
+        self.assertEqual((got[6]["state"], got[6]["stateReason"]), ("CLOSED", "NOT_PLANNED"))
+        self.assertEqual(got[7]["stateReason"], "COMPLETED")
+        self.assertIsNone(got[4]["parent"])
+
+    def test_dependencies_disabled_is_incomplete(self):
+        with self.assertRaisesRegex(Incomplete, "Dependencies"):
+            gt.fetch_issues(CFG, Fake(deps_disabled=True).add(1))
+
+
+class FetchBoard(unittest.TestCase):
+    def test_overall_order_follows_stage(self):
+        fake = Fake().add(1, column=1).add(2, column=2).add(3, column=1).add(4, column=4).add(5, column=3)
+        board = gt.fetch_board(CFG, fake)
+        self.assertEqual([x["number"] for x in board["items"]], [5, 2, 1, 3, 4])
+        self.assertEqual(board["items"][1]["status"], "進行中")
+
+    def test_no_project(self):
+        self.assertIsNone(gt.fetch_board(cfg_with(project=None), Fake()))
+
+
+class BoardSync(unittest.TestCase):
+    def test_adds_with_db_id(self):
+        fake = Fake().add(1, "doing")
+        self.assertEqual(gt.board_sync(CFG, 1, fake), {"ok": True, "column": "進行中", "moved": True})
+        self.assertEqual(fake.writes(), [("POST", "projects/7/columns/2/issues/101", None)])
+
+    def test_right_column_is_left_alone(self):
+        fake = Fake().add(1, "stage:todo", column=1).add(2, "stage:todo", column=1)
+        self.assertFalse(gt.board_sync(CFG, 1, fake)["moved"])
+        self.assertEqual(fake.writes(), [])
+
+    def test_closed_goes_to_done_column(self):
+        fake = Fake().add(1, "canceled", state="closed", column=2)
+        self.assertEqual(gt.board_sync(CFG, 1, fake)["column"], "完成")
+
+    def test_no_stage_label(self):
+        with self.assertRaisesRegex(ValueError, "階段"):
+            gt.board_sync(CFG, 1, Fake().add(1))
+
+    def test_missing_column_lists_actual(self):
+        cfg = cfg_with(project={"number": 7, "options": {"todo": "Todo"}})
+        with self.assertRaisesRegex(ValueError, "待辦"):
+            gt.board_sync(cfg, 1, Fake().add(1, "stage:todo"))
+
+    def test_no_project(self):
+        self.assertIsNone(gt.board_sync(cfg_with(project=None), 1, Fake().add(1)))
+
+    def test_read_failure_is_incomplete(self):
+        def run(method, path, body=None):
+            raise GhError("GET issues/1 回 401")
+        with self.assertRaises(Incomplete):
+            gt.board_sync(CFG, 1, run)
+
+    def test_unknown_issue(self):
+        with self.assertRaisesRegex(ValueError, "#9"):
+            gt.board_sync(CFG, 9, Fake())
+
+
+class RankMove(unittest.TestCase):
+    def fake(self, **kw):
+        fake = Fake(**kw)
+        for n in (1, 2, 3):
+            fake.add(n, "segment", "stage:todo", column=1)
+        return fake.add(4, "segment", "doing", column=2).add(5, "stage:todo", column=1)
+
+    def move(self, fake, issue_id, after_id, cfg=CFG):
+        return gt.rank_move(load_planning(cfg), cfg, issue_id, after_id, fake)
+
+    def test_after(self):
+        fake = self.fake()
+        self.assertEqual(self.move(fake, 1, 3), {"ok": True, "added": False})
+        self.assertEqual(fake.numbers(1), [2, 3, 1, 5])
+        self.assertEqual([c[2]["sorting"] for c in fake.writes()], [0, 1, 2, 3])
+
+    def test_first(self):
+        fake = self.fake()
+        self.move(fake, 3, None)
+        self.assertEqual(fake.numbers(1), [3, 1, 2, 5])
+
+    def test_not_on_board_is_added(self):
+        fake = self.fake().add(6, "segment", "stage:todo")
+        self.assertTrue(self.move(fake, 6, 1)["added"])
+        self.assertEqual(fake.numbers(1), [1, 6, 2, 3, 5])
+
+    def test_rejections(self):
+        for issue_id, after_id, text in ((5, None, "不是段"), (1, 5, "不是段"), (1, 4, "同一欄"),
+                                         (1, 1, "自己"), (1, 99, "#99")):
+            fake = self.fake()
+            with self.assertRaisesRegex(ValueError, text):
+                self.move(fake, issue_id, after_id)
+            self.assertEqual(fake.writes(), [])
+
+    def test_needs_project(self):
+        with self.assertRaises(ConfigMissing):
+            self.move(self.fake(), 1, 2, cfg_with(project=None))
+
+    def test_readback_mismatch(self):
+        with self.assertRaises(GhError):
+            self.move(self.fake(ignore_move=True), 1, 3)
+
+
+class Cli(unittest.TestCase):
+    def run_cli(self, *argv, fake=None, cfg=CFG, main=tb.main):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("config.load_config", return_value=cfg), \
+                mock.patch.object(tb, "load_config", return_value=cfg), \
+                mock.patch.object(gt, "connect", return_value=fake), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(["ticket_backend.py", *argv] if main is tb.main else list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def seeded(self):
+        return Fake().add(1, "segment", "stage:todo", "area:甲", column=1) \
+            .add(2, "parent:#1", "doing", column=2)
+
+    def test_kind_and_area(self):
+        self.assertEqual(json.loads(self.run_cli("kind", "segment")[1]), {"labels_add": ["segment"]})
+        code, out, _ = self.run_cli("area", "乙", "--id", "1", fake=self.seeded())
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["labels_remove"], ["area:甲"])
+
+    def test_area_field_mode_rejected(self):
+        cfg = cfg_with(planning={"areas": ["甲"], "area": {"mode": "field", "field": "領域"}})
+        code, _, err = self.run_cli("area", "甲", cfg=cfg)
+        self.assertEqual(code, 2)
+        self.assertIn("label", err)
+
+    def test_next(self):
+        code, out, _ = self.run_cli("next", fake=self.seeded())
+        self.assertEqual(code, 0)
+        segment = json.loads(out)["segments"][0]
+        self.assertEqual((segment["id"], segment["rank"]), (1, 1))
+        self.assertEqual(segment["children"], [{"id": 2, "title": "票2", "stage": "in-progress"}])
+
+    def test_planning_read(self):
+        code, out, _ = self.run_cli("planning-read", "--id", "1", fake=self.seeded())
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), {"id": 1, "kind": ["segment"], "area": "甲", "rank": 1, "blockedBy": []})
+
+    def test_next_incomplete(self):
+        code, out, _ = self.run_cli("next", fake=Fake(deps_disabled=True).add(1, "segment"))
+        self.assertEqual(code, 3)
+        self.assertEqual(json.loads(out)["segments"], [])
+        self.assertFalse(json.loads(out)["complete"])
+
+    def test_board_sync(self):
+        code, out, _ = self.run_cli("board-sync", "1", fake=Fake().add(1, "doing"))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["column"], "進行中")
+        code, out, _ = self.run_cli("board-sync", "1", cfg=cfg_with(project=None), fake=Fake())
+        self.assertEqual((code, out.strip()), (0, "null"))
+
+    def test_board_sync_is_gitea_only(self):
+        code, _, err = self.run_cli("board-sync", "1", cfg=cfg_with(tool="github"))
+        self.assertEqual(code, 2)
+        self.assertIn("project-option", err)
+
+    def test_project_option_points_to_board_sync(self):
+        code, _, err = self.run_cli("project-option", "todo")
+        self.assertEqual(code, 2)
+        self.assertIn("board-sync", err)
+
+    def test_rank_move(self):
+        fake = Fake().add(1, "segment", "stage:todo", column=1).add(2, "segment", "stage:todo", column=1)
+        code, out, _ = self.run_cli("rank-move", "2", fake=fake)
+        self.assertEqual((code, json.loads(out)["ok"]), (0, True))
+        self.assertEqual(fake.numbers(1), [2, 1])
+
+    def reconcile_cli(self, fake):
+        return self.run_cli("--repo", REPO, "--board-only", fake=fake, main=reconcile.main)
+
+    def test_reconcile_clean(self):
+        code, out, _ = self.reconcile_cli(self.seeded())
+        self.assertEqual(code, 0, out)
+        self.assertIn("差異 0", out)
+
+    def test_reconcile_wrong_column(self):
+        fake = Fake().add(1, "doing", column=1)
+        code, out, _ = self.reconcile_cli(fake)
+        self.assertEqual(code, 1, out)
+        self.assertIn("進行中", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

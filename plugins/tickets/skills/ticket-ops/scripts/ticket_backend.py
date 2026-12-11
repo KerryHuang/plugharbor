@@ -13,7 +13,10 @@
     next、planning-read 讀不完整或 gh 失敗：退出碼 3，stdout 帶 "complete": false。--issues-json／--board-json 給檔案就不打 gh（測試或離線用）。
   python3 ticket_backend.py rank-move <票號> [--after <票號>]   （段在看板上排到 --after 那段後面，沒給就移到最前；不在看板會先加入 → {"ok", "added"}）
     1 寫入失敗或讀回不符；3 讀不完整（訊息會寫明寫入是否已送出）；2 設定或參數錯。
-    kind、area、next、planning-read、rank-move 只支援 github 且要有 ticket.planning；否則退出碼 2。
+    kind、area、next、planning-read、rank-move 只支援 github、gitea 且要有 ticket.planning；否則退出碼 2。
+    gitea 的 --issues-json／--board-json 不支援（直接打 API，要 GITEA_TOKEN）。
+  python3 ticket_backend.py board-sync <票號>   （gitea：把票移到現在階段對應的看板欄，已在就不動 → {"ok", "column", "moved"}；沒設 ticket.project 印 null）
+    1 寫入失敗或讀回不符；3 讀不完整；2 設定或參數錯（github 改用 project-option）。
   python3 ticket_backend.py leak <檔案>     （依序用 $LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、目前目錄 repo 的 .leak-denylist 掃內文）
     0 無命中；4 有命中（stdout 每行 `L<行號> <命中>`）；5 找不到 denylist。
 """
@@ -29,6 +32,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from config import ConfigMissing, DependencyMissing, load_config, require  # noqa: E402
+import gitea_planning  # noqa: E402
 from github_planning import (GhError, Incomplete, check_board, check_issues,  # noqa: E402
                              fetch_board, fetch_issues, fetch_labels, rank_move)
 from planning import (LIMIT, area_plan, kind_labels, load_planning,  # noqa: E402
@@ -146,9 +150,12 @@ def leak_main(path: str) -> int:
 def _planning_config():
     cfg = load_config(Path.cwd(), "ticket.planning")
     tool = require(cfg, "ticket.tool")
-    if tool != "github":
+    if tool not in ("github", "gitea"):
         raise ValueError(f"{tool} 尚未實作規劃操作")
-    return cfg, load_planning(cfg)
+    p = load_planning(cfg)
+    if tool == "gitea" and p.area_mode not in (None, "label"):
+        raise ValueError(f"Gitea 的 ticket.planning.area.mode 只能是 label，不是 {p.area_mode!r}")
+    return cfg, p
 
 
 def _config_error(e) -> int:
@@ -173,7 +180,9 @@ def planning_main(command: str, args: list) -> int:
         else:
             result = area_plan(cfg, p, a.value)
             if a.id is not None and result["mode"] == "label":
-                labels = fetch_labels(require(cfg, "ticket.repo"), a.id)
+                labels = (gitea_planning.fetch_labels(cfg, a.id, gitea_planning.connect(cfg))
+                          if cfg["ticket"]["tool"] == "gitea"
+                          else fetch_labels(require(cfg, "ticket.repo"), a.id))
                 result["labels_remove"] = other_areas(labels, a.value)
     except GhError as e:  # 讀不到票上的 label 就不給移除清單
         result, code = {"complete": False, "notes": [str(e)]}, 3
@@ -201,7 +210,11 @@ def rank_main(args: list) -> int:
         return e.code
     try:
         cfg, p = _planning_config()
-        result, code = rank_move(p, _project(cfg), require(cfg, "ticket.repo"), a.id, a.after), 0
+        if cfg["ticket"]["tool"] == "gitea":
+            result = gitea_planning.rank_move(p, cfg, a.id, a.after, gitea_planning.connect(cfg))
+        else:
+            result = rank_move(p, _project(cfg), require(cfg, "ticket.repo"), a.id, a.after)
+        code = 0
     except Incomplete as e:
         result, code = {"ok": False, "complete": False, "notes": [str(e)]}, 3
     except GhError as e:
@@ -228,16 +241,24 @@ def read_main(command: str, args: list) -> int:
     read = lambda f: json.loads(f.read_text(encoding="utf-8"))  # noqa: E731
     try:
         cfg, p = _planning_config()
+        gitea = cfg["ticket"]["tool"] == "gitea"
+        if gitea and (a.issues_json or a.board_json):
+            raise ValueError("gitea 不支援 --issues-json／--board-json")
         if p.rank_mode == "marker":
-            raise ValueError("GitHub 尚未支援 ticket.planning.rank.mode marker（可用 native）")
+            raise ValueError(f"{'Gitea' if gitea else 'GitHub'} 尚未支援 ticket.planning.rank.mode marker（可用 native）")
         if command == "next" and a.n < 1:
             raise ValueError("--n 要大於 0")
         repo = require(cfg, "ticket.repo")
-        proj = _project(cfg)
-        issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(repo)
-        board = (check_board(read(a.board_json)) if a.board_json
-                 else fetch_board(proj, repo, p.area_field if p.area_mode == "field" else None) if proj
-                 else None)
+        if gitea:
+            run = gitea_planning.connect(cfg)
+            issues = gitea_planning.fetch_issues(cfg, run)
+            board = gitea_planning.fetch_board(cfg, run)
+        else:
+            proj = _project(cfg)
+            issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(repo)
+            board = (check_board(read(a.board_json)) if a.board_json
+                     else fetch_board(proj, repo, p.area_field if p.area_mode == "field" else None) if proj
+                     else None)
         if command == "next":
             result = next_segments(p, repo, issues, board, a.n)
             code = 0 if result["complete"] else 3
@@ -266,7 +287,34 @@ def read_main(command: str, args: list) -> int:
     return code
 
 
+def board_sync_main(args: list) -> int:
+    ap = argparse.ArgumentParser(prog="ticket_backend.py board-sync")
+    ap.add_argument("id", type=int)
+    try:
+        a = ap.parse_args(args)
+    except SystemExit as e:
+        return e.code
+    try:
+        cfg = load_config(Path.cwd(), "ticket.states")
+        tool = require(cfg, "ticket.tool")
+        if tool != "gitea":
+            raise ValueError(f"board-sync 只用於 gitea；{tool} 用 project-option 照看板步驟改")
+        result, code = None, 0
+        if cfg["ticket"].get("project"):
+            result = gitea_planning.board_sync(cfg, a.id, gitea_planning.connect(cfg))
+    except Incomplete as e:
+        result, code = {"ok": False, "complete": False, "notes": [str(e)]}, 3
+    except GhError as e:
+        result, code = {"ok": False, "notes": [str(e)]}, 1
+    except (ConfigMissing, ValueError) as e:
+        return _config_error(e)
+    print(json.dumps(result, ensure_ascii=False))
+    return code
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "board-sync":
+        return board_sync_main(argv[2:])
     if len(argv) >= 2 and argv[1] in ("next", "planning-read"):
         return read_main(argv[1], argv[2:])
     if len(argv) >= 2 and argv[1] == "rank-move":
@@ -276,11 +324,13 @@ def main(argv):
     if len(argv) >= 2 and argv[1] in ("kind", "area"):
         return planning_main(argv[1], argv[2:])
     if len(argv) != 3 or argv[1] not in ("stage", "project-option"):
-        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值> [--id n]｜next [--n 3]｜planning-read [--id n]｜rank-move <id> [--after id]｜leak <檔案>", file=sys.stderr)
+        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值> [--id n]｜next [--n 3]｜planning-read [--id n]｜rank-move <id> [--after id]｜board-sync <id>｜leak <檔案>", file=sys.stderr)
         return 2
     if argv[1] == "project-option":
         try:
             cfg = load_config(Path.cwd(), "ticket.states")
+            if (cfg.get("ticket") or {}).get("tool") == "gitea":
+                raise ValueError("gitea 的看板用 board-sync <票號>")
             opt = project_option(cfg, argv[2])
         except (ConfigMissing, ValueError) as e:
             print(e.hint if isinstance(e, ConfigMissing) else e, file=sys.stderr)

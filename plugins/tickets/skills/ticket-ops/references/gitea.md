@@ -16,8 +16,8 @@ curl -sS -w "\n%{http_code}" -H "Authorization: token $GITEA_TOKEN" -H "Content-
 
 | 操作 | 請求 |
 |---|---|
-| `create` | 先確認 label 都存在並換成 id（見下「label」）；`POST /issues` body `{"title","body","labels":[<id>]}`，`stage` 轉成的 label 一併放入；回 `number`、`html_url`。有 `parent` 見「父子票」 |
-| `set_stage` | 取 `stage` 轉換結果（SKILL.md §2）：`POST /issues/N/labels` `{"labels":["<名稱>"]}` 加 label（名稱即可）；`labels_remove` 的每個 label 先換成 id 再 `DELETE /issues/N/labels/<id>`（用名稱會 404；沒掛的 label 刪除也回錯，忽略）；`close` 為真 `PATCH /issues/N` `{"state":"closed"}`，否則 `{"state":"open"}`（回 201 不是 200，視為成功）。改完 `GET` 讀回確認 |
+| `create` | 先確認 label 都存在並換成 id（見下「label」）；`POST /issues` body `{"title","body","labels":[<id>]}`，`stage` 轉成的 label 一併放入；回 `number`、`html_url`。有 `parent` 見「父子票」。有 `kind`／`area` 見「規劃操作」；有設 `ticket.project` 建完跑「看板」的 `board-sync` |
+| `set_stage` | 取 `stage` 轉換結果（SKILL.md §2）：`POST /issues/N/labels` `{"labels":["<名稱>"]}` 加 label（名稱即可）；`labels_remove` 的每個 label 先換成 id 再 `DELETE /issues/N/labels/<id>`（用名稱會 404；沒掛的 label 刪除也回錯，忽略）；`close` 為真 `PATCH /issues/N` `{"state":"closed"}`，否則 `{"state":"open"}`（回 201 不是 200，視為成功）。改完 `GET` 讀回確認。票還有開著的 blocker 時關閉回 412：回報是哪張擋住，不自行解除相依。有設 `ticket.project` 最後跑「看板」的 `board-sync` |
 | `comment` | `POST /issues/N/comments` `{"body"}`；回 `id`、`html_url` |
 | `attach` | 見「附圖」 |
 | `query` | `GET /issues?state=all&type=issues&labels=<a,b>&q=<關鍵字>&since=<ISO>&before=<ISO>&limit=50&page=<n>`；見「query 篩選」「查詢不截斷」 |
@@ -76,6 +76,30 @@ curl -sS -H "Authorization: token $GITEA_TOKEN" -F "attachment=@<圖檔>" "U/api
 ```
 
 回 `browser_download_url`；把 `![<caption>](<browser_download_url>)` 貼進描述或留言。連結只有登入且有權限的人看得到圖。上傳回非 201 就回報「圖仍在本機 <path>，未附」，不得回報已附圖。
+
+## 看板
+
+`ticket.project`：`number`（看板網址 `/<owner>/<repo>/projects/<number>` 的數字）、`options`（抽象階段 → 欄位標題，多個階段可對到同一欄）。看板是 `ticket.repo` 的 repo 層專案，看板與欄位先在網頁建好。
+
+關票、改 label 都不會移動卡片，所以建票與改階段之後在專案根跑（讀環境變數 `GITEA_TOKEN`）：
+
+```bash
+python3 ${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py board-sync <票號>
+```
+
+它從票現在的 label 與開關推出階段，移到對應欄（不在看板就加入，已在對的欄就不動）→ `{"ok","column","moved"}`；沒設看板印 `null`。退出碼 1 寫入失敗或讀回不符、3 讀不完整、2 設定或參數錯（缺階段對照、看板沒有該欄、票沒有或有多個階段 label），照 stderr 回報，不自行移卡。不要直接打看板 API：加卡用的是資料庫 id，且重加會把卡片丟到欄底。
+
+## 規劃操作
+
+`.plugharbor/lifecycle.yml` 有 `ticket.planning` 才用。指令、輸出與退出碼同 `github.md`「規劃操作」（`kind`、`area`、`next`、`planning-read`、`rank-move`、`reconcile.py --board-only`），以下只列差異：
+
+- label 先照「label」確認存在（`kind` 回傳的、各個 `area:<值>`）；`set_area` 的 `labels_remove` 照 `set_stage` 的方式以 id 刪。
+- `ticket.planning.area.mode` 只能是 `label`；`rank.mode` 只能是 `native` 或不設。
+- 父子看 label `parent:#<n>`、blocker 看原生 dependencies；repo 沒開 Issue Dependencies 時 `next`、`planning-read` 退出碼 3（開法見「blocked-by」）。降級寫成留言的 blocker 讀不到，內文整行 `blocked-by: #n` 才認。
+- `--issues-json`／`--board-json` 不支援；`reconcile.py` 的 `--repo` 要和 `ticket.repo` 相同。
+- 順序是看板的，只在欄內：整體順序依欄位對應的階段 in-review → in-progress → todo → backlog → done → canceled（沒有對應的欄排最後），欄內照看板，網頁拖拉即可改。
+- `rank-move` 的 `--after` 必須在同一欄（跨欄先改階段）；沒給 `--after` 是移到自己那欄的最上面。不在看板的段會依階段加入（`added: true`，欄位已正確，不必再補）。
+- 對帳列出的看板差異用 `board-sync <票號>` 修。
 
 ## 其他落差
 

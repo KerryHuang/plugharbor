@@ -99,7 +99,7 @@ def area_plan(cfg: dict, p: Planning, value: str) -> dict:
                     "number": require(cfg, "ticket.project.number"), "field": field, "option": value}
         degraded = f"沒設 ticket.project，area 欄位 {field} 改用 {AREA_PREFIX}<值> label"
     elif mode != "label":
-        raise ValueError(f"GitHub 不支援 ticket.planning.area.mode {mode!r}（可用 field、label）")
+        raise ValueError(f"不支援 ticket.planning.area.mode {mode!r}（GitHub 可用 field、label；Gitea 只有 label）")
     result = {"mode": "label", "labels_add": [AREA_PREFIX + value],
               "labels_remove": [AREA_PREFIX + a for a in p.areas if a != value]}
     if degraded:

@@ -366,7 +366,7 @@ class Cli(unittest.TestCase):
             self.assertNotIn("labels_remove", out)
 
     def test_config_errors_exit_2(self):
-        for tool in ("gitea", "linear", "jira"):
+        for tool in ("linear", "jira"):
             code, _, err = self.run_cli("next", cfg={"ticket": {**CFG["ticket"], "tool": tool}})
             self.assertEqual(code, 2)
             self.assertIn(f"{tool} 尚未實作規劃操作", err)
@@ -585,9 +585,9 @@ class RankMoveCli(unittest.TestCase):
             code, _, err = self.run_cli("1", cfg=cfg)
             self.assertEqual((code, self.calls), (2, []))
             self.assertIn(f"ticket.{drop}", err)
-        code, _, err = self.run_cli("1", cfg={"ticket": {**CFG["ticket"], "tool": "gitea"}})
+        code, _, err = self.run_cli("1", cfg={"ticket": {**CFG["ticket"], "tool": "linear"}})
         self.assertEqual(code, 2)
-        self.assertIn("gitea 尚未實作規劃操作", err)
+        self.assertIn("linear 尚未實作規劃操作", err)
 
 
 if __name__ == "__main__":

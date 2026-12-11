@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.11.0] - 2026-12-11
+
+起因：用 Gitea 的專案決定以 issue＋專案看板當功能進度的正本，但 `ticket.planning` 只實作 GitHub（使用者 2026-12-11）。
+- feat：`ticket.planning` 支援 `tool: gitea`——`kind`、`area`、`next`、`planning-read`、`rank-move`、`reconcile.py --board-only`；順序用看板欄內順序。
+- feat：`ticket_backend.py board-sync <票號>`，Gitea 建票與改階段後把卡片移到對應欄；`ticket.project` 支援 Gitea（`number`、`options`）。
+
 ## [1.10.0] - 2026-12-10
 
 起因：formwright 的 feature.md／roadmap.md／票三邊同步成本太高（使用者 2026-12-10）。
