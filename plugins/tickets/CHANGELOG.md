@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.11.1] - 2026-12-11
+
+起因：照「issue、repository 讀寫」發的 Gitea token 沒有 `read:user`，開工檢查回 403 就停下（使用者 2026-12-11 啟用時遇到）。
+- fix：`gitea.md` 的開工檢查改查目標 repo，不查 `/api/v1/user`；寫明 token 需要的 scope。
+
 ## [1.11.0] - 2026-12-11
 
 起因：用 Gitea 的專案決定以 issue＋專案看板當功能進度的正本，但 `ticket.planning` 只實作 GitHub（使用者 2026-12-11）。
