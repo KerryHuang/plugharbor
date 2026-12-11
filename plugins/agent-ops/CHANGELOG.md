@@ -2,6 +2,15 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.56.0] - 2026-12-11
+
+起因：2026-12-11 工作流健檢。近 14 天 15 個 worker session 在等背景 subagent 時被 Stop hook 當成忘了寫結果檔（單一 session 最多約 45 次）；12 張 done／blocked 卡帶著未勾收件匣，開場計數被灌水；團隊 pane 上限 3／3 被已收尾的 worker 佔住、帳本排隊 9 筆有 5 筆是 `panes`；結案卡的塔台航班仍 `flying`。
+- fix(hooks)：`dispatch-stop-guard` 讀 Stop payload 的 `background_tasks`／`session_crons`，worker 在等背景工作叫醒時放行。`claude -p` 回覆完就砍背景 shell，所以非互動 worker 只剩背景 shell／monitor 時照擋。
+- fix(team)：`card release --done` 把未勾的收件匣勾掉、註明「結案時未處理」並在 `unhandled` 列出；開場計數不算結案卡，結案卡滿 14 天一律封存。
+- feat(team)：`board` 與 `limit: panes` 列出可關的 pane（收尾訊號檔已寫、沒握著卡、之後使用者沒在那裡打字）；只列指令，不自動關。
+- fix(team)：`card release --done` 收掉掛該卡的塔台航班；持有者不在的 blocked 卡，`board` 仍顯示卡住原因。
+- test：`test_tower_hooks` 指定暫存的 `AGENT_TEAM_DIR`，不再寫進真實的 `hook-errors.log`。
+
 ## [0.55.1] - 2026-12-11
 
 起因：0.50.5 的 Windows Codex 方案相容修正允許改用預設模型，重要審查也會走到同一條重試路徑。

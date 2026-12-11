@@ -128,7 +128,7 @@
       "name": "agent-ops",
       "source": "./plugins/agent-ops",
       "description": "agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard",
-      "version": "0.55.1",
+      "version": "0.56.0",
       "author": {
         "name": "KerryHuang"
       }

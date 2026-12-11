@@ -46,7 +46,8 @@ class HookTest(unittest.TestCase):
         e = {k: v for k, v in os.environ.items()
              if k not in ("AGENT_DISPATCH_UNATTENDED", "CLAUDE_PLUGIN_ROOT",
                           "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID")}
-        e.update(HOME=str(self.home), USERPROFILE=str(self.home))
+        # AGENT_TEAM_DIR：Windows 的狀態目錄看 LOCALAPPDATA 不看 HOME，不指定會寫進真實的 hook-errors.log
+        e.update(HOME=str(self.home), USERPROFILE=str(self.home), AGENT_TEAM_DIR=str(self.base / "team-state"))
         e.update(extra)
         return e
 
