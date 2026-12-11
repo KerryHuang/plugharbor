@@ -30,7 +30,7 @@ Gitea 慣例：階段同樣用 `stage:<名稱>` label；Gitea 沒有關閉理由
 | `get` | `id` | 標題、body、階段、labels、parent、children ids、url、updatedAt、`board_status?`、`board_mismatch?`、`kind?`、`area?`、`rank?`、`blockedBy?` | 讀單張票全文；`parent` 無則 null，`children` 無則空 list |
 | `link_blocked_by` | `id`、`blocker_id` | 是否成功、降級說明 | 見各 backend 的通知語意差異 |
 | `set_area` | `id`、`area` | 新值、`degraded?` | 不在 `ticket.planning.areas` 內的值會 raise 並列出合法值 |
-| `rank_move` | `id`、`after_id`（null＝移到最前） | `ok`、`added`（是否補加進看板） | 只接受 `segment`。順序掛在看板上的平台（GitHub），票不在看板就先加入；沒設看板就 raise，不退回隱藏標記 |
+| `rank_move` | `id`、`after_id`（null＝移到最前） | `ok`、`added`（是否補加進看板） | 只接受 `segment`。順序掛在看板上的平台（GitHub、Gitea），票不在看板就先加入；沒設看板就 raise，不退回隱藏標記。Gitea 只能排在同一欄的段後面 |
 | `next` | `n`（預設 3） | `{segments:[{id,title,rank,children:[{id,title,stage}],blockers:[{id,open}]}], complete, notes}` | 只列未完成、沒被擋的段（blocker 還開著才算被擋）。`complete=false`（截斷、查詢失敗、0 筆）時不得當成「沒有下一段」。降級寫在 `notes` |
 | `reconcile` | `board_only?` | 差異清單 | 腳本 `scripts/reconcile.py`。`--board-only` 不讀任何 md，只檢查：階段和看板一致；段已關時子票也全關；open 的 `item` 都在看板上；同一張票掛兩個 area；`segment` 與 `chore` 並存 |
 
@@ -38,7 +38,7 @@ Gitea 慣例：階段同樣用 `stage:<名稱>` label；Gitea 沒有關閉理由
 
 ## 規劃概念
 
-有設 `ticket.planning`（鍵見 `${CLAUDE_PLUGIN_ROOT}/references/config.md`）的專案才能用 `set_area`、`rank_move`、`next`、`reconcile --board-only` 與上表的規劃欄位；沒設就退出碼 2。目前只實作 GitHub，其他 `ticket.tool` 退出碼 2。
+有設 `ticket.planning`（鍵見 `${CLAUDE_PLUGIN_ROOT}/references/config.md`）的專案才能用 `set_area`、`rank_move`、`next`、`reconcile --board-only` 與上表的規劃欄位；沒設就退出碼 2。實作了 GitHub 與 Gitea，其他 `ticket.tool` 退出碼 2。
 
 | 概念 | 意義 |
 |---|---|
@@ -60,15 +60,15 @@ Gitea 慣例：階段同樣用 `stage:<名稱>` label；Gitea 沒有關閉理由
 
 ## 規劃能力
 
-只有 GitHub 已實作；其他欄是實作時要照的對應。⚠️ 表示官方文件查不到，實作該平台前要先 spike。Linear 的規劃操作也未實作。
+GitHub、Gitea 已實作；其他欄是實作時要照的對應。⚠️ 表示官方文件查不到，實作該平台前要先 spike。Linear 的規劃操作也未實作。
 
-| 能力 | GitHub | GitLab（未實作） | Gitea（未實作） | Azure DevOps（未實作） |
+| 能力 | GitHub | GitLab（未實作） | Gitea | Azure DevOps（未實作） |
 |---|---|---|---|---|
 | kind | label | label | label | work item type 或 tag（實作時定，優先 tag） |
 | 父子票 | 原生 sub-issue | Tasks／child items（免費版可用；API ⚠️，不行就沿用 Gitea 的 label 做法） | 無原生，沿用 `parent:#n` label | 原生 Parent／Child |
 | 依賴 | 原生 dependencies | blocks 要 Premium；免費版退回「relates to」加內文標記，回報降級 | 原生 dependencies | 原生 Predecessor／Successor |
 | area | Project 單選欄位；沒設 Project 退回 `area:<值>` label | 付費版 scoped label `area::<值>`；免費版 `area:<值>` label | `area:<值>` label | Area Path |
-| rank | Project item 的位置 | `relative_position`（REST reorder，免費版可用；段必須是 issue） | 無 API：內文隱藏標記 `<!-- rank: <數字> -->`，回報降級 | Stack Rank／Backlog Priority 欄位（REST PATCH ⚠️） |
+| rank | Project item 的位置 | `relative_position`（REST reorder，免費版可用；段必須是 issue） | 看板欄內順序（沒有跨欄順序：整體依欄位對應的階段排，見 `gitea.md`） | Stack Rank／Backlog Priority 欄位（REST PATCH ⚠️） |
 | 看板 | Projects v2 | issue board | project board | Boards |
 
 用 label 表示 area 的平台，互斥由 backend 保證（先移除其他 `area:*` 再加）；兩個 session 同時改仍可能留下兩個，由 `reconcile --board-only` 事後抓出。

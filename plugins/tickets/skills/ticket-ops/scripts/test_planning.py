@@ -325,7 +325,7 @@ class Cli(unittest.TestCase):
 
     @needs_yaml
     def test_other_tools_not_implemented_exit_2(self):
-        for tool in ("gitea", "linear", "jira"):
+        for tool in ("linear", "jira"):
             r = self.run_cli({"ticket": {**CFG["ticket"], "tool": tool}}, "kind", "segment")
             self.assertEqual(r.returncode, 2)
             self.assertIn(f"{tool} 尚未實作規劃操作", r.stderr)

@@ -35,7 +35,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool
 
 操作名稱、參數與回傳一律以 `${CLAUDE_SKILL_DIR}/references/contract.md` 為準：`create`、`set_stage`、`comment`、`attach`、`query`、`get`、`link_blocked_by`、`set_area`、`rank_move`、`next`、`reconcile`。
 
-`set_area`、`rank_move`、`next` 與 `kind`／`area`／`rank` 欄位要有 `ticket.planning`，目前只實作 GitHub，指令見 `github.md`「規劃操作」。腳本退出碼 2（沒設定、其他工具）→ 回報 stderr，不自行用別的做法代替。
+`set_area`、`rank_move`、`next` 與 `kind`／`area`／`rank` 欄位要有 `ticket.planning`，實作了 GitHub 與 Gitea，指令見該 backend reference 的「規劃操作」。腳本退出碼 2（沒設定、其他工具）→ 回報 stderr，不自行用別的做法代替。
 
 ## 2. 執行
 
@@ -75,7 +75,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/reconcile.py --repo <owner/repo> [--log <jso
 python3 ${CLAUDE_SKILL_DIR}/scripts/reconcile.py --repo <owner/repo> --board-only [--log <jsonl>]
 ```
 
-檢查項目見 contract 的 `reconcile`；「[測試]」票、`--exclude-label`、還在 triage 的開著的票只計張數。退出碼 0 差異 0、1 有差異、2 設定或參數錯（含設了 `ticket.project` 卻缺 `options` 或用得到的階段對照）、3 查詢不完整（含 `gh` 失敗、0 張票、截斷、內文關係指到查不到的票，不得當成對帳結果）、6 缺 PyYAML。輸出有「降級」行（沒設 `ticket.project`、用了內文記的父子關係）時照實回報。
+檢查項目見 contract 的 `reconcile`；「[測試]」票、`--exclude-label`、還在 triage 的開著的票只計張數。退出碼 0 差異 0、1 有差異、2 設定或參數錯（含設了 `ticket.project` 卻缺 `options` 或用得到的階段對照）、3 查詢不完整（含 `gh` 失敗、0 張票、截斷、內文關係指到查不到的票，不得當成對帳結果）、6 缺 PyYAML。Gitea 讀 `GITEA_TOKEN`，看板用 `ticket.project.number` 與 `options`。輸出有「降級」行（沒設 `ticket.project`、用了內文記的父子關係）時照實回報。
 
 ## 紅線
 

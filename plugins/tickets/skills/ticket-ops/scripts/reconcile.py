@@ -8,7 +8,7 @@
   python3 reconcile.py --repo <owner/repo> --board-only [--exclude-label test] [--log <jsonl>]
                        [--issues-json F] [--board-json F]
   --board-only：有 ticket.planning 的專案用。不讀任何 md（--feature／--todo／--parents-json 不用），只比票與看板；
-    只支援 github。--board-json 是 github_planning.fetch_board 的輸出形狀，與 md 模式的 {票號: 欄位值} 不同。
+    支援 github、gitea（gitea 不支援 --issues-json／--board-json）。--board-json 是 github_planning.fetch_board 的輸出形狀，與 md 模式的 {票號: 欄位值} 不同。
     退出碼：0 差異 0；1 有差異；2 設定或參數錯；3 查詢不完整（gh 失敗、0 張票、截斷）；6 缺 PyYAML。
   --issues-json／--parents-json／--board-json 給了就不打 gh（測試或離線用）。
   parent 預設取 issue 的原生 parent 欄位，--parents-json 可覆寫（內文慣例的 repo 用）；沒設 ticket.project 且沒給 --board-json 時不比對看板。
@@ -227,6 +227,7 @@ def board_only(a):
     """--board-only：任何讀取失敗都回 3，不能和「有差異」的 1 混在一起（所以不用上面會 SystemExit 的 gh_json）。"""
     # 放這裡 import：planning 反過來 import 本檔
     import planning
+    import gitea_planning
     from config import ConfigMissing, DependencyMissing, load_config, require
     from github_planning import GhError, Incomplete, check_board, check_issues, fetch_board, fetch_issues
 
@@ -234,17 +235,26 @@ def board_only(a):
     try:
         cfg = load_config(Path.cwd(), "ticket.planning")
         tool = require(cfg, "ticket.tool")
-        if tool != "github":
+        if tool not in ("github", "gitea"):
             raise ValueError(f"{tool} 尚未實作規劃操作")
+        gitea = tool == "gitea"
+        if gitea and (a.issues_json or a.board_json):
+            raise ValueError("gitea 不支援 --issues-json／--board-json")
+        if gitea and a.repo.lower() != require(cfg, "ticket.repo").lower():
+            raise ValueError(f"gitea 的 --repo 要和 ticket.repo 相同（{cfg['ticket']['repo']}）")
         p = planning.load_planning(cfg)
         proj = cfg["ticket"].get("project")
-        if proj:
+        if proj and not gitea:
             proj = {**proj, "owner": require(cfg, "ticket.project.owner"),
                     "number": require(cfg, "ticket.project.number")}
         options = (proj or {}).get("options")
         if proj and (not options or not isinstance(options, dict)):
             raise ValueError("ticket.project.options 沒設或不是對照表，無法比對看板階段")
-        issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(a.repo)
+        if gitea:
+            run = gitea_planning.connect(cfg)
+            issues = gitea_planning.fetch_issues(cfg, run, blockers=False)
+        else:
+            issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(a.repo)
         if not issues or len(issues) >= LIMIT:
             raise Incomplete(f"查回 {len(issues)} 張票（0 張或達上限 {LIMIT} 都不算完整）")
         board = None
@@ -253,7 +263,7 @@ def board_only(a):
             if not all("status" in x for x in board["items"]):
                 raise GhError("看板資料缺 status")
         elif proj:
-            board = fetch_board(proj, a.repo, None)
+            board = gitea_planning.fetch_board(cfg, run) if gitea else fetch_board(proj, a.repo, None)
         r = planning.board_diffs(p, a.repo, issues, board, options, a.exclude_label)
         if r["problems"]:
             raise Incomplete("；".join(r["problems"]))

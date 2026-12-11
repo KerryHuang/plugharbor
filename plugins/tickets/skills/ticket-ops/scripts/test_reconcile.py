@@ -425,7 +425,7 @@ class BoardOnlyCli(unittest.TestCase):
         self.code(2, board_issues(), planning=None)
 
     def test_other_tool_exit_2(self):
-        self.assertIn("gitea 尚未實作規劃操作", self.code(2, board_issues(), tool="gitea").stderr)
+        self.assertIn("linear 尚未實作規劃操作", self.code(2, board_issues(), tool="linear").stderr)
 
     def test_log(self):
         with tempfile.TemporaryDirectory() as d:
