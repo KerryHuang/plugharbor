@@ -240,6 +240,97 @@ class RankMove(unittest.TestCase):
             self.move(self.fake(ignore_move=True), 1, 3)
 
 
+class Hardening(unittest.TestCase):
+    """跨家族審查找到的 fail-open 與 token 外洩路徑。"""
+
+    def test_token_with_inner_space_is_rejected_without_echo(self):
+        with mock.patch.dict(os.environ, {"GITEA_TOKEN": "abc\ndef"}):
+            with self.assertRaises(ValueError) as cm:
+                gt.connect(CFG)
+        self.assertNotIn("abc", str(cm.exception))
+
+    def test_redirect_is_not_followed(self):
+        import http.server
+        import threading
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path)
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            cfg = cfg_with(gitea={"url": f"http://127.0.0.1:{server.server_port}"})
+            with mock.patch.dict(os.environ, {"GITEA_TOKEN": "t0ken", "NO_PROXY": "127.0.0.1"}):
+                with self.assertRaisesRegex(GhError, "302"):
+                    gt.connect(cfg)("GET", "issues")
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(len(seen), 1)
+
+    def test_missing_keys_are_not_defaulted(self):
+        for key in ("labels", "body"):
+            fake = Fake().add(1)
+            del fake.issues[1][key]
+            with self.assertRaises(GhError, msg=key):
+                gt.fetch_issues(CFG, fake)
+
+    def test_bad_shapes_are_gh_errors(self):
+        fake = Fake().add(1).add(2)
+        fake.deps[1] = [2]
+        fake.issues[2]["state"] = None
+        with self.assertRaises(GhError):
+            gt._blocked_by(fake, 1)
+        for rows in ([{}], [None]):
+            with self.assertRaises(GhError):
+                gt._paged(lambda *a, **k: (rows, 1), "issues")
+        with self.assertRaises(GhError):
+            gt.fetch_board(CFG, lambda *a, **k: ([{"id": 1}], 1))
+
+    def test_duplicate_column_title(self):
+        def run(method, path, body=None):
+            return ([{"id": 1, "title": "待辦"}, {"id": 2, "title": "待辦"}], 2)
+        with self.assertRaisesRegex(ValueError, "待辦"):
+            gt.fetch_board(CFG, run)
+
+    def test_stage_changed_during_sync(self):
+        fake = Fake().add(1, "stage:todo")
+        real = fake.__call__
+
+        def run(method, path, body=None):
+            result = real(method, path, body)
+            if method == "POST":
+                fake.issues[1]["labels"] = [{"name": "doing"}]
+            return result
+
+        with self.assertRaisesRegex(GhError, "重跑"):
+            gt.board_sync(CFG, 1, run)
+
+    def test_torn_readback_is_not_success(self):
+        fake = Fake().add(1, "segment", "stage:todo", column=1).add(2, "segment", "stage:todo", column=1)
+        real, reads = fake.__call__, []
+
+        def run(method, path, body=None):
+            data, total = real(method, path, body)
+            if method == "GET" and path.startswith("projects/7/columns/1/issues") and fake.writes():
+                reads.append(path)
+                if len(reads) > 1:
+                    data = list(reversed(data))
+            return data, total
+
+        fake.page_size = 50
+        with self.assertRaises(GhError):
+            gt.rank_move(load_planning(CFG), CFG, 2, None, run)
+
+
 class Cli(unittest.TestCase):
     def run_cli(self, *argv, fake=None, cfg=CFG, main=tb.main):
         out, err = io.StringIO(), io.StringIO()

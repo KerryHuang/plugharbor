@@ -24,12 +24,22 @@ class NotFound(GhError):
     """Gitea 回 404。"""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib 轉址時會沿用 Authorization，token 可能送到別的主機：一律不跟。"""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def connect(cfg: dict):
     """→ run(method, path, body=None) -> (資料, X-Total-Count)；path 相對於 repo 的 API 根。"""
     root = f"{require(cfg, 'ticket.gitea.url').rstrip('/')}/api/v1/repos/{require(cfg, 'ticket.repo')}/"
-    token = os.environ.get("GITEA_TOKEN")
+    token = os.environ.get("GITEA_TOKEN", "").strip()
     if not token:
         raise ValueError("環境變數 GITEA_TOKEN 沒設")
+    if not (token.isascii() and token.isprintable() and " " not in token):
+        raise ValueError("環境變數 GITEA_TOKEN 含空白或不可見字元")  # 不回顯值
+    opener = urllib.request.build_opener(_NoRedirect)
 
     def run(method: str, path: str, body: dict | None = None):
         what = f"{method} {path.split('?')[0]}"
@@ -37,7 +47,7 @@ def connect(cfg: dict):
             root + path, method=method, data=None if body is None else json.dumps(body).encode(),
             headers={"Authorization": f"token {token}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with opener.open(request, timeout=30) as response:
                 raw, total = response.read(), response.headers.get("X-Total-Count")
             return (json.loads(raw) if raw else None), (None if total is None else int(total))
         except urllib.error.HTTPError as e:
@@ -62,6 +72,8 @@ def _paged(run, path: str) -> list:
         total = count
         if total >= LIMIT:
             raise Incomplete(f"可能截斷（{total} 筆，已達上限 {LIMIT}）")
+        if not all(isinstance(r, dict) and type(r.get("id")) is int for r in data):
+            raise GhError(f"{path.split('?')[0]} 的項目缺 id 或型別不符")
         rows += data
         if len(rows) >= total or not data:
             break
@@ -72,7 +84,11 @@ def _paged(run, path: str) -> list:
 
 
 def _raw_labels(issue: dict) -> set[str]:
-    return {x["name"] for x in issue.get("labels") or []}
+    """Gitea 一定回 labels（沒有就是空清單），缺鍵代表資料不對，不能當成沒有。"""
+    try:
+        return {x["name"] for x in issue["labels"]}
+    except (KeyError, TypeError) as e:
+        raise GhError(f"票的 labels 缺漏或型別不符：{e!r}") from e
 
 
 def _normalize(cfg: dict, issue: dict) -> dict:
@@ -87,7 +103,7 @@ def _normalize(cfg: dict, issue: dict) -> dict:
         url = issue["html_url"]
         return {
             "number": issue["number"], "db_id": issue["id"], "title": issue["title"], "url": url,
-            "body": issue.get("body"), "state": "CLOSED" if closed else "OPEN",
+            "body": issue["body"], "state": "CLOSED" if closed else "OPEN",
             "stateReason": ("NOT_PLANNED" if states.get("canceled") in raw else "COMPLETED") if closed else None,
             "labels": [{"name": names.get(x, x)} for x in sorted(raw)],
             "parent": None if parent is None else
@@ -102,8 +118,11 @@ def _blocked_by(run, number: int) -> dict:
         rows = _paged(run, f"issues/{number}/dependencies")
     except NotFound as e:  # 沒開功能時 404；當成「沒有 blocker」會讓 next 誤判
         raise Incomplete(f"#{number} 的 dependencies 讀不到（repo 設定沒開 Issue Dependencies？）") from e
-    return {"totalCount": len(rows), "nodes": [
-        {"number": b["number"], "state": b["state"].upper(), "url": b["html_url"]} for b in rows]}
+    try:
+        nodes = [{"number": b["number"], "state": b["state"].upper(), "url": b["html_url"]} for b in rows]
+    except (KeyError, AttributeError) as e:
+        raise GhError(f"#{number} 的 dependencies 資料缺漏或型別不符：{e!r}") from e
+    return {"totalCount": len(nodes), "nodes": nodes}
 
 
 def fetch_issues(cfg: dict, run, blockers: bool = True) -> list[dict]:
@@ -146,7 +165,12 @@ def fetch_board(cfg: dict, run) -> dict | None:
         return None
     number, options = project
     repo = require(cfg, "ticket.repo").lower()
-    columns = [{"id": c["id"], "title": c["title"]} for c in _paged(run, f"projects/{number}/columns")]
+    columns = [{"id": c["id"], "title": c.get("title")} for c in _paged(run, f"projects/{number}/columns")]
+    if not all(isinstance(c["title"], str) for c in columns):
+        raise GhError("看板欄位缺標題")
+    titles = [c["title"] for c in columns]
+    if doubled := sorted({t for t in options.values() if titles.count(t) > 1}):  # 只比標題，重名就分不出階段
+        raise ValueError(f"看板有重名的欄位：{'、'.join(doubled)}")
 
     def order(column):
         return min((i for i, s in enumerate(STAGE_ORDER) if options.get(s) == column["title"]),
@@ -155,9 +179,12 @@ def fetch_board(cfg: dict, run) -> dict | None:
     items = []
     for column in sorted(columns, key=order):
         for card in _paged(run, f"projects/{number}/columns/{column['id']}/issues"):
-            own = not card.get("pull_request") and \
-                ((card.get("repository") or {}).get("full_name") or "").lower() == repo
-            items.append({"number": card["number"] if own else None, "db_id": card["id"],
+            try:
+                own = not card.get("pull_request") and card["repository"]["full_name"].lower() == repo
+                card_number = card["number"] if own else None
+            except (KeyError, TypeError, AttributeError) as e:
+                raise GhError(f"看板卡片資料缺漏或型別不符：{e!r}") from e
+            items.append({"number": card_number, "db_id": card["id"],
                           "column_id": column["id"], "status": column["title"], "area": None})
     return {"columns": columns, "items": items}
 
@@ -205,8 +232,12 @@ def board_sync(cfg: dict, issue_id: int, run) -> dict | None:
     except GhError as e:
         raise Incomplete(str(e)) from e
     column, moved = _place(cfg, issue, board, run)
-    if moved and issue["db_id"] not in _column_cards(cfg, column["id"], run):
-        raise GhError(f"#{issue_id} 已送出移動，但讀回不在 {column['title']!r} 欄")
+    if moved:
+        if issue["db_id"] not in _column_cards(cfg, column["id"], run):
+            raise GhError(f"#{issue_id} 已送出移動，但讀回不在 {column['title']!r} 欄")
+        now = fetch_issue(cfg, issue_id, run)  # 途中有人改階段的話，剛才可能把卡搬回舊欄
+        if gh_stage(now) != gh_stage(issue):
+            raise GhError(f"#{issue_id} 的階段在同步途中改了，請重跑 board-sync")
     return {"ok": True, "column": column["title"], "moved": moved}
 
 
@@ -249,9 +280,10 @@ def rank_move(p, cfg: dict, issue_id: int, after_id: int | None, run) -> dict:
         order.insert(0 if after is None else order.index(after) + 1, moving)
         for sorting, card in enumerate(order):
             run("POST", f"projects/{number}/issues/{card}/move", {"column_id": column["id"], "sorting": sorting})
-        got = _column_cards(cfg, column["id"], run)
+        # 讀兩次：跨頁拼出來的順序可能從沒存在過
+        got, again = (_column_cards(cfg, column["id"], run) for _ in range(2))
     except (GhError, Incomplete, ValueError) as e:  # ValueError：途中 after 被別人移走
         raise GhError(f"{note}排序失敗，欄內順序可能只改了一部分：{e}") from e
-    if got != order:
+    if got != order or again != order:
         raise GhError(f"{note}寫入已送出，但讀回順序不符（#{issue_id}）")
     return {"ok": True, "added": added}
