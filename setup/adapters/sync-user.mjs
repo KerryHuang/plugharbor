@@ -89,6 +89,14 @@ const SUPPORT = '.codex/support/plugharbor'
 // install.sh --with-home 留下的標記：有才同步 setup/home（作者的個人規則）。
 export const homeOptedIn = home => existsSync(join(home, '.config/plugharbor/with-home'))
 
+// pi 的 user 層 packages 有整包的 pi-code（字串，或沒篩 extensions 的物件）。讀不了設定就當沒有：寧可重複也不要缺。
+export function piCodeLoadsClaudeMd(home) {
+  let packages
+  try { packages = JSON.parse(read(join(home, '.pi/agent/settings.json')) || '{}').packages } catch { return false }
+  const isPiCode = source => typeof source === 'string' && /^npm:pi-code(@|$)/.test(source)
+  return Array.isArray(packages) && packages.some(p => isPiCode(p) || (isPiCode(p?.source) && !('extensions' in p)))
+}
+
 function ownership(home) {
   const path = join(home, MANIFEST)
   const state = read(path) ? JSON.parse(read(path)) : { files: {}, mcpNames: [] }
@@ -205,10 +213,11 @@ export function syncUser({ home = homedir(), repo = resolve(here, '../..'), mcpN
   }
   owned.put(join(home, '.codex/AGENTS.md'), `<!-- plugharbor:generated -->\n${root}\n${rules.join('\n')}\n## 條件式規則：工作前按 paths 讀取原檔\n\n${scoped.join('\n')}\n\n## 雙工具適配\n\n涉及 reviewer 或跨工具交接時，先讀 ${runtime}。\n`)
   // pi 不讀 ~/.claude/CLAUDE.md，經 APPEND_SYSTEM.md 附加；~/.claude/rules 由 pi-code claude-rules.ts 載入，不在這裡重複。
-  owned.put(join(home, '.pi/agent/APPEND_SYSTEM.md'), `<!-- plugharbor:generated -->\n${root}\n`)
+  // 整包裝了 pi-code 時它的 context-imports 已載入 ~/.claude/CLAUDE.md，再寫一份就重複注入。
+  if (!piCodeLoadsClaudeMd(home)) owned.put(join(home, '.pi/agent/APPEND_SYSTEM.md'), `<!-- plugharbor:generated -->\n${root}\n`)
   // agy 不讀 ~/.claude/CLAUDE.md，user root 改以 always_on rule 進 plugharbor-home plugin。
   owned.put(join(home, AGY, 'rules/plugharbor-root.md'), `---\ntrigger: always_on\n---\n${root}\n`)
-  owned.prune()
+  owned.prune([`${AGY}/rules/`, '.codex/agents/', '.pi/agent/APPEND_SYSTEM.md'])
   owned.save()
   return { changed: owned.changed, kept: owned.kept }
 }

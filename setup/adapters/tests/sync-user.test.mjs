@@ -28,6 +28,27 @@ const done = (...dirs) => dirs.forEach(d => rmSync(d, { recursive: true, force: 
 const agy = home => join(home, '.gemini/config/plugins/plugharbor-home')
 const sha = body => createHash('sha256').update(body).digest('hex')
 
+test('pi-code loads ~/.claude/CLAUDE.md itself, so APPEND_SYSTEM.md is not written and an earlier copy is removed', () => {
+  const { home, repo } = fixture()
+  const piSettings = join(home, '.pi/agent/settings.json')
+  const append = join(home, '.pi/agent/APPEND_SYSTEM.md')
+  try {
+    syncUser({ home, repo })
+    assert.ok(existsSync(append))
+    writeFileSync(piSettings, JSON.stringify({ packages: ['npm:pi-code@1.10.2'] }))
+    assert.ok(syncUser({ home, repo }).changed.includes('.pi/agent/APPEND_SYSTEM.md'))
+    assert.ok(!existsSync(append))
+    assert.deepEqual(syncUser({ home, repo }).changed, [])
+    // 只載入部分 extension 時不確定 context-imports 在不在：寧可重複也不要缺
+    writeFileSync(piSettings, JSON.stringify({ packages: [{ source: 'npm:pi-code', extensions: ['+extensions/claude-rules.ts'] }] }))
+    syncUser({ home, repo })
+    assert.ok(existsSync(append))
+    writeFileSync(piSettings, '{ broken')
+    syncUser({ home, repo })
+    assert.ok(existsSync(append))
+  } finally { done(home, repo) }
+})
+
 test('withHome false skips user rules but keeps agents, and leaves earlier rule copies alone', () => {
   const { home, repo, rules } = fixture()
   try {
