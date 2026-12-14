@@ -7,6 +7,7 @@ Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `o
 ## 開 worker
 
 1. prompt 照第 5 節共用規則寫成檔案（結果檔絕對路徑、已定案的決定、授權範圍）。多行內容一律寫檔再用 `--spec-file`，不用 heredoc。
+   - 派到別台時，結果檔路徑要用**那台機器**有效的絕對路徑（例如那台工作區底下的 `.tmp/`），不要寫本機路徑；並要求 worker 在 `worker_done` 回報裡附結果檔完整路徑與結論摘要。
 2. 決定在哪台跑：沒指定就本機（`--environment local`）；要派到別台用 `--on <已配對機器>`，機器名稱看 `orca environment list`。
 3. 確認那台有對象 CLI：`orca agent installed --json`（別台加 `--environment <機器>`）。
 4. 開：
@@ -27,6 +28,7 @@ Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `o
 | codex | `codex` |
 | agy | `antigravity` |
 | pi | `pi` |
+| claude-api | `claude`（pane 一律走訂閱，同 SKILL.md 第 1 節；模型與等級照查表結果帶） |
 
 模型與思考等級照 `routing.json` 明確帶，但 model 要在 `orca agent models --agent <id>` 的清單裡：
 
@@ -36,7 +38,14 @@ Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `o
 
 ## 派出去之後
 
-- **完成的唯一證據仍是結果檔**。`worker_done` 只是通知：叫醒後先讀結果檔，不在就照 SKILL.md 第 6 節第 4 步的處理表判斷（看它最後的輸出用 `orca orchestration worker-read --dispatch <id>`）。
+- **完成的唯一證據仍是結果檔**。`worker_done` 只是通知，叫醒後先讀結果檔。別台的結果檔用那台的存取方式讀（例如 `hc exec --on <機器>`、ssh）；沒有可用的存取方式就以 `worker_done` 回報的路徑與摘要為準並在回報寫明「遠端結果檔未直接讀到」，不能因為本機找不到就判定漏交。
+- 叫醒後結果檔不在（不用第 6 節第 4 步的處理表，那張表是 `mux.py` 專用、含輪詢）：
+
+  | 情況（`orca orchestration worker-read --dispatch <id>` 讀一次） | 動作 |
+  |---|---|
+  | 只用文字回報、忘了寫檔 | `orchestration send` 要它「把結果寫進 <結果檔>」，結束這一輪等再次叫醒 |
+  | 在提問 | 照下面「卡在提問」 |
+  | `escalation`（沒回 `worker_done` 就停了） | 照 Orca 指南「When Orca wakes you」處理；不重派、不輪詢 |
 - 追加指示或叫它把結果寫進結果檔：`orca orchestration send --to dispatch:<id> --subject <主題> --body-file <檔>`。
 - 不輪詢、不用 `terminal send`／`terminal read` 對 worker 下指令或讀畫面（Orca 指南明文禁止，worker 也可能是沒有終端的 chat）。
 - worker 卡在提問（`escalation` 或 worker-read 看到在問）：不替它回答，告訴使用者 worker 名稱與它在問什麼，請使用者到 Orca 視窗回答。

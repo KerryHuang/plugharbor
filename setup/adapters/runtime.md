@@ -30,7 +30,7 @@ Claude／Codex 每件任務指定一個主責。交接至少附：
 
 共用 Git index、同批文件、瀏覽器及 DB 狀態的寫入工作序列執行。不同唯讀工作可平行。worker 收到「測試環境」等宣稱須自己驗證。
 
-長任務用專案 dispatch-worker；只有位於 Orca 或 Herdr（TUI 或 Herdr.app）才開看得見的 worker，用主 session 所在的那個。Codex CLI worker 使用 `--profile claude-coop`，避免桌面 app 模型名稱與 CLI account 可用目錄不同。都沒有時用兩個獨立 session 加結果檔交接，不外部操作別人的 pane。
+長任務用專案 dispatch-worker；看得見的 worker 依主 session 所在環境選層（Orca、Herdr、Ghostty 等，以 `agent-dispatch` 第 5 節為準）。Codex CLI worker 使用 `--profile claude-coop`，避免桌面 app 模型名稱與 CLI account 可用目錄不同。選不到看得見的層時用兩個獨立 session 加結果檔交接，不外部操作別人的 pane。
 
 ## Hooks 與原生功能
 
