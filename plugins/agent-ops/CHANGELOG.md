@@ -2,6 +2,14 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.58.0] - 2026-12-14
+
+起因：主 session 改跑在 Orca 終端後，`mux.py env` 回 `none`，`handoff` 與 `unattended` 的自動換新一律退回「請使用者手動 `/clear`」，無人值守時沒有人能按。
+- feat(handoff)：`self-rotate.sh` 加 Orca 後端，用 `orca terminal read／send／wait` 只操作自己的 pane；停在對話框、讀不到畫面或記不到 session id 時不送字。
+- feat(hooks)：SessionStart hook 在 Orca 終端把 session id 記到 `plugharbor/orca-sessions/<handle>`。
+- docs(handoff、unattended)：換新條件加上 Orca。
+- test(handoff)：`tests/self-rotate.sh` 加 Orca stub，Orca 案例在 Windows 也會跑。
+
 ## [0.57.2] - 2026-12-14
 
 起因：2026-12-14 在 Orca 實測派 codex 與 pi。codex 啟動時停在 hook 審核、pi 停在信任對話框，Orca 沒送出任務；pi 通過信任對話框後，每個 Bash 呼叫都卡在 Orca 狀態 hook 逾時（pi-code 用 detached 起 hook，已重現：detached 12 秒逾時，非 detached 31 ms）；這台沒裝 `pi-claude-bridge`，pi 只剩按 token 另計費的 `anthropic/*`。

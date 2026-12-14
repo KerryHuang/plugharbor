@@ -411,6 +411,8 @@ UNDECLARED_OK = {
     ("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard"),  # Windows 系統聲音，該路徑尚未開放
     # Linux 桌面通知：先 command -v 才發，沒有就不通知
     ("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "notify-send"),
+    # Orca 隨 app 附的 CLI：只在 Orca 終端裡、command -v 找得到才走，否則照手動換新
+    ("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "orca"),
 }
 CLI_CALL = re.compile(
     r"""shutil\.which\(\s*["']([^"'\s]+)["']

@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# self-rotate.sh 行為測試：herdr、hc 兩種後端各跑同一組情境。
-# stub 模擬 /clear 換 session id、/clear 後第一個指令被吞掉；PATH 只含 stub 與系統目錄，不碰真的 hc／herdr。
+# self-rotate.sh 行為測試：herdr、hc、orca 三種後端各跑同一組情境（Windows 只跑 orca）。
+# stub 模擬 /clear 換 session id、/clear 後第一個指令被吞掉；PATH 只含 stub、python 與系統目錄，不碰真的 hc／herdr／orca。
 set -euo pipefail
 PY=; for c in python3 python; do "$c" -c "" 2>/dev/null && { PY="$(command -v "$c")"; break; }; done  # Windows 的 python3 可能是 Store 空殼，要實跑
-# 假的 hc core 要 AF_UNIX socket，Windows 的 python 沒有，整支跳過
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "SKIP: 只在 Unix 跑"; exit 0 ;; esac
+PYDIR="$(dirname "$PY")"
+# 假的 hc core 要 AF_UNIX socket（Windows 的 python 沒有），herdr stub 也要靠 shebang 執行：Windows 只跑 orca
+BACKENDS="herdr hc orca"
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) BACKENDS=orca ;; esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../scripts/self-rotate.sh"
 TMP="$(mktemp -d)"
 trap 'kill "${CPID:-}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/bin" "$TMP/state/plugharbor/hc-sessions"
+mkdir -p "$TMP/bin" "$TMP/state/plugharbor/hc-sessions" "$TMP/state/plugharbor/orca-sessions"
 # 共用的「畫面／session」模擬：STUB_MODE = swallow（預設，/clear 後吞一個指令）｜fold（長句折行）｜wrapword（第一個空白就折行：不可斷的長路徑整段排到下一行）｜noclear（/clear 無效）
 # ｜blank（/clear 沒換 id，但之後讀 session id 暫時回空）
-# ｜bgshell（回合結束但後端一直回 working，畫面停在輸入框）｜busy（回合進行中）｜anim（畫面一直在變）｜blocked（停在對話框）｜empty（讀不到畫面）
+# ｜bgshell（回合結束但後端一直回 working，畫面停在輸入框）｜busy（回合進行中）｜anim（畫面一直在變）｜blocked（停在對話框）｜empty（讀不到畫面）｜noscreen（orca 只給得出累積輸出）
 cat > "$TMP/lib.sh" <<'LIB'
 S="$STUB_DIR"; M="${STUB_MODE:-swallow}"
 deliver() {
@@ -37,7 +39,7 @@ show() {
   [ "$M" = empty ] && return 0
   cat "$S/screen" 2>/dev/null || true
   case "$M" in
-    bgshell) printf '────────\n❯ \n────────\n  auto mode on · 1 shell · ↓ to manage\n' ;;
+    bgshell|noscreen) printf '────────\n❯ \n────────\n  auto mode on · 1 shell · ↓ to manage\n' ;;
     busy) printf '────────\n❯ \n────────\n  auto mode on · 1 shell · esc to interrupt\n' ;;
     anim) echo x >> "$S/tick"; printf '✻ %s\n────────\n❯ \n────────\n  auto mode on\n' "$(wc -l < "$S/tick")" ;;
     blocked) printf '────────\n Do you want to proceed?\n ❯ 1. Yes\n' ;;
@@ -74,39 +76,64 @@ case "$1" in
   send) echo "[${HC_TERMINAL_ID-}]" >> "$S/sendenv"; deliver "$5"; echo '{"ok":true}' ;;
 esac
 STUB
+cat > "$TMP/bin/orca" <<'STUB'
+#!/usr/bin/env bash
+. "$STUB_DIR/lib.sh"
+echo "orca $*" >> "$S/calls"
+echo "${MSYS_NO_PATHCONV-unset}" >> "$S/pathconv"
+case "$2" in
+  read) src=screen; [ "$M" = noscreen ] && src=screen-unavailable
+    show | "$STUB_PY" -c 'import json,sys; print(json.dumps({"ok": True, "result": {"terminal": {"tail": sys.stdin.buffer.read().decode("utf-8").splitlines(), "source": sys.argv[1]}}}))' "$src" ;;
+  send) deliver "$6" ;;
+  wait) case "$M" in
+      bgshell|busy|anim|empty|noscreen) echo '{"ok":false,"error":{"code":"timeout"}}'; exit 1 ;;
+      blocked) echo '{"ok":true,"result":{"wait":{"satisfied":false,"blockedReason":"agent-interactive-prompt"}}}' ;;
+      *) echo '{"ok":true,"result":{"wait":{"satisfied":true}}}' ;;
+    esac ;;
+esac
+STUB
 # 通知指令一律用假的：測試不跳真的桌面通知
 for c in osascript notify-send; do
   printf '#!/bin/sh\necho "$*" >> "%s/notified"\n' "$TMP" > "$TMP/bin/$c"
 done
-chmod +x "$TMP/bin/herdr" "$TMP/bin/hc" "$TMP/bin/osascript" "$TMP/bin/notify-send"
+chmod +x "$TMP/bin/herdr" "$TMP/bin/hc" "$TMP/bin/orca" "$TMP/bin/osascript" "$TMP/bin/notify-send"
 
+if [ "$BACKENDS" != orca ]; then
 # core 在跑：真的 listening socket（mux.py 以 connect 成功判斷）
 "$PY" -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.bind(sys.argv[1]);s.listen(8)
 while True: s.accept()[0].close()' "$TMP/core.sock" &
 CPID=$!; disown
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$TMP/core.sock" ] && break; sleep 0.2; done
+fi
 
 fail=0
 check() { if [ "$2" -eq 0 ]; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
 
 # rot BACKEND MODE 訊息 → 以對應後端的環境執行 self-rotate.sh
+BASEPATH="$TMP/bin:$PYDIR:/usr/bin:/bin"
 rot() {
   local backend="$1" mode="$2"; shift 2
-  rm -f "$TMP/sent" "$TMP/log" "$TMP/calls" "$TMP/sendenv" "$TMP/swallow" "$TMP/blank" "$TMP/tick" "$TMP/notified"
+  rm -f "$TMP/sent" "$TMP/log" "$TMP/calls" "$TMP/sendenv" "$TMP/swallow" "$TMP/blank" "$TMP/tick" "$TMP/notified" "$TMP/pathconv"
   echo "❯ /clear" > "$TMP/screen"
-  if [ "$backend" = hc ]; then
-    SIDFILE="$TMP/state/plugharbor/hc-sessions/t3"
-    env -u HERDR_ENV -u HERDR_PANE_ID PATH="$TMP/bin:/usr/bin:/bin" STUB_DIR="$TMP" STUB_MODE="$mode" SIDFILE="$SIDFILE" \
-      XDG_STATE_HOME="$TMP/state" HC_TERMINAL_ID=t3 MUX_CORE_SOCKET="${CORE:-$TMP/core.sock}" ROTATE_DELAY=0 ROTATE_IDLE_TIMEOUT=2 ROTATE_CHECK=1 ROTATE_SETTLE=0 sh "$SCRIPT" "$@"
-  else
-    SIDFILE="$TMP/sid"
-    env -u HC_TERMINAL_ID PATH="$TMP/bin:/usr/bin:/bin" STUB_DIR="$TMP" STUB_MODE="$mode" SIDFILE="$SIDFILE" \
-      HERDR_ENV=1 HERDR_PANE_ID=wX:p1 ROTATE_DELAY=0 ROTATE_IDLE_TIMEOUT=2 ROTATE_CHECK=1 ROTATE_SETTLE=0 sh "$SCRIPT" "$@"
-  fi
+  local vars=()
+  case "$backend" in
+    hc) SIDFILE="$TMP/state/plugharbor/hc-sessions/t3"; vars=(HC_TERMINAL_ID=t3 MUX_CORE_SOCKET="${CORE:-$TMP/core.sock}") ;;
+    herdr) SIDFILE="$TMP/sid"; vars=(HERDR_ENV=1 HERDR_PANE_ID=wX:p1) ;;
+    orca) SIDFILE="$TMP/state/plugharbor/orca-sessions/term_t1"; vars=(ORCA_TERMINAL_HANDLE=term_t1) ;;
+  esac
+  env -u HERDR_ENV -u HERDR_PANE_ID -u HC_TERMINAL_ID -u ORCA_TERMINAL_HANDLE -u MSYS_NO_PATHCONV \
+    PATH="$BASEPATH" STUB_DIR="$TMP" STUB_MODE="$mode" STUB_PY="$PY" SIDFILE="$SIDFILE" XDG_STATE_HOME="$TMP/state" "${vars[@]}" \
+    ROTATE_DELAY=0 ROTATE_IDLE_TIMEOUT=2 ROTATE_CHECK=1 ROTATE_SETTLE=0 sh "$SCRIPT" "$@"
 }
-reset_sid() { if [ "$1" = hc ]; then echo s0 > "$TMP/state/plugharbor/hc-sessions/t3"; else echo s0 > "$TMP/sid"; fi; }
+reset_sid() {
+  case "$1" in
+    hc) echo s0 > "$TMP/state/plugharbor/hc-sessions/t3" ;;
+    orca) echo s0 > "$TMP/state/plugharbor/orca-sessions/term_t1" ;;
+    *) echo s0 > "$TMP/sid" ;;
+  esac
+}
 
-for B in herdr hc; do
+for B in $BACKENDS; do
   echo "== 後端：$B =="
   # 情境 1：上一輪的 /clear 還留在畫面上，仍要等 session id 換了才算清掉
   reset_sid $B; rot $B swallow 繼續自動駕駛 "$TMP/log" || true
@@ -126,8 +153,8 @@ for B in herdr hc; do
   reset_sid $B; rot $B wrapword "$LONG" "$TMP/log" || true
   check "$B 首字後折行的長句只送一次" "$([ "$(grep -cF '讀 /a/' "$TMP/sent")" -eq 1 ] && [ "$(tail -1 "$TMP/log")" = 完成 ]; echo $?)"
 
-  # 情境 2：不在 herdr／Herdr.app 內就不跑
-  if env -u HERDR_ENV -u HERDR_PANE_ID -u HC_TERMINAL_ID PATH="$TMP/bin:/usr/bin:/bin" sh "$SCRIPT" 2>/dev/null; then r=1; else r=0; fi
+  # 情境 2：不在 herdr／Herdr.app／Orca 內就不跑
+  if env -u HERDR_ENV -u HERDR_PANE_ID -u HC_TERMINAL_ID -u ORCA_TERMINAL_HANDLE PATH="$BASEPATH" sh "$SCRIPT" 2>/dev/null; then r=1; else r=0; fi
   check "$B 沒有終端身分就退出" "$r"
 
   # 情境 3：/clear 一直沒生效 → 記失敗、不送後續
@@ -151,14 +178,38 @@ for B in herdr hc; do
     check "$B $m 不送 /clear" "$(! grep -qx /clear "$TMP/sent" 2>/dev/null; echo $?)"
     check "$B $m log 最後一行記失敗" "$(tail -1 "$TMP/log" | grep -q '^失敗：等不到閒置'; echo $?)"
     check "$B $m 發系統通知" "$([ -s "$TMP/notified" ]; echo $?)"
-    check "$B $m 送喚醒訊息（附接回句）" "$(grep '^\[self-rotate' "$TMP/sent" 2>/dev/null | grep -q 繼續自動駕駛; echo $?)"
+    if [ "$B $m" = "orca blocked" ]; then
+      # Orca 不會替我們擋對話框：一個字都不能送
+      check "orca blocked 完全不送字" "$([ ! -e "$TMP/sent" ]; echo $?)"
+    else
+      check "$B $m 送喚醒訊息（附接回句）" "$(grep '^\[self-rotate' "$TMP/sent" 2>/dev/null | grep -q 繼續自動駕駛; echo $?)"
+    fi
   done
 done
 
+# orca 專屬
+reset_sid orca; rot orca swallow /clear後的接回句 "$TMP/log" || true
+check "orca 呼叫都帶 MSYS_NO_PATHCONV=1" "$([ -s "$TMP/pathconv" ] && ! grep -qvx 1 "$TMP/pathconv"; echo $?)"
+
+rm -f "$TMP/state/plugharbor/orca-sessions/term_t1"; rot orca swallow x "$TMP/log" || true
+check "沒記到 session id 就不送 /clear" "$(! grep -qx /clear "$TMP/sent" 2>/dev/null; echo $?)"
+check "沒記到 session id 時 log 記原因" "$(grep -q '^失敗：讀不到 session id' "$TMP/log"; echo $?)"
+
+reset_sid orca; rot orca noscreen x "$TMP/log" || true
+check "screen-unavailable 不送 /clear" "$(! grep -qx /clear "$TMP/sent" 2>/dev/null; echo $?)"
+
+# mux 後端優先：Orca 裡跑 herdr 時不碰 orca
+reset_sid herdr; rm -f "$TMP/calls"
+env -u HC_TERMINAL_ID PATH="$BASEPATH" STUB_DIR="$TMP" STUB_MODE=swallow SIDFILE="$TMP/sid" HERDR_ENV=1 HERDR_PANE_ID=wX:p1 \
+  ORCA_TERMINAL_HANDLE=term_t1 ROTATE_DELAY=0 ROTATE_IDLE_TIMEOUT=1 ROTATE_CHECK=1 ROTATE_SETTLE=0 sh "$SCRIPT" x "$TMP/log" 2>/dev/null || true
+check "herdr 後端時不呼叫 orca" "$(! grep -q '^orca ' "$TMP/calls" 2>/dev/null; echo $?)"
+
 # 情境 4：hc 的 core 沒跑 → 不得呼叫任何 hc
-reset_sid hc; CORE="$TMP/nosock" rot hc swallow x "$TMP/log" || true
-check "core 沒跑時不呼叫 hc" "$(! grep -q '^hc ' "$TMP/calls" 2>/dev/null; echo $?)"
-check "core 沒跑時 log 記失敗" "$(grep -q '^失敗：' "$TMP/log"; echo $?)"
-check "core 沒跑時仍發系統通知" "$([ -s "$TMP/notified" ]; echo $?)"
+if [ "$BACKENDS" != orca ]; then
+  reset_sid hc; CORE="$TMP/nosock" rot hc swallow x "$TMP/log" || true
+  check "core 沒跑時不呼叫 hc" "$(! grep -q '^hc ' "$TMP/calls" 2>/dev/null; echo $?)"
+  check "core 沒跑時 log 記失敗" "$(grep -q '^失敗：' "$TMP/log"; echo $?)"
+  check "core 沒跑時仍發系統通知" "$([ -s "$TMP/notified" ]; echo $?)"
+fi
 
 exit $fail

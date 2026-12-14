@@ -88,7 +88,7 @@
 - **段收尾**：收尾 commit 進了主線、累積報告與下一步排線寫好後。
 - **context 超過門檻或發生過自動壓縮**：由本 plugin 的 hook（`hooks/autopilot.py`）在 `git commit`／`merge`／`push` 與 Agent subagent 交回後檢查，注入 `[autopilot hook]` 提醒；收到就在這個 commit 邊界換，段沒做完也換，任務推理中途不切。不用 `/compact` 代替：更耗額度，壓完仍停在高水位。
 
-換新要在 herdr 或 Herdr.app 內（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/agent-dispatch/scripts/mux.py env` 的 `backend` 不是 `none`）；`backend` 是 `none` 就不換，照原順序往下做。hc 下 self-rotate 要靠 agent-ops 的 SessionStart hook 記錄 session id（`mux.py session` 讀它）；沒裝 agent-ops 就不換，照 `agent-ops:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
+換新要在 herdr、Herdr.app 或 Orca 內（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/agent-dispatch/scripts/mux.py env` 的 `backend` 不是 `none`，或 `ORCA_TERMINAL_HANDLE` 非空）；兩者都不成立就不換，照原順序往下做。hc 與 Orca 下 self-rotate 要靠 agent-ops 的 SessionStart hook 記錄 session id；沒裝 agent-ops 就不換，照 `agent-ops:handoff` 的手動路徑（回報三行交接、請使用者自己 `/clear`）。
 
 - **前提**：沒有還在跑的 subagent、背景工作（含 agent-dispatch 背景 worker，`bg.mjs status` 不是 running）或 pane worker；`/clear` 會讓它們變成孤兒。防睡眠的 `caffeinate` 不該佔背景工作（SKILL.md 第 0 節「電源」）；已經這樣開了，先停掉、改用 nohup 重開。平行線還在做就這次不換，帳本記 `換新：略過 — <理由>`，下一個時機再試。
 - **先記帳**：帳本寫 `換新：<段> 收尾後`；段中途換則寫 `換新：<段> 中途`，附 worktree／分支、已完成的 Task 與 commit。兩種都加上這段試過但排除的方向、下一步的第一個動作（具體到檔案或指令，且不得與本檔規則衝突，例如佔位段寫成「直接實作」；接回時發現衝突以本檔為準並記帳）、目前載入的各 plugin 版本；接回只靠帳本、roadmap、`git log`，沒寫進去的都會丟。帳本就是交接檔，不另跑 `/handoff`。
