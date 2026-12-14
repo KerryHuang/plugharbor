@@ -10,7 +10,7 @@ from pathlib import Path
 HOOK = Path(__file__).resolve().parents[1] / "herdr-env-context.py"
 
 
-CLEAN = ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID")
+CLEAN = ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID", "ORCA_TERMINAL_HANDLE")
 
 
 def run(herdr_env, pane="w:p1", extra=None):
@@ -24,7 +24,7 @@ def run(herdr_env, pane="w:p1", extra=None):
 
 
 def run_hc(state, stdin, terminal="t5"):
-    env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HC_TERMINAL_ID", "XDG_STATE_HOME")}
+    env = {k: v for k, v in os.environ.items() if k not in (*CLEAN, "XDG_STATE_HOME")}
     env.update({"HC_TERMINAL_ID": terminal, "XDG_STATE_HOME": state})
     return subprocess.run([sys.executable, str(HOOK)], env=env, input=stdin, capture_output=True, timeout=10)
 
@@ -67,9 +67,21 @@ class HerdrEnvContext(unittest.TestCase):
             f = Path(d) / "plugharbor" / "hc-sessions" / "t5"
             self.assertEqual(f.read_text(encoding="utf-8").strip(), "abc")
 
+    def test_records_session_id_under_orca(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = {k: v for k, v in os.environ.items() if k not in CLEAN}
+            env.update({"ORCA_TERMINAL_HANDLE": "term_a", "XDG_STATE_HOME": d})
+            p = subprocess.run([sys.executable, str(HOOK)], env=env, input=b'{"session_id":"abc"}',
+                               capture_output=True, timeout=10)
+            self.assertEqual(p.returncode, 0)
+            self.assertEqual(p.stdout, b"")  # Orca 不注入 herdr 訊息
+            f = Path(d) / "plugharbor" / "orca-sessions" / "term_a"
+            self.assertEqual(f.read_text(encoding="utf-8").strip(), "abc")
+            self.assertFalse((Path(d) / "plugharbor" / "hc-sessions").exists())
+
     def test_no_record_without_hc(self):
         with tempfile.TemporaryDirectory() as d:
-            env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"}
+            env = {k: v for k, v in os.environ.items() if k not in CLEAN}
             env.update({"HERDR_ENV": "1", "XDG_STATE_HOME": d})
             p = subprocess.run([sys.executable, str(HOOK)], env=env, input=b'{"session_id":"abc"}',
                                capture_output=True, timeout=10)
@@ -96,7 +108,7 @@ class HerdrEnvContext(unittest.TestCase):
             def spy(src, dst):
                 calls.append((src, dst))
                 return real(src, dst)
-            env = {"HC_TERMINAL_ID": "t5", "XDG_STATE_HOME": d}
+            env = {"HC_TERMINAL_ID": "t5", "ORCA_TERMINAL_HANDLE": "", "XDG_STATE_HOME": d}
             stdin = mock.Mock()
             stdin.buffer.read.return_value = b'{"session_id":"abc"}'
             with mock.patch.dict(os.environ, env), mock.patch.object(mod.sys, "stdin", stdin), \
@@ -115,7 +127,7 @@ class HerdrEnvContext(unittest.TestCase):
                 p = run_hc(d, stdin)
                 self.assertEqual(p.returncode, 0)
             self.assertFalse((Path(d) / "plugharbor").exists())
-            env = {k: v for k, v in os.environ.items() if k != "XDG_STATE_HOME"}
+            env = {k: v for k, v in os.environ.items() if k not in (*CLEAN, "XDG_STATE_HOME")}
             env.update({"HC_TERMINAL_ID": "t5", "XDG_STATE_HOME": d})
             p = subprocess.run([sys.executable, str(HOOK)], env=env, input=b"garbage", capture_output=True, timeout=10)
             self.assertIn("herdr", json.loads(p.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"])
