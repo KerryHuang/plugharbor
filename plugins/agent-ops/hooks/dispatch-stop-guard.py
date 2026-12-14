@@ -11,6 +11,17 @@ import os
 import sys
 
 
+def waiting_to_be_woken(payload: dict, interactive: bool) -> bool:
+    """回合結束只是在等背景工作叫醒它，不是忘了寫結果檔。
+
+    互動 pane 任何背景任務或排程都會叫醒；`claude -p` 回覆完就砍掉背景 shell／monitor、排程也不再觸發。
+    """
+    tasks = payload.get("background_tasks") or []
+    if interactive:
+        return bool(tasks or payload.get("session_crons"))
+    return any(t.get("type") not in ("shell", "monitor") for t in tasks)
+
+
 def main() -> None:
     result = os.environ.get("AGENT_DISPATCH_RESULT")
     if not result:
@@ -21,7 +32,10 @@ def main() -> None:
         return
     if payload.get("stop_hook_active") or os.path.exists(result):
         return
-    if os.environ.get("AGENT_DISPATCH_INTERACTIVE") == "1":
+    interactive = os.environ.get("AGENT_DISPATCH_INTERACTIVE") == "1"
+    if waiting_to_be_woken(payload, interactive):
+        return
+    if interactive:
         reason = (f"你是被派出的 worker，結果檔 {result} 還沒寫。任務做完了：寫結果檔，再照 prompt 回報派工者。"
                   "任務還沒做完（在等人回答，或照指示先停）：不要寫結果檔，直接再結束一次。")
     else:

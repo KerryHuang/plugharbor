@@ -45,7 +45,7 @@ def main():
     text = f"已接續持有卡 {'、'.join(resumed)}；" if resumed else ""
     if here:
         vacant = sum(T.effective_state(c, now) == "vacant" for c in here)
-        inbox = sum(int(c.get("inbox") or 0) for c in here)
+        inbox = sum(int(c.get("inbox") or 0) for c in here if c.get("status") != "done")
         text += (f"團隊：本 repo {len(here)} 張卡（{vacant} 張空缺可認領）、收件匣 {inbox} 件；"
                  f"全部 {len(cards)} 張，team board 看全貌")
     else:

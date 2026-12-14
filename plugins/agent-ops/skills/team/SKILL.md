@@ -33,10 +33,10 @@ description: 跨 repo 工作卡：認領、轉交負責的卡、自動喚醒。U
 | `card claim <id> [--force]` | 認領；被拒時 exit 3，回報持有者 |
 | `card update <id> --section <節> --text <文字> [--append]` | 改某一節（持有者）；別人只能 `--section 收件匣 --append` |
 | `card update <id> --status blocked --reason <原因>`／`--status active` | 標記卡住／解除 |
-| `card release <id> [--done]` | 釋放成空缺，或結案 |
+| `card release <id> [--done]` | 釋放成空缺，或結案（未勾的收件匣會勾掉並列在 `unhandled`） |
 | `beat` | 手動續約（Claude Code 由 hook 自動續） |
 | `roster [--repo <路徑>] [--json]` | 名冊，一卡一行 |
-| `board [--json]` | 看板：依 repo 分組，含狀態、持有者、最後更新、收件匣數、卡住原因、今日派工額度；順便封存閒置的卡 |
+| `board [--json]` | 看板：依 repo 分組，含狀態、持有者、最後更新、收件匣數、卡住原因、今日派工額度、可關的 pane；順便封存閒置的卡 |
 | `route --text <描述> [--paths ...] [--feature ...] [--ticket ...] [--card <id>] [--repo <路徑>] [--long]` | 判斷這件事該交給誰（唯讀） |
 | `deliver <id> --text <一句話> [--from <你的卡 id>] [--no-wake]` | 寫進對方收件匣，依情況 send 或 wake |
 | `wake <id>` | 手動喚醒空缺卡（收件匣已有事項、之前排隊的） |
@@ -72,12 +72,12 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 - 被接手（或被別人 `release --force`）後，原 session 下一個動作會收到提示：停止寫入那張卡的範圍，有事用 `deliver` 交給它。
 - `/clear` 後，同一個 pane 的新 session 開場會自動接續持有原本的卡（只認 `/clear`，在 pane 裡另跑的 `claude` 不會接走）。
 - 已結案的卡要重新打開：`card release <id> --force`。
-- 卡空缺或結案超過 14 天、收件匣也沒有未勾項目，`board` 會把它搬到 `archive/`。
+- 結案、或空缺且收件匣沒有未勾項目的卡，超過 14 天 `board` 會搬到 `archive/`。
 
 ## 和塔台的關係
 
 `card new`／`card claim` 在卡所屬的 repo 裡執行時，會順便把卡 id 掛上這個 worktree 的塔台航班：已有航班就 `amend --card`，沒有就照卡的 `--paths` 起飛。
-撞檔提醒會帶出對方的卡 id。塔台管檔案層撞車，卡管誰負責什麼，兩者不合併。
+`card release --done` 會收掉掛這張卡的航班。撞檔提醒會帶出對方的卡 id。塔台管檔案層撞車，卡管誰負責什麼，兩者不合併。
 
 ## 收工
 
@@ -95,7 +95,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 | `wake` | 卡空缺：`deliver`，腳本自己開新 pane 讀卡接手 |
 | `new` | 沒有卡，但屬於別的 repo 或會做很久：`card new --vacant --repo <repo> --slug … --title … --parent <你的卡>` 寫好職責與範圍，再 `deliver` |
 | `none` | 沒有卡、事情小：自己做 |
-| `limit` | 碰到上限（`limit` 欄說是哪種）：照樣 `deliver`，事項排隊在收件匣；回報寫「排隊」 |
+| `limit` | 碰到上限（`limit` 欄說是哪種）：照樣 `deliver`，事項排隊在收件匣；回報寫「排隊」。有 `closable`（已收尾的 pane）就照指令關掉再 `wake <id>` |
 | `untrusted` | 卡的 repo 沒通過信任對話框：照樣 `deliver`，回報寫 👉 請使用者先在那個目錄開一次 Claude Code |
 
 - 比對順序：票號 → 功能名 → 路徑 → 關鍵字（中文不斷詞，子字串比對）。路徑以目前目錄解析，只比同一個 repo 的卡（worktree 裡的檔對回主 checkout）。命中多張時輸出 `ambiguous: true`，挑一張用 `route --card <id>` 重跑，挑的理由寫進回報。
