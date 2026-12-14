@@ -130,6 +130,7 @@ export function scrubEnv(env) {
     if (k === 'CLAUDECODE' || k.startsWith('CLAUDE_CODE_') || k === 'HERDR_PANE_ID' || k === 'HERDR_SOCKET_PATH' || k === 'HERDR_TAB_ID' || k === 'HERDR_WORKSPACE_ID' || k.startsWith('HC_TERMINAL_') || k === 'HC_SCOPE' || k === 'AGENT_DISPATCH_RESULT') continue
     if (k.startsWith('CODEX_') && k !== 'CODEX_HOME') continue
     if (k.startsWith('PI_') || k.startsWith('AGY_') || k.startsWith('ANTIGRAVITY_')) continue
+    if (k.startsWith('ORCA_')) continue // Orca pane 身分：子 CLI 繼承時 hook 事件回送主 pane、同步 hook 逾時
     out[k] = v
   }
   return out

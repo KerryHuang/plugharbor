@@ -2,7 +2,7 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [0.56.0] - 2026-12-11
+## [0.56.0] - 2026-12-14
 
 起因：2026-12-11 工作流健檢。近 14 天 15 個 worker session 在等背景 subagent 時被 Stop hook 當成忘了寫結果檔（單一 session 最多約 45 次）；12 張 done／blocked 卡帶著未勾收件匣，開場計數被灌水；團隊 pane 上限 3／3 被已收尾的 worker 佔住、帳本排隊 9 筆有 5 筆是 `panes`；結案卡的塔台航班仍 `flying`。
 - fix(hooks)：`dispatch-stop-guard` 讀 Stop payload 的 `background_tasks`／`session_crons`，worker 在等背景工作叫醒時放行。`claude -p` 回覆完就砍背景 shell，所以非互動 worker 只剩背景 shell／monitor 時照擋。
@@ -10,6 +10,11 @@
 - feat(team)：`board` 與 `limit: panes` 列出可關的 pane（收尾訊號檔已寫、沒握著卡、之後使用者沒在那裡打字）；只列指令，不自動關。
 - fix(team)：`card release --done` 收掉掛該卡的塔台航班；持有者不在的 blocked 卡，`board` 仍顯示卡住原因。
 - test：`test_tower_hooks` 指定暫存的 `AGENT_TEAM_DIR`，不再寫進真實的 `hook-errors.log`。
+
+## [0.55.2] - 2026-12-14
+
+起因：IDE 從 Herdr.app 換成 Orca.app 後，`pi → claude` 互叫在 mesh 測試中失敗了兩輪，錯誤是 `Hook timed out after 10000ms`。拿掉 `ORCA_*` 後就通過（2026-12-14）。
+- fix(agent-mesh-check)：`scrubEnv` 清掉 `ORCA_*`。子 CLI 繼承 Orca pane 身分後，會把 hook 事件送回主 pane，同步 hook 因此逾時。ask、bg、mesh 共用這條清理。
 
 ## [0.55.1] - 2026-12-11
 
