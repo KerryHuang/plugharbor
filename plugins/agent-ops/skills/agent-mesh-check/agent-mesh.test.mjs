@@ -45,6 +45,11 @@ test('scrubEnv 清掉 hc 與 herdr 身分變數', () => {
   assert.deepEqual(scrubEnv({ ...Object.fromEntries(ids.map(k => [k, 'x'])), PATH: 'p' }), { PATH: 'p' })
 })
 
+test('scrubEnv 清掉 Orca 身分變數（子 CLI 繼承會把 hook 事件送回主 pane 而逾時）', () => {
+  const ids = ['ORCA_AGENT_PANE', 'ORCA_AGENT_HOOK_PORT', 'ORCA_AGENT_HOOK_TOKEN', 'ORCA_PANE_KEY', 'ORCA_TAB_ID']
+  assert.deepEqual(scrubEnv({ ...Object.fromEntries(ids.map(k => [k, 'x'])), PATH: 'p' }), { PATH: 'p' })
+})
+
 test('classify 判定順序：timeout → 含預期字串 → auth → fail', () => {
   assert.equal(classify({ timedOut: true, out: 'PING-x-ok', code: null }, 'PING-x-ok'), 'timeout')
   assert.equal(classify({ out: 'hdr\nPING-x-ok\ntokens\nPING-x-ok', code: 0 }, 'PING-x-ok'), 'pass')

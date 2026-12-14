@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.55.2] - 2026-12-14
+
+起因：IDE 從 Herdr.app 換成 Orca.app 後，`pi → claude` 互叫在 mesh 測試中失敗了兩輪，錯誤是 `Hook timed out after 10000ms`。拿掉 `ORCA_*` 後就通過（2026-12-14）。
+- fix(agent-mesh-check)：`scrubEnv` 清掉 `ORCA_*`。子 CLI 繼承 Orca pane 身分後，會把 hook 事件送回主 pane，同步 hook 因此逾時。ask、bg、mesh 共用這條清理。
+
 ## [0.55.1] - 2026-12-11
 
 起因：0.50.5 的 Windows Codex 方案相容修正允許改用預設模型，重要審查也會走到同一條重試路徑。
