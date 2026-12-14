@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.57.1] - 2026-12-14
+
+起因：工作卡 `plugharbor--orca-orchestration` 的 spike（2026-12-14）顯示，Orca worker 不能用 AskUserQuestion，問題一律用 `orchestration ask` 送到主控信箱。0.57.0 寫的「請使用者到 Orca 視窗回答」會讓問題卡在主控那邊。使用者裁決改成由主控分流。
+- fix(agent-dispatch)：`references/orca-long-task.md` 的 worker 提問改成主控分流：技術題主控自己答，使用者看得到或感覺得到的取捨先用 AskUserQuestion 問使用者，再 `orchestration reply`；無人值守時照「（推薦）」答。
+- docs(setup)：user 層 `dispatch.md`「不替它回答」限定在 pane worker，並註明 Orca worker 的提問由主控分流；代答的操作細節搬到 SKILL.md 第 6 節。字數 1781 → 1777。
+
 ## [0.57.0] - 2026-12-14
 
 起因：主 session 改跑在 Orca 的終端後，`mux.py env` 回 `none`，長任務一路退到看不見的背景 worker；機器上已配對的 Orca 與 hc 都沒被用到。user 層 `dispatch.md` 也把長任務寫死成「herdr pane worker」（2026-12-14）。

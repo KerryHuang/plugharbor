@@ -146,7 +146,7 @@ argument-hint: "[對象] <任務>"
    |---|---|
    | `done`／`idle`，結果檔在 | 讀它，進第 5 步 |
    | `done`／`idle`，結果檔不在 | 先不關 worker，`mux.py read <id>` 看最後一段：在提問 → 照 `blocked`；還沒開始動（codex 常見）→ 隔幾秒查一次結果檔；只用文字收尾忘了寫檔 → 送一句「把結果寫進 <結果檔>」 |
-   | `blocked`，或畫面停在提問 | 不替它回答、不重送 prompt；告訴使用者「worker『{名稱}』在問：{一句話}，`mux.py attach-hint <id>` 給的指令進去回答」。等人答完用 reference 的輪詢 |
+   | `blocked`，或畫面停在提問 | 不替它回答、不重送 prompt；告訴使用者「worker『{名稱}』在問：{一句話}，`mux.py attach-hint <id>` 給的指令進去回答」。等人答完用 reference 的輪詢。使用者授權代答時，先取消選單、用 prompt 送文字裁決（send-keys 會被預設選項吃掉），送完讀畫面確認它照做 |
    | `timeout` | 不代表失敗：查結果檔，再 `mux.py alive <id>`；仍在跑就重掛等待，不重送 |
    | `gone` | worker 已結束：查結果檔，沒有就回報並重派一次 |
    | `error` | 看 `raw`：TUI 含 `protocol_mismatch` 時不重派，worker 多半還活著，請使用者在 worker 都 idle 時重啟 server（reference「TUI 專屬：安裝與升級」）；其他照 `raw` 回報 |

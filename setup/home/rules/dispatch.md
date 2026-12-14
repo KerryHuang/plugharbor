@@ -16,7 +16,7 @@
 - **能自己做就不交回**：自己能跑的測試與實測，直接開 session 派工，不等、不問、不叫使用者貼 prompt（選不到可用的層就同 session 做）。force push、刪除、正式環境、秘密、登入、系統授權、實體裝置、目標目錄未信任，仍問使用者或寫 👉。
 - **工作卡**（`agent-ops:team`）：跨 session 的工作開工先認領或建卡；碰到不屬於自己卡的事（含別的專案）先 `route` 照結果交辦，不叫使用者轉貼；收工前更新卡。
 - **跨 session 訊息照則計費**：每則讓收方整段 context 重送。只在完成或卡住時發，不報進度、不回「收到」。
-- worker 卡住時不替它回答，請使用者 attach。使用者授權代答時，先取消選單、用 prompt 送文字裁決（send-keys 會被預設選項吃掉），送完讀畫面確認它照做。
+- pane worker 卡住時不替它回答，請使用者 attach（授權代答見 agent-dispatch 第 6 節）；Orca worker 的提問由主控分流後回覆。
 - **關 worker 前確認使用者不在跟它談**：結果檔存在、狀態 idle、輸入框空白都不算證據；比對它 transcript 最後一則 user 訊息時間，晚於結果檔就不關，回報後等使用者說收工。
 - **驗 agent 遵從率要開新 session**：同 session 派出的 subagent 用 process 啟動時的定義快照，`/clear` 不重載 plugin。同 session 只能驗機制。
 - **瀏覽器**：claude-in-chrome 連了多台瀏覽器時，開分頁前先 `list_connected_browsers` 選使用者面前那台；用完在回報同一輪關掉自己起的 Chrome（驗 debug port 無回應）與自己開的分頁，不等使用者問（沒關會佔住 port／profile）。

@@ -44,9 +44,13 @@ Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `o
   | 情況（`orca orchestration worker-read --dispatch <id>` 讀一次） | 動作 |
   |---|---|
   | 只用文字回報、忘了寫檔 | `orchestration send` 要它「把結果寫進 <結果檔>」，結束這一輪等再次叫醒 |
-  | 在提問 | 照下面「卡在提問」 |
+  | 在提問 | 照下面「worker 提問」 |
   | `escalation`（沒回 `worker_done` 就停了） | 照 Orca 指南「When Orca wakes you」處理；不重派、不輪詢 |
 - 追加指示或叫它把結果寫進結果檔：`orca orchestration send --to dispatch:<id> --subject <主題> --body-file <檔>`。
 - 不輪詢、不用 `terminal send`／`terminal read` 對 worker 下指令或讀畫面（Orca 指南明文禁止，worker 也可能是沒有終端的 chat）。
-- worker 卡在提問（`escalation` 或 worker-read 看到在問）：不替它回答，告訴使用者 worker 名稱與它在問什麼，請使用者到 Orca 視窗回答。
+- worker 提問：Orca 禁止 worker 用 AskUserQuestion，問題一律用 `orchestration ask` 送給主控，叫醒你的是 `type: question`（含 `options`）的信。由主控分流後用 `orchestration reply --id <message id> --body <答案>` 回答，Orca 會帶著答案叫醒 worker：
+  - 技術題（介面、測試、內部做法）：自己答，並記進回報。
+  - 使用者看得到或感覺得到的取捨（多一個步驟、等待變久、版面改變）：先用 AskUserQuestion 問使用者，再 reply。
+  - 無人值守：照「（推薦）」答，記進「主控裁決待確認」。
+  - `escalation`（worker 停下等主控處理）或 worker-read 看到它停在本地提問：同樣分流，用 `orchestration send --to dispatch:<id>` 回覆。不要請使用者到 Orca 視窗代答，問題要在主控這邊收口。
 - 收工：讀完結果檔就照 Orca 指南停掉該 worker（`worker-stop`），不留著待命；例外同第 6 節第 5 步（無人值守的實作者等審查）。

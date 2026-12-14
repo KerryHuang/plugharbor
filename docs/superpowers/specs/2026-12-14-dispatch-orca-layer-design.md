@@ -47,7 +47,7 @@
 - 模型 id 對照：`routing.json` 的 model 要在 `orca agent models --agent <id>` 清單裡。2026-12-14 查證：claude 的 `opus`／`sonnet`／`haiku`、codex 的 `gpt-*`、pi 的 `claude-bridge/*` 都在；agy 的 `gemini-4-hydrogen-<等級>` 不在，Orca 只有 `gemini-4-hydrogen`，等級改用 `--effort <等級>` 帶。其他不在清單的就停下回報，不自己換模型。
 - 回報：開完就結束這一輪，由 Orca 叫醒（worker 回 `worker_done`）；不輪詢、不讀或寫 worker 的終端。要追加指示用 `orchestration send --to dispatch:<id>`，看進度用 `worker-read`。
 - 第 5 節的共用規則照用：prompt 寫結果檔絕對路徑、已定案的決定、授權範圍；**完成的唯一證據仍是結果檔**，`worker_done` 只是通知。
-- worker 卡住要問人：不替它回答，告訴使用者 worker 名稱與它在問什麼，請使用者到 Orca 視窗回答。
+- worker 卡住要問人：~~請使用者到 Orca 視窗回答~~ 已由下方「補充：worker 提問分流」取代。
 
 ### `dispatch.md`（user 層，setup 的 home 目錄 `rules/dispatch.md`）
 
@@ -99,3 +99,12 @@
 
 - `references/orca-long-task.md` 的確切文字。
 - Orca 層偵測條件寫在 SKILL.md 文字裡即可，不改 `mux.py`。
+
+## 補充：worker 提問分流（2026-12-14，agent-ops 0.57.1）
+
+工作卡 `plugharbor--orca-orchestration` 的 spike 結果：Orca 給 worker 的前言禁止它用 AskUserQuestion，問題一律用 `orchestration ask` 送給主控。主控用 `check` 收到 `type: question`（含 options），`reply --id` 之後 Orca 帶著答案叫醒 worker。這一輪實測走通。請使用者到 Orca 視窗回答，會讓問題卡在主控的信箱裡。
+
+使用者裁決（2026-12-14）：由主控分流。技術題主控自己答，並記進回報；使用者看得到或感覺得到的取捨，先用 AskUserQuestion 問使用者，再 reply；無人值守時照「（推薦）」答，記進「主控裁決待確認」。
+
+- `references/orca-long-task.md`：原本「卡在提問」那條改成上面的分流規則。
+- `dispatch.md`：「不替它回答」限定在 pane worker，加上「Orca worker 的提問由主控分流後回覆」；同一行的代答操作細節搬到 SKILL.md 第 6 節第 4 步的 blocked 列。字數 1781 → 1777。
