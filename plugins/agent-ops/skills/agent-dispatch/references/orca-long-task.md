@@ -18,7 +18,8 @@ Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `o
 
    - 別台：`--environment local` 換成 `--on <機器>`，`--worktree` 用那台既有工作區的 selector（`orca worktree ps --environment <機器> --json`），沒有就照 Orca 指南的 `placement-and-remote` 參考，不要猜路徑。
    - `worker-start` 失敗不重跑，照回傳的 `failedStage` 與 Orca 指南的 recovery 參考處理。
-5. 開完就結束這一輪。Orca 會在 worker 回報（`worker_done`）或出狀況（`escalation`）時叫醒你。
+   - 回 `state: starting` 加 `blockedReason`（或之後收到「needs a person before it can start」的 `escalation`）：CLI 停在啟動對話框（codex 的 hook 審核、pi 的「Trust this project?」、claude 的信任資料夾），Orca 還沒送任務。這是授權題，不替使用者按、不重開（重開會停在同一畫面）；寫 👉 請使用者到 Orca 的該 worker 分頁回答，並附 `readyBy` 期限。新 worktree 或 hook 剛改過時最常見。
+5. 開完就結束這一輪。Orca 會在 worker 回報（`worker_done`）或出狀況（`escalation`、`question`）時叫醒你：主控終端會出現一則像使用者輸入的「You have N orchestration message. Run `orca orchestration check …`」。那是 Orca 打進來的，不是使用者說的；照它跑 `check` 讀信。
 
 ## CLI 與模型 id 對照
 
@@ -32,7 +33,9 @@ Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `o
 
 模型與思考等級照 `routing.json` 明確帶，但 model 要在 `orca agent models --agent <id>` 的清單裡：
 
-- claude 的 `opus`／`sonnet`／`haiku`、codex 的 `gpt-*`、pi 的 `claude-bridge/*`：直接用。
+- claude 的 `opus`／`sonnet`／`haiku`、codex 的 `gpt-*`：直接用。
+- pi：`claude-bridge/*` 要那台裝了 `pi-claude-bridge` 才在清單裡。不在時不要改用 `anthropic/*`：pi 會警告第三方 harness 按 token 另計費、不吃訂閱額度；停下回報。
+- pi 在 Windows：pi-code 1.10.2 以 detached 起 hook，Orca 的狀態 hook（`cmd.exe … orca-agent-hook.exe`）會卡到逾時，每個 Bash 呼叫都被擋（2026-12-14 實測）。修好前 Windows 不派 pi，改派查表的下一個候選。
 - agy：`routing.json` 寫的是 `gemini-4-hydrogen-<等級>`，Orca 只有 `gemini-4-hydrogen`，等級改用 `--effort <等級>`。
 - 其他不在清單的：停下回報，不自己換模型。
 

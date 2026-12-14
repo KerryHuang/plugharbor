@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.57.2] - 2026-12-14
+
+起因：2026-12-14 在 Orca 實測派 codex 與 pi。codex 啟動時停在 hook 審核、pi 停在信任對話框，Orca 沒送出任務；pi 通過信任對話框後，每個 Bash 呼叫都卡在 Orca 狀態 hook 逾時（pi-code 用 detached 起 hook，已重現：detached 12 秒逾時，非 detached 31 ms）；這台沒裝 `pi-claude-bridge`，pi 只剩按 token 另計費的 `anthropic/*`。
+- fix(agent-dispatch)：`references/orca-long-task.md` 補上三件事：啟動卡在對話框時寫 👉 請使用者回答、不重開；Orca 叫醒主控的「You have N orchestration message」不是使用者輸入；pi 沒有 `claude-bridge/*` 時停下回報，不改用 `anthropic/*`，Windows 上在修好前不派 pi。
+
 ## [0.57.1] - 2026-12-14
 
 起因：工作卡 `plugharbor--orca-orchestration` 的 spike（2026-12-14）顯示，Orca worker 不能用 AskUserQuestion，問題一律用 `orchestration ask` 送到主控信箱。0.57.0 寫的「請使用者到 Orca 視窗回答」會讓問題卡在主控那邊。使用者裁決改成由主控分流。
