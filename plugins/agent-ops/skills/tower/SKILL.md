@@ -74,7 +74,7 @@ shared:
 ### 5. 收工
 
 - 落地後：`tower.py landed`。
-- 全部做完、不再使用此航班：`tower.py release`（刪除登記）。
+- 全部做完、不再使用此航班：`tower.py release`（刪除登記）。掛工作卡的航班在 `card release --done` 時自動收掉。
 - 有票號且裝了 tickets plugin：經 `tickets:ticket-ops` 更新票（comment 與狀態），不直接呼叫票務 MCP 或 CLI；沒裝就在回報裡寫明票未更新。
 - 有 `docs/feature.md` 的專案，把對應項目勾成 `[x]`（land-check 會提醒）。`.plugharbor/lifecycle.yml` 有 `ticket.planning` 時改成更新票的階段（沒裝 tickets 就在回報寫明票未更新），不動 feature.md。
 

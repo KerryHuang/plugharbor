@@ -135,6 +135,22 @@ def tower_link(card, cwd, who):
             "out": (r.stdout.strip() or r.stderr.strip())[:500]}
 
 
+def tower_release(card):
+    """卡結案：收掉掛這張卡的塔台航班（只刪登記，不碰 worktree）；回收掉的航班 id。"""
+    loc = tower.locate(card["repo"])
+    if not loc:
+        return []
+    gone = []
+    for f in tower.load_flights(loc[2]):
+        if f.get("card") != card["id"]:
+            continue
+        r = subprocess.run([sys.executable, str(TOWER_PY), "release", "--id", f["id"]], cwd=card["repo"],
+                           capture_output=True, timeout=60)
+        if r.returncode == 0:
+            gone.append(f["id"])
+    return gone
+
+
 # ---- card ----
 
 def holder_of(who, now, since=None):
@@ -255,9 +271,18 @@ def cmd_release(a, state, now):
         T.held_remove(state, who["sid"], a.id)
         card.update(holder=None, lease_until="", blocked_reason="", updated=T.iso(now),
                     status="done" if a.done else "vacant")
+        left = []
+        if a.done:
+            card["body"], left = T.close_inbox(card["body"])
         T.save_card(state, card)
         T.rebuild_roster(state)
-    emit({"id": a.id, "status": card["status"]})
+    out = {"id": a.id, "status": card["status"]}
+    flights = tower_release(card) if a.done else []
+    if flights:
+        out["flights_released"] = flights
+    if left:
+        out.update(unhandled=left, hint="這些事項沒做就結案了：還要做的用 route／deliver 交給別張卡，回報寫明")
+    emit(out)
 
 
 def cmd_beat(a, state, now):
@@ -280,6 +305,40 @@ LIMIT_REASON = {
 def team_stats(state, now):
     rows = T.ledger_read(state, now - T.LIVE_WINDOW)
     return T.wake_stats(rows, now, lambda r: mux_alive({"mux": r.get("mux"), "pane": r.get("pane")}))
+
+
+def pane_session(row):
+    """mux.py session <pane>：pane 目前的 session id；查不到回 None。"""
+    env = dict(os.environ, MUX_BACKEND=row.get("mux") or "")
+    try:
+        r = subprocess.run([sys.executable, mux_script(), "session", row["pane"]], env=env,
+                           capture_output=True, text=True, encoding="utf-8", timeout=10)
+        return json.loads(r.stdout).get("session") if r.returncode == 0 else None
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return None
+
+
+def closable_panes(state, stats):
+    """可以安全關掉的團隊 pane：收尾訊號檔寫了、沒握著卡、之後使用者沒跟它談過。查不到的一律不列。"""
+    out = []
+    held = {(h.get("mux"), h.get("pane")) for h in (c.get("holder") or {} for c in T.load_all(state))}
+    for row in stats["live"]:
+        pane, cid = row.get("pane"), row.get("to")
+        done = Path(state) / "wake" / f"{row.get('wid')}.done"
+        if not (pane and done.is_file()):
+            continue
+        try:
+            card = T.load_card(state, cid)
+        except T.TeamError:
+            continue
+        prev = card.get("previous") or {}
+        if (row.get("mux"), pane) in held or prev.get("pane") != pane:
+            continue
+        when = datetime.fromtimestamp(done.stat().st_mtime, timezone.utc)
+        # 換過 session（/clear 等）就看不到使用者之後說了什麼
+        if pane_session(row) == prev.get("sid") and T.user_spoke_after(prev.get("sid"), when) is False:
+            out.append({"pane": pane, "card": cid, "close": f'"{sys.executable}" "{mux_script()}" close {pane}'})
+    return out
 
 
 def _limit(kind, **kw):
@@ -321,7 +380,12 @@ def decide(state, card, who, now, env=None):
         return _limit("quota", until=until)
     stats = team_stats(state, now)
     if len(stats["live"]) >= limits["max_live_panes"]:
-        return _limit("panes", n=len(stats["live"]), max=limits["max_live_panes"])
+        out = _limit("panes", n=len(stats["live"]), max=limits["max_live_panes"])
+        closable = closable_panes(state, stats)
+        if closable:
+            out["closable"] = closable
+            out["reason"] += f"。其中 {len(closable)} 個已收尾可關：照 closable 的指令關掉後 wake {card['id']}"
+        return out
     if stats["today"] >= limits["max_wakes_per_day"]:
         return _limit("daily", n=stats["today"], max=limits["max_wakes_per_day"])
     last = stats["last_wake"].get(card["id"])
@@ -601,15 +665,16 @@ def _archive(state, card):
 
 
 def archive_idle(state, now):
-    """空缺或結案超過 14 天、收件匣沒有未勾項目的卡搬到 archive/；回封存的 id。"""
+    """結案，或空缺且收件匣沒有未勾項目，超過 14 天的卡搬到 archive/；回封存的 id。"""
     for c in T.load_all(state):
         T.effective_state(c, now, mux_alive)  # 先在鎖外查存活
     out = []
     with T.Lock(state):
         for c in T.load_all(state):
-            if T.effective_state(c, now, mux_alive) not in ("vacant", "done"):
+            st = T.effective_state(c, now, mux_alive)
+            if st not in ("vacant", "done"):
                 continue
-            if T.inbox_count(c.get("body", "")):
+            if st == "vacant" and T.inbox_count(c.get("body", "")):
                 continue
             times = [t for t in (T.parse_time(c.get("updated")), T.parse_time(c.get("lease_until")))
                      if t]
@@ -648,19 +713,20 @@ def quota_line(q):
 def cmd_board(a, state, now):
     archived = archive_idle(state, now) if (Path(state) / "cards").is_dir() else []
     quota = board_quota(state, now)
+    closable = closable_panes(state, team_stats(state, now))
     groups = {}
     for c in T.load_all(state):
         row = T.roster_entry(c) | {"state": T.effective_state(c, now, mux_alive)}
         groups.setdefault(c["repo"], []).append(row)
     if a.json:
-        emit({"repos": groups, "archived": archived, "quota": quota})
+        emit({"repos": groups, "archived": archived, "quota": quota, "closable": closable})
         return
     if not groups:
         print("（沒有工作卡）")
     for repo, rows in sorted(groups.items(), key=lambda kv: Path(kv[0]).name.lower()):
         print(f"== {Path(repo).name}  ({repo})")
         for r in rows:
-            blocked = f"  卡住：{r['blocked_reason']}" if r["state"] == "blocked" and r["blocked_reason"] else ""
+            blocked = f"  卡住：{r['blocked_reason']}" if r["blocked_reason"] else ""
             who = T.holder_label(r["holder"])
             if r["state"] == "vacant" and r["holder"]:
                 who = f"-（原 {who}）"  # 租約過期、持有者確認不在，只是還沒人接
@@ -668,6 +734,8 @@ def cmd_board(a, state, now):
                   f"{_local(r['updated'])}  收件匣 {r['inbox']}{blocked}")
     if archived:
         print(f"已封存 {len(archived)} 張：{'、'.join(archived)}")
+    for c in closable:
+        print(f"可關的 pane（已收尾、之後使用者沒跟它談）：{c['pane']}（{c['card']}）→ {c['close']}")
     print(quota_line(quota))
 
 

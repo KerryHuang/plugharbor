@@ -66,6 +66,29 @@ class DispatchStopGuard(unittest.TestCase):
     def test_bad_stdin_passes(self):
         self.assertEqual(self.run_hook("not json"), "")
 
+    def waiting(self, task_type=None, cron=False, **kw):
+        payload = {"hook_event_name": "Stop", "stop_hook_active": False,
+                   "background_tasks": [{"id": "t1", "type": task_type, "status": "running"}] if task_type else [],
+                   "session_crons": [{"id": "c1", "recurring": False}] if cron else []}
+        return self.run_hook(json.dumps(payload), **kw)
+
+    def test_running_subagent_passes(self):
+        self.assertEqual(self.waiting("subagent"), "")
+        self.assertEqual(self.waiting("subagent", interactive=True), "")
+
+    def test_interactive_waiting_shell_monitor_or_cron_passes(self):
+        self.assertEqual(self.waiting("shell", interactive=True), "")
+        self.assertEqual(self.waiting("monitor", interactive=True), "")
+        self.assertEqual(self.waiting(cron=True, interactive=True), "")
+
+    def test_background_shell_still_blocks_headless(self):
+        # claude -p 回覆完就砍掉背景 shell，不會再叫醒它
+        self.assertEqual(json.loads(self.waiting("shell"))["decision"], "block")
+        self.assertEqual(json.loads(self.waiting(cron=True))["decision"], "block")
+
+    def test_nothing_in_flight_blocks(self):
+        self.assertEqual(json.loads(self.waiting())["decision"], "block")
+
     def test_registered_on_stop(self):
         hooks = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))["hooks"]["Stop"]
         commands = [h["command"] for entry in hooks for h in entry["hooks"]]

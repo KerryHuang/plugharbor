@@ -235,7 +235,7 @@ class CliBase(TmpState):
 
     def env(self, sid, **extra):
         drop = ("HC_TERMINAL_ID", "HERDR_ENV", "HERDR_PANE_ID", "PYTHONIOENCODING", "PYTHONUTF8",
-                "CLAUDE_SESSION_ID", "TEAM_MUX", "XDG_STATE_HOME")
+                "CLAUDE_SESSION_ID", "TEAM_MUX", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR")
         e = {k: v for k, v in os.environ.items() if k not in drop}
         e.update(HOME=str(self.home), USERPROFILE=str(self.home), AGENT_TEAM_DIR=str(self.state),
                  CLAUDE_CODE_SESSION_ID=sid)
@@ -399,6 +399,35 @@ class CliTest(CliBase):
         self.j("B", "card", "release", "web--leave", "--force")
         self.assertEqual(self.card("web--leave")["status"], "vacant")
 
+    def test_release_done_closes_inbox(self):
+        self.new()
+        self.j("B", "card", "update", "web--leave", "--section", "收件匣",
+               "--text", "- [x] 做完的\n- [ ] 沒做的", "--append")
+        out = self.j("A", "card", "release", "web--leave", "--done")
+        self.assertEqual(out["unhandled"], ["沒做的"])
+        body = self.card("web--leave")["body"]
+        self.assertEqual(teamlib.inbox_count(body), 0)
+        self.assertEqual(teamlib.section_get(body, "收件匣"), "- [x] 做完的\n- [x] 沒做的（結案時未處理）")
+
+    def test_release_without_done_keeps_inbox(self):
+        self.new()
+        self.j("B", "card", "update", "web--leave", "--section", "收件匣", "--text", "- [ ] y", "--append")
+        out = self.j("A", "card", "release", "web--leave")
+        self.assertNotIn("unhandled", out)
+        self.assertEqual(teamlib.inbox_count(self.card("web--leave")["body"]), 1)
+
+    def test_release_done_releases_its_flights(self):
+        self.new("A", "leave", "--paths", "a.py")
+        def flights():
+            return [json.loads(p.read_text(encoding="utf-8")).get("card")
+                    for p in (self.repo / ".git" / "tower" / "flights").glob("*.json")]
+        self.assertEqual(flights(), ["web--leave"])
+        self.j("A", "card", "release", "web--leave")
+        self.assertEqual(len(flights()), 1)  # 只是交出去：航班留著
+        self.j("A", "card", "claim", "web--leave")
+        self.j("A", "card", "release", "web--leave", "--done")
+        self.assertEqual(flights(), [])
+
     def test_force_release_keeps_holder_index(self):
         self.new()
         self.j("B", "card", "release", "web--leave", "--force")
@@ -444,7 +473,7 @@ class BoardTest(CliBase):
     def test_archive_rules(self):
         cases = {"old-vacant": ("vacant", 15, ""), "old-inbox": ("vacant", 15, "- [ ] x"),
                  "young": ("vacant", 13, ""), "old-done": ("done", 15, ""),
-                 "leased": ("active", 15, "")}
+                 "leased": ("active", 15, ""), "done-inbox": ("done", 15, "- [ ] x")}
         for slug, (status, days, inbox) in cases.items():
             self.j("A", "card", "new", "--slug", slug, "--title", slug)
             cid = f"web--{slug}"
@@ -455,7 +484,7 @@ class BoardTest(CliBase):
                 c.update(status=status, holder=None, lease_until="")
             teamlib.save_card(self.state, c)
         out = self.j("A", "board", "--json")
-        self.assertEqual(sorted(out["archived"]), ["web--old-done", "web--old-vacant"])
+        self.assertEqual(sorted(out["archived"]), ["web--done-inbox", "web--old-done", "web--old-vacant"])
         self.assertTrue((self.state / "archive" / "web--old-vacant.md").is_file())
         roster = self.team("A", "roster")
         self.assertNotIn("web--old-vacant", roster)
@@ -474,6 +503,14 @@ class BoardTest(CliBase):
         line = next(l for l in self.team("A", "board").splitlines() if l.startswith("web--leave"))
         self.assertIn("blocked", line)
         self.assertIn("等 API 規格", line)
+
+    def test_board_blocked_reason_when_holder_gone(self):
+        self.j("A", "card", "new", "--slug", "leave", "--title", "t")
+        self.j("A", "card", "update", "web--leave", "--status", "blocked", "--reason", "等 API 規格")
+        self.set_card("web--leave", lease_until=self.ago(hours=5))
+        line = next(l for l in self.team("B", "board").splitlines() if l.startswith("web--leave"))
+        self.assertIn("vacant", line)
+        self.assertIn("卡住：等 API 規格", line)
 
     def test_board_vacant_shows_former_holder(self):
         self.j("A", "card", "new", "--slug", "leave", "--title", "t", "--name", "web-A")
@@ -638,6 +675,8 @@ if cmd == "env":
     print(json.dumps({"backend": b, "self": None, "window": True}))
 elif cmd == "alive":
     print(json.dumps({"alive": os.environ.get("FAKE_ALIVE", "0") == "1"}))
+elif cmd == "session":
+    print(json.dumps({"session": os.environ.get("FAKE_SESSION", "W") or None}))
 elif cmd == "spawn":
     if os.environ.get("FAKE_SPAWN_FAIL"):
         print(json.dumps({"error": "spawn_failed", "hint": "cwd 不存在"})); sys.exit(1)
@@ -1001,6 +1040,83 @@ class DeliverWakeTest(TeamM2Base):
             {"hook_event_name": "SessionStart", "source": "startup", "session_id": "Z",
              "cwd": str(self.repo)}).encode("utf-8"), env=self.env("Z"), capture_output=True)
         self.assertIn("收件匣 1 件", p.stdout.decode("utf-8"))
+
+    def finished_worker(self, human_after=False, done=True, release=True):
+        """喚醒的 worker 在 pane t9：寫了收尾訊號檔、卡已結案。"""
+        self.vacant()
+        self.add_ledger({"action": "wake", "wid": "w1", "to": "web--leave"},
+                        {"action": "spawned", "wid": "w1", "pane": "t9", "mux": "hc"})
+        holder = {"sid": "W", "pane": "t9", "mux": "hc", "cli": "claude"}
+        if release:
+            self.set_card("web--leave", status="done", holder=None, previous=holder)
+        else:
+            self.set_card("web--leave", status="blocked", holder=holder, lease_until=self.ago(minutes=-20))
+        if done:
+            (self.state / "wake").mkdir(parents=True, exist_ok=True)
+            (self.state / "wake" / "w1.done").write_text("完成", encoding="utf-8")
+
+        def msg(kind, when):
+            return json.dumps({"type": "user", "origin": {"kind": kind}, "message": {"content": "x"},
+                               "timestamp": when.strftime("%Y-%m-%dT%H:%M:%S.000Z")})
+        now = datetime.now(timezone.utc)
+        later = now + timedelta(minutes=5)
+        rows = [msg("human", now - timedelta(minutes=5)), msg("peer", later), msg("task-notification", later)]
+        if human_after:
+            rows.append(msg("human", later))
+        log = self.home / ".claude" / "projects" / "p" / "W.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    def closable(self):
+        return [p["pane"] for p in self.j("A", "board", "--json", FAKE_ALIVE="1")["closable"]]
+
+    def test_finished_worker_pane_is_closable(self):
+        self.finished_worker()
+        self.assertEqual(self.closable(), ["t9"])
+        self.assertIn("可關的 pane", self.team("A", "board", FAKE_ALIVE="1"))
+
+    def test_pane_user_talked_to_is_not_closable(self):
+        self.finished_worker(human_after=True)
+        self.assertEqual(self.closable(), [])
+
+    def test_pane_without_done_signal_is_not_closable(self):
+        self.finished_worker(done=False)
+        self.assertEqual(self.closable(), [])
+
+    def test_pane_still_holding_card_is_not_closable(self):
+        self.finished_worker(release=False)
+        self.assertEqual(self.closable(), [])
+
+    def test_pane_holding_another_card_is_not_closable(self):
+        self.finished_worker()
+        self.vacant("billing")
+        self.set_card("web--billing", status="active", lease_until=self.ago(minutes=-20),
+                      holder={"sid": "W", "pane": "t9", "mux": "hc", "cli": "claude"})
+        self.assertEqual(self.closable(), [])
+
+    def test_pane_with_new_or_unknown_session_is_not_closable(self):
+        self.finished_worker()  # /clear 後使用者在新 session 談話，舊 transcript 看不到
+        for sid in ("NEW", ""):
+            out = self.j("A", "board", "--json", FAKE_ALIVE="1", FAKE_SESSION=sid)
+            self.assertEqual(out["closable"], [], sid)
+
+    def test_pane_with_unreadable_transcript_is_not_closable(self):
+        self.finished_worker()
+        log = self.home / ".claude" / "projects" / "p" / "W.jsonl"
+        for text in (log.read_text(encoding="utf-8") + '{"type": "user", "orig', ""):
+            log.write_text(text, encoding="utf-8")
+            self.assertEqual(self.closable(), [], text[-20:])
+
+    def test_panes_limit_lists_closable(self):
+        self.finished_worker()
+        self.vacant("billing")
+        self.trust(self.repo)
+        teamlib.ensure_limits_file(self.state)
+        limits = self.state / "limits.json"
+        limits.write_text(json.dumps(dict(json.loads(limits.read_text()), max_live_panes=1)))
+        r = self.j("B", "deliver", "web--billing", "--text", "x", FAKE_ALIVE="1")
+        self.assertEqual(r["limit"], "panes")
+        self.assertEqual([p["pane"] for p in r["closable"]], ["t9"])
 
     def test_board_quota_line(self):
         self.j("A", "card", "new", "--slug", "leave", "--title", "t")
