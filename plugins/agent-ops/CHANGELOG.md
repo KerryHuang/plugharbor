@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.56.0] - 2026-12-14
+
+起因：主 session 改跑在 Orca 的終端後，`mux.py env` 回 `none`，長任務一路退到看不見的背景 worker；機器上已配對的 Orca 與 hc 都沒被用到。user 層 `dispatch.md` 也把長任務寫死成「herdr pane worker」（2026-12-14）。
+- feat(agent-dispatch)：長任務選層前加第 0 層 Orca（有 `ORCA_TERMINAL_HANDLE`、沒有 hc／herdr 終端身分時），用 `orca orchestration worker-start` 開 worker，可 `--on` 派到已配對機器；CLI 與模型 id 對照、回報與收工規則見新增的 `references/orca-long-task.md`。不改 `mux.py`。
+- docs(setup)：user 層 `dispatch.md` 長任務列改成「所在環境的 worker（Orca／Herdr.app）」，字數不變；`adapters/runtime.md` 同步。
+
 ## [0.55.2] - 2026-12-14
 
 起因：IDE 從 Herdr.app 換成 Orca.app 後，`pi → claude` 互叫在 mesh 測試中失敗了兩輪，錯誤是 `Hook timed out after 10000ms`。拿掉 `ORCA_*` 後就通過（2026-12-14）。

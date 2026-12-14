@@ -73,8 +73,9 @@ argument-hint: "[對象] <任務>"
 
 ## 5. 長任務：依環境選一層
 
-依序偵測，取第一個可用的：
+依主 session 所在環境，依序偵測，取第一個可用的：
 
+0. **Orca**（環境有 `ORCA_TERMINAL_HANDLE`，且沒有 `HC_TERMINAL_ID`、`HERDR_PANE_ID`）：用 Orca 的 `orchestration worker-start` 開看得見的 worker，可用 `--on <已配對機器>` 派到別台。機制照 `orca skills get orchestration`；CLI 與模型 id 對照、回報方式見 `references/orca-long-task.md`。不用 `mux.py`。
 1. **herdr 或 Herdr.app**（`mux.py env` 的 `backend` 不是 `none`）：看得見的 pane，步驟見下方第 6 節。
 2. **Ghostty 分割**（macOS、`TERM_PROGRAM` 是 `ghostty`）：看得見的分割，用 `bg.mjs ghostty-split`／`ghostty-close`。做法與限制見 `references/background-worker.md`。macOS 自動化權限被拒時退到第 3 層。
 3. **背景 worker**：看不見，只在下列條件都成立時才用，不成立就由你在目前的 session 自己做，並說明原因：
@@ -91,13 +92,13 @@ argument-hint: "[對象] <任務>"
 
    `--type` 查表並在額度用盡、key 失效時同一個 worktree 自動改派；`--worktree` 用既有 worktree、`--continue` 續派修正輪。狀態、並行上限、收工步驟見 `references/background-worker.md`。
 
-三層共用的規則：
+各層共用的規則：
 
 - prompt 必須寫明結果檔的絕對路徑，以及「寫完結果檔才算完成，寫完就停」；還要寫明已經定案的決定和已排除的方向。
 - 「不要刪暫存資料夾，把要清的路徑列在結果檔」。
 - 授權範圍：寫明可以改哪個 repo、哪些路徑，其他 repo 一律不動；prompt 沒寫明可以 push、發版的，就不 push、不發版。轉交給工作卡、自動喚醒的 worker 授權見 `agent-ops:team`。
 - 並行多個 worker 時，各自的結果檔與工作區分開，並寫明「另一個 worker 正在寫 X，不要碰」。並行上限預設 4（背景 worker 以同一個 `--ws` 上層目錄計），遇到額度錯誤或逾時就降。
-- **不輪詢**。pane／分割的 Claude worker 用 SendMessage 回報；其他 CLI 用阻塞等待（`mux.py send --wait`）。背景 worker 不分平台：呼叫者是 agent 時，`start` 後**立刻**用背景執行掛 `bg.mjs wait --ws <工作目錄> --timeout <start 的 timeout＋300>`（`start` 最後一行印出完整指令；沒有背景執行的主控如 pi 改前景跑、工具逾時設得更長）；桌面通知只給人看，叫不醒主控。
+- **不輪詢**。Orca worker 由 Orca 叫醒（`worker_done`），派完就結束這一輪；pane／分割的 Claude worker 用 SendMessage 回報；其他 CLI 用阻塞等待（`mux.py send --wait`）。背景 worker 不分平台：呼叫者是 agent 時，`start` 後**立刻**用背景執行掛 `bg.mjs wait --ws <工作目錄> --timeout <start 的 timeout＋300>`（`start` 最後一行印出完整指令；沒有背景執行的主控如 pi 改前景跑、工具逾時設得更長）；桌面通知只給人看，叫不醒主控。
 - **完成的唯一證據是結果檔存在**。
 
 ## 6. herdr／Herdr.app 步驟
