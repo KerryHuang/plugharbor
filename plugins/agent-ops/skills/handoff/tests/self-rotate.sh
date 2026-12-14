@@ -85,7 +85,11 @@ case "$2" in
   read) src=screen; [ "$M" = noscreen ] && src=screen-unavailable
     show | "$STUB_PY" -c 'import json,sys; print(json.dumps({"ok": True, "result": {"terminal": {"tail": sys.stdin.buffer.read().decode("utf-8").splitlines(), "source": sys.argv[1]}}}))' "$src" ;;
   send) deliver "$6" ;;
-  wait) case "$M" in
+  wait) if [ "$M" = flaky ]; then  # 第一次正常回 idle，之後都回錯誤
+      [ -e "$S/waited" ] && { echo '{"ok":false,"error":{"code":"runtime_unavailable"}}'; exit 1; }
+      touch "$S/waited"
+    fi
+    case "$M" in
       bgshell|busy|anim|empty|noscreen) echo '{"ok":false,"error":{"code":"timeout"}}'; exit 1 ;;
       blocked) echo '{"ok":true,"result":{"wait":{"satisfied":false,"blockedReason":"agent-interactive-prompt"}}}' ;;
       *) echo '{"ok":true,"result":{"wait":{"satisfied":true}}}' ;;
@@ -113,7 +117,7 @@ check() { if [ "$2" -eq 0 ]; then echo "PASS $1"; else echo "FAIL $1"; fail=1; f
 BASEPATH="$TMP/bin:$PYDIR:/usr/bin:/bin"
 rot() {
   local backend="$1" mode="$2"; shift 2
-  rm -f "$TMP/sent" "$TMP/log" "$TMP/calls" "$TMP/sendenv" "$TMP/swallow" "$TMP/blank" "$TMP/tick" "$TMP/notified" "$TMP/pathconv"
+  rm -f "$TMP/sent" "$TMP/log" "$TMP/calls" "$TMP/sendenv" "$TMP/swallow" "$TMP/blank" "$TMP/tick" "$TMP/notified" "$TMP/pathconv" "$TMP/waited"
   echo "❯ /clear" > "$TMP/screen"
   local vars=()
   case "$backend" in
@@ -197,6 +201,9 @@ check "沒記到 session id 時 log 記原因" "$(grep -q '^失敗：讀不到 s
 
 reset_sid orca; rot orca noscreen x "$TMP/log" || true
 check "screen-unavailable 不送 /clear" "$(! grep -qx /clear "$TMP/sent" 2>/dev/null; echo $?)"
+
+reset_sid orca; rot orca flaky x "$TMP/log" || true
+check "查不出是否停在對話框時完全不送字" "$([ ! -e "$TMP/sent" ]; echo $?)"
 
 # mux 後端優先：Orca 裡跑 herdr 時不碰 orca
 reset_sid herdr; rm -f "$TMP/calls"

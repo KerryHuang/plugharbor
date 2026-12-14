@@ -5,7 +5,7 @@
 ## [0.58.0] - 2026-12-14
 
 起因：主 session 改跑在 Orca 終端後，`mux.py env` 回 `none`，`handoff` 與 `unattended` 的自動換新一律退回「請使用者手動 `/clear`」，無人值守時沒有人能按。
-- feat(handoff)：`self-rotate.sh` 加 Orca 後端，用 `orca terminal read／send／wait` 只操作自己的 pane；停在對話框、讀不到畫面或記不到 session id 時不送字。
+- feat(handoff)：`self-rotate.sh` 加 Orca 後端，用 `orca terminal read／send／wait` 只操作自己的 pane；停在對話框、查不到終端狀態、讀不到畫面或記不到 session id 時不送字。
 - feat(hooks)：SessionStart hook 在 Orca 終端把 session id 記到 `plugharbor/orca-sessions/<handle>`。
 - docs(handoff、unattended)：換新條件加上 Orca。
 - test(handoff)：`tests/self-rotate.sh` 加 Orca stub，Orca 案例在 Windows 也會跑。

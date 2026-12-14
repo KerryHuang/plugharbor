@@ -52,8 +52,12 @@ twait() {
 tsend() {
   if [ "$BACKEND" = orca ]; then
     # 停在對話框時送字等於替使用者回答：herdr 後端自己會拒絕，orca 要先查
-    case "$(twait 1)" in '{"status": "blocked"'*) echo "停在對話框，不送字"; return 1 ;; esac
-    orca_term send --text "$1" --enter
+    # 只在查得出狀態且不是 blocked 時送；查詢本身出錯也不送（timeout＝回合還在跑，訊息會排隊）
+    _st="$(twait 1)"
+    case "$_st" in
+      '{"status": "idle"'*|'{"status": "working"'*|'{"status": "timeout"'*) orca_term send --text "$1" --enter ;;
+      *) echo "停在對話框或查不到狀態，不送字：$_st"; return 1 ;;
+    esac
   else
     "$PY" "$MUX" send "$SELF" --text "$1"
   fi

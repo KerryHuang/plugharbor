@@ -39,3 +39,10 @@
 ## 待查（實作第一步）
 
 - `orca terminal wait --for tui-idle` 在本回合還在跑時會不會提早回來2026-12-14 實測：回合進行中、持續有工具呼叫時沒有提早回來；跳出 AskUserQuestion 時立刻回來，但是 `satisfied: false`、`status: running`、`blockedReason: agent-interactive-prompt`。所以腳本要看 `satisfied`，不能只看它有沒有回來；遇到 `blockedReason` 時比照 hc 的 blocked，不送字。回合正常結束時會不會回 `satisfied: true`，實作時用實機確認。
+
+## 實作結果（2026-12-14）
+
+- 回合正常結束時 `tui-idle` 回 `satisfied: true`。
+- Git Bash 會把 `/clear` 這種引數轉成 Windows 路徑，呼叫 `orca` 要帶 `MSYS_NO_PATHCONV=1`。
+- 實機驗收改用 `orca terminal create` 加 `--plugin-dir`（`worker-start` 只載得到已安裝的舊版 hook）：標記檔寫出、session id 有換。
+- 已知限制（herdr／hc 路徑相同）：換新當下輸入框有打到一半的字，`/clear` 會接在後面一起送出。
