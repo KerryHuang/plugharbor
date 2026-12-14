@@ -1,0 +1,52 @@
+# Orca 長任務：派工細節
+
+SKILL.md 第 5 節第 0 層的補充。主 session 在 Orca 的終端裡（有 `ORCA_TERMINAL_HANDLE`，沒有 `HC_TERMINAL_ID`、`HERDR_PANE_ID`）時走這裡，不用 `mux.py`。
+
+Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `orca skills get orchestration`（必要時再讀它點名的 reference），本檔只寫 agent-dispatch 這邊的對照與規則，不抄 Orca 的指令細節。
+
+## 開 worker
+
+1. prompt 照第 5 節共用規則寫成檔案（結果檔絕對路徑、已定案的決定、授權範圍）。多行內容一律寫檔再用 `--spec-file`，不用 heredoc。
+   - 派到別台時，結果檔路徑要用**那台機器**有效的絕對路徑（例如那台工作區底下的 `.tmp/`），不要寫本機路徑；並要求 worker 在 `worker_done` 回報裡附結果檔完整路徑與結論摘要。
+2. 決定在哪台跑：沒指定就本機（`--environment local`）；要派到別台用 `--on <已配對機器>`，機器名稱看 `orca environment list`。
+3. 確認那台有對象 CLI：`orca agent installed --json`（別台加 `--environment <機器>`）。
+4. 開：
+
+   ```bash
+   orca orchestration worker-start --environment local --spec-file <prompt 檔> --worktree current --agent <agent id> --model <model id> --effort <等級> --json
+   ```
+
+   - 別台：`--environment local` 換成 `--on <機器>`，`--worktree` 用那台既有工作區的 selector（`orca worktree ps --environment <機器> --json`），沒有就照 Orca 指南的 `placement-and-remote` 參考，不要猜路徑。
+   - `worker-start` 失敗不重跑，照回傳的 `failedStage` 與 Orca 指南的 recovery 參考處理。
+5. 開完就結束這一輪。Orca 會在 worker 回報（`worker_done`）或出狀況（`escalation`）時叫醒你。
+
+## CLI 與模型 id 對照
+
+| agent-dispatch | Orca `--agent` |
+|---|---|
+| claude | `claude` |
+| codex | `codex` |
+| agy | `antigravity` |
+| pi | `pi` |
+| claude-api | `claude`（pane 一律走訂閱，同 SKILL.md 第 1 節；模型與等級照查表結果帶） |
+
+模型與思考等級照 `routing.json` 明確帶，但 model 要在 `orca agent models --agent <id>` 的清單裡：
+
+- claude 的 `opus`／`sonnet`／`haiku`、codex 的 `gpt-*`、pi 的 `claude-bridge/*`：直接用。
+- agy：`routing.json` 寫的是 `gemini-4-hydrogen-<等級>`，Orca 只有 `gemini-4-hydrogen`，等級改用 `--effort <等級>`。
+- 其他不在清單的：停下回報，不自己換模型。
+
+## 派出去之後
+
+- **完成的唯一證據仍是結果檔**。`worker_done` 只是通知，叫醒後先讀結果檔。別台的結果檔用那台的存取方式讀（例如 `hc exec --on <機器>`、ssh）；沒有可用的存取方式時，用 `orchestration send` 要它把結果檔全文貼進回報，或請使用者代為確認；在讀到結果檔內容之前標「結果檔未驗證」、不算完成。不能因為本機找不到就判定漏交。
+- 叫醒後結果檔不在（不用第 6 節第 4 步的處理表，那張表是 `mux.py` 專用、含輪詢）：
+
+  | 情況（`orca orchestration worker-read --dispatch <id>` 讀一次） | 動作 |
+  |---|---|
+  | 只用文字回報、忘了寫檔 | `orchestration send` 要它「把結果寫進 <結果檔>」，結束這一輪等再次叫醒 |
+  | 在提問 | 照下面「卡在提問」 |
+  | `escalation`（沒回 `worker_done` 就停了） | 照 Orca 指南「When Orca wakes you」處理；不重派、不輪詢 |
+- 追加指示或叫它把結果寫進結果檔：`orca orchestration send --to dispatch:<id> --subject <主題> --body-file <檔>`。
+- 不輪詢、不用 `terminal send`／`terminal read` 對 worker 下指令或讀畫面（Orca 指南明文禁止，worker 也可能是沒有終端的 chat）。
+- worker 卡在提問（`escalation` 或 worker-read 看到在問）：不替它回答，告訴使用者 worker 名稱與它在問什麼，請使用者到 Orca 視窗回答。
+- 收工：讀完結果檔就照 Orca 指南停掉該 worker（`worker-stop`），不留著待命；例外同第 6 節第 5 步（無人值守的實作者等審查）。

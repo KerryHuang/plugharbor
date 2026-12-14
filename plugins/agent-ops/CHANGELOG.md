@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.57.0] - 2026-12-14
+
+起因：主 session 改跑在 Orca 的終端後，`mux.py env` 回 `none`，長任務一路退到看不見的背景 worker；機器上已配對的 Orca 與 hc 都沒被用到。user 層 `dispatch.md` 也把長任務寫死成「herdr pane worker」（2026-12-14）。
+- feat(agent-dispatch)：長任務選層前加第 0 層 Orca（有 `ORCA_TERMINAL_HANDLE`、沒有 hc／herdr 終端身分時），用 `orca orchestration worker-start` 開 worker，可 `--on` 派到已配對機器；CLI 與模型 id 對照、回報與收工規則見新增的 `references/orca-long-task.md`。不改 `mux.py`。
+- docs(setup)：user 層 `dispatch.md` 長任務列改成「依所在環境選 Orca／Herdr 等」並指向 agent-dispatch 第 5 節，同 session 退路改「選不到可用的層」，字數 1782 → 1780；`adapters/runtime.md` 同步。
+- docs(agent-dispatch)：跨專案收件註明不在 Herdr 環境時卡空缺只寫收件匣。
+
 ## [0.56.0] - 2026-12-14
 
 起因：2026-12-11 工作流健檢。近 14 天 15 個 worker session 在等背景 subagent 時被 Stop hook 當成忘了寫結果檔（單一 session 最多約 45 次）；12 張 done／blocked 卡帶著未勾收件匣，開場計數被灌水；團隊 pane 上限 3／3 被已收尾的 worker 佔住、帳本排隊 9 筆有 5 筆是 `panes`；結案卡的塔台航班仍 `flying`。
