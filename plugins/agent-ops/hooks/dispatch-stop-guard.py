@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Stop hook：被 agent-dispatch 派出的 worker 沒寫結果檔就想結束時擋下來。
 
-只在環境變數 AGENT_DISPATCH_RESULT 有設時作用（bg.mjs 與 herdr pane 會設），一般 session 不受影響。
+只在環境變數 AGENT_DISPATCH_RESULT 有設（bg.mjs 與 herdr pane 會設），或本分頁是 team 在 Orca 喚醒的
+（wake/by-pane 紀錄）時作用，一般 session 不受影響。
 AGENT_DISPATCH_INTERACTIVE=1 表示 worker 可能停下來等人（herdr pane）：提示改成「還沒做完就別寫檔」，
 免得等人回答時寫出「待決」的結果檔被當成完成。
 stop_hook_active 為 true 代表已經擋過一次，放行避免無限迴圈。fail-open：任何例外都放行。
@@ -9,6 +10,16 @@ stop_hook_active 為 true 代表已經擋過一次，放行避免無限迴圈。
 import json
 import os
 import sys
+from pathlib import Path
+
+
+def orca_wake_result() -> str:
+    """team 在 Orca 喚醒的分頁帶不進環境變數：收尾訊號檔路徑記在 wake/by-pane。"""
+    if not os.environ.get("ORCA_TERMINAL_HANDLE"):
+        return ""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "team" / "scripts"))
+    import teamlib
+    return teamlib.pane_record().get("done") or ""
 
 
 def waiting_to_be_woken(payload: dict, interactive: bool) -> bool:
@@ -24,6 +35,8 @@ def waiting_to_be_woken(payload: dict, interactive: bool) -> bool:
 
 def main() -> None:
     result = os.environ.get("AGENT_DISPATCH_RESULT")
+    woken = "" if result else orca_wake_result()
+    result = result or woken
     if not result:
         return
     try:
@@ -32,7 +45,7 @@ def main() -> None:
         return
     if payload.get("stop_hook_active") or os.path.exists(result):
         return
-    interactive = os.environ.get("AGENT_DISPATCH_INTERACTIVE") == "1"
+    interactive = bool(woken) or os.environ.get("AGENT_DISPATCH_INTERACTIVE") == "1"
     if waiting_to_be_woken(payload, interactive):
         return
     if interactive:

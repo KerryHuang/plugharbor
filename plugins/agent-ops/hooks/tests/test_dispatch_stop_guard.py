@@ -20,7 +20,7 @@ class DispatchStopGuard(unittest.TestCase):
         self._tmp.cleanup()
 
     def run_hook(self, stdin='{"hook_event_name": "Stop"}', result=True, interactive=False):
-        env = {k: v for k, v in os.environ.items() if k not in ("AGENT_DISPATCH_RESULT", "AGENT_DISPATCH_INTERACTIVE")}
+        env = {k: v for k, v in os.environ.items() if k not in ("AGENT_DISPATCH_RESULT", "AGENT_DISPATCH_INTERACTIVE", "ORCA_TERMINAL_HANDLE")}
         if result:
             env["AGENT_DISPATCH_RESULT"] = str(self.result)
         if interactive:
@@ -28,6 +28,30 @@ class DispatchStopGuard(unittest.TestCase):
         p = subprocess.run([sys.executable, str(HOOK)], input=stdin.encode("utf-8"), capture_output=True, env=env)
         self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
         return p.stdout.decode("utf-8").strip()
+
+    def run_orca(self, record=True, stdin="{}"):
+        """Orca 喚醒的分頁沒有環境變數，靠狀態目錄的 wake/by-pane/<handle>.json。"""
+        state = Path(self._tmp.name) / "state"
+        if record:
+            d = state / "wake" / "by-pane"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "term_a.json").write_text(json.dumps({"depth": 1, "done": str(self.result)}), encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("AGENT_DISPATCH_", "HC_", "HERDR_"))}
+        env.update(AGENT_TEAM_DIR=str(state), ORCA_TERMINAL_HANDLE="term_a")
+        p = subprocess.run([sys.executable, str(HOOK)], input=stdin.encode("utf-8"), capture_output=True, env=env)
+        self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        return p.stdout.decode("utf-8").strip()
+
+    def test_orca_pane_record_blocks_until_result(self):
+        out = json.loads(self.run_orca())
+        self.assertEqual(out["decision"], "block")
+        self.assertIn(str(self.result), out["reason"])
+        self.assertIn("不要寫結果檔", out["reason"])
+        self.result.write_text("完成", encoding="utf-8")
+        self.assertEqual(self.run_orca(), "")
+
+    def test_orca_without_record_passes(self):
+        self.assertEqual(self.run_orca(record=False), "")
 
     def test_not_a_worker_passes(self):
         self.assertEqual(self.run_hook(result=False), "")

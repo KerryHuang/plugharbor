@@ -109,6 +109,24 @@ class LibTest(TmpState):
             with self.subTest(name):
                 self.assertEqual(teamlib.effective_state(c, NOW, alive), want)
 
+    def test_pane_of_orca(self):
+        orca = {"ORCA_TERMINAL_HANDLE": "term_a"}
+        self.assertEqual(teamlib.pane_of(orca), ("orca", "term_a"))
+        self.assertEqual(teamlib.pane_of(dict(orca, HC_TERMINAL_ID="t1")), ("hc", "t1"))
+        self.assertEqual(teamlib.pane_of(dict(orca, HERDR_ENV="1", HERDR_PANE_ID="p1")), ("herdr", "p1"))
+        self.assertEqual(teamlib.pane_of({}), ("", ""))
+
+    def test_own_depth_from_pane_record(self):
+        env = {"AGENT_TEAM_DIR": str(self.state), "ORCA_TERMINAL_HANDLE": "term_a"}
+        self.assertEqual(teamlib.own_depth(env), 0)
+        teamlib.save_pane_record(self.state, "term_a", depth=2, done="d.done")
+        self.assertEqual(teamlib.pane_record(env), {"depth": 2, "done": "d.done"})
+        self.assertEqual(teamlib.own_depth(env), 2)
+        self.assertEqual(teamlib.own_depth(dict(env, AGENT_TEAM_DEPTH="1")), 1)
+        (self.state / "wake" / "by-pane" / "term_a.json").write_text("{壞", encoding="utf-8")
+        self.assertEqual((teamlib.pane_record(env), teamlib.own_depth(env)), ({}, 0))
+        self.assertEqual(teamlib.pane_record(dict(env, ORCA_TERMINAL_HANDLE="../x")), {})
+
     def test_lock_excludes(self):
         code = ("import sys;sys.path.insert(0,sys.argv[1]);import teamlib;from pathlib import Path\n"
                 "try:\n with teamlib.Lock(Path(sys.argv[2])): print('ok')\n"
@@ -234,7 +252,7 @@ class CliBase(TmpState):
         return repo
 
     def env(self, sid, **extra):
-        drop = ("HC_TERMINAL_ID", "HERDR_ENV", "HERDR_PANE_ID", "PYTHONIOENCODING", "PYTHONUTF8",
+        drop = ("HC_TERMINAL_ID", "ORCA_TERMINAL_HANDLE", "HERDR_ENV", "HERDR_PANE_ID", "PYTHONIOENCODING", "PYTHONUTF8",
                 "CLAUDE_SESSION_ID", "TEAM_MUX", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR")
         e = {k: v for k, v in os.environ.items() if k not in drop}
         e.update(HOME=str(self.home), USERPROFILE=str(self.home), AGENT_TEAM_DIR=str(self.state),

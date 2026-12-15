@@ -322,7 +322,36 @@ def pane_of(env):
         return "hc", env["HC_TERMINAL_ID"]
     if env.get("HERDR_ENV") == "1" and env.get("HERDR_PANE_ID"):
         return "herdr", env["HERDR_PANE_ID"]
+    if env.get("ORCA_TERMINAL_HANDLE"):
+        return "orca", env["ORCA_TERMINAL_HANDLE"]
     return "", ""
+
+
+# ---- Orca 喚醒的分頁：帶不進環境變數，派工資料記在以 terminal handle 命名的檔 ----
+
+def _pane_record_path(state, handle):
+    if not handle or "/" in handle or "\\" in handle or handle.startswith("."):
+        return None
+    return Path(state) / "wake" / "by-pane" / f"{handle}.json"
+
+
+def save_pane_record(state, handle, depth, done):
+    path = _pane_record_path(state, handle)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps({"depth": depth, "done": str(done)}), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def pane_record(env=None):
+    """本分頁的派工紀錄 {"depth", "done"}；沒有或讀不懂回 {}。"""
+    env = os.environ if env is None else env
+    path = _pane_record_path(state_dir(env), env.get("ORCA_TERMINAL_HANDLE") or "")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path else {}
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def me(env=None, payload=None, sid=None, name="", cli="claude"):
@@ -731,7 +760,7 @@ def wake_model(routing_path):
 
 def own_depth(env=None):
     env = os.environ if env is None else env
-    raw = env.get("AGENT_TEAM_DEPTH") or "0"
+    raw = env.get("AGENT_TEAM_DEPTH") or str(pane_record(env).get("depth") or 0)
     if not raw.isdigit():
         raise TeamError("usage", f"AGENT_TEAM_DEPTH 不是非負整數：{raw!r}")
     return int(raw)
