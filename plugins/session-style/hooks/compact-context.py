@@ -6,7 +6,7 @@
 另比對本 session 載入的 session-style 版本與已安裝版本：plugin 只在 session 開始時載入，
 長 session 拿不到之後的修正（2026-11 一個自動駕駛 session 開了 9 天，一直跑 0.13.0，漏了 8 版）。
 
-壓縮過就提示換新的時機與做法：在 herdr 內 session 能自己 /clear、/reload-plugins 再接回（handoff skill）。
+壓縮過就提示換新的時機與做法：在 herdr、Herdr.app 或 Orca 內 session 能自己 /clear、/reload-plugins 再接回（handoff skill）。
 """
 import json
 import os
@@ -48,14 +48,14 @@ def find_handoff(root: Path):
 
 
 def handoff_note() -> str:
-    """任務未完時換新的時機與做法；在 herdr 內才能自己換。沒裝 agent-ops 的 handoff 就不提。"""
+    """任務未完時換新的時機與做法；在 herdr、Herdr.app、Orca 內才能自己換。沒裝 agent-ops 的 handoff 就不提。"""
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
     skill = find_handoff(Path(root)) if root else None
     if skill is None:
         return ""
     when = "\n[session-style] 任務還沒做完的話，停在沒有 subagent、背景工作、CI 等待的點時換新 session 接手："
     e = os.environ
-    inside = bool(e.get("HC_TERMINAL_ID")) or (e.get("HERDR_ENV") == "1" and bool(e.get("HERDR_PANE_ID")))
+    inside = bool(e.get("HC_TERMINAL_ID")) or (e.get("HERDR_ENV") == "1" and bool(e.get("HERDR_PANE_ID"))) or bool(e.get("ORCA_TERMINAL_HANDLE"))
     if inside:
         return (when + f"使用者在場先用 AskUserQuestion 問一次，同意或無人值守就讀 {skill} 照做"
                 "（自動駕駛改照它自己的「換新 session」）。任務已完成就不換。")

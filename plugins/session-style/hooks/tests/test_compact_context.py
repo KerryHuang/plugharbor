@@ -17,7 +17,7 @@ class CompactContext(unittest.TestCase):
         self.assertEqual(output["hookEventName"], "SessionStart")
         self.assertIn("語言", output["additionalContext"])
 
-    def run_with(self, loaded, installed, herdr=False, hc=False, with_handoff=True):
+    def run_with(self, loaded, installed, herdr=False, hc=False, with_handoff=True, orca=False):
         """loaded：本 session 載入的 session-style 版本（CLAUDE_PLUGIN_ROOT）；installed：installed_plugins.json 記的版本。"""
         import os, tempfile
         home = tempfile.mkdtemp()
@@ -26,12 +26,14 @@ class CompactContext(unittest.TestCase):
         if installed is not None:
             (reg / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
                 "session-style@plugharbor": [{"scope": "user", "version": installed}]}}), encoding="utf-8")
-        env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID")}
+        env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID", "ORCA_TERMINAL_HANDLE")}
         if herdr:
             env["HERDR_ENV"] = "1"
             env["HERDR_PANE_ID"] = "w:p1"
         if hc:
             env["HC_TERMINAL_ID"] = "t1"
+        if orca:
+            env["ORCA_TERMINAL_HANDLE"] = "term_a"
         cache = Path(home, ".claude", "plugins", "cache", "plugharbor")
         root = cache / "session-style" / loaded
         (root / ".claude-plugin").mkdir(parents=True)
@@ -66,6 +68,10 @@ class CompactContext(unittest.TestCase):
         ctx = self.run_with("0.23.0", "0.23.0", hc=True)
         self.assertIn("SKILL.md", ctx)
 
+    def test_handoff_note_in_orca_points_to_skill(self):
+        ctx = self.run_with("0.23.0", "0.23.0", orca=True)
+        self.assertIn("SKILL.md", ctx)
+
     def test_handoff_note_outside_herdr_suggests_command(self):
         ctx = self.run_with("0.23.0", "0.23.0")
         self.assertIn("/handoff", ctx)
@@ -91,7 +97,7 @@ class CompactContext(unittest.TestCase):
             skill = cache / "agent-ops" / v / "skills" / "handoff" / "SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("# handoff", encoding="utf-8")
-        env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID")}
+        env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID", "ORCA_TERMINAL_HANDLE")}
         env.update({"HOME": home, "USERPROFILE": home, "CLAUDE_PLUGIN_ROOT": str(root),
                     "HERDR_ENV": "1", "HERDR_PANE_ID": "w:p1"})
         p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, timeout=10, env=env)

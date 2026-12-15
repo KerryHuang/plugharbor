@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.1.2] - 2026-12-15
+
+起因：Orca 裡壓縮後提示仍叫使用者手動打 /handoff，但 agent-ops 0.58 起 self-rotate 已能在 Orca 自己換。
+- fix：有 `ORCA_TERMINAL_HANDLE` 時比照 herdr，指向 handoff skill。
+
 ## [0.1.1] - 2026-12-09
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
