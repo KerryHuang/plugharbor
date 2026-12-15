@@ -17,6 +17,8 @@ harbor-bot 是維護 plugharbor 的 Orca bot。`scripts/bot/precheck.py` 查出�
 [{"id": "external-new:o/r", "kind": "external-new", "detail": "…", "first_seen": "<YYYY-MM-DD>"}]
 ```
 
+precheck 也會寫 pending：`external-new`、`lock-changed`、`cli-upgraded` 寫結果檔時就併進佇列（快照已前進，你沒跑起來也不能掉）。其他 kind 仍由你登記。
+
 「登記待辦」是指讀 `docs/bot/state/findings.json`，把每筆 finding 併進佇列：
 
 - 以 `id` 去重。已存在的保留原 `first_seen`，`detail` 換成最新。
@@ -110,6 +112,8 @@ exit `0` 的輸出：「已推上 main：…」是修好了；「沒有要改的
 
 exit `5`：輸出是一筆 `autofix-blocked`。訊息含「還原未完成」時要人工處理，停手。否則已還原，把該項照第 6 節轉成 PR。
 
+`autofix-blocked` 的原因是外洩黑名單（缺檔、沒有有效規則、解析失敗）時，不轉 PR（分支一樣公開）：停手，摘要請使用者補黑名單。
+
 exit `4` 之後不要自己清掉或還原任何檔。
 
 ## 4. 依 kind 處理
@@ -133,11 +137,11 @@ exit `4` 之後不要自己清掉或還原任何檔。
 
 ```
 python scripts/ci/validate.py
-gh run list --branch main --workflow validate.yml --limit 1 --json databaseId,conclusion,headSha
+gh run list --branch main --workflow validate.yml --status completed --limit 1 --json databaseId,conclusion,headSha
 gh run view <databaseId> --log-failed
 ```
 
-最近一次已是成功就記「已恢復」。否則照第 6 節開 PR 修根因；放寬檢查（加白名單、skip 測試、改成不擋）不算修好。查不出原因就留在佇列。
+最近一次已完成的 run 是成功就記「已恢復」。否則照第 6 節開 PR 修根因；放寬檢查（加白名單、skip 測試、改成不擋）不算修好。查不出原因就留在佇列。
 
 ### 4.2 `lock-changed`
 
@@ -329,6 +333,14 @@ git rm <較舊的週報告>
 
 逐檔 add 報告、有變動的 `docs/bot/state/pending.json`、`cli-versions.json` 與 `external-rank.json`、月健檢改過的 `docs/agent-parity.md`：
 
+先確認外洩黑名單可用（`validate.py` 沒黑名單也會過，不能當依據）：
+
+```
+python scripts/bot/denylist.py
+```
+
+exit 不是 `0`：不 commit、不推，跳到貼摘要，附它印的原因並請使用者處理（報告留在 worktree，下一輪 autofix 會以 exit `4` 停手，不會蓋掉）。exit `0` 才繼續：
+
 ```
 python scripts/ci/validate.py
 git status --short
@@ -338,11 +350,12 @@ git commit -m "docs(bot): harbor-bot <週|月>檢 <YYYY-MM-DD> 報告"
 git push origin HEAD:main
 ```
 
-推之前三關全過：`validate.py` exit `0`；暫存區只有 `docs/bot/` 與 `docs/agent-parity.md`；不含任何 `skills/`、`agents/`、`hooks/` 的內容。`validate.py` 沒過就改報告內容，不加白名單。push 被拒時重試一次，仍失敗就回報 commit hash（衝突時先 `git rebase --abort`）：
+推之前四關全過：`denylist.py` exit `0`；`validate.py` exit `0`；暫存區只有 `docs/bot/` 與 `docs/agent-parity.md`；不含任何 `skills/`、`agents/`、`hooks/` 的內容。`validate.py` 沒過就改報告內容，不加白名單。push 被拒時重試一次（任一檢查 exit 不是 `0` 就不推），仍失敗就回報 commit hash（衝突時先 `git rebase --abort`）：
 
 ```
 git fetch origin
 git rebase origin/main
+python scripts/bot/denylist.py
 python scripts/ci/validate.py
 git push origin HEAD:main
 ```

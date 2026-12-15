@@ -16,8 +16,10 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import denylist  # noqa: E402
 import validate  # noqa: E402  版號、清單、引用的讀法一律照它
-from precheck import finding, redact  # noqa: E402
+from precheck import finding  # noqa: E402
+from redact import repo_roots, scrub  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -281,15 +283,6 @@ def gate(repo: Path, changed: list[str], run=subprocess.run) -> tuple[bool, str]
 
 # ---------- 主流程 ----------
 
-def scrub(text: str, roots: set[str]) -> str:
-    """輸出會進公開報告：repo 路徑換成 <repo>（正反斜線、repr 的雙反斜線都算），再走 redact。
-    redact 只認家目錄，repo 放在別處要靠這裡。"""
-    for root in sorted(roots, key=len, reverse=True):
-        pattern = r"[\\/]+".join(map(re.escape, re.split(r"[\\/]+", root)))
-        text = re.sub(pattern + r"(?![\w-])", "<repo>", text, flags=re.IGNORECASE)
-    return redact(text)
-
-
 def _report(kind: str, reason: str, roots: set[str]) -> None:
     print(json.dumps(finding(kind, "high", scrub(reason, roots)), ensure_ascii=False))
 
@@ -347,9 +340,7 @@ def main(argv: list[str], run=subprocess.run) -> int:
         return EXIT_OK
 
     start = git(repo, "rev-parse", "HEAD", run=run).strip()
-    # linked worktree 的 git 錯誤訊息會帶主 checkout 的路徑
-    common = (repo / git(repo, "rev-parse", "--git-common-dir", run=run).strip()).resolve()
-    roots = {str(args.repo.absolute()), str(repo), str(common.parent if common.name == ".git" else common)}
+    roots = repo_roots(args.repo)  # linked worktree 的 git 錯誤訊息會帶主 checkout 的路徑
     skipped: list[str] = []
     try:
         fix_versions(repo, skipped)
@@ -357,10 +348,12 @@ def main(argv: list[str], run=subprocess.run) -> int:
         fix_broken_refs(repo)
         changed = [p for _, p in status(repo, run)]
         ok, reason = gate(repo, changed, run=run)
+        if ok and all(p.startswith(STATE) for p in changed):
+            print(scrub("\n".join(["沒有要改的檔", *skipped]), roots))
+            return EXIT_OK
+        if ok and args.push and (problem := denylist.problem()):
+            ok, reason = False, problem
         if ok:
-            if all(p.startswith(STATE) for p in changed):
-                print(scrub("\n".join(["沒有要改的檔", *skipped]), roots))
-                return EXIT_OK
             if args.push:
                 _push(repo, start, changed, run)
             done = "已推上 main" if args.push else "已修改（未 push）"

@@ -80,6 +80,29 @@ class Checks(unittest.TestCase):
         self.assertIs(findings[0]["autofix"], False)
         self.assertEqual(precheck.check_ci(run=fake_run(stdout='[{"conclusion":"success"}]')), [])
 
+    def test_ci_every_non_success_is_red(self):
+        for conclusion in ("failure", "timed_out", "startup_failure", "cancelled", "action_required", "stale"):
+            with self.subTest(conclusion=conclusion):
+                stdout = json.dumps([{"conclusion": conclusion}])
+                self.assertEqual([f["id"] for f in precheck.check_ci(run=fake_run(stdout=stdout))], ["ci-red"])
+
+    def test_ci_undecidable_is_not_a_pass(self):
+        for stdout in ('[{"conclusion":""}]', '[{"conclusion":null}]', "[{}]"):
+            with self.subTest(stdout=stdout), self.assertRaises(RuntimeError):
+                precheck.check_ci(run=fake_run(stdout=stdout))
+
+    def test_ci_running_run_does_not_hide_previous_failure(self):
+        runs = [{"status": "in_progress", "conclusion": ""}, {"status": "completed", "conclusion": "failure"}]
+
+        def gh(args, **kwargs):  # 模擬 gh 的 --status 篩選與 --limit
+            found = runs
+            if "--status" in args:
+                found = [r for r in runs if r["status"] == args[args.index("--status") + 1]]
+            found = found[:int(args[args.index("--limit") + 1])]
+            return subprocess.CompletedProcess(args, 0, json.dumps(found), "")
+
+        self.assertEqual([f["id"] for f in precheck.check_ci(run=gh)], ["ci-red"])
+
     def test_ci_unreachable_is_not_a_pass(self):
         with self.assertRaisesRegex(RuntimeError, "no network"):
             precheck.check_ci(run=fake_run(1, stderr="no network"))
@@ -396,6 +419,137 @@ class Pending(unittest.TestCase):
                     "weekly", [precheck.partial(precheck.check_pending, self.state)])
                 self.assertEqual([f["id"] for f in findings], ["precheck-error:weekly:check_pending"])
                 self.assertEqual(self.path.read_text(encoding="utf-8"), content)
+
+
+class Delivery(unittest.TestCase):
+    """一次性 finding 由 precheck 自己寫進 pending.json，agent 沒跑起來也不會掉。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        self.state = self.repo / "docs" / "bot" / "state"
+        self.pending = self.state / "pending.json"
+        self.ranks = [row("o/a")]
+        self.version = "1.0"
+
+    def checks(self, mode, repo):
+        return [
+            precheck.partial(precheck.check_cli_versions, self.state,
+                             probe=lambda n: self.version if n == "codex" else None),
+            precheck.partial(precheck.check_external, self.state, fetch=lambda: list(self.ranks)),
+            precheck.partial(precheck.check_pending, self.state),
+        ]
+
+    def precheck(self):
+        out = self.state / "findings.json"
+        with mock.patch.object(precheck, "build_checks", self.checks), redirect_stdout(io.StringIO()):
+            code = precheck.main(["--mode", "weekly", "--out", str(out), "--repo", str(self.repo)])
+        return code, [f["id"] for f in json.loads(out.read_text(encoding="utf-8"))["findings"]]
+
+    def items(self):
+        return json.loads(self.pending.read_text(encoding="utf-8"))
+
+    def test_external_new_survives_agent_never_running(self):
+        self.assertEqual(self.precheck(), (3, []))
+        self.assertFalse(self.pending.exists())
+        self.ranks.append(row("o/new"))
+        self.assertEqual(self.precheck(), (0, ["external-new:o/new"]))
+        first = self.items()
+        self.assertEqual(self.precheck(), (0, ["pending"]))
+        self.assertEqual(self.items(), first)
+        self.assertEqual([(i["id"], i["kind"]) for i in first], [("external-new:o/new", "external-new")])
+        self.assertIn("o/new", first[0]["detail"])
+        self.assertRegex(first[0]["first_seen"], r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_cli_upgrade_survives_next_round(self):
+        self.precheck()
+        self.version = "2.0"
+        self.assertEqual(self.precheck(), (0, ["cli-upgraded:codex"]))
+        self.assertEqual(self.precheck(), (3, []))  # 等月健檢，不叫醒
+        self.assertEqual([i["id"] for i in self.items()], ["cli-upgraded:codex"])
+
+    def test_merge_dedupes_and_keeps_first_seen(self):
+        self.state.mkdir(parents=True)
+        old = [{"id": "lock-changed:b", "kind": "lock-changed", "detail": "old", "first_seen": "2026-01-01"},
+               {"id": "ci-red", "kind": "ci-red", "detail": "d", "first_seen": "2026-01-02"}]
+        self.pending.write_text(json.dumps(old), encoding="utf-8")
+        new = [precheck.finding("lock-changed", "medium", "new", key="b"),
+               precheck.finding("validate-fail", "high", "v")]
+        with mock.patch.object(self, "checks", lambda mode, repo: [lambda: new]):
+            self.precheck()
+        self.assertEqual(self.items(), [{**old[0], "detail": "new"}, old[1]])
+
+    def test_invalid_pending_is_not_overwritten(self):
+        self.precheck()
+        self.ranks.append(row("o/new"))
+        self.pending.write_text("{broken", encoding="utf-8")
+        code, ids = self.precheck()
+        self.assertEqual(code, 0)
+        self.assertIn("external-new:o/new", ids)
+        self.assertIn("precheck-error:pending-write", ids)
+        self.assertEqual(self.pending.read_text(encoding="utf-8"), "{broken")
+
+
+class RepoPaths(unittest.TestCase):
+    """repo 與主 checkout 在家目錄外或內，結果檔、stdout、stderr 都只能寫 <repo>。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.main_root = self.tmp / "private-main"
+        self.repo = self.tmp / "private-linked"
+        gitdir = self.main_root / ".git" / "worktrees" / "bot"
+        gitdir.mkdir(parents=True)
+        (gitdir / "commondir").write_text("../..\n", encoding="utf-8")
+        self.repo.mkdir()
+        (self.repo / ".git").write_text(f"gitdir: {gitdir.as_posix()}\n", encoding="utf-8")
+
+    def leaks(self):
+        lines = []
+        for root in (self.repo, self.main_root):
+            native = str(root)
+            lines += [f"{native}/a.txt", root.as_posix(), native.replace("\\", "/").replace("/", "\\"),
+                      repr(native), native.upper()]
+        return "\n".join(lines)
+
+    def assert_clean(self, text):
+        self.assertNotIn("private-", text.lower())
+
+    def run_cli(self, checks, out, home):
+        buf, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(precheck.Path, "home", return_value=home), \
+                mock.patch.object(precheck, "build_checks", lambda mode, repo: checks):
+            with redirect_stdout(buf), redirect_stderr(err):
+                code = precheck.cli(["--mode", "weekly", "--out", str(out), "--repo", str(self.repo)])
+        return code, buf.getvalue(), err.getvalue()
+
+    def test_findings_and_report_file(self):
+        def check_boom():
+            raise RuntimeError(self.leaks())
+
+        raw = {**ONE, "detail": self.leaks()}
+        for where, home in (("outside", self.tmp / "home"), ("inside", self.tmp)):
+            with self.subTest(home=where):
+                out = self.tmp / "findings.json"
+                checks = [check_boom, lambda: [raw], lambda: [precheck.finding("x", "low", self.leaks())]]
+                self.run_cli(checks, out, home)
+                findings = json.loads(out.read_text(encoding="utf-8"))["findings"]
+                self.assertEqual(len(findings), 3)
+                for f in findings:
+                    self.assert_clean(f["detail"])
+                    self.assertIn("<repo>", f["detail"])
+
+    def test_repr_traceback_on_crash(self):
+        out = self.repo / "isdir"
+        out.mkdir()
+        code, stdout, stderr = self.run_cli([], out, self.tmp / "home")
+        self.assertEqual(code, 0)
+        self.assertIn("Traceback", stderr)
+        self.assert_clean(stdout)
+        self.assert_clean(stderr)
+        self.assertIn("<repo>", stderr)
 
 
 class BuildChecks(unittest.TestCase):

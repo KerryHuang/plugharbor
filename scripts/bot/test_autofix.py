@@ -96,6 +96,12 @@ class Fixture(unittest.TestCase):
         self.findings = self.tmp / "findings.json"
         self.findings.write_text(json.dumps(FINDINGS), encoding="utf-8")
         self.calls = []
+        # 不讀本機真正的黑名單（CI 上也沒有）
+        self.denylist = self.tmp / "denylist"
+        self.denylist.write_text("# 說明\nsecret-word\n", encoding="utf-8")
+        patcher = mock.patch.object(autofix.denylist.validate, "denylist_candidates", lambda: [self.denylist])
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def commit(self, message):
         git(self.repo, "add", "-A")
@@ -389,6 +395,34 @@ class Main(Fixture):
                     for root in (repo, main):
                         self.assert_hides(root, detail)
                         self.assert_hides(root, self.err)
+
+    BAD_DENYLISTS = {"缺檔": None, "空檔": b"", "只有註解": b"# a\n\n  # b\n",
+                     "正規式壞掉": b"regex:(\n", "帶 BOM": b"\xef\xbb\xbf# a\n"}
+
+    def set_denylist(self, content):
+        self.denylist.unlink(missing_ok=True)
+        if content is not None:
+            self.denylist.write_bytes(content)
+
+    def test_push_refused_without_usable_denylist(self):
+        self.bump()
+        start = self.head()
+        for name, content in self.BAD_DENYLISTS.items():
+            with self.subTest(name=name):
+                self.set_denylist(content)
+                code, out = self.main("--push")
+                self.assertEqual(code, 5)
+                self.assertIn("黑名單", json.loads(out.splitlines()[-1])["detail"])
+                self.assertEqual(self.calls, [])
+                self.assert_rolled_back(start)
+
+    def test_denylist_cli_exit_code(self):
+        for name, content in {**self.BAD_DENYLISTS, "正常": b"regex:ab+c\n"}.items():
+            with self.subTest(name=name):
+                self.set_denylist(content)
+                with redirect_stdout(io.StringIO()) as out:
+                    code = autofix.denylist.main()
+                self.assertEqual(code, 0 if name == "正常" else 1, out.getvalue())
 
     def test_no_autofix_findings_does_nothing(self):
         self.bump()

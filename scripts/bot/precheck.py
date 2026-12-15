@@ -8,7 +8,6 @@ exit 0：有 findings，叫醒 agent。exit 3：沒有 findings（印 NO_FINDING
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +17,8 @@ from collections.abc import Callable
 from datetime import datetime
 from functools import partial
 from pathlib import Path
+
+from redact import redact, repo_roots, scrub
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -30,19 +31,6 @@ CLIS = ("claude", "codex", "agy", "pi", "herdr", "orca")
 SKILLS_URL = "https://skills.sh/api/search?q=claude%20code%20plugin"
 TOP = 30
 PARTIAL = "__partial__"  # default_fetch 用這個 key 回報「有一個來源失敗」
-
-EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
-
-
-def redact(text: str) -> str:
-    """公開 repo 的輸出不得含個人路徑與 email：家目錄換成 ~，email 換成 <email>。"""
-    home = Path.home()
-    if home.parent != home:  # 家目錄是根目錄時不換，否則每個斜線都中
-        # OSError 的訊息是 repr 過的路徑，反斜線會成對出現
-        pattern = r"[\\/]+".join(map(re.escape, re.split(r"[\\/]", str(home))))
-        text = re.sub(pattern + r"(?![\w-])", "~", text, flags=re.IGNORECASE)
-    return EMAIL.sub("<email>", text)
-
 
 def finding(kind: str, severity: str, detail: str, autofix: bool = False, key: str = "") -> Finding:
     fid = f"{kind}:{key}" if key else kind
@@ -67,9 +55,10 @@ def check_validate(repo: Path, run=subprocess.run) -> list[Finding]:
 
 
 def check_ci(run=subprocess.run) -> list[Finding]:
+    # 只看已完成的：進行中的新 run 不能蓋掉上一次的失敗
     result = run(
         ["gh", "run", "list", "--branch", "main", "--workflow", "validate.yml",
-         "--limit", "1", "--json", "conclusion"],
+         "--status", "completed", "--limit", "1", "--json", "conclusion"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -80,10 +69,13 @@ def check_ci(run=subprocess.run) -> list[Finding]:
         raise RuntimeError(f"gh run list exit {result.returncode}: {result.stderr.strip()}")
     runs = json.loads(result.stdout)
     if not runs:
-        raise RuntimeError("gh run list 查無 validate.yml 在 main 的執行紀錄")
-    if runs[0]["conclusion"] != "failure":
+        raise RuntimeError("gh run list 查無 validate.yml 在 main 已完成的執行紀錄")
+    conclusion = runs[0].get("conclusion")
+    if not conclusion:
+        raise RuntimeError("gh run list 沒回傳結論，無法判定 CI 狀態")
+    if conclusion == "success":
         return []
-    return [finding("ci-red", "high", "main 最近一次 validate.yml 執行失敗")]
+    return [finding("ci-red", "high", f"main 最近一次完成的 validate.yml 沒成功（{conclusion}）")]
 
 
 def check_monthly_due(mode: str) -> list[Finding]:
@@ -151,7 +143,7 @@ def load_snapshot(path: Path) -> dict:
     return data
 
 
-def save_snapshot(path: Path, data: dict) -> None:
+def save_snapshot(path: Path, data: dict | list) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -236,9 +228,10 @@ def check_external(state: Path, fetch: Callable[[], list[dict]] = default_fetch)
     return findings
 
 
-def check_pending(state: Path) -> list[Finding]:
-    """上一輪沒處理完的項目（agent 維護的 pending.json）要能叫醒 agent；cli-upgraded 等月健檢。"""
-    path = state / "pending.json"
+ONE_SHOT = ("external-new", "lock-changed", "cli-upgraded")  # 快照前進後不一定會再出現的
+
+
+def load_pending(path: Path) -> list[dict]:
     if not path.exists():
         return []
     items = json.loads(path.read_text(encoding="utf-8"))
@@ -246,7 +239,26 @@ def check_pending(state: Path) -> list[Finding]:
     if not isinstance(items, list) or not all(
             isinstance(i, dict) and all(isinstance(i.get(k), str) for k in keys) for i in items):
         raise ValueError(f"{path.name} 要是物件陣列，每項有字串欄位 {'、'.join(keys)}")
-    ids = [i["id"] for i in items if i["kind"] != "cli-upgraded"]
+    return items
+
+
+def save_pending(state: Path, findings: list[Finding]) -> None:
+    """一次性 finding 由這裡先記進佇列，agent 沒跑起來下一輪也還在。移除由 agent 做。"""
+    new = [f for f in findings if f["kind"] in ONE_SHOT]
+    if not new:
+        return
+    path = state / "pending.json"
+    items = {i["id"]: i for i in load_pending(path)}
+    today = datetime.now().astimezone().date().isoformat()
+    for f in new:
+        old = items.get(f["id"], {"id": f["id"], "kind": f["kind"], "first_seen": today})
+        items[f["id"]] = {**old, "detail": f["detail"]}
+    save_snapshot(path, list(items.values()))
+
+
+def check_pending(state: Path) -> list[Finding]:
+    """上一輪沒處理完的項目要能叫醒 agent；cli-upgraded 等月健檢。"""
+    ids = [i["id"] for i in load_pending(state / "pending.json") if i["kind"] != "cli-upgraded"]
     if not ids:
         return []
     return [finding("pending", "medium", f"待處理：{', '.join(ids)}")]
@@ -279,7 +291,15 @@ def run_checks(mode: str, checks: list[Callable[[], list[Finding]]]) -> list[Fin
 
 class RedactingParser(argparse.ArgumentParser):
     def error(self, message):
-        super().error(redact(message))
+        super().error(scrub(message, repo_roots(Path.cwd())))
+
+
+def report_crash(e: Exception, roots: set[str]) -> int:
+    """連結果檔都寫不出來時，至少把 finding 印出來並叫醒 agent。"""
+    print(scrub(traceback.format_exc(), roots), file=sys.stderr, end="")
+    crashed = finding("precheck-error", "high", scrub(f"precheck: {e}", roots))
+    print(json.dumps(crashed, ensure_ascii=False))
+    return EXIT_FINDINGS
 
 
 def main(argv: list[str]) -> int:
@@ -288,8 +308,22 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
+    roots = repo_roots(args.repo)
+    try:
+        return write_report(args, roots)
+    except Exception as e:
+        return report_crash(e, roots)
 
-    findings = run_checks(args.mode, build_checks(args.mode, args.repo.resolve()))
+
+def write_report(args: argparse.Namespace, roots: set[str]) -> int:
+    repo = args.repo.resolve()
+    findings = run_checks(args.mode, build_checks(args.mode, repo))
+    findings = [{**f, "detail": scrub(f["detail"], roots)} for f in findings]
+    try:
+        save_pending(repo / "docs" / "bot" / "state", findings)
+    except Exception as e:  # 佇列壞掉就不覆寫，本輪 findings 照樣寫進結果檔
+        detail = scrub(f"pending.json 寫不進去：{e}", roots)
+        findings.append(finding("precheck-error", "high", detail, key="pending-write"))
     report = {
         "mode": args.mode,
         "generated": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -306,11 +340,8 @@ def main(argv: list[str]) -> int:
 def cli(argv: list[str]) -> int:
     try:
         return main(argv)
-    except Exception as e:
-        # 連結果檔都寫不出來時，至少把 finding 印出來並叫醒 agent
-        print(redact(traceback.format_exc()), file=sys.stderr, end="")
-        print(json.dumps(finding("precheck-error", "high", f"precheck: {e}"), ensure_ascii=False))
-        return EXIT_FINDINGS
+    except Exception as e:  # 解析參數前後、main 沒接到的
+        return report_crash(e, repo_roots(Path.cwd()))
 
 
 if __name__ == "__main__":
