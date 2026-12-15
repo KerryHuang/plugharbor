@@ -611,8 +611,11 @@ def _spawn_orca(state, card, wid, depth, done, model, effort, prompt):
         _spawn_failed(state, cid, wid, "開分頁", error)
     T.save_pane_record(state, pane, depth, done)
     _spawned(state, wid, pane)
-    out = {"pane": pane, "prompt_sent": True, "close": close_command("orca", pane),
+    out = {"pane": pane, "prompt_sent": orca.started(pane), "close": close_command("orca", pane),
            "reason": "已開 Orca 分頁讀卡接手；不用等，它做完會回報；收到回報後照 close 指令關掉分頁"}
+    if not out["prompt_sent"]:
+        out["hint"] = (f"分頁 {pane} 沒走到輸入框，多半停在啟動對話框：請使用者到 Orca 的該分頁回答，"
+                       "回答後接手 prompt 會自己執行")
     if added:
         out["repo_added"] = repo
     return out

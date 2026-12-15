@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.59.2] - 2026-12-15
+
+起因：實測 Orca 喚醒的分頁停在「允許外部 CLAUDE.md import」對話框，`team deliver` 仍回報已接手，事項沒人做也沒人知道。
+- fix(team)：Orca 喚醒後確認分頁走到輸入框，沒有就回 `prompt_sent: false` 與請使用者處理的 `hint`。
+
 ## [0.59.1] - 2026-12-15
 
 起因：實測 Orca 1.4.310，分頁停在 AskUserQuestion 或啟動對話框時 `orca terminal wait` 回的是 `timeout` 而不是 blocked；`self-rotate.sh`（0.58.0 起）、看門狗與 team 通知把它當「回合還在跑」照送，送出的 Enter 會替使用者選掉預設選項。

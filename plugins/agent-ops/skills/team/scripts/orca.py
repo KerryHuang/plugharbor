@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -89,6 +90,18 @@ def at_input(handle):
         return False
     parts = INPUT_BOX.split("\n".join(terminal.get("tail") or []))
     return len(parts) > 1 and "\n────" in parts[-1]
+
+
+def started(handle):
+    """剛開的分頁有沒有走到輸入框。停在啟動對話框（信任、外部 CLAUDE.md import…）時一直沒有；
+    秒數由 TEAM_ORCA_STARTUP 覆寫（測試用）。"""
+    end = time.monotonic() + float(os.environ.get("TEAM_ORCA_STARTUP") or 30)
+    while True:
+        if at_input(handle):
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(1)
 
 
 def send(handle, text):

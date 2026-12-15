@@ -929,6 +929,14 @@ class OrcaTest(TeamM2Base):
         self.assertEqual((spawned["action"], spawned["pane"], spawned["mux"]), ("spawned", "term_new", "orca"))
         self.assertEqual(self.mux_calls("spawn"), [])
 
+    def test_wake_stuck_at_dialog_reports_not_sent(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.deliver(FAKE_ORCA_BLOCKED="1", TEAM_ORCA_STARTUP="1")
+        self.assertEqual((r["action"], r["pane"], r["prompt_sent"]), ("wake", "term_new", False))
+        self.assertIn("term_new", r["hint"])
+        self.assertEqual(self.ledger()[-1]["action"], "spawned")  # 分頁開了：算 pane 數、不重開
+
     def test_registered_repo_not_added(self):
         self.vacant()
         self.trust(self.repo)
