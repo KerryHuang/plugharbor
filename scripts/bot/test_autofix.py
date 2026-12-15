@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -113,12 +113,14 @@ class Fixture(unittest.TestCase):
             write(self.repo, f"plugins/{name}/CHANGELOG.md", changelog(version, "1.0.0"))
         self.commit("bump")
 
-    def fake_run(self, validate=0, push=0, remote=None):
+    def fake_run(self, validate=0, push=0, remote=None, output="validate says\n", broken=None):
         remote = remote or self.head()
 
         def run(args, **kwargs):
             if str(args[1]).endswith("validate.py"):
-                return subprocess.CompletedProcess(args, validate, "validate says\n", "")
+                return subprocess.CompletedProcess(args, validate, output, "")
+            if args[2] == broken:
+                return subprocess.CompletedProcess(args, 128, b"", f"{broken} broke\n".encode())
             if "ls-remote" in args:
                 return subprocess.CompletedProcess(args, 0, f"{remote}\trefs/heads/main\n".encode(), b"")
             if "push" in args:
@@ -128,11 +130,12 @@ class Fixture(unittest.TestCase):
 
         return run
 
-    def main(self, *extra, run=None):
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = autofix.main(["--findings", str(self.findings), "--repo", str(self.repo), *extra],
+    def main(self, *extra, run=None, repo=None):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = autofix.main(["--findings", str(self.findings), "--repo", str(repo or self.repo), *extra],
                                 run=run or self.fake_run())
+        self.err = err.getvalue()
         return code, out.getvalue()
 
 
@@ -312,6 +315,7 @@ class Main(Fixture):
         self.bump()
         start = self.head()
         self.assertEqual(self.main("--push", run=self.fake_run(push=1))[0], 5)
+        self.assertIn("git push exit 1", self.err)
         self.assert_rolled_back(start)
 
     def test_unpushed_commits_are_not_pushed(self):
@@ -319,6 +323,7 @@ class Main(Fixture):
         self.bump()
         start = self.head()
         self.assertEqual(self.main("--push", run=self.fake_run(remote=remote))[0], 5)
+        self.assertIn("遠端 main 不一致", self.err)
         self.assertEqual(self.calls, [])
         self.assert_rolled_back(start)
 
@@ -328,7 +333,11 @@ class Main(Fixture):
         hook.write_bytes(b"#!/bin/sh\necho x > extra.txt\ngit add extra.txt\n")
         hook.chmod(0o755)
         start = self.head()
-        self.assertEqual(self.main("--push")[0], 5)
+        code, out = self.main("--push")
+        self.assertEqual(code, 5)
+        self.assertIn("被 hook 改過", self.err)
+        self.assertIn("需人工處理", out)  # hook 多塞的檔留著，不能當成還原完成
+        self.assertIn("extra.txt", out)
         self.assertEqual(self.calls, [])
         self.assertEqual(self.head(), start)
         self.assertEqual(read(self.repo, "README.md"), README)
@@ -340,7 +349,46 @@ class Main(Fixture):
             code, out = self.main("--push")
         self.assertEqual(code, 5)
         self.assertIn("boom", out)
+        self.assertIn("RuntimeError: boom", self.err)
         self.assert_rolled_back(start)
+
+    def test_rollback_failure_still_returns_5(self):
+        self.bump()
+        for command in ("reset", "restore"):
+            with self.subTest(command=command):
+                code, out = self.main("--push", run=self.fake_run(validate=1, broken=command))
+                self.assertEqual(code, 5)
+                report = json.loads(out.splitlines()[-1])
+                self.assertEqual(report["kind"], "autofix-blocked")
+                self.assertIn("validate says", report["detail"])  # 原拒絕原因保留
+                self.assertIn("還原未完成，需人工處理", report["detail"])
+                self.assertIn(f"{command} broke", report["detail"])
+                self.assertIn(f"{command} broke", self.err)
+                git(self.repo, "checkout", "-q", "--", ".")
+
+    def assert_hides(self, root, text):
+        for form in (str(root), root.as_posix(), str(root).replace("\\", "\\\\")):
+            self.assertNotIn(form.lower(), text.lower())
+
+    def test_output_hides_paths_outside_home(self):
+        self.bump()
+        linked = self.tmp / "linked"
+        git(self.repo, "worktree", "add", "-q", "-b", "bot", str(linked))
+        repo, main = linked.resolve(), self.repo.resolve()
+        leaks = f"{repo}\n{repo.as_posix()}/a\n{str(repo)!r}\n{main}\n{main.as_posix()}/.git/index.lock"
+        with mock.patch.object(Path, "home", return_value=self.tmp / "home"):
+            for name, run, crash in (("crash", self.fake_run(), FileNotFoundError(leaks)),
+                                     ("gate", self.fake_run(validate=1, output=leaks), None)):
+                with self.subTest(name=name):
+                    fix = mock.patch.object(autofix, "fix_readme_lists", side_effect=crash, return_value=[])
+                    with fix:
+                        code, out = self.main(run=run, repo=linked)
+                    self.assertEqual(code, 5)
+                    detail = json.loads(out.splitlines()[-1])["detail"]
+                    self.assertIn("<repo>", detail)
+                    for root in (repo, main):
+                        self.assert_hides(root, detail)
+                        self.assert_hides(root, self.err)
 
     def test_no_autofix_findings_does_nothing(self):
         self.bump()

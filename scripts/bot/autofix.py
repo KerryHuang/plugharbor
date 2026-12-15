@@ -281,22 +281,30 @@ def gate(repo: Path, changed: list[str], run=subprocess.run) -> tuple[bool, str]
 
 # ---------- 主流程 ----------
 
-def _report(kind: str, reason: str) -> None:
-    print(json.dumps(finding(kind, "high", reason), ensure_ascii=False))
+def scrub(text: str, roots: set[str]) -> str:
+    """輸出會進公開報告：repo 路徑換成 <repo>（正反斜線、repr 的雙反斜線都算），再走 redact。
+    redact 只認家目錄，repo 放在別處要靠這裡。"""
+    for root in sorted(roots, key=len, reverse=True):
+        pattern = r"[\\/]+".join(map(re.escape, re.split(r"[\\/]+", root)))
+        text = re.sub(pattern + r"(?![\w-])", "<repo>", text, flags=re.IGNORECASE)
+    return redact(text)
+
+
+def _report(kind: str, reason: str, roots: set[str]) -> None:
+    print(json.dumps(finding(kind, "high", scrub(reason, roots)), ensure_ascii=False))
 
 
 def _rollback(repo: Path, start: str, run) -> None:
-    """開工時除了 state 是乾淨的，所以 state 以外的已追蹤變動都是本輪改的。"""
+    """開工時除了 state 是乾淨的，所以 state 以外的已追蹤變動都是本輪改的。還原不完就丟例外。"""
     head = git(repo, "rev-parse", "HEAD", run=run).strip()
     if head != start and git(repo, "rev-parse", "HEAD^", run=run).strip() != start:
-        print(f"HEAD 不是本輪的 commit，不 reset；起點是 {start}")
-        return
+        raise RuntimeError(f"HEAD 不是本輪的 commit，不 reset；起點是 {start}")
     git(repo, "reset", "-q", "--mixed", start, run=run)
     ours = [p for code, p in status(repo, run) if code != "??" and not p.startswith(STATE)]
     if ours:
         git(repo, "restore", "--", *ours, run=run)
     if left := [p for _, p in status(repo, run) if not p.startswith(STATE)]:
-        print(redact(f"還原後仍有殘留，需人工處理：{', '.join(left)}"))
+        raise RuntimeError(f"還原後仍有殘留：{', '.join(left)}")
 
 
 def _push(repo: Path, start: str, changed: list[str], run) -> None:
@@ -331,7 +339,7 @@ def main(argv: list[str], run=subprocess.run) -> int:
     if git(repo, "rev-parse", "--show-prefix", run=run).strip():
         dirty.append("（--repo 不是 worktree 根目錄）")
     if dirty:
-        _report("autofix-dirty", f"worktree 有未提交的殘留，不動手：{', '.join(dirty)}")
+        _report("autofix-dirty", f"worktree 有未提交的殘留，不動手：{', '.join(dirty)}", {str(repo)})
         return EXIT_DIRTY
     findings = json.loads(args.findings.read_text(encoding="utf-8"))["findings"]
     if not any(f.get("autofix") is True for f in findings):
@@ -339,6 +347,9 @@ def main(argv: list[str], run=subprocess.run) -> int:
         return EXIT_OK
 
     start = git(repo, "rev-parse", "HEAD", run=run).strip()
+    # linked worktree 的 git 錯誤訊息會帶主 checkout 的路徑
+    common = (repo / git(repo, "rev-parse", "--git-common-dir", run=run).strip()).resolve()
+    roots = {str(args.repo.absolute()), str(repo), str(common.parent if common.name == ".git" else common)}
     skipped: list[str] = []
     try:
         fix_versions(repo, skipped)
@@ -348,18 +359,22 @@ def main(argv: list[str], run=subprocess.run) -> int:
         ok, reason = gate(repo, changed, run=run)
         if ok:
             if all(p.startswith(STATE) for p in changed):
-                print(redact("\n".join(["沒有要改的檔", *skipped])))
+                print(scrub("\n".join(["沒有要改的檔", *skipped]), roots))
                 return EXIT_OK
             if args.push:
                 _push(repo, start, changed, run)
-            print(redact("\n".join([f"{'已推上 main' if args.push else '已修改（未 push）'}：{', '.join(changed)}",
-                                    *skipped])))
+            done = "已推上 main" if args.push else "已修改（未 push）"
+            print(scrub("\n".join([f"{done}：{', '.join(changed)}", *skipped]), roots))
             return EXIT_OK
     except Exception as e:
-        print(redact(traceback.format_exc()), file=sys.stderr, end="")
+        print(scrub(traceback.format_exc(), roots), file=sys.stderr, end="")
         reason = f"autofix 中斷：{e}"
-    _rollback(repo, start, run)
-    _report("autofix-blocked", "\n".join([reason, *skipped]))
+    try:
+        _rollback(repo, start, run)
+    except Exception as e:
+        print(scrub(traceback.format_exc(), roots), file=sys.stderr, end="")
+        reason += f"\n還原未完成，需人工處理：{e}"
+    _report("autofix-blocked", "\n".join([reason, *skipped]), roots)
     return EXIT_BLOCKED
 
 
