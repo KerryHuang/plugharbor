@@ -201,6 +201,16 @@ class CliVersions(unittest.TestCase):
         self.assertEqual([f["id"] for f in findings], ["precheck-error:cli:codex", "cli-upgraded:pi"])
         self.assertEqual(self.read()["codex"], "0.177.4")
 
+    def test_cli_invalid_snapshot_is_not_first_run(self):
+        self.state.mkdir(parents=True)
+        for content in ("null\n", "[]\n", "{broken"):
+            with self.subTest(content=content):
+                self.snapshot.write_text(content, encoding="utf-8")
+                findings = precheck.run_checks("weekly", [precheck.partial(
+                    precheck.check_cli_versions, self.state, probe=lambda n: "1.0")])
+                self.assertEqual([f["kind"] for f in findings], ["precheck-error"])
+                self.assertEqual(self.snapshot.read_text(encoding="utf-8"), content)
+
     def test_default_probe(self):
         self.assertIsNone(precheck.default_probe("x", run=never_run, which=lambda n: None))
         found = lambda n: n
@@ -272,6 +282,24 @@ class External(unittest.TestCase):
         self.check(row("o/a"), row("o/b/s", "skills.sh"))
         self.check(row("o/b/s", "skills.sh"), PARTIAL)
         self.assertEqual(self.check(row("o/a"), row("o/b/s", "skills.sh")), [])
+
+    def test_external_partial_drops_fallen_keys_of_healthy_source(self):
+        b, c = row("o/b/s", "skills.sh"), row("o/c/s", "skills.sh")
+        self.check(row("o/a"), b, c)
+        self.check(b, PARTIAL)  # GitHub 斷線，C 掉出 skills.sh 排行
+        self.assertEqual(self.read(), {"o/a": "github", "o/b/s": "skills.sh"})
+        findings = self.check(row("o/a"), b, c)
+        self.assertEqual([f["id"] for f in findings], ["external-new:o/c/s"])
+
+    def test_external_invalid_snapshot_is_not_first_run(self):
+        self.state.mkdir(parents=True)
+        for content in ("null\n", "[]\n", "{broken"):
+            with self.subTest(content=content):
+                self.snapshot.write_text(content, encoding="utf-8")
+                findings = precheck.run_checks("weekly", [precheck.partial(
+                    precheck.check_external, self.state, fetch=lambda: [row("o/a")])])
+                self.assertEqual([f["kind"] for f in findings], ["precheck-error"])
+                self.assertEqual(self.snapshot.read_text(encoding="utf-8"), content)
 
     def test_external_source_missing_from_baseline_is_not_new(self):
         self.check(row("o/b/s", "skills.sh"), PARTIAL)

@@ -141,8 +141,14 @@ def default_probe(name: str, run=subprocess.run, which=shutil.which) -> str | No
     return lines[0].strip()
 
 
-def load_snapshot(path: Path) -> dict | None:
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+def load_snapshot(path: Path) -> dict:
+    """只有檔案不存在才算首次執行；內容壞掉就丟例外，原檔留著不覆寫。"""
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"快照不是 JSON 物件：{path.name}")
+    return data
 
 
 def save_snapshot(path: Path, data: dict) -> None:
@@ -152,7 +158,7 @@ def save_snapshot(path: Path, data: dict) -> None:
 
 def check_cli_versions(state: Path, probe: Callable[[str], str | None] = default_probe) -> list[Finding]:
     snapshot = state / "cli-versions.json"
-    old = load_snapshot(snapshot) or {}
+    old = load_snapshot(snapshot)
     findings, current = [], {}
     for name in CLIS:
         try:
@@ -217,14 +223,15 @@ def check_external(state: Path, fetch: Callable[[], list[dict]] = default_fetch)
     if not current:
         raise RuntimeError("外部排行查回 0 筆")
     snapshot = state / "external-rank.json"
-    old = load_snapshot(snapshot) or {}
+    old = load_snapshot(snapshot)
     # 基準裡還沒出現過的來源（首次執行，或先前一直失敗）只建基準，不算新進榜
     baselined = set(old.values())
     for key, source in current.items():
         if key not in old and source in baselined:
             findings.append(finding("external-new", "low", f"{key}（{source}）", key=key))
-    if any(r["key"] == PARTIAL for r in rows):
-        current = {**old, **current}  # 失敗那邊的舊 key 要留著，否則下次全變新進榜
+    # 失敗那邊的舊 key 要留著，否則下次全變新進榜；成功那邊完全以本輪為準
+    failed = {r["source"] for r in rows if r["key"] == PARTIAL}
+    current = {**{k: s for k, s in old.items() if s in failed}, **current}
     save_snapshot(snapshot, dict(sorted(current.items())))
     return findings
 
