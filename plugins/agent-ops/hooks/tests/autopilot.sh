@@ -95,6 +95,17 @@ drain; : > "$LOGF"; ev UserPromptSubmit w1 '"prompt":"看一下進度"' >/dev/nu
 waitfor "mux send p1" && ok "使用者打字歸零" || no "使用者打字歸零"
 drain
 
+# 帳本最後一行寫了「模式結束」：沒有事要做，不再喚醒（idle 0.6 秒，等 3 秒）
+: > "$LOGF"; rm -f "$T/state/"*.json
+printf '模式＝自動駕駛\n- 模式結束：roadmap 全部完成\n' > "$T/proj/.tmp/a/plan.md"
+ev UserPromptSubmit w7 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w7 >/dev/null
+sleep 3; [ ! -s "$LOGF" ] && ok "模式結束不喚醒也不通知" || no "模式結束不喚醒也不通知：$(cat "$LOGF")"
+printf '模式＝自動駕駛\n- 模式結束\n- 使用者追加一段\n' > "$T/proj/.tmp/a/plan.md"
+ev Stop w7 >/dev/null
+waitfor "mux send p1" && ok "結束後又有新紀錄照常喚醒" || no "結束後又有新紀錄照常喚醒"
+drain
+printf '模式＝自動駕駛\n' > "$T/proj/.tmp/a/plan.md"
+
 # subagent 在跑：交回時會有新回合，不靠看門狗喚醒（idle 0.6 秒，等 3 秒）
 : > "$LOGF"; rm -f "$T/state/"*.json
 ev UserPromptSubmit w8 '"prompt":"繼續自動駕駛"' >/dev/null

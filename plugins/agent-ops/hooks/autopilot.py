@@ -259,6 +259,14 @@ def find_ledger(st, cwd):
     return None
 
 
+def mode_ended(ledger):
+    """帳本最後一行寫了「模式結束」：沒有事可接著做。"""
+    if not ledger:
+        return False
+    lines = [x for x in ledger.read_text(encoding="utf-8-sig", errors="replace").splitlines() if x.strip()]
+    return bool(lines) and "模式結束" in lines[-1]
+
+
 def pid_alive(pid):
     if not isinstance(pid, int) or pid <= 0:
         return False
@@ -478,6 +486,10 @@ def on_stop(data, path):
     now = time.time()
     st.update(token=f"{now:.6f}-{os.getpid()}", active_at=now,
               idle_seconds=float(cfg["idle_minutes"]) * 60, max_wakes=int(cfg["max_wakes"]))
+    if mode_ended(find_ledger(st, data.get("cwd"))):
+        st["token"] = None
+        save(path, st)
+        return
     if agents_running(data):  # 交回時有新回合、Stop 會再開看門狗；長時間推理沒有工具呼叫，不該當閒置
         st["token"] = None
         save(path, st)

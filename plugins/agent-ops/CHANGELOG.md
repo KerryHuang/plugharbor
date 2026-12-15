@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.59.4] - 2026-12-15
+
+起因：實測自動駕駛做完整個 roadmap、帳本已記「模式結束」後，看門狗 3 分鐘後照樣喚醒，白跑一個回合。
+- fix(unattended)：帳本最後一行寫了「模式結束」就不起看門狗。
+
 ## [0.59.3] - 2026-12-15
 
 起因：實測路由表便宜級（`claude` `haiku`／`low`）用 `orca orchestration worker-start` 開 worker 直接回 `invalid_argument`。
