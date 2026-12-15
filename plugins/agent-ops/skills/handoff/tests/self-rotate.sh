@@ -20,6 +20,14 @@ S="$STUB_DIR"; M="${STUB_MODE:-swallow}"
 deliver() {
   echo "$1" >> "$S/sent"
   [ "$M" = noclear ] && return 0
+  # nostate：0.58.0 以前開的 session，要先 /reload-plugins 載入新 hook，/clear 才記得到 id；nohook：怎樣都記不到
+  if [ "$M" = nohook ] || [ "$M" = nostate ]; then
+    if [ "$1" = /clear ]; then
+      : > "$S/screen"; [ "$M" = nostate ] && grep -qx /reload-plugins "$S/sent" && echo s1 > "$SIDFILE"
+    elif [ "$1" = /reload-plugins ]; then echo "Reloaded: 5 plugins" >> "$S/screen"
+    else echo "❯ $1" >> "$S/screen"; fi
+    return 0
+  fi
   if [ "$M" = blank ]; then [ "$1" = /clear ] && { touch "$S/blank"; rm -f "$SIDFILE"; }; return 0; fi
   if [ "$1" = /clear ]; then
     echo s1 > "$SIDFILE"; : > "$S/screen"
@@ -195,9 +203,15 @@ done
 reset_sid orca; rot orca swallow /clear後的接回句 "$TMP/log" || true
 check "orca 呼叫都帶 MSYS_NO_PATHCONV=1" "$([ -s "$TMP/pathconv" ] && ! grep -qvx 1 "$TMP/pathconv"; echo $?)"
 
-rm -f "$TMP/state/plugharbor/orca-sessions/term_t1"; rot orca swallow x "$TMP/log" || true
-check "沒記到 session id 就不送 /clear" "$(! grep -qx /clear "$TMP/sent" 2>/dev/null; echo $?)"
-check "沒記到 session id 時 log 記原因" "$(grep -q '^失敗：讀不到 session id' "$TMP/log"; echo $?)"
+# 沒有狀態檔（session 比記 id 的 hook 早開）：先 /reload-plugins 換上新 hook，再 /clear，以「檔案出現」認定清掉了
+rm -f "$TMP/state/plugharbor/orca-sessions/term_t1"; rot orca nostate 繼續自動駕駛 "$TMP/log" || true
+check "沒有狀態檔也完成換新" "$([ "$(tail -1 "$TMP/log")" = 完成 ]; echo $?)"
+check "沒有狀態檔時先 /reload-plugins 再 /clear" "$([ "$(head -2 "$TMP/sent" | tr '\n' ' ')" = "/reload-plugins /clear " ]; echo $?)"
+check "沒有狀態檔時 /clear 只送一次" "$([ "$(grep -cx /clear "$TMP/sent")" -eq 1 ]; echo $?)"
+
+rm -f "$TMP/state/plugharbor/orca-sessions/term_t1"; rot orca nohook x "$TMP/log" || true
+check "hook 一直記不到 id 時不送接回句" "$(! grep -qx x "$TMP/sent"; echo $?)"
+check "hook 一直記不到 id 時 log 記失敗" "$(grep -q '^失敗：/clear' "$TMP/log"; echo $?)"
 
 reset_sid orca; rot orca noscreen x "$TMP/log" || true
 check "screen-unavailable 不送 /clear" "$(! grep -qx /clear "$TMP/sent" 2>/dev/null; echo $?)"

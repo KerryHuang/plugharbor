@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.58.1] - 2026-12-15
+
+起因：2026-12-15 在 0.58.0 之前就開著的 Orca session 換新，沒有 session id 狀態檔，`self-rotate.sh` 直接放棄；手動補檔也沒用，因為 `/clear` 不重載 plugin，舊 hook 不會寫新 id，對話清掉了腳本卻判定失敗。
+- fix(handoff)：Orca 後端沒有狀態檔時，先送 `/reload-plugins` 換上新 hook，再 `/clear`，以狀態檔出現認定成功。
+
 ## [0.58.0] - 2026-12-14
 
 起因：主 session 改跑在 Orca 終端後，`mux.py env` 回 `none`，`handoff` 與 `unattended` 的自動換新一律退回「請使用者手動 `/clear`」，無人值守時沒有人能按。

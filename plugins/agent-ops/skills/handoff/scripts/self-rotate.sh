@@ -137,8 +137,12 @@ send() {
 sleep "$D"
 wait_idle "$IDLE_TIMEOUT" || fail "等不到閒置"
 OLD="$(sid)"
-# 沒有舊 id 就無法確認 /clear 生效，寧可不清
-[ "$BACKEND" != orca ] || [ -n "$OLD" ] || fail "讀不到 session id（agent-ops 的 SessionStart hook 沒記到）"
+# Orca 沒有狀態檔＝session 比記 id 的 hook 早開：/clear 不重載 plugin，先 /reload-plugins 換上新 hook，
+# 之後以「狀態檔出現」認定清掉了（handle 是本終端獨有的）
+if [ "$BACKEND" = orca ] && [ -z "$OLD" ]; then
+  send /reload-plugins 'screen | grep -q Reloaded'
+  wait_idle 60 || :
+fi
 # /clear 會換 session id；畫面上可能還留著上一輪的 /clear，不拿畫面判斷。讀不到（空）不算換了
 send /clear 'S="$(sid)"; [ -n "$S" ] && [ "$S" != "$OLD" ]'
 send /reload-plugins 'screen | grep -q Reloaded'
