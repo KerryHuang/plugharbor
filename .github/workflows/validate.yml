@@ -28,7 +28,7 @@ jobs:
           pip install pyyaml
           status=0
           # pytest 寫的測試（hooks、transcribe）在後面「Hook 測試」步驟用 pytest 跑，這裡排除
-          for t in $(git ls-files 'plugins/**/test_*.py' ':!:plugins/*/hooks/tests/*' ':!:plugins/transcribe/skills/transcribe/tests/*'); do
+          for t in $(git ls-files 'plugins/**/test_*.py' ':!:plugins/*/hooks/tests/*' ':!:plugins/transcribe/skills/transcribe/tests/*' 'scripts/bot/test_*.py'); do
             echo "::group::$t"
             python "$t" || status=1
             echo "::endgroup::"

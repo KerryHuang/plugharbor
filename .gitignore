@@ -31,3 +31,6 @@ plugins/delivery/skills/demo-video/examples/**/out/
 
 # Codex Desktop 自動匯入的 skill 副本；本機改為指向 .claude/skills 的 symlink
 .agents/
+
+# harbor-bot 每次執行的中間產物
+docs/bot/state/findings.json
