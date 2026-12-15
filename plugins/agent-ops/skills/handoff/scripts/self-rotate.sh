@@ -52,10 +52,12 @@ twait() {
 tsend() {
   if [ "$BACKEND" = orca ]; then
     # 停在對話框時送字等於替使用者回答：herdr 後端自己會拒絕，orca 要先查
-    # 只在查得出狀態且不是 blocked 時送；查詢本身出錯也不送（timeout＝回合還在跑，訊息會排隊）
+    # 查詢出錯或 blocked 不送。停在提問對話框時 orca 也回 timeout（和回合還在跑分不出來），所以另外要畫面有輸入框
     _st="$(twait 1)"
     case "$_st" in
-      '{"status": "idle"'*|'{"status": "working"'*|'{"status": "timeout"'*) orca_term send --text "$1" --enter ;;
+      '{"status": "idle"'*|'{"status": "working"'*|'{"status": "timeout"'*)
+        input_box "$(screen)" || { echo "畫面不在輸入框，不送字"; return 1; }
+        orca_term send --text "$1" --enter ;;
       *) echo "停在對話框或查不到狀態，不送字：$_st"; return 1 ;;
     esac
   else
@@ -100,11 +102,15 @@ if [ -z "$SELF" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}" ] && command -v orca >/dev
   BACKEND=orca; SELF="$ORCA_TERMINAL_HANDLE"
 fi
 [ -n "$SELF" ] || { echo "不在 herdr、Herdr.app 或 Orca 的終端內" >&2; fail "不在 herdr、Herdr.app 或 Orca 的終端內"; }
+# 畫面上有 Claude Code 的輸入框（對話框的 ❯ 後面是編號選項，不算）
+input_box() {
+  printf '%s' "$1" | perl -Mutf8 -CSD -0777 -ne '@p = split /^─{4}[^\n]*\n(?=❯(?!\h*\d+\.))/m; exit(@p > 1 && $p[-1] =~ /\n─{4}/ ? 0 : 1)'
+}
 # 畫面停在 Claude Code 的輸入框：最後一個輸入框下方沒有「esc to interrupt」，且隔 SETTLE 秒讀三次完全相同
-# （回合進行中的轉圈與秒數一直在變；對話框的 ❯ 後面是編號選項，不算輸入框）
+# （回合進行中的轉圈與秒數一直在變）
 screen_idle() {
   _s="$(screen)"
-  printf '%s' "$_s" | perl -Mutf8 -CSD -0777 -ne '@p = split /^─{4}[^\n]*\n(?=❯(?!\h*\d+\.))/m; exit(@p > 1 && $p[-1] =~ /\n─{4}/ && $p[-1] !~ /esc to interrupt/ ? 0 : 1)' || return 1
+  input_box "$_s" && ! printf '%s' "$_s" | perl -Mutf8 -CSD -0777 -ne '@p = split /^─{4}[^\n]*\n(?=❯(?!\h*\d+\.))/m; exit($p[-1] =~ /esc to interrupt/ ? 0 : 1)' || return 1
   for _ in 1 2; do sleep "$SETTLE"; [ "$(screen)" = "$_s" ] || return 1; done
 }
 # 等閒置 $1 秒：後端回 idle／done，或回 working（含逾時）但畫面停在輸入框。每 CHECK 秒看一次

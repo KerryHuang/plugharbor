@@ -91,15 +91,16 @@ echo "orca $*" >> "$S/calls"
 echo "${MSYS_NO_PATHCONV-unset}" >> "$S/pathconv"
 case "$2" in
   read) src=screen; [ "$M" = noscreen ] && src=screen-unavailable
-    show | "$STUB_PY" -c 'import json,sys; print(json.dumps({"ok": True, "result": {"terminal": {"tail": sys.stdin.buffer.read().decode("utf-8").splitlines(), "source": sys.argv[1]}}}))' "$src" ;;
+    # 真的畫面：沒有對話框時底部是輸入框
+    { show; case "$M" in bgshell|busy|anim|blocked|empty|noscreen) ;; *) printf '────────\n❯ \n────────\n' ;; esac; } | "$STUB_PY" -c 'import json,sys; print(json.dumps({"ok": True, "result": {"terminal": {"tail": sys.stdin.buffer.read().decode("utf-8").splitlines(), "source": sys.argv[1]}}}))' "$src" ;;
   send) deliver "$6" ;;
   wait) if [ "$M" = flaky ]; then  # 第一次正常回 idle，之後都回錯誤
       [ -e "$S/waited" ] && { echo '{"ok":false,"error":{"code":"runtime_unavailable"}}'; exit 1; }
       touch "$S/waited"
     fi
     case "$M" in
-      bgshell|busy|anim|empty|noscreen) echo '{"ok":false,"error":{"code":"timeout"}}'; exit 1 ;;
-      blocked) echo '{"ok":true,"result":{"wait":{"satisfied":false,"blockedReason":"agent-interactive-prompt"}}}' ;;
+      # 2026-12-15 實測（Orca 1.4.310）：停在 AskUserQuestion 或啟動對話框時，wait 回的是 timeout，不是 blocked
+      bgshell|busy|anim|empty|noscreen|blocked) echo '{"ok":false,"error":{"code":"timeout"}}'; exit 1 ;;
       *) echo '{"ok":true,"result":{"wait":{"satisfied":true}}}' ;;
     esac ;;
 esac
@@ -190,9 +191,9 @@ for B in $BACKENDS; do
     check "$B $m 不送 /clear" "$(! grep -qx /clear "$TMP/sent" 2>/dev/null; echo $?)"
     check "$B $m log 最後一行記失敗" "$(tail -1 "$TMP/log" | grep -q '^失敗：等不到閒置'; echo $?)"
     check "$B $m 發系統通知" "$([ -s "$TMP/notified" ]; echo $?)"
-    if [ "$B $m" = "orca blocked" ]; then
-      # Orca 不會替我們擋對話框：一個字都不能送
-      check "orca blocked 完全不送字" "$([ ! -e "$TMP/sent" ]; echo $?)"
+    if [ "$B $m" = "orca blocked" ] || [ "$B $m" = "orca empty" ]; then
+      # Orca 不會替我們擋對話框，讀不到畫面就分不出有沒有：一個字都不能送
+      check "orca $m 完全不送字" "$([ ! -e "$TMP/sent" ]; echo $?)"
     else
       check "$B $m 送喚醒訊息（附接回句）" "$(grep '^\[self-rotate' "$TMP/sent" 2>/dev/null | grep -q 繼續自動駕駛; echo $?)"
     fi

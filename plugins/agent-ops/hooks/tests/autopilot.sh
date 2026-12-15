@@ -210,11 +210,12 @@ ev Stop g2 '"background_tasks":[{"type":"subagent","status":"running"}]' >/dev/n
 cat > "$T/orca.py" <<'P'
 import json, os, sys
 a = sys.argv[1:]
+blocked = os.environ.get("ORCA_BLOCKED")  # 停在對話框：實測 wait 回 timeout，只能看畫面
 if a[:2] == ["terminal", "wait"]:
-    if os.environ.get("ORCA_BLOCKED"):
-        print('{"ok":true,"result":{"wait":{"satisfied":false,"blockedReason":"agent-interactive-prompt"}}}')
-    else:
-        print('{"ok":true,"result":{"wait":{"satisfied":true}}}')
+    print('{"ok":false,"error":{"code":"timeout"}}' if blocked else '{"ok":true,"result":{"wait":{"satisfied":true}}}')
+elif a[:2] == ["terminal", "read"]:
+    tail = ["────────", " ❯ 1. Yes"] if blocked else ["────────", "❯ ", "────────"]
+    print(json.dumps({"ok": True, "result": {"terminal": {"source": "screen", "tail": tail}}}))
 else:
     open(os.environ["LOGF"], "a", encoding="utf-8").write("orca " + " ".join(a[:4]) + "\n"); print('{"ok":true,"result":{}}')
 P
@@ -229,7 +230,7 @@ rm -f "$T/state/"*.json; : > "$LOGF"
 rm -f "$T/state/log.txt"; : > "$LOGF"; ORCA_BLOCKED=1; export ORCA_BLOCKED
 ev UserPromptSubmit o2 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop o2 >/dev/null
 i=0; while [ $i -lt 50 ] && ! grep -q "喚醒 orca:term_w" "$T/state/log.txt" 2>/dev/null; do sleep 0.2; i=$((i+1)); done
-has "Orca：停在對話框有記 log" "$(cat "$T/state/log.txt")" 'agent-interactive-prompt'
+has "Orca：停在對話框有記 log" "$(cat "$T/state/log.txt")" '畫面不在輸入框'
 grep -q "orca terminal send" "$LOGF" && no "Orca：停在對話框不送字" || ok "Orca：停在對話框不送字"
 unset ORCA_BLOCKED TEAM_ORCA MUX_NONE ORCA_TERMINAL_HANDLE
 

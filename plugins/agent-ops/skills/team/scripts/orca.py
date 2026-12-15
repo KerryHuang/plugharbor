@@ -5,6 +5,7 @@
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,19 @@ def launch(repo, model, effort, prompt):
     return (handle, "") if handle else (None, f"agent launch：{error or '沒有回傳分頁'}")
 
 
+# Claude Code 的輸入框：橫線後接 ❯，且 ❯ 後面不是對話框的編號選項；下面還要有一條橫線
+INPUT_BOX = re.compile(r"^─{4}[^\n]*\n(?=❯(?![^\S\n]*\d+\.))", re.M)
+
+
+def at_input(handle):
+    """畫面上有輸入框。對話框開著時 orca 的 wait 只回 timeout，分不出來，只能看畫面；讀不到回 False。"""
+    terminal = _call("terminal", "read", "--terminal", handle, "--screen", timeout=10)[0].get("terminal") or {}
+    if terminal.get("source") == "screen-unavailable":
+        return False
+    parts = INPUT_BOX.split("\n".join(terminal.get("tail") or []))
+    return len(parts) > 1 and "\n────" in parts[-1]
+
+
 def send(handle, text):
     """送一句話進分頁。停在對話框時打字等於替使用者回答：先查狀態，查不到或被擋就不送。回 (送出與否, 原因)。"""
     result, error = _call("terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "1000",
@@ -86,6 +100,8 @@ def send(handle, text):
         return False, error
     if not wait.get("satisfied") and wait.get("blockedReason"):
         return False, wait["blockedReason"]
+    if not at_input(handle):
+        return False, "畫面不在輸入框"
     error = _call("terminal", "send", "--terminal", handle, "--text", text, "--enter")[1]
     return not error, error
 

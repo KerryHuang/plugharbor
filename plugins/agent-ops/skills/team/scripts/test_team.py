@@ -865,9 +865,14 @@ if cmd == "repo list":
     out({"repos": [{"path": p} for p in json.loads(os.environ.get("FAKE_ORCA_REPOS", "[]"))]})
 if cmd == "agent launch":
     out({"outcome": {"kind": "terminal", "handle": "term_new"}})
+blocked = os.environ.get("FAKE_ORCA_BLOCKED")  # 停在對話框：實測 wait 回 timeout，只能看畫面
 if cmd == "terminal wait":
-    blocked = os.environ.get("FAKE_ORCA_BLOCKED")
-    out({"wait": {"satisfied": not blocked, "blockedReason": "agent-interactive-prompt" if blocked else None}})
+    if blocked:
+        out(code="timeout")
+    out({"wait": {"satisfied": True}})
+if cmd == "terminal read":
+    dialog = ["────────", " Ask · 顏色", " ❯ 1. 藍色（推薦）", "   2. 紅色"]
+    out({"terminal": {"source": "screen", "tail": dialog if blocked else ["────────", "❯ ", "────────"]}})
 if cmd == "terminal show":
     show = os.environ.get("FAKE_ORCA_SHOW", "alive")
     if show in ("stale", "error"):
