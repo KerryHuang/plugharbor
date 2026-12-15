@@ -350,15 +350,63 @@ class DefaultFetch(unittest.TestCase):
             precheck.default_fetch(urlopen=self.down, run=fake_run(1, stderr="HTTP 403"))
 
 
+class Pending(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name)
+        self.path = self.state / "pending.json"
+
+    def write(self, data):
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+
+    @staticmethod
+    def item(fid, kind):
+        return {"id": fid, "kind": kind, "detail": "d", "first_seen": "2026-12-15"}
+
+    def test_missing_or_empty_is_nothing(self):
+        self.assertEqual(precheck.check_pending(self.state), [])
+        self.write([])
+        self.assertEqual(precheck.check_pending(self.state), [])
+
+    def test_only_cli_upgraded_does_not_wake(self):
+        self.write([self.item("cli-upgraded:codex", "cli-upgraded")])
+        self.assertEqual(precheck.check_pending(self.state), [])
+
+    def test_other_kinds_become_one_finding(self):
+        self.write([self.item("cli-upgraded:codex", "cli-upgraded"),
+                    self.item("external-new:o/a", "external-new"),
+                    self.item("ci-red", "ci-red")])
+        findings = precheck.check_pending(self.state)
+        self.assertEqual([(f["id"], f["kind"], f["severity"], f["autofix"]) for f in findings],
+                         [("pending", "pending", "medium", False)])
+        self.assertIn("external-new:o/a", findings[0]["detail"])
+        self.assertIn("ci-red", findings[0]["detail"])
+        self.assertNotIn("cli-upgraded", findings[0]["detail"])
+
+    def test_invalid_file_is_not_a_pass(self):
+        ok = self.item("ci-red", "ci-red")
+        contents = ["{broken", "", "{}", "null", '["ci-red"]',
+                    json.dumps([{k: v for k, v in ok.items() if k != "kind"}]),
+                    json.dumps([{**ok, "id": 1}])]
+        for content in contents:
+            with self.subTest(content=content):
+                self.path.write_text(content, encoding="utf-8")
+                findings = precheck.run_checks(
+                    "weekly", [precheck.partial(precheck.check_pending, self.state)])
+                self.assertEqual([f["id"] for f in findings], ["precheck-error:weekly:check_pending"])
+                self.assertEqual(self.path.read_text(encoding="utf-8"), content)
+
+
 class BuildChecks(unittest.TestCase):
     def test_weekly_checks_in_both_modes(self):
         for mode in ("weekly", "monthly"):
             checks = precheck.build_checks(mode, Path("r"))
             names = [c.func.__name__ for c in checks]
-            for name in ("check_lock", "check_cli_versions", "check_external"):
+            for name in ("check_lock", "check_cli_versions", "check_external", "check_pending"):
                 self.assertIn(name, names)
-            states = [c.args[0] for c in checks if c.func.__name__ in ("check_cli_versions", "check_external")]
-            self.assertEqual(states, [Path("r") / "docs" / "bot" / "state"] * 2)
+            states = [c.args[0] for c in checks if c.func.__name__ in ("check_cli_versions", "check_external", "check_pending")]
+            self.assertEqual(states, [Path("r") / "docs" / "bot" / "state"] * 3)
 
 
 class Redaction(unittest.TestCase):

@@ -236,6 +236,22 @@ def check_external(state: Path, fetch: Callable[[], list[dict]] = default_fetch)
     return findings
 
 
+def check_pending(state: Path) -> list[Finding]:
+    """上一輪沒處理完的項目（agent 維護的 pending.json）要能叫醒 agent；cli-upgraded 等月健檢。"""
+    path = state / "pending.json"
+    if not path.exists():
+        return []
+    items = json.loads(path.read_text(encoding="utf-8"))
+    keys = ("id", "kind", "detail", "first_seen")
+    if not isinstance(items, list) or not all(
+            isinstance(i, dict) and all(isinstance(i.get(k), str) for k in keys) for i in items):
+        raise ValueError(f"{path.name} 要是物件陣列，每項有字串欄位 {'、'.join(keys)}")
+    ids = [i["id"] for i in items if i["kind"] != "cli-upgraded"]
+    if not ids:
+        return []
+    return [finding("pending", "medium", f"待處理：{', '.join(ids)}")]
+
+
 def build_checks(mode: str, repo: Path) -> list[Callable[[], list[Finding]]]:
     state = repo / "docs" / "bot" / "state"
     return [
@@ -245,6 +261,7 @@ def build_checks(mode: str, repo: Path) -> list[Callable[[], list[Finding]]]:
         partial(check_lock, repo),
         partial(check_cli_versions, state),
         partial(check_external, state),
+        partial(check_pending, state),
     ]
 
 
