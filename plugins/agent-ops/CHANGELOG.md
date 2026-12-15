@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.59.0] - 2026-12-15
+
+起因：改用 Orca 後 `team deliver`／`wake` 一律回 `no_mux`，只寫收件匣，PR 盯場「release 卡、等被叫醒」的無人值守流程中斷；持卡者沒有 pane，換新後不接續持卡；自動駕駛看門狗沒有 pane，Windows 上連通知都沒有。
+- feat(team)：`mux.py` 認不出終端而 Orca 在跑時，wake 用 `orca agent launch` 開獨立分頁（未登錄的 repo 先 `orca repo add`）；持卡者身分、存活判定、送訊息、可關分頁都認得 Orca。
+- feat(hooks)：喚醒分頁的深度與收尾訊號檔記在 `wake/by-pane/<handle>.json`，stop guard 與 `own_depth` 會讀；看門狗在 Orca 用 `orca terminal send` 叫醒本分頁，停在對話框不送。
+
 ## [0.58.1] - 2026-12-15
 
 起因：2026-12-15 在 0.58.0 之前就開著的 Orca session 換新，沒有 session id 狀態檔，`self-rotate.sh` 直接放棄；手動補檔也沒用，因為 `/clear` 不重載 plugin，舊 hook 不會寫新 id，對話清掉了腳本卻判定失敗。

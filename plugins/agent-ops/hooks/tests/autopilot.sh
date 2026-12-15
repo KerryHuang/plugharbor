@@ -7,10 +7,11 @@ T="$(mktemp -d)"; LIVE=; trap '[ -n "$LIVE" ] && { kill "$LIVE" && wait "$LIVE";
 # Git Bash：寫進 JSON 與環境變數的路徑要是 Windows 原生 python 讀得到的形式；放進 PATH 的要保持 POSIX
 U="$T"; command -v cygpath >/dev/null 2>&1 && T="$(cygpath -m "$T")"
 export HOME="$T/home" USERPROFILE="$T/home" AUTOPILOT_STATE_DIR="$T/state" AUTOPILOT_CHECK=0.2
+unset ORCA_TERMINAL_HANDLE
 export AUTOPILOT_MUX="$T/mux.py" AUTOPILOT_NOTIFY="$T/notify.py" LOGF="$T/calls"
 cat > "$T/mux.py" <<'P'
 import os, sys
-if sys.argv[1] == "env": print('{"backend":"herdr","self":"p1"}')
+if sys.argv[1] == "env": print('{"backend":"none","self":null}' if os.environ.get("MUX_NONE") else '{"backend":"herdr","self":"p1"}')
 elif sys.argv[1] == "wait":
     import json, time, glob
     time.sleep(float(os.environ.get("PANE_SLEEP", "0")))
@@ -204,4 +205,32 @@ ledger '- 派 worker w-r1'
 ev UserPromptSubmit g1 '"prompt":"暫停"' >/dev/null
 passes "暫停後不擋"
 ev Stop g2 '"background_tasks":[{"type":"subagent","status":"running"}]' >/dev/null && ok "一般 session 不擋" || no "一般 session 不擋"
+
+# Orca：mux.py 認不出終端時用 orca terminal 叫醒本分頁
+cat > "$T/orca.py" <<'P'
+import json, os, sys
+a = sys.argv[1:]
+if a[:2] == ["terminal", "wait"]:
+    if os.environ.get("ORCA_BLOCKED"):
+        print('{"ok":true,"result":{"wait":{"satisfied":false,"blockedReason":"agent-interactive-prompt"}}}')
+    else:
+        print('{"ok":true,"result":{"wait":{"satisfied":true}}}')
+else:
+    open(os.environ["LOGF"], "a", encoding="utf-8").write("orca " + " ".join(a[:4]) + "\n"); print('{"ok":true,"result":{}}')
+P
+export TEAM_ORCA="$T/orca.py" MUX_NONE=1 ORCA_TERMINAL_HANDLE=term_w
+kill "$LIVE" 2>/dev/null; rm -rf "$T/proj/.tmp"; rm -f "$T/state/"*.json "$T/state/log.txt"; : > "$LOGF"
+echo '{"idle_minutes":0.01,"max_wakes":1}' > "$T/proj/.plugharbor/autopilot.json"
+ev UserPromptSubmit o1 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop o1 >/dev/null
+has "Orca：pane 記成本分頁" "$(cat "$T/state/o1.json")" '"orca:term_w"'
+waitfor "orca terminal send --terminal term_w" && ok "Orca：閒置喚醒本分頁" || no "Orca：閒置喚醒本分頁：$(cat "$LOGF")"
+drain
+rm -f "$T/state/"*.json; : > "$LOGF"
+rm -f "$T/state/log.txt"; : > "$LOGF"; ORCA_BLOCKED=1; export ORCA_BLOCKED
+ev UserPromptSubmit o2 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop o2 >/dev/null
+i=0; while [ $i -lt 50 ] && ! grep -q "喚醒 orca:term_w" "$T/state/log.txt" 2>/dev/null; do sleep 0.2; i=$((i+1)); done
+has "Orca：停在對話框有記 log" "$(cat "$T/state/log.txt")" 'agent-interactive-prompt'
+grep -q "orca terminal send" "$LOGF" && no "Orca：停在對話框不送字" || ok "Orca：停在對話框不送字"
+unset ORCA_BLOCKED TEAM_ORCA MUX_NONE ORCA_TERMINAL_HANDLE
+
 exit $FAIL

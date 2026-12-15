@@ -101,11 +101,11 @@
 
 ## 不閒置
 
-自動駕駛中有 worker 在跑而帳本最後一行不是合格的空檔紀錄時，同一支 hook 擋下結束回合（Stop exit 2），格式與 worker 的判定見 `speed-rules.md`「空檔來源與重排」。「阻塞」「問使用者」行要本回合寫的；格式認不得也擋，訊息附正確格式。擋過一次後（`stop_hook_active`）放行；帳本找不到、狀態查不到時放行並顯示提示。用 `mux.py spawn` 以外的方式開的 pane 偵測不到。
+自動駕駛中有 worker 在跑而帳本最後一行不是合格的空檔紀錄時，同一支 hook 擋下結束回合（Stop exit 2），格式與 worker 的判定見 `speed-rules.md`「空檔來源與重排」。「阻塞」「問使用者」行要本回合寫的；格式認不得也擋，訊息附正確格式。擋過一次後（`stop_hook_active`）放行；帳本找不到、狀態查不到時放行並顯示提示。用 `mux.py spawn` 以外的方式開的 pane 偵測不到（含 Orca orchestration worker）。
 
 ## 閒置看門狗
 
-回合結束後主控閒置超過 `idle_minutes`（結束時還有 subagent 在跑就不計時，交回會開新回合），hook 發系統通知並往本 pane 送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知；背景回報與跨 session 訊息不歸零次數，使用者打字才歸零。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
+回合結束後主控閒置超過 `idle_minutes`（結束時還有 subagent 在跑就不計時，交回會開新回合），hook 發系統通知並往本 pane（Orca 裡是本分頁，停在對話框或查不到狀態就不送）送 `[autopilot 看門狗…]` 訊息（不算使用者插手），照訊息對帳本接著做；連續 `max_wakes` 次沒有 commit 或 subagent 交回就只通知；背景回報與跨 session 訊息不歸零次數，使用者打字才歸零。門檻與時間在 plugin 的 `hooks/autopilot.json`，專案用 `.plugharbor/autopilot.json` 覆寫。hook 靠「自動駕駛／繼續自動駕駛」短句或寫入帳本認出本 session，「暫停」「停止自動駕駛」解除。只在 Claude Code 有效。
 
 已知限制：喚醒是直接打字進 pane，使用者正在打字時，喚醒訊息可能混進輸入框。
 

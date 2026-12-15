@@ -65,7 +65,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 ## 租約與存活
 
 - 租約 30 分鐘，每次心跳續約。持有者確認不在才算空缺：
-  - 持有者有 pane（herdr／Herdr.app）：用 `mux.py alive` 查，pane 不在才空缺。
+  - 持有者有 pane（herdr／Herdr.app／Orca）：用 `mux.py alive`（Orca 用 `orca terminal show`）查，pane 不在才空缺。
   - 沒有 pane、或查不到：最後心跳超過 4 小時才空缺。等使用者回覆不會送心跳，用 30 分鐘判斷會誤搶。
 - 狀態：`active`、`blocked`、`stale`（租約過期但持有者可能還在）、`vacant`、`done`。
 - **認領被拒**（`held` 或 `stale`）：把持有者告訴使用者，不要自己加 `--force`。使用者說要接手才 `--force`。
@@ -106,7 +106,13 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
   - 兩者都沒有（`via: inbox`）：只寫了收件匣，等持有者下次讀卡。送不到也一樣，不退回 wake。
   - `limit: no_wake`：你帶了 `--no-wake` 而卡空缺，事項排隊（帳本記 `queued`）；要處理時 `wake <id>`。
   - `notify`：用 PushNotification 發這一行（每次 send／wake，以及每日上限排隊時）。
-  - `wake` 成功回 `pane`：不用等，它做完會 SendMessage 回報；收到後照 `agent-ops:agent-dispatch` 第 6 節第 5 步 `mux.py close <pane>`。`prompt_sent: false` 照 `hint` 處理。`spawn_failed`（exit 1）：事項還在收件匣，照 hint 回報。
+  - `wake` 成功回 `pane`：不用等，它做完會 SendMessage 回報；收到後關掉分頁——有 `close` 欄（Orca）照那個指令，否則照 `agent-ops:agent-dispatch` 第 6 節第 5 步 `mux.py close <pane>`。`prompt_sent: false` 照 `hint` 處理。有 `repo_added` 就在回報寫「已把 <路徑> 登錄進 Orca」。`spawn_failed`（exit 1）：事項還在收件匣，照 hint 回報。
+
+## 在 Orca 裡
+
+`mux.py` 認不出終端、呼叫端又不在 hc／herdr 內，而 Orca runtime 在跑時（呼叫端不必在 Orca 分頁裡），pane 相關動作改走 `orca` CLI（`scripts/orca.py`）：wake 用 `orca agent launch` 開獨立的 claude 分頁（repo 沒登錄先 `orca repo add`），持卡者身分是 `ORCA_TERMINAL_HANDLE`，`/clear` 後同分頁照樣接續。
+
+限制：分頁帶不進環境變數，深度與收尾訊號檔記在狀態目錄的 `wake/by-pane/<handle>.json`；分頁用 Orca 的啟動權限（可能是 bypass permissions，Herdr 喚醒是使用者預設模式）；session-style 的擋提問 hook 不會作用。
 
 ## 上限與帳本（全自動的煞車）
 
@@ -119,7 +125,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 | `max_depth` | 2 | 派工深度：使用者 → A（0）→ B（1）→ C（2），C 不能再喚醒 |
 | `card_wake_cooldown_minutes` | 60 | 同一張卡多久內只喚醒一次 |
 
-拼錯鍵或值不是非負整數，指令直接報 `corrupt`，不默默用預設。另外 claude 在 agent-dispatch 額度封鎖中、不在 herdr／Herdr.app 內（`limit: no_mux`），也只寫收件匣。
+拼錯鍵或值不是非負整數，指令直接報 `corrupt`，不默默用預設。另外 claude 在 agent-dispatch 額度封鎖中、不在 herdr／Herdr.app 內且 Orca 沒在跑（`limit: no_mux`），也只寫收件匣。
 深度存在環境變數 `AGENT_TEAM_DEPTH`，wake 時自動加一傳給新 pane。
 
 `ledger.jsonl` 一行一筆：`send`、`wake`（預約）、`spawned`、`wake_failed`、`queued`。上限與看板的「今日派工」都從它算。

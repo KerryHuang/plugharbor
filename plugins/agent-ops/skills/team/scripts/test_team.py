@@ -256,7 +256,7 @@ class CliBase(TmpState):
                 "CLAUDE_SESSION_ID", "TEAM_MUX", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR")
         e = {k: v for k, v in os.environ.items() if k not in drop}
         e.update(HOME=str(self.home), USERPROFILE=str(self.home), AGENT_TEAM_DIR=str(self.state),
-                 CLAUDE_CODE_SESSION_ID=sid)
+                 CLAUDE_CODE_SESSION_ID=sid, TEAM_ORCA=str(self.base / "no-orca"))
         e.update(extra)
         return e
 
@@ -845,6 +845,153 @@ class RouteTest(TeamM2Base):
         self.assertEqual(self.card("web--leave")["depth"], 1)
         self.j("C", "card", "new", "--slug", "x", "--title", "t", AGENT_TEAM_DEPTH="2")
         self.assertEqual(self.card("web--x")["depth"], 2)
+
+
+FAKE_ORCA = """
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_ORCA_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(args, ensure_ascii=False) + "\\n")
+def out(result=None, code=""):
+    print(json.dumps({"ok": not code, "result": result, "error": {"code": code} if code else None}))
+    sys.exit(1 if code else 0)
+cmd = " ".join(args[:2])
+if args[0] == "status":
+    state = os.environ.get("FAKE_ORCA_STATE", "ready")
+    out({"runtime": {"reachable": True, "state": state}})
+if os.environ.get("FAKE_ORCA_FAIL") == cmd:
+    out(code="boom")
+if cmd == "repo list":
+    out({"repos": [{"path": p} for p in json.loads(os.environ.get("FAKE_ORCA_REPOS", "[]"))]})
+if cmd == "agent launch":
+    out({"outcome": {"kind": "terminal", "handle": "term_new"}})
+if cmd == "terminal show":
+    show = os.environ.get("FAKE_ORCA_SHOW", "alive")
+    if show in ("stale", "error"):
+        out(code="terminal_handle_stale" if show == "stale" else "runtime_unavailable")
+    out({"terminal": {"connected": show == "alive"}})
+out({})
+"""
+
+
+class OrcaTest(TeamM2Base):
+    """mux.py 回 none、Orca 在跑：改走 orca CLI。"""
+
+    def setUp(self):
+        super().setUp()
+        self.orca = self.base / "fake_orca.py"
+        self.orca.write_text(FAKE_ORCA, encoding="utf-8")
+        self.orca_log = self.base / "orca.log"
+
+    def env(self, sid, **extra):
+        e = super().env(sid)
+        e.update(TEAM_ORCA=str(self.orca), FAKE_ORCA_LOG=str(self.orca_log), FAKE_BACKEND="none")
+        e.update(extra)
+        return e
+
+    def orca_calls(self, cmd=None):
+        if not self.orca_log.exists():
+            return []
+        rows = [json.loads(l) for l in self.orca_log.read_text(encoding="utf-8").splitlines() if l.strip()]
+        return [r for r in rows if cmd is None or " ".join(r[:2]) == cmd]
+
+    def deliver(self, code=0, **env):
+        return self.j("B", "deliver", "web--leave", "--text", "x", code=code, **env)
+
+    def test_wake_registers_repo_and_launches(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.deliver()
+        self.assertEqual((r["action"], r["pane"]), ("wake", "term_new"))
+        self.assertTrue(r["prompt_sent"])
+        self.assertEqual(r["repo_added"], self.repo.as_posix())
+        self.assertIn("term_new", r["close"])
+        add, = self.orca_calls("repo add")
+        self.assertEqual(add[add.index("--path") + 1], self.repo.as_posix())
+        launch, = self.orca_calls("agent launch")
+        arg = lambda k: launch[launch.index(k) + 1]
+        self.assertEqual((arg("--surface"), arg("--agent"), arg("--worktree")),
+                         ("terminal", "claude", f"path:{self.repo.as_posix()}"))
+        self.assertTrue(arg("--model") and arg("--effort"))
+        self.assertIn("card claim web--leave", arg("--prompt"))
+        rec = teamlib.pane_record({"AGENT_TEAM_DIR": str(self.state), "ORCA_TERMINAL_HANDLE": "term_new"})
+        wid = self.ledger()[0]["wid"]
+        self.assertEqual(rec, {"depth": 1, "done": str(self.state / "wake" / f"{wid}.done")})
+        spawned = self.ledger()[-1]
+        self.assertEqual((spawned["action"], spawned["pane"], spawned["mux"]), ("spawned", "term_new", "orca"))
+        self.assertEqual(self.mux_calls("spawn"), [])
+
+    def test_registered_repo_not_added(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.deliver(FAKE_ORCA_REPOS=json.dumps([str(self.repo)]))
+        self.assertEqual(r["action"], "wake")
+        self.assertNotIn("repo_added", r)
+        self.assertEqual(self.orca_calls("repo add"), [])
+
+    def test_orca_not_ready_degrades_to_inbox(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.deliver(FAKE_ORCA_STATE="graph_not_ready")
+        self.assertEqual((r["action"], r["limit"]), ("limit", "no_mux"))
+        self.assertEqual(self.orca_calls("agent launch"), [])
+
+    def test_hc_backend_wins(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.deliver(FAKE_BACKEND="hc")
+        self.assertEqual(r["action"], "wake")
+        self.assertEqual(self.orca_calls(), [])
+        self.assertEqual(len(self.mux_calls("spawn")), 1)
+
+    def test_broken_mux_inside_herdr_does_not_use_orca(self):
+        self.vacant()
+        self.trust(self.repo)
+        r = self.deliver(HC_TERMINAL_ID="t1")
+        self.assertEqual(r["limit"], "no_mux")
+        self.assertEqual(self.orca_calls(), [])
+
+    def test_add_or_launch_failure(self):
+        for step in ("repo add", "agent launch"):
+            with self.subTest(step):
+                cid = self.vacant(step.replace(" ", "-"))
+                self.trust(self.repo)
+                r = self.j("B", "deliver", cid, "--text", "x", code=1, FAKE_ORCA_FAIL=step)
+                self.assertEqual(r["error"], "spawn_failed")
+                self.assertIn("boom", r["hint"])
+                self.assertEqual(self.ledger()[-1]["action"], "wake_failed")
+
+    def test_holder_alive_states(self):
+        self.vacant()
+        holder = {"sid": "H", "name": "", "pane": "term_h", "mux": "orca", "cli": "claude"}
+        for show, want in (("alive", "stale"), ("gone", "vacant"), ("stale", "vacant"), ("error", "stale")):
+            with self.subTest(show):
+                # 租約剛過期 1 分鐘：查得到不在才算空缺，查不到照 4 小時規則仍是 stale
+                self.set_card("web--leave", status="active", holder=holder, lease_until=self.ago(minutes=1))
+                rows = self.j("B", "roster", "--json", FAKE_ORCA_SHOW=show)
+                self.assertEqual(rows[0]["state"], want)
+
+    def test_claim_records_orca_pane_and_clear_resumes(self):
+        self.vacant()
+        self.j("A", "card", "claim", "web--leave", ORCA_TERMINAL_HANDLE="term_a")
+        holder = self.card("web--leave")["holder"]
+        self.assertEqual((holder["mux"], holder["pane"]), ("orca", "term_a"))
+        hook = HERE.parents[2] / "hooks" / "team-context.py"
+        subprocess.run([sys.executable, str(hook)], input=json.dumps(
+            {"hook_event_name": "SessionStart", "source": "clear", "session_id": "A2",
+             "cwd": str(self.repo)}).encode("utf-8"),
+            env=self.env("A2", ORCA_TERMINAL_HANDLE="term_a"), capture_output=True, check=True)
+        self.assertEqual(self.card("web--leave")["holder"]["sid"], "A2")
+
+    def test_send_to_nameless_holder_uses_orca(self):
+        self.vacant()
+        self.set_card("web--leave", status="active", lease_until=iso(datetime.now(timezone.utc) + timedelta(hours=1)),
+                      holder={"sid": "H", "name": "", "pane": "term_h", "mux": "orca", "cli": "codex"})
+        r = self.deliver()
+        self.assertEqual(r["via"], "mux")
+        self.assertIn("term_h", r["mux_send"])
+        self.assertIn("send", r["mux_send"])
+        self.assertIn("--enter", r["mux_send"])
 
 
 class DeliverWakeTest(TeamM2Base):

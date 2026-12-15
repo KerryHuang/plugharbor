@@ -1,0 +1,12 @@
+{
+  "deps": [
+    {
+      "name": "orca",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "python3 -c \"import shutil, sys; sys.exit(shutil.which('orca') is None)\"",
+      "fallback": "只有在 Orca 裡喚醒工作卡、查分頁存活時才用得到 orca（隨 Orca.app 提供）：沒有屬正常，wake 照 herdr 路徑，兩者都沒有就只寫收件匣（limit: no_mux）。不詢問、不安裝。"
+    }
+  ]
+}

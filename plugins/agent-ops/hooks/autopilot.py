@@ -38,6 +38,7 @@ LEDGER_WRITE_RE = re.compile(r">|\btee\b|\bsed\s+-i|\.write")
 TAIL_BYTES = 512 * 1024
 BUDGET = 9  # 秒：慢查詢的總額；hooks.json 的 timeout 是 15，留給取鎖（至多 5）與輸出
 PANE_QUIET = ("idle", "done", "gone", "blocked")
+ORCA_PANE = "orca:"  # mux.py 不認得 Orca：本分頁記成 orca:<terminal handle>，喚醒走 orca terminal
 # 帳本空檔紀錄（格式定在 skills/unattended/references/speed-rules.md「空檔來源與重排」）：行首可有清單符號與時間
 IDLE_TAG = "等待工作"
 IDLE_RE = re.compile(r"(?:^|[\s-])等待工作｜[^｜]+｜(?:(?:阻塞|問使用者)｜\s*(?P<why>[^\s｜][^｜]*)|選定｜[^｜]+｜[^｜]+｜產出=(?P<out>[^｜]+))$")
@@ -119,6 +120,12 @@ def save(path, st):
     tmp.replace(path)
 
 
+def orca_send(pane, text):
+    sys.path.insert(0, str(HERE.parent / "skills" / "team" / "scripts"))
+    import orca
+    return orca.send(pane.removeprefix(ORCA_PANE), text)
+
+
 def mux(*args, timeout=30):
     script = os.environ.get("AUTOPILOT_MUX") or str(HERE.parent / "skills" / "agent-dispatch" / "scripts" / "mux.py")
     try:
@@ -147,6 +154,8 @@ def my_pane():
         PANE.append(pane if isinstance(pane, str) else None)
     except (ValueError, AttributeError):
         PANE.append(None)
+    if PANE[0] is None and os.environ.get("ORCA_TERMINAL_HANDLE"):
+        PANE[0] = ORCA_PANE + os.environ["ORCA_TERMINAL_HANDLE"]
     return PANE[0]
 
 
@@ -538,8 +547,12 @@ def watchdog(path, token):
         text = (f"{WAKE_TAG}訊息，不是使用者] 主控閒置超過 {mins} 分鐘。這不代表使用者回來了："
                 "對帳本，查背景 worker 與 pane worker 是否已結束或逾時、換新是否失敗，然後繼續自動駕駛；"
                 "確實只能等外部時，在帳本記一行在等什麼後結束回合。")
-        code, out = mux("send", pane, "--text", text)
-        log(f"喚醒 {pane}：exit {code} {out.strip()[:200]}")
+        if pane.startswith(ORCA_PANE):
+            sent, why = orca_send(pane, text)
+            log(f"喚醒 {pane}：{'已送出' if sent else '沒送出 ' + why}")
+        else:
+            code, out = mux("send", pane, "--text", text)
+            log(f"喚醒 {pane}：exit {code} {out.strip()[:200]}")
 
 
 def main():

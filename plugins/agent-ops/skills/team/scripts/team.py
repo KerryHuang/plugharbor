@@ -17,7 +17,8 @@
 exit：0 成功（route 的決策也是 0）、1 其他錯誤（含鎖逾時、corrupt、spawn_failed）、2 用法、
 3 被拒（held／stale／done／not_holder）、4 已存在、5 找不到卡。
 環境變數：AGENT_TEAM_DIR 覆寫狀態目錄、TEAM_MUX 換掉 mux.py（測試用）、TEAM_LOCK_TIMEOUT 鎖等待秒數、
-AGENT_TEAM_DEPTH 本 session 的派工深度（wake 自動加一傳下去）。
+AGENT_TEAM_DEPTH 本 session 的派工深度（wake 自動加一傳下去）、TEAM_ORCA 換掉 orca 執行檔（測試用）。
+mux.py 認不出終端（backend none）又不在 hc／herdr 裡、而 Orca 在跑時，pane 相關動作改走 orca.py。
 """
 import argparse
 import json
@@ -35,6 +36,7 @@ MUX_PY = HERE.parents[1] / "agent-dispatch" / "scripts" / "mux.py"
 ROUTING = HERE.parents[1] / "agent-dispatch" / "references" / "routing.json"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(TOWER_PY.parent))
+import orca  # noqa: E402
 import teamlib as T  # noqa: E402
 import tower  # noqa: E402
 
@@ -58,6 +60,9 @@ def mux_alive(holder, _cache={}):
         return _cache[key]
     if holder.get("mux") == "herdr" and T.pane_of(os.environ)[0] != "herdr":
         return None  # 不在 herdr 裡查 herdr 的 pane 一定失敗，mux.py 會回 false，不能當「不在」
+    if holder.get("mux") == "orca":
+        _cache[key] = orca.alive(holder["pane"])
+        return _cache[key]
     script = mux_script()
     val = None
     if Path(script).is_file():
@@ -92,6 +97,8 @@ def mux_backend(_cache={}):
                 val = ("none", data.get("hint") or data.get("error") or r.stderr.strip()[:200])
         except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as e:
             val = ("none", str(e))
+        if val[0] == "none" and T.pane_of(os.environ)[0] not in ("hc", "herdr") and orca.available():
+            val = ("orca", "")
         _cache["v"] = val
     return _cache["v"]
 
@@ -292,7 +299,7 @@ def cmd_beat(a, state, now):
 # ---- route：交給誰 ----
 
 LIMIT_REASON = {
-    "no_mux": "不在 herdr／Herdr.app 內，開不了 pane：只寫收件匣，下次有人在那個 repo 開 session，開場摘要會顯示",
+    "no_mux": "不在 herdr／Herdr.app 內、Orca 也沒在跑，開不了 pane：只寫收件匣，下次有人在那個 repo 開 session，開場摘要會顯示",
     "depth": "派工深度已到上限（{depth}／{max}）：不能再喚醒，只寫收件匣；需要就寫進自己的卡交回",
     "quota": "claude 額度封鎖到 {until}：先排隊，只寫收件匣",
     "panes": "團隊開的 pane 已有 {n} 個還活著（上限 {max}）：排隊，只寫收件匣",
@@ -309,6 +316,8 @@ def team_stats(state, now):
 
 def pane_session(row):
     """mux.py session <pane>：pane 目前的 session id；查不到回 None。"""
+    if row.get("mux") == "orca":
+        return orca.session_of(row["pane"])
     env = dict(os.environ, MUX_BACKEND=row.get("mux") or "")
     try:
         r = subprocess.run([sys.executable, mux_script(), "session", row["pane"]], env=env,
@@ -316,6 +325,13 @@ def pane_session(row):
         return json.loads(r.stdout).get("session") if r.returncode == 0 else None
     except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
         return None
+
+
+def close_command(mux, pane):
+    if mux == "orca":
+        return subprocess.list2cmdline(orca.command("terminal", "close", "--terminal", pane) or
+                                       ["orca", "terminal", "close", "--terminal", pane])
+    return f'"{sys.executable}" "{mux_script()}" close {pane}'
 
 
 def closable_panes(state, stats):
@@ -337,7 +353,7 @@ def closable_panes(state, stats):
         when = datetime.fromtimestamp(done.stat().st_mtime, timezone.utc)
         # 換過 session（/clear 等）就看不到使用者之後說了什麼
         if pane_session(row) == prev.get("sid") and T.user_spoke_after(prev.get("sid"), when) is False:
-            out.append({"pane": pane, "card": cid, "close": f'"{sys.executable}" "{mux_script()}" close {pane}'})
+            out.append({"pane": pane, "card": cid, "close": close_command(row.get("mux"), pane)})
     return out
 
 
@@ -501,7 +517,10 @@ def _send(state, card, d, src, text, now):
     message = f"{head}，詳見卡 {T.card_path(state, cid)}"
     out = {"card": cid, **d, "message": message, "notify": f"已派卡 {cid} 處理：{text[:40] or '收件匣'}"}
     if d["via"] == "mux":
-        out["mux_send"] = [sys.executable, mux_script(), "send", d["pane"]["id"], "--text", message]
+        pane = d["pane"]["id"]
+        out["mux_send"] = (orca.command("terminal", "send", "--terminal", pane, "--text", message, "--enter")
+                           if d["pane"]["mux"] == "orca" else
+                           [sys.executable, mux_script(), "send", pane, "--text", message])
     T.ledger_append(state, {"action": "send", "from": src, "to": cid, "text": text[:80],
                             "via": d["via"]}, now=now)
     return out
@@ -559,6 +578,48 @@ def do_wake(state, cid, who, now, src, text):
     path = T.card_path(state, cid)
     done = Path(state) / "wake" / f"{wid}.done"  # Stop hook 靠它不存在來攔沒收尾的 worker
     done.parent.mkdir(parents=True, exist_ok=True)
+    waker = who.get("name") or _my_name(state, src, who)
+    report = (f"，再用 SendMessage 告訴「{waker}」一句話" if waker else "（派工方名稱不明，只更新卡）")
+    prompt = WAKE_PROMPT.format(id=cid, title=card.get("title") or cid, card_path=path, python=sys.executable,
+                                team=HERE / "team.py", report_blocked=report, done=done,
+                                report_done=(f"，再用 SendMessage 告訴「{waker}」一句話加卡檔路徑" if waker else ""))
+    base = {"action": "wake", "card": cid, "notify": f"已喚醒卡 {cid} 處理：{text[:40] or '收件匣'}"}
+    if mux_backend()[0] == "orca":
+        return {**base, **_spawn_orca(state, card, wid, depth, done, model, effort, prompt)}
+    return {**base, **_spawn_mux(state, card, wid, depth, done, model, effort, prompt)}
+
+
+def _spawn_failed(state, cid, wid, what, hint):
+    with T.Lock(state):
+        T.ledger_append(state, {"action": "wake_failed", "wid": wid, "error": str(hint)[:200]})
+    raise T.TeamError("spawn_failed", f"{what}失敗：{hint}；事項留在收件匣", card=cid)
+
+
+def _spawned(state, wid, pane):
+    with T.Lock(state):
+        T.ledger_append(state, {"action": "spawned", "wid": wid, "pane": pane, "mux": mux_backend()[0]})
+
+
+def _spawn_orca(state, card, wid, depth, done, model, effort, prompt):
+    """prompt 是 launch 的參數；環境變數帶不進分頁，深度與收尾訊號檔記在 by-pane。"""
+    cid, repo = card["id"], card["repo"]
+    added, error = orca.ensure_repo(repo)
+    if error:
+        _spawn_failed(state, cid, wid, "登錄 repo ", error)
+    pane, error = orca.launch(repo, model, effort, prompt)
+    if not pane:
+        _spawn_failed(state, cid, wid, "開分頁", error)
+    T.save_pane_record(state, pane, depth, done)
+    _spawned(state, wid, pane)
+    out = {"pane": pane, "prompt_sent": True, "close": close_command("orca", pane),
+           "reason": "已開 Orca 分頁讀卡接手；不用等，它做完會回報；收到回報後照 close 指令關掉分頁"}
+    if added:
+        out["repo_added"] = repo
+    return out
+
+
+def _spawn_mux(state, card, wid, depth, done, model, effort, prompt):
+    cid = card["id"]
     envs = [f"AGENT_DISPATCH_RESULT={done}", "AGENT_DISPATCH_INTERACTIVE=1",
             "AGENT_DISPATCH_UNATTENDED=1", f"AGENT_TEAM_DEPTH={depth}"]
     if os.environ.get("AGENT_TEAM_DIR"):  # pane 的環境來自 core，不繼承呼叫端
@@ -570,21 +631,11 @@ def do_wake(state, cid, who, now, src, text):
     code, data = _run_mux(*args, "--", "--model", model, "--effort", effort)
     pane = data.get("id") if code == 0 else None
     if not pane:
-        with T.Lock(state):
-            T.ledger_append(state, {"action": "wake_failed", "wid": wid, "error": str(data.get("hint"))[:200]})
-        raise T.TeamError("spawn_failed", f"開 pane 失敗：{data.get('hint') or data.get('error')}；事項留在收件匣",
-                          card=cid)
-    with T.Lock(state):
-        T.ledger_append(state, {"action": "spawned", "wid": wid, "pane": pane, "mux": mux_backend()[0]})
-    waker = who.get("name") or _my_name(state, src, who)
-    report = (f"，再用 SendMessage 告訴「{waker}」一句話" if waker else "（派工方名稱不明，只更新卡）")
-    prompt = WAKE_PROMPT.format(id=cid, title=card.get("title") or cid, card_path=path, python=sys.executable,
-                                team=HERE / "team.py", report_blocked=report, done=done,
-                                report_done=(f"，再用 SendMessage 告訴「{waker}」一句話加卡檔路徑" if waker else ""))
+        _spawn_failed(state, cid, wid, "開 pane ", data.get("hint") or data.get("error"))
+    _spawned(state, wid, pane)
     code, sent = _run_mux("send", pane, "--text", prompt)
     status = sent.get("status") if code == 0 else "error"
-    out = {"action": "wake", "card": cid, "pane": pane, "prompt_sent": status not in ("blocked", "error", "gone"),
-           "notify": f"已喚醒卡 {cid} 處理：{text[:40] or '收件匣'}",
+    out = {"pane": pane, "prompt_sent": status not in ("blocked", "error", "gone"),
            "reason": "已開新 pane 讀卡接手；不用等，它做完會回報；收到回報後 mux.py close 這個 pane"}
     if not out["prompt_sent"]:
         out["hint"] = (f"prompt 沒送進去（{status}）：先 mux.py read {pane} --lines 30 看畫面；"
