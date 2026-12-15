@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.1.0] - 2026-12-15
+
+起因：Orca 裡 `mux.py env` 回 `none`，雙顧問退成 subagent，看不到討論也不能插話（使用者裁決要有 Orca 路徑）。
+- feat：`advisor-discussion.md` 新增「Orca 的指令對照」，用看得見的分頁開顧問。
+
 ## [6.0.3] - 2026-12-11
 
 起因：tickets 的 Gitea 版規劃操作（使用者 2026-12-11）。

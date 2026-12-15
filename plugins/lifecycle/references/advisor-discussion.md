@@ -48,7 +48,7 @@ subagent 模式把 `id`／`session` 換成 `agent_id`。
 
 沒裝 lifecycle（沒有 `--agent lifecycle:domain-advisor` 可起）→ 不開 pane，走下方 subagent 模式（`consultant-desk.md`「角色與退路」）。
 
-前置判定：`mux.py env` 的 `backend` 不是 `none`，且 cwd（專案根）已被 claude 信任；`backend` 是 `none` 或 `mux.py` 回 `core_not_running` → 走 subagent 模式，並告訴使用者「本次無 pane，紀錄在 advisor-discussion/」。`mux.py` 與版面腳本都在本 plugin 的 `scripts/`，開 pane 不必裝 agent-ops（hc 下取顧問 session id 需 agent-ops 的 SessionStart hook，見下）；下面提到的 `agent-ops:agent-dispatch` 長任務步驟只是補充說明，沒裝就照本檔做。cwd 一律專案根。
+前置判定：`mux.py env` 的 `backend` 不是 `none`，且 cwd（專案根）已被 claude 信任；`backend` 是 `none` 時，在 Orca 裡照下方「Orca 的指令對照」，否則走 subagent 模式；`mux.py` 回 `core_not_running` → 走 subagent 模式，並告訴使用者「本次無 pane，紀錄在 advisor-discussion/」。`mux.py` 與版面腳本都在本 plugin 的 `scripts/`，開 pane 不必裝 agent-ops（hc 下取顧問 session id 需 agent-ops 的 SessionStart hook，見下）；下面提到的 `agent-ops:agent-dispatch` 長任務步驟只是補充說明，沒裝就照本檔做。cwd 一律專案根。
 
 以下 `mux.py` 指 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/mux.py`；stdout 是 JSON（`read` 例外輸出純文字），失敗時是 `{"error":kind,"hint":…}`。
 
@@ -79,7 +79,22 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/advisor_last_reply.py <session> > <絕對�
 - `advisor_last_reply.py` exit 1（找不到 transcript／最後一輪沒有文字）→ 不可當成「沒意見」，先 `mux.py read <id>` 看狀態。
 - 每輪轉話前 `mux.py read <id> --lines 40` 看使用者有沒有直接在 pane 插話；有就把那段併進下一輪的送題，並在回應檔註記「使用者插話」。
 
-## subagent 模式（沒有 herdr／Herdr.app 時）
+## Orca 的指令對照
+
+環境有 `ORCA_TERMINAL_HANDLE`、而且 `mux.py env` 的 `backend` 是 `none` 時走這裡：一樣是兩個看得見的顧問分頁，使用者可直接插話；流程、檔案、收尾與 pane 模式相同，只換下列指令。`_run.json` 的 `mode` 仍記 `pane`，`id` 記分頁的 handle。Git Bash 下每條 `orca` 指令前加 `MSYS_NO_PATHCONV=1`。
+
+| pane 模式 | Orca |
+|---|---|
+| `spawn` | `orca terminal create --worktree path:<專案根> --title advisor-flow --command "claude --agent lifecycle:domain-advisor" --json` → `handle`；起好後 `orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json` |
+| `session` | 讀 `~/.local/state/plugharbor/orca-sessions/<handle>`（有 `XDG_STATE_HOME` 用它；需 agent-ops 的 SessionStart hook，沒有這個檔就關分頁改走 subagent 模式） |
+| `read` | `orca terminal read --terminal <handle> --screen --json` |
+| `send` | 先 `read`，畫面底部是輸入框（不是編號選項）才送：`orca terminal send --terminal <handle> --text "讀 <送題檔絕對路徑> 並照它回覆" --enter --wait-submit 30 --json`；再 `wait --for tui-idle`（背景執行） |
+| `close` | `orca terminal close --terminal <handle>` |
+
+- `wait` 回 `timeout` 不代表失敗：回合還在跑，或停在對話框。`read` 看畫面；有對話框就請使用者到該分頁回答，不代按、不送字。
+- 開分頁的前提與 pane 模式相同（cwd 已被 claude 信任）。`terminal create` 失敗或回 `selector_not_found`（專案沒登錄在 Orca）→ 走 subagent 模式並告訴使用者原因。
+
+## subagent 模式（沒有 herdr／Herdr.app／Orca 時）
 
 - 開場：同一則訊息平行派兩個 `lifecycle:domain-advisor`（沒有就派兩個 general-purpose，照「角色與退路」帶角色說明；`mode: discuss-open`，一個 `lens: business-flow`、一個 `lens: data-boundary`），把回傳的 agentId 寫進 `_run.json`。
 - 每輪：`SendMessage` 給該 agentId（`mode: discuss-reply`，附 `lens`），回傳文字由主線落檔成 `r{N}-*.md`。
