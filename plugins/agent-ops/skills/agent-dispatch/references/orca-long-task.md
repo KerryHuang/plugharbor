@@ -34,6 +34,7 @@ Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `o
 模型與思考等級照 `routing.json` 明確帶，但 model 要在 `orca agent models --agent <id>` 的清單裡：
 
 - claude 的 `opus`／`sonnet`／`haiku`、codex 的 `gpt-*`：直接用。
+- claude 的 `haiku` 不帶 `--effort`：`worker-start` 回 `invalid_argument`（`haiku does not support effort low`，2026-12-15 實測）。
 - pi：`claude-bridge/*` 要那台裝了 `pi-claude-bridge` 才在清單裡。不在時不要改用 `anthropic/*`：pi 會警告第三方 harness 按 token 另計費、不吃訂閱額度；停下回報。
 - pi 在 Windows：pi-code 1.10.2 以 detached 起 hook，Orca 的狀態 hook（`cmd.exe … orca-agent-hook.exe`）會卡到逾時，每個 Bash 呼叫都被擋（2026-12-14 實測）。修好前 Windows 不派 pi，改派查表的下一個候選。
 - agy：`routing.json` 寫的是 `gemini-4-hydrogen-<等級>`，Orca 只有 `gemini-4-hydrogen`，等級改用 `--effort <等級>`。
