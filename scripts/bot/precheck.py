@@ -97,7 +97,8 @@ def run_checks(mode: str, checks: list[Callable[[], list[Finding]]]) -> list[Fin
     findings = []
     for check in checks:
         try:
-            findings.extend(check())
+            # 持久化邊界：check 直接回傳的 dict 沒經過 finding()，這裡再遮蔽一次
+            findings.extend([{**f, "detail": redact(f["detail"])} for f in check()])
         except Exception as e:
             name = getattr(getattr(check, "func", check), "__name__", repr(check))
             findings.append(finding("precheck-error", "high", f"{name}: {e}", key=f"{mode}:{name}"))

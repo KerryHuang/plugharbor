@@ -144,6 +144,15 @@ class Redaction(unittest.TestCase):
             self.assertIn("~", f["detail"])
             self.assertIn("<email>", f["detail"])
 
+    def test_raw_dict_from_check_is_redacted(self):
+        raw = {**ONE, "detail": f"{self.home / 'a.txt'} user@example.com"}
+        out = self.home.parent / "findings.json"
+        self.run_cli([lambda: [raw]], ["--mode", "weekly", "--out", str(out)])
+        detail = json.loads(out.read_text(encoding="utf-8"))["findings"][0]["detail"]
+        self.assert_clean(detail)
+        self.assertIn("~", detail)
+        self.assertIn("<email>", detail)
+
     def test_cli_write_failure(self):
         out = self.home / "isdir"  # --out 指向目錄，寫檔必定失敗
         out.mkdir()
