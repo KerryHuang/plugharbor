@@ -101,7 +101,7 @@
       "name": "guardrails",
       "source": "./plugins/guardrails",
       "description": "通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "author": {
         "name": "KerryHuang"
       }

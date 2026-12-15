@@ -13,7 +13,7 @@ done
 # $@ = 額外環境變數；回傳 stub 是否被呼叫
 run() {
   rm -f "$TMP/called"
-  env -u HERDR_ENV -u HERDR_PANE_ID -u HC_TERMINAL_ID HOME="$TMP" PATH="$TMP/bin:$PATH" "$@" \
+  env -u HERDR_ENV -u HERDR_PANE_ID -u HC_TERMINAL_ID -u ORCA_TERMINAL_HANDLE HOME="$TMP" PATH="$TMP/bin:$PATH" "$@" \
     bash "$PLUGIN_DIR/hooks/notification.sh" </dev/null || fail "exit 非 0：$*"
   sleep 0.3
   [ -f "$TMP/called" ]
@@ -21,6 +21,7 @@ run() {
 
 run HC_TERMINAL_ID=t1 && fail "HC_TERMINAL_ID 下不該通知"
 run HERDR_ENV=1 HERDR_PANE_ID=w:p1 && fail "herdr TUI 下不該通知"
+run ORCA_TERMINAL_HANDLE=term_a && fail "Orca 下不該通知（Orca 自己會通知）"
 # 沒有 pane id 的 HERDR_ENV 不算在 herdr 內
 if [[ "$OSTYPE" == "darwin"* ]]; then
   run HERDR_ENV=1 || fail "HERDR_ENV 無 pane id 時應照常通知"

@@ -18,7 +18,7 @@ claude plugin install guardrails@plugharbor
 |------|------|------|
 | PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 guard 規則檔攔截（deny／ask） |
 | PostToolUseFailure、UserPromptSubmit | `loop-guard.py` | 同一輪同一失敗第 3 次注入「停下重估」提示，之後再犯只提醒使用者；subagent 各自計數，換一則 user 訊息歸零 |
-| Notification、Stop | `notification.sh` | 等你回應／完工時的桌面通知與音效（macOS、Linux、Windows Git Bash）；在 herdr 內讓位給 herdr 自己的通知 |
+| Notification、Stop | `notification.sh` | 等你回應／完工時的桌面通知與音效（macOS、Linux、Windows Git Bash）；在 herdr、Orca 內讓位給它們自己的通知 |
 
 loop-guard 的狀態寫在 `~/.claude/loop-guard/`，通知音效快取在 `~/.claude/notification-sound.wav`，不寫進 plugin 目錄。
 
