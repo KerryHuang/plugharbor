@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -92,6 +92,74 @@ class Checks(unittest.TestCase):
         self.assertEqual(findings[0]["kind"], "monthly-healthcheck")
         self.assertEqual(findings[0]["severity"], "medium")
         self.assertEqual(precheck.check_monthly_due("weekly"), [])
+
+
+class Redaction(unittest.TestCase):
+    """家目錄與 email 不得出現在結果檔、stdout、stderr。用暫存目錄假冒家目錄。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / "someone"
+        self.home.mkdir()
+        patcher = mock.patch.object(precheck.Path, "home", return_value=self.home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_cli(self, checks, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(precheck, "build_checks", lambda mode, repo: checks):
+            with redirect_stdout(out), redirect_stderr(err):
+                code = precheck.cli(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def assert_clean(self, text):
+        self.assertNotIn("someone", text.lower())
+        self.assertNotIn("user@example.com", text)
+
+    def test_path_spellings(self):
+        home = str(self.home)
+        forward = home.replace("\\", "/")
+        for spelled in (home, forward, forward.replace("/", "\\"), repr(home)[1:-1], home.upper()):
+            with self.subTest(spelled=spelled):
+                self.assert_clean(precheck.redact(f"open '{spelled}/a.txt'"))
+                self.assertIn("~", precheck.redact(spelled))
+        self.assertEqual(precheck.redact(f"{home}-other"), f"{home}-other")
+        self.assertEqual(precheck.redact("mail <user@example.com>."), "mail <<email>>.")
+        self.assertEqual(precheck.redact("actions/checkout@v5"), "actions/checkout@v5")
+
+    def test_check_exception_and_validate_output_in_report(self):
+        def check_boom():
+            raise OSError(13, "denied for user@example.com", str(self.home / "secret.txt"))
+
+        validate = fake_run(1, f"✗ {self.home / 'repo'}: user@example.com")
+        checks = [check_boom, lambda: precheck.check_validate(Path("."), run=validate)]
+        out = self.home.parent / "findings.json"
+        code, _, _ = self.run_cli(checks, ["--mode", "weekly", "--out", str(out)])
+        self.assertEqual(code, 0)
+        findings = json.loads(out.read_text(encoding="utf-8"))["findings"]
+        self.assertEqual([f["kind"] for f in findings], ["precheck-error", "validate-fail"])
+        for f in findings:
+            self.assert_clean(f["detail"])
+            self.assertIn("~", f["detail"])
+            self.assertIn("<email>", f["detail"])
+
+    def test_cli_write_failure(self):
+        out = self.home / "isdir"  # --out 指向目錄，寫檔必定失敗
+        out.mkdir()
+        code, stdout, stderr = self.run_cli([], ["--mode", "weekly", "--out", str(out)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout)["kind"], "precheck-error")
+        self.assertIn("Traceback", stderr)
+        self.assert_clean(stdout)
+        self.assert_clean(stderr)
+
+    def test_argument_error(self):
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit):
+            precheck.cli(["--mode", "weekly", "--out", "x", str(self.home), "user@example.com"])
+        self.assertIn("unrecognized arguments", err.getvalue())
+        self.assert_clean(err.getvalue())
 
 
 if __name__ == "__main__":

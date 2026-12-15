@@ -8,6 +8,7 @@ exit 0：有 findings，叫醒 agent。exit 3：沒有 findings（印 NO_FINDING
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import traceback
@@ -23,10 +24,22 @@ Finding = dict  # 鍵：id、kind、severity（high|medium|low）、detail、aut
 EXIT_FINDINGS = 0
 EXIT_NO_FINDINGS = 3
 
+EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
+
+
+def redact(text: str) -> str:
+    """公開 repo 的輸出不得含個人路徑與 email：家目錄換成 ~，email 換成 <email>。"""
+    home = Path.home()
+    if home.parent != home:  # 家目錄是根目錄時不換，否則每個斜線都中
+        # OSError 的訊息是 repr 過的路徑，反斜線會成對出現
+        pattern = r"[\\/]+".join(map(re.escape, re.split(r"[\\/]", str(home))))
+        text = re.sub(pattern + r"(?![\w-])", "~", text, flags=re.IGNORECASE)
+    return EMAIL.sub("<email>", text)
+
 
 def finding(kind: str, severity: str, detail: str, autofix: bool = False, key: str = "") -> Finding:
     fid = f"{kind}:{key}" if key else kind
-    return {"id": fid, "kind": kind, "severity": severity, "detail": detail, "autofix": autofix}
+    return {"id": fid, "kind": kind, "severity": severity, "detail": redact(detail), "autofix": autofix}
 
 
 def check_validate(repo: Path, run=subprocess.run) -> list[Finding]:
@@ -91,8 +104,13 @@ def run_checks(mode: str, checks: list[Callable[[], list[Finding]]]) -> list[Fin
     return findings
 
 
+class RedactingParser(argparse.ArgumentParser):
+    def error(self, message):
+        super().error(redact(message))
+
+
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="harbor-bot 前置檢查")
+    parser = RedactingParser(description="harbor-bot 前置檢查")
     parser.add_argument("--mode", required=True, choices=["weekly", "monthly"])
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
@@ -112,11 +130,15 @@ def main(argv: list[str]) -> int:
     return EXIT_FINDINGS
 
 
-if __name__ == "__main__":
+def cli(argv: list[str]) -> int:
     try:
-        sys.exit(main(sys.argv[1:]))
+        return main(argv)
     except Exception as e:
         # 連結果檔都寫不出來時，至少把 finding 印出來並叫醒 agent
-        traceback.print_exc()
+        print(redact(traceback.format_exc()), file=sys.stderr, end="")
         print(json.dumps(finding("precheck-error", "high", f"precheck: {e}"), ensure_ascii=False))
-        sys.exit(EXIT_FINDINGS)
+        return EXIT_FINDINGS
+
+
+if __name__ == "__main__":
+    sys.exit(cli(sys.argv[1:]))
