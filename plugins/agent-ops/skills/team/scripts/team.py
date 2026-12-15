@@ -518,9 +518,9 @@ def _send(state, card, d, src, text, now):
     out = {"card": cid, **d, "message": message, "notify": f"已派卡 {cid} 處理：{text[:40] or '收件匣'}"}
     if d["via"] == "mux":
         pane = d["pane"]["id"]
-        out["mux_send"] = (orca.command("terminal", "send", "--terminal", pane, "--text", message, "--enter")
-                           if d["pane"]["mux"] == "orca" else
-                           [sys.executable, mux_script(), "send", pane, "--text", message])
+        # 兩支腳本的 send 都會先查狀態，停在對話框不打字
+        script = str(HERE / "orca.py") if d["pane"]["mux"] == "orca" else mux_script()
+        out["mux_send"] = [sys.executable, script, "send", pane, "--text", message]
     T.ledger_append(state, {"action": "send", "from": src, "to": cid, "text": text[:80],
                             "via": d["via"]}, now=now)
     return out

@@ -112,7 +112,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 
 `mux.py` 認不出終端、呼叫端又不在 hc／herdr 內，而 Orca runtime 在跑時（呼叫端不必在 Orca 分頁裡），pane 相關動作改走 `orca` CLI（`scripts/orca.py`）：wake 用 `orca agent launch` 開獨立的 claude 分頁（repo 沒登錄先 `orca repo add`），持卡者身分是 `ORCA_TERMINAL_HANDLE`，`/clear` 後同分頁照樣接續。
 
-限制：分頁帶不進環境變數，深度與收尾訊號檔記在狀態目錄的 `wake/by-pane/<handle>.json`；分頁用 Orca 的啟動權限（可能是 bypass permissions，Herdr 喚醒是使用者預設模式）；session-style 的擋提問 hook 不會作用。
+限制：分頁帶不進環境變數，深度與收尾訊號檔記在狀態目錄的 `wake/by-pane/<handle>.json`；分頁用 Orca 的啟動權限（可能是 bypass permissions，Herdr 喚醒是使用者預設模式）；session-style 的擋提問 hook 不會作用；`AGENT_TEAM_DIR` 覆寫（測試用）不會傳進分頁。
 
 ## 上限與帳本（全自動的煞車）
 

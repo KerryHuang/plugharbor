@@ -97,3 +97,17 @@ def session_of(handle):
         return Path(base, "plugharbor", "orca-sessions", handle).read_text(encoding="utf-8").strip() or None
     except OSError:
         return None
+
+
+def main(argv):
+    """`orca.py send <handle> --text <一句話>`：team deliver 的 mux_send 走這裡。送不出去 exit 1。"""
+    if len(argv) != 4 or argv[0] != "send" or argv[2] != "--text":
+        print("用法：orca.py send <handle> --text <文字>", file=sys.stderr)
+        return 2
+    sent, reason = send(argv[1], argv[3])
+    print(json.dumps({"sent": sent, "reason": reason}))
+    return 0 if sent else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

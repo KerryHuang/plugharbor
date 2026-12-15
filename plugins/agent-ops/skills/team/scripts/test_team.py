@@ -865,6 +865,9 @@ if cmd == "repo list":
     out({"repos": [{"path": p} for p in json.loads(os.environ.get("FAKE_ORCA_REPOS", "[]"))]})
 if cmd == "agent launch":
     out({"outcome": {"kind": "terminal", "handle": "term_new"}})
+if cmd == "terminal wait":
+    blocked = os.environ.get("FAKE_ORCA_BLOCKED")
+    out({"wait": {"satisfied": not blocked, "blockedReason": "agent-interactive-prompt" if blocked else None}})
 if cmd == "terminal show":
     show = os.environ.get("FAKE_ORCA_SHOW", "alive")
     if show in ("stale", "error"):
@@ -989,9 +992,20 @@ class OrcaTest(TeamM2Base):
                       holder={"sid": "H", "name": "", "pane": "term_h", "mux": "orca", "cli": "codex"})
         r = self.deliver()
         self.assertEqual(r["via"], "mux")
-        self.assertIn("term_h", r["mux_send"])
-        self.assertIn("send", r["mux_send"])
-        self.assertIn("--enter", r["mux_send"])
+        self.assertEqual(self.orca_calls("terminal send"), [])
+
+        def run(**env):  # mux_send 是給呼叫端照跑的指令：停在對話框時它自己要擋下
+            p = subprocess.run(r["mux_send"], env=self.env("B", **env), capture_output=True)
+            return p.returncode, json.loads(p.stdout.decode("utf-8"))
+
+        code, got = run(FAKE_ORCA_BLOCKED="1")
+        self.assertEqual((code, got["sent"]), (1, False))
+        self.assertEqual(self.orca_calls("terminal send"), [])
+        code, got = run()
+        self.assertEqual((code, got["sent"]), (0, True))
+        send, = self.orca_calls("terminal send")
+        self.assertIn("term_h", send)
+        self.assertIn("--enter", send)
 
 
 class DeliverWakeTest(TeamM2Base):
