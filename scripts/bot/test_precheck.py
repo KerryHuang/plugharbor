@@ -94,6 +94,245 @@ class Checks(unittest.TestCase):
         self.assertEqual(precheck.check_monthly_due("weekly"), [])
 
 
+def lock_repo(tmp, content='{"entries": [{"key": "a"}]}'):
+    repo = Path(tmp)
+    (repo / "harvest-lock.json").write_text(content, encoding="utf-8")
+    return repo
+
+
+def never_run(args, **kwargs):
+    raise AssertionError(f"不該執行：{args}")
+
+
+class Lock(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+
+    def test_lock_missing_is_empty(self):
+        self.assertEqual(precheck.check_lock(Path(self.tmp), run=never_run), [])
+        for content in ("", "[]", "{}\n"):
+            with self.subTest(content=content):
+                self.assertEqual(precheck.check_lock(lock_repo(self.tmp, content), run=never_run), [])
+
+    def test_lock_all_same(self):
+        self.assertEqual(precheck.check_lock(lock_repo(self.tmp), run=fake_run(0, "SAME a\n")), [])
+
+    def test_lock_changed_lines(self):
+        findings = precheck.check_lock(lock_repo(self.tmp), run=fake_run(3, "SAME a\nCHANGED b\n"))
+        self.assertEqual([f["kind"] for f in findings], ["lock-changed"])
+        self.assertEqual(findings[0]["severity"], "medium")
+        self.assertIn("b", findings[0]["detail"])
+
+    def test_lock_real_output_formats(self):
+        stdout = (
+            "SAME a（repo 有新 commit 1111111 -> 2222222，子目錄沒變）\n"
+            "PINNED p 3333333\n"
+            "UPDATED b 1111111 -> 2222222\n"
+            "LICENSE-CHANGED c MIT -> 無（commit 1111111 -> 2222222）\n"
+            "UNREACHABLE d https://github.com/o/d.git\n"
+        )
+        findings = precheck.check_lock(lock_repo(self.tmp), run=fake_run(3, stdout))
+        self.assertEqual([f["id"] for f in findings], ["lock-changed:b", "lock-changed:c", "precheck-error:lock"])
+        self.assertIn("UNREACHABLE d", findings[2]["detail"])
+
+    def test_lock_unreachable_is_error(self):
+        for stdout in ("", "UNREACHABLE a https://github.com/o/a.git\n"):
+            with self.subTest(stdout=stdout):
+                findings = precheck.check_lock(lock_repo(self.tmp), run=fake_run(3, stdout))
+                self.assertEqual([f["kind"] for f in findings], ["precheck-error"])
+
+    def test_lock_other_exit_is_not_a_pass(self):
+        with self.assertRaisesRegex(RuntimeError, "格式壞了"):
+            precheck.check_lock(lock_repo(self.tmp), run=fake_run(2, stderr="鎖定檔格式壞了"))
+
+
+class CliVersions(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name) / "state"
+        self.snapshot = self.state / "cli-versions.json"
+
+    def write(self, data):
+        self.state.mkdir(parents=True, exist_ok=True)
+        self.snapshot.write_text(json.dumps(data), encoding="utf-8")
+
+    def read(self):
+        return json.loads(self.snapshot.read_text(encoding="utf-8"))
+
+    def test_cli_first_run_writes_baseline_only(self):
+        probed = []
+
+        def probe(name):
+            probed.append(name)
+            return None if name == "herdr" else "1.0.0"
+
+        self.assertEqual(precheck.check_cli_versions(self.state, probe=probe), [])
+        self.assertEqual(probed, ["claude", "codex", "agy", "pi", "herdr", "orca"])
+        self.assertEqual(self.read()["codex"], "1.0.0")
+        self.assertIsNone(self.read()["herdr"])
+        self.assertTrue(self.snapshot.read_text(encoding="utf-8").endswith("}\n"))
+
+    def test_cli_upgrade_detected(self):
+        self.write({"codex": "0.177.4"})
+        findings = precheck.check_cli_versions(
+            self.state, probe=lambda n: "0.178.0" if n == "codex" else None)
+        self.assertEqual([f["id"] for f in findings], ["cli-upgraded:codex"])
+        self.assertEqual(findings[0]["severity"], "low")
+        self.assertIn("0.177.4", findings[0]["detail"])
+        self.assertIn("0.178.0", findings[0]["detail"])
+        self.assertEqual(self.read()["codex"], "0.178.0")
+
+    def test_cli_missing_tool_not_upgrade(self):
+        self.write({"herdr": None, "pi": "1.0"})
+        self.assertEqual(precheck.check_cli_versions(self.state, probe=lambda n: None), [])
+
+    def test_cli_probe_failure_keeps_baseline(self):
+        self.write({"codex": "0.177.4", "pi": "1.0"})
+
+        def probe(name):
+            if name == "codex":
+                raise RuntimeError("codex --version exit 1")
+            return "2.0" if name == "pi" else None
+
+        findings = precheck.check_cli_versions(self.state, probe=probe)
+        self.assertEqual([f["id"] for f in findings], ["precheck-error:cli:codex", "cli-upgraded:pi"])
+        self.assertEqual(self.read()["codex"], "0.177.4")
+
+    def test_default_probe(self):
+        self.assertIsNone(precheck.default_probe("x", run=never_run, which=lambda n: None))
+        found = lambda n: n
+        self.assertEqual(precheck.default_probe("x", run=fake_run(0, " 1.2 \nmore\n"), which=found), "1.2")
+        for run in (fake_run(1, "1.2"), fake_run(0, "  \n")):
+            with self.assertRaises(RuntimeError):
+                precheck.default_probe("x", run=run, which=found)
+
+
+def row(key, source="github"):
+    return {"key": key, "source": source, "score": 1}
+
+
+PARTIAL = {"key": "__partial__", "source": "github", "score": 0, "error": "gh 連不到"}
+
+
+class External(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state = Path(tmp.name) / "state"
+        self.snapshot = self.state / "external-rank.json"
+
+    def check(self, *rows):
+        return precheck.check_external(self.state, fetch=lambda: list(rows))
+
+    def read(self):
+        return json.loads(self.snapshot.read_text(encoding="utf-8"))
+
+    def test_external_first_run_baseline(self):
+        self.assertEqual(self.check(row("o/a"), row("o/b/s", "skills.sh")), [])
+        self.assertEqual(self.read(), {"o/a": "github", "o/b/s": "skills.sh"})
+
+    def test_external_new_key(self):
+        self.check(row("o/a"))
+        findings = self.check(row("o/a"), row("o/new"))
+        self.assertEqual([f["id"] for f in findings], ["external-new:o/new"])
+        self.assertEqual(findings[0]["severity"], "low")
+        self.assertIn("o/new", findings[0]["detail"])
+        self.assertIn("github", findings[0]["detail"])
+        self.assertEqual(self.check(row("o/a"), row("o/new")), [])
+
+    def test_external_fetch_raises_propagates(self):
+        def fetch():
+            raise RuntimeError("斷線")
+
+        with self.assertRaisesRegex(RuntimeError, "斷線"):
+            precheck.check_external(self.state, fetch=fetch)
+        findings = precheck.run_checks(
+            "weekly", [precheck.partial(precheck.check_external, self.state, fetch=fetch)])
+        self.assertEqual([f["kind"] for f in findings], ["precheck-error"])
+        self.assertIn("check_external", findings[0]["detail"])
+        self.assertFalse(self.snapshot.exists())
+
+    def test_external_empty_result_is_not_a_pass(self):
+        self.check(row("o/a"))
+        with self.assertRaises(RuntimeError):
+            self.check()
+        self.assertEqual(self.read(), {"o/a": "github"})
+
+    def test_external_partial_marks_error(self):
+        findings = self.check(row("o/b/s", "skills.sh"), PARTIAL)
+        self.assertEqual([f["kind"] for f in findings], ["precheck-error"])
+        self.assertEqual(findings[0]["severity"], "low")
+        self.assertIn("gh 連不到", findings[0]["detail"])
+        self.assertEqual(self.read(), {"o/b/s": "skills.sh"})
+
+    def test_external_partial_keeps_failed_source_keys(self):
+        self.check(row("o/a"), row("o/b/s", "skills.sh"))
+        self.check(row("o/b/s", "skills.sh"), PARTIAL)
+        self.assertEqual(self.check(row("o/a"), row("o/b/s", "skills.sh")), [])
+
+    def test_external_source_missing_from_baseline_is_not_new(self):
+        self.check(row("o/b/s", "skills.sh"), PARTIAL)
+        self.assertEqual(self.check(row("o/a"), row("o/b/s", "skills.sh")), [])
+        self.assertEqual([f["id"] for f in self.check(row("o/new"))], ["external-new:o/new"])
+
+
+class DefaultFetch(unittest.TestCase):
+    @staticmethod
+    def urlopen(skills):
+        def open_(url, timeout):
+            assert timeout == 20
+            return io.BytesIO(json.dumps({"skills": skills}).encode())
+
+        return open_
+
+    SKILLS = [{"id": f"o/r/s{i}", "installs": i} for i in range(40)]
+    REPOS = json.dumps([{"fullName": "o/a", "stargazersCount": 7}])
+
+    def down(self, url, timeout):
+        raise OSError("network down")
+
+    def test_merges_top_30_of_each_source(self):
+        rows = precheck.default_fetch(urlopen=self.urlopen(self.SKILLS), run=fake_run(0, self.REPOS))
+        self.assertEqual(len(rows), 31)
+        self.assertEqual(rows[0], {"key": "o/r/s39", "source": "skills.sh", "score": 39})
+        self.assertEqual(rows[29]["key"], "o/r/s10")
+        self.assertEqual(rows[30], {"key": "o/a", "source": "github", "score": 7})
+
+    def test_one_source_down_is_partial(self):
+        cases = {
+            "skills.sh": (self.down, fake_run(0, self.REPOS)),
+            "github": (self.urlopen(self.SKILLS), fake_run(1, stderr="HTTP 403")),
+        }
+        for failed, (urlopen, run) in cases.items():
+            with self.subTest(failed=failed):
+                rows = precheck.default_fetch(urlopen=urlopen, run=run)
+                marks = [r for r in rows if r["key"] == "__partial__"]
+                self.assertEqual([m["source"] for m in marks], [failed])
+                self.assertGreater(len(rows), 1)
+
+    def test_empty_source_counts_as_failed(self):
+        rows = precheck.default_fetch(urlopen=self.urlopen([]), run=fake_run(0, self.REPOS))
+        self.assertIn("__partial__", [r["key"] for r in rows])
+
+    def test_both_down_raises(self):
+        with self.assertRaisesRegex(RuntimeError, "network down.*HTTP 403"):
+            precheck.default_fetch(urlopen=self.down, run=fake_run(1, stderr="HTTP 403"))
+
+
+class BuildChecks(unittest.TestCase):
+    def test_weekly_checks_in_both_modes(self):
+        for mode in ("weekly", "monthly"):
+            checks = precheck.build_checks(mode, Path("r"))
+            names = [c.func.__name__ for c in checks]
+            for name in ("check_lock", "check_cli_versions", "check_external"):
+                self.assertIn(name, names)
+            states = [c.args[0] for c in checks if c.func.__name__ in ("check_cli_versions", "check_external")]
+            self.assertEqual(states, [Path("r") / "docs" / "bot" / "state"] * 2)
+
+
 class Redaction(unittest.TestCase):
     """家目錄與 email 不得出現在結果檔、stdout、stderr。用暫存目錄假冒家目錄。"""
 

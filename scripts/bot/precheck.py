@@ -9,9 +9,11 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import traceback
+import urllib.request
 from collections.abc import Callable
 from datetime import datetime
 from functools import partial
@@ -23,6 +25,11 @@ Finding = dict  # 鍵：id、kind、severity（high|medium|low）、detail、aut
 
 EXIT_FINDINGS = 0
 EXIT_NO_FINDINGS = 3
+
+CLIS = ("claude", "codex", "agy", "pi", "herdr", "orca")
+SKILLS_URL = "https://skills.sh/api/search?q=claude%20code%20plugin"
+TOP = 30
+PARTIAL = "__partial__"  # default_fetch 用這個 key 回報「有一個來源失敗」
 
 EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
 
@@ -85,11 +92,152 @@ def check_monthly_due(mode: str) -> list[Finding]:
     return [finding("monthly-healthcheck", "medium", "每月健檢到期")]
 
 
+def check_lock(repo: Path, run=subprocess.run) -> list[Finding]:
+    lock = repo / "harvest-lock.json"
+    if not lock.exists():
+        return []
+    text = lock.read_text(encoding="utf-8").strip()
+    if not text or json.loads(text) in ([], {}):
+        return []
+    harvest = repo / "plugins" / "research" / "skills" / "plugin-harvest" / "scripts" / "harvest.py"
+    result = run(
+        [sys.executable, str(harvest), "lock", "check", "harvest-lock.json"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode == 0:
+        return []
+    if result.returncode != 3:
+        raise RuntimeError(f"harvest.py lock check exit {result.returncode}: {result.stderr.strip()}")
+    findings, unreachable = [], []
+    for line in filter(None, map(str.strip, result.stdout.splitlines())):
+        status, _, rest = line.partition(" ")
+        if status.startswith("SAME") or status == "PINNED":
+            continue
+        if status == "UNREACHABLE":
+            unreachable.append(line)
+        else:  # UPDATED、LICENSE-CHANGED；不認得的行也當變動，交給 agent 看
+            key = rest.split(" ")[0]
+            findings.append(finding("lock-changed", "medium", line, key=key))
+    if unreachable or not findings:
+        detail = "\n".join(unreachable) or "harvest.py lock check exit 3，但沒有可辨識的變動行"
+        findings.append(finding("precheck-error", "high", detail, key="lock"))
+    return findings
+
+
+def default_probe(name: str, run=subprocess.run, which=shutil.which) -> str | None:
+    """回傳 --version 的第一行；沒裝回 None。裝了卻問不到版本就丟例外。"""
+    path = which(name)
+    if path is None:
+        return None
+    result = run([path, "--version"], capture_output=True, text=True,
+                 encoding="utf-8", errors="replace", timeout=60)
+    lines = result.stdout.strip().splitlines()
+    if result.returncode != 0 or not lines:
+        raise RuntimeError(f"{name} --version exit {result.returncode}，沒有版本輸出")
+    return lines[0].strip()
+
+
+def load_snapshot(path: Path) -> dict | None:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def save_snapshot(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def check_cli_versions(state: Path, probe: Callable[[str], str | None] = default_probe) -> list[Finding]:
+    snapshot = state / "cli-versions.json"
+    old = load_snapshot(snapshot) or {}
+    findings, current = [], {}
+    for name in CLIS:
+        try:
+            version = probe(name)
+        except Exception as e:  # 一個 CLI 壞掉不擋其他的；基準保留舊值
+            findings.append(finding("precheck-error", "high", f"{name}: {e}", key=f"cli:{name}"))
+            current[name] = old.get(name)
+            continue
+        current[name] = None if version is None else redact(version)
+        if old.get(name) and current[name] and old[name] != current[name]:
+            detail = f"{name}: {old[name]} -> {current[name]}"
+            findings.append(finding("cli-upgraded", "low", detail, key=name))
+    save_snapshot(snapshot, current)
+    return findings
+
+
+def default_fetch(urlopen=urllib.request.urlopen, run=subprocess.run) -> list[dict]:
+    """skills.sh 與 GitHub 各取前 30 名。單邊失敗附一筆 __partial__，兩邊都失敗才丟例外。"""
+
+    def skills_sh():
+        with urlopen(SKILLS_URL, timeout=20) as response:
+            skills = json.load(response)["skills"]
+        # API 依相關性排序，排行要自己按安裝數排
+        skills = sorted(skills, key=lambda s: s["installs"], reverse=True)
+        return [{"key": s["id"], "source": "skills.sh", "score": s["installs"]} for s in skills]
+
+    def github():
+        result = run(
+            ["gh", "search", "repos", "claude code plugin", "--sort", "stars",
+             "--limit", str(TOP), "--json", "fullName,stargazersCount"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"gh search exit {result.returncode}: {result.stderr.strip()}")
+        return [{"key": r["fullName"], "source": "github", "score": r["stargazersCount"]}
+                for r in json.loads(result.stdout)]
+
+    rows, errors = [], {}
+    for source, fetch_source in (("skills.sh", skills_sh), ("github", github)):
+        try:
+            found = fetch_source()[:TOP]
+            if not found:
+                raise RuntimeError("查回 0 筆")
+            rows.extend(found)
+        except Exception as e:
+            errors[source] = f"{source}: {e}"
+    if not rows:
+        raise RuntimeError("；".join(errors.values()))
+    return rows + [{"key": PARTIAL, "source": s, "score": 0, "error": e} for s, e in errors.items()]
+
+
+def check_external(state: Path, fetch: Callable[[], list[dict]] = default_fetch) -> list[Finding]:
+    rows = fetch()
+    findings = [finding("precheck-error", "low", f"外部排行只查到一邊：{r.get('error', r['source'])}",
+                        key=f"external:{r['source']}")
+                for r in rows if r["key"] == PARTIAL]
+    current = {r["key"]: r["source"] for r in rows if r["key"] != PARTIAL}
+    if not current:
+        raise RuntimeError("外部排行查回 0 筆")
+    snapshot = state / "external-rank.json"
+    old = load_snapshot(snapshot) or {}
+    # 基準裡還沒出現過的來源（首次執行，或先前一直失敗）只建基準，不算新進榜
+    baselined = set(old.values())
+    for key, source in current.items():
+        if key not in old and source in baselined:
+            findings.append(finding("external-new", "low", f"{key}（{source}）", key=key))
+    if any(r["key"] == PARTIAL for r in rows):
+        current = {**old, **current}  # 失敗那邊的舊 key 要留著，否則下次全變新進榜
+    save_snapshot(snapshot, dict(sorted(current.items())))
+    return findings
+
+
 def build_checks(mode: str, repo: Path) -> list[Callable[[], list[Finding]]]:
+    state = repo / "docs" / "bot" / "state"
     return [
         partial(check_validate, repo),
         partial(check_ci, run=partial(subprocess.run, cwd=repo)),
         partial(check_monthly_due, mode),
+        partial(check_lock, repo),
+        partial(check_cli_versions, state),
+        partial(check_external, state),
     ]
 
 
