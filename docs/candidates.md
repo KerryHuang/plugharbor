@@ -20,3 +20,11 @@
 - **觸發條件**：出現 agent 靠放寬檢查過關的事故。
 - **做法**：加進 setup 的 home 目錄下 `shared/engineering.md`「目標驅動」，字數拿同等內容交換。
 - **評估日**：2026-11-09。
+
+## C3 HTML 回覆的 explorer 模板與步驟／狀態元件
+
+- **來源**：qingyuna/answer-me-with-html 0.6.4（commit `954545c`，MIT；已借用的是 0.5.11 版）。
+- **內容**：新增 explorer 模板、steps／state／api 元件，以及 `--voice` 指令；可補進已借用它的 `delivery:demo-video`、`discovery:prototype-html`、`tickets:ticket-report`。上游沒有破壞性變更，也沒有安全修正。
+- **觸發條件**：上述三個 skill 出現產出版面不夠用的回饋（例如要逐步說明流程、呈現 API 或狀態轉換卻只能塞成長段文字），或使用統計顯示它們常被叫用。
+- **做法**：重新深讀上游 0.6.x 的 explorer 模板與元件（bundle 須逐行審，不只看 diff），用自己的話改寫進對應 skill 的 `templates/`，並照「版號同步」更新；套用後更新 `harvest-lock.json` 該條目的 commit 與版本。
+- **評估日**：2026-12-15（harbor-bot 週檢）。
