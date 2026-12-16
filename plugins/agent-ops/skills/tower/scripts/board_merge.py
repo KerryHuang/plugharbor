@@ -278,10 +278,10 @@ def kpi(machines: list[dict]) -> dict:
                 if row["kind"] == "terminal" and row["terminal"] is None:
                     continue  # 佔位子列的狀態是沿用父列的，不重複計數
                 landed = row["flight"] and row["flight"]["state"] == "landed"
-                # 一列只算一格：landed 的閒置終端算完成；仍在動的照目前狀態
-                if row["state"] == "landed" or (landed and row["state"] == "idle"):
-                    counts["done"] += 1
-                elif row["state"] in KPI_STATES:
+                done = landed or row["state"] in ("done", "landed")
+                counts["done"] += bool(done)  # 每列最多計一次
+                # 完成的閒置列只算完成；working／waiting／blocked 掛 landed 航班時兩格都計
+                if row["state"] in KPI_STATES and row["state"] != "done" and not (done and row["state"] == "idle"):
                     counts[row["state"]] += 1
                 if row["flight"] and row["flight"]["collision"]:
                     counts["collision"] += 1

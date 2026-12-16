@@ -464,10 +464,18 @@ class Merge(unittest.TestCase):
 
     def test_landed_flight_counts_as_done_once(self):
         landed = [flight("A", state="landed", session="s1")]
-        for status, expected in [("idle", {"done": 1}), ("done", {"done": 1}), ("working", {"working": 1})]:
-            machine = self.build([term("t1", status=status)], snap(flights=landed, sessions={"t1": "s1"}))
+        waiting = {"tab_title": "[ ! ] Action Required", "status": "idle"}
+        blocked = [card("x--y", "p-t1", "blocked")]
+        for extra, cards, expected in [
+                ({"status": "idle"}, [], {"done": 1}),
+                ({"status": "done"}, [], {"done": 1}),
+                ({"status": "working"}, [], {"working": 1, "done": 1}),
+                (waiting, [], {"waiting": 1, "done": 1}),
+                ({"status": "idle"}, blocked, {"blocked": 1, "done": 1})]:
+            machine = self.build([term("t1", **extra)],
+                                 snap(flights=landed, cards=cards, sessions={"t1": "s1"}))
             counts = {k: v for k, v in m.kpi([machine]).items() if v}
-            self.assertEqual(counts, expected, status)
+            self.assertEqual(counts, expected, (extra, cards))
         orphan = self.build([], snap(flights=landed))
         self.assertEqual(m.kpi([orphan])["done"], 1)
 
