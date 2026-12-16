@@ -1,6 +1,6 @@
 ---
 description: Enforces plugin directory structure and file placement conventions
-globs:
+paths:
   - "plugins/**"
 ---
 

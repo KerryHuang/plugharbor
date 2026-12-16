@@ -4,8 +4,10 @@
 
 ## 轉檔
 
+案例輸出路徑預設為 `<ws>/.tmp/qa/<feature>.md`，qa-sweep 批次改用 `<批次工作區>/<功能碼小寫>.md`。
+
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/scripts/spec_to_cases.py <設計文件> <ws>/.tmp/qa/<feature>.md
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/scripts/spec_to_cases.py <設計文件> <案例輸出路徑>
 ```
 
 - `<feature>` 為設計文件檔名去掉 `.md`；不同功能互不覆蓋。stdout 印案例數。

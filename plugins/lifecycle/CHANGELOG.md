@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.2.3] - 2026-12-16
+
+- fix：起因是 qa-verify 預設案例路徑與 qa-sweep 批次約定不同。批次採指定的功能碼檔名，工作區不含副檔名。
+
 ## [6.2.2] - 2026-12-16
 
 - fix：起因是 GitHub runner 上的測試把 plugin venv 連回系統 Python，導致判讀測試跳過重啟。改建獨立 venv 並隔離 PYTHONPATH，正式判讀邏輯不變。

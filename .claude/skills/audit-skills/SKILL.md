@@ -22,6 +22,8 @@ $ARGUMENTS
 
 ### 1. Discover Skills
 
+先跑 `claude plugin validate --strict .`，再逐一對受檢 plugin 跑 `claude plugin validate --strict plugins/<name>`。記錄退出碼與診斷，無法執行時標未驗證。
+
 Scan `plugins/*/skills/*/SKILL.md` to build inventory:
 - Plugin name
 - Skill name
@@ -35,7 +37,7 @@ For each SKILL.md, check:
 |-------|------|----------|
 | Frontmatter has `name` | Required | CRITICAL |
 | Frontmatter has `description` | Required | CRITICAL |
-| Line count ≤ 300 | AGENTS.md 慣例（validate.py 會擋） | WARNING |
+| Line count ≤ 300 | AGENTS.md 慣例（validate.py 會擋） | CRITICAL |
 | Directory name is kebab-case | Naming convention | WARNING |
 | References in `references/` subdirectory | AGENTS.md 慣例 | INFO |
 | No hardcoded absolute paths | Portability | WARNING |

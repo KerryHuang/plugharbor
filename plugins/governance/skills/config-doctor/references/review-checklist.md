@@ -17,7 +17,7 @@ user 層有 reviewer agents 時**優先並行派發**（claudemd-reviewer / rule
 
 ### skills
 - description：「做什麼＋Use when 觸發詞」，不枚舉內部步驟；語言遵循使用者慣例
-- 行數：官方建議 <500，細節拆 references/（漸進式揭露）；內部相對連結存在
+- 行數：Plugharbor 全檔 ≤300，其他依官方建議 <500，細節拆 references/（漸進式揭露）；內部相對連結存在
 - frontmatter：name＝目錄名、無非標準欄位；流程用到的工具要列入 allowed-tools
 - 跨 skill：觸發詞撞名、共用資料（如清單表）多處重複需收斂
 
@@ -44,5 +44,5 @@ user 層有 reviewer agents 時**優先並行派發**（claudemd-reviewer / rule
 | skill 目錄無 SKILL.md | 本地 plugin 等刻意形態（查記憶／問使用者） |
 | SKILL.md 斷鏈 | 文中「範例連結」文字，非真引用 |
 | rule 無 paths | 刻意全域載入（如 DB 工具選擇規則） |
-| 命名不合 gerund 房規 | 使用者已豁免的 local convention |
+| 命名不合 kebab-case 房規 | 使用者已豁免的 local convention |
 | 空的 agents/ 目錄 | 正常狀態，非缺陷 |

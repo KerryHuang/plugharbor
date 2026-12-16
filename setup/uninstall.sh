@@ -49,7 +49,7 @@ if command -v claude >/dev/null 2>&1; then
   if printf '%s\n' "$out" | ph_claude_has_marketplace; then run claude plugin marketplace remove plugharbor; fi
 fi
 if command -v codex >/dev/null 2>&1; then
-  out="$(codex plugin list 2>/dev/null | tr -d '\r')" || out=""
+  out="$(ph_codex_list)" || exit 1
   for p in $PLUGINS; do
     [ -z "$(printf '%s\n' "$out" | ph_codex_ver "$p")" ] || run codex plugin remove "$p@plugharbor"
   done

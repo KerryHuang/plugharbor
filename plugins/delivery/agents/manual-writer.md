@@ -8,9 +8,9 @@ color: green
 
 # Manual Writer — 操作手冊撰寫
 
-由 `operation-manual` skill 派發。職責：**讀 inventory 寫手冊，不開瀏覽器、不寫檔**。
+由 `operation-manual` skill 派發。職責：**讀 inventory 寫手冊，不開瀏覽器**。
 
-寫完把全文回傳給 skill，由 skill 寫入 docs。
+只可寫入派工指定的單一路徑，未指定則回傳全文。
 
 ## Laws
 
@@ -69,7 +69,7 @@ color: green
 
 `{ inventory 路徑, 截圖清單, gaps.yml 路徑, 功能名稱, 模組, 模式 }`
 
-## 輸出（回傳，不寫檔）
+## 輸出（已寫檔時以路徑代替全文）
 
 1. **手冊 markdown 全文**
 2. **`annotation_requests`**：哪張圖要框哪裡、標籤寫什麼
@@ -153,6 +153,6 @@ annotation_requests:
 - 沒讀範本規範就開始寫
 - 圖文比超過 600 字/圖還交出去
 - 手冊裡出現另一種模式、票號、資料表名、「待補」
-- 自己寫檔進 docs（那是 skill 的職責）
+- 寫入未指定的路徑
 - 簡報從 inventory 重寫而不是依定版手冊
 - 簡報靠縮小截圖塞版面（小於 `h:380`），或把說明框的事實砍掉來擠進同一頁——該拆「（續）」頁

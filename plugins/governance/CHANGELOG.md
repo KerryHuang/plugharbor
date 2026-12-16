@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.2.3] - 2026-12-16
+
+- fix：起因是健檢誤報回收區、自訂 triggers 和 HOME 路徑。驗證 triggers 格式，統一命名、行數與 SessionEnd 審查標準，修正虛擬環境路徑造成的測試誤判。
+
 ## [0.2.2] - 2026-12-16
 
 - fix：起因是 hook-reviewer 和共用規則把 exit 0 的 JSON deny 誤判為放行。依事件檢查決策，辨識 user、project、local 與 plugin 註冊。

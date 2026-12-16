@@ -1,6 +1,18 @@
 {
   "deps": [
     {
+      "name": "node",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": false,
+      "check": "node --version",
+      "install": {
+        "darwin": "brew install node",
+        "win32": "winget install --id OpenJS.NodeJS.LTS",
+        "linux": "https://nodejs.org/en/download"
+      }
+    },
+    {
       "name": "herdr",
       "kind": "cli",
       "tier": "ask",

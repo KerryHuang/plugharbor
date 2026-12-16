@@ -33,7 +33,8 @@ Read `plugins/<name>/.claude-plugin/plugin.json` → extract current `version`.
 |------|---------|
 | patch | 1.2.0 → 1.2.1 (bug fixes) |
 | minor | 1.2.0 → 1.3.0 (new skills/features) |
-| major | 1.2.0 → 2.0.0 (breaking changes) |
+| minor（0.x 破壞性變更） | 0.2.0 → 0.3.0 |
+| major（1.0 起） | 1.2.0 → 2.0.0 (breaking changes) |
 
 用 AskUserQuestion 確認版號變更 `<current>` → `<new>`。
 

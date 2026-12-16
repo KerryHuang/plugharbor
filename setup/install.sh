@@ -418,7 +418,7 @@ fi
 if [ -n "$PY" ] && [ "$CHECK" -eq 0 ]; then settings_py clean; fi
 
 if command -v codex >/dev/null 2>&1; then
-  out="$(codex plugin list 2>/dev/null | tr -d '\r')" || out=""
+  out="$(ph_codex_list)" || exit 1
   if ! printf '%s\n' "$out" | ph_codex_has_marketplace; then
     if [ "$CHECK" -eq 1 ]; then note_diff "MISSING: codex marketplace plugharbor"; else run codex plugin marketplace add "$REPO_DIR"; fi
   fi

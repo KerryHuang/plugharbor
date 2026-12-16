@@ -616,5 +616,46 @@ class HookContract(unittest.TestCase):
         self.assertNotIn("只有 exit 2", rule)
 
 
+class HealthContracts(unittest.TestCase):
+    root = Path(__file__).resolve().parents[2]
+
+    def test_session_end_deadline(self):
+        data = json.loads((self.root / "plugins/agent-ops/hooks/hooks.json").read_text(encoding="utf-8"))
+        commands = [h for group in data["hooks"]["SessionEnd"] for h in group["hooks"]]
+        self.assertTrue(commands)
+        for h in commands:
+            self.assertTrue(0 < h["timeout"] <= 3)
+
+    def test_dispatch_requires_node(self):
+        data = json.loads((self.root / "plugins/agent-ops/skills/agent-dispatch/deps.json").read_text(encoding="utf-8"))
+        self.assertEqual([d["optional"] for d in data["deps"] if d["name"] == "node"], [False])
+
+    def test_plugin_rule_scoped(self):
+        rule = (self.root / ".claude/rules/plugin-structure.md").read_text(encoding="utf-8")
+        self.assertIn('paths:\n  - "plugins/**"', rule.split("---")[1])
+
+    def test_doctor(self):
+        import runpy
+        doctor = runpy.run_path(str(self.root / "plugins/governance/skills/config-doctor/scripts/health_scan.py"))
+        self.assertEqual(doctor["resolve_path"]("${HOME-}/hook.sh"), str(Path.home()) + "/hook.sh")
+        self.assertIsNone(doctor["resolve_path"]("${UNKNOWN}/hook.sh"))
+        issues = doctor["findings"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in (".trash", "broken"):
+                (root / "skills" / name).mkdir(parents=True)
+            doctor["scan_layer"](root, "user")
+            self.assertEqual([s for s, _, _ in issues if s == "P0"], ["P0"])
+            self.assertTrue(any("broken" in msg for _, _, msg in issues))
+            for triggers, lines, count in [('["hello"]', 300, 0), ('[]', 300, 1),
+                                           ('[null]', 300, 1), ('bad', 300, 1), ('["ok"]', 301, 1)]:
+                issues.clear()
+                folder = root / "skills/broken"
+                (folder / "SKILL.md").write_text(
+                    f"---\ndescription: demo\ntriggers: {triggers}\n---\n" + "x\n" * (lines - 4), encoding="utf-8")
+                doctor["check_skill_dir"](folder, "mkt/demo", plugharbor=True)
+                self.assertEqual(len(issues), count, issues)
+
+
 if __name__ == "__main__":
     unittest.main()

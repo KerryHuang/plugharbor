@@ -32,7 +32,7 @@ You are an expert reviewing Claude Code hooks for quality and effectiveness.
    - Correct event and event-specific matcher
    - Where applicable, matcher targets correct tools (e.g., `Write|Edit`)
    - Resolve paths by scope, including `${CLAUDE_PLUGIN_ROOT}` for plugins
-   - Timeout is reasonable (5-30 seconds)
+   - Timeout fits the event (Codex SessionEnd ≤ 3 seconds)
 
 5. **Check Security**
    - No command injection via unsanitized input
@@ -79,7 +79,7 @@ issues:
 - [ ] Correct event and event-specific matcher
 - [ ] Where applicable, matcher targets correct tools
 - [ ] Resolve paths by scope, including `${CLAUDE_PLUGIN_ROOT}` for plugins
-- [ ] Timeout is reasonable (5-30 seconds)
+- [ ] Timeout fits the event (Codex SessionEnd ≤ 3 seconds)
 
 **Security:**
 - [ ] No command injection via unsanitized input

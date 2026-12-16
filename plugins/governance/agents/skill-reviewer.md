@@ -20,7 +20,7 @@ You are an expert skill architect reviewing Claude Code skills for quality and e
    - Body content exists and is substantial
 
 3. **Check Naming Convention**
-   - Name uses gerund form (verb+-ing): `writing-skills`, `creating-plugins`
+   - Name uses kebab-case: `writing-skills`, `creating-plugins`
    - Lowercase, hyphens, numbers only (max 64 chars)
    - No reserved words: `anthropic`, `claude`, `helper`, `utils`
 
@@ -33,7 +33,7 @@ You are an expert skill architect reviewing Claude Code skills for quality and e
    - Includes specific triggers and symptoms
 
 5. **Assess Content Quality**
-   - SKILL.md body < 300 lines (house rule; loaded body is a recurring token cost)
+   - SKILL.md including frontmatter ≤ 300 lines (house rule; loaded body is a recurring token cost)
    - Writing style: imperative/infinitive form
    - Clear sections, logical flow
    - Concrete guidance, not vague advice
@@ -76,7 +76,7 @@ issues:
 ## Checklist (binary — apply each, flag failures as issues)
 
 **Frontmatter:**
-- [ ] `name` field exists and is gerund form (verb+-ing)
+- [ ] `name` field exists and uses kebab-case
 - [ ] `description` exists, 50–1024 characters
 - [ ] `description` states what the skill does, then includes "Use when..." triggers (triggers-only descriptions = flag as issue)
 - [ ] `description` fits in 1–2 sentences (capability detail beyond what's needed to disambiguate the trigger = flag as issue)
@@ -84,7 +84,7 @@ issues:
 - [ ] If `context: fork`: `model` field explicitly specified; `inherit` or missing model = flag as issue (`inherit` is an anti-pattern in plugin skills)
 
 **Size:**
-- [ ] SKILL.md line count < 300 (house rule — loaded body stays resident in context, every line is a recurring token cost; body length does NOT affect activation)
+- [ ] SKILL.md line count ≤ 300 (house rule — loaded body stays resident in context, every line is a recurring token cost; body length does NOT affect activation)
 
 **Progressive disclosure:**
 - [ ] Large checklists / examples / reference docs are in `references/` not inlined in SKILL.md

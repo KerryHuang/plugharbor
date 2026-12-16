@@ -52,7 +52,7 @@ def check_md_links(md: Path, layer: str) -> None:
             add("P0", layer, f"斷鏈 {md.name} → {target}（{md.parent}）｜注意：文中「範例連結」會誤報，須人工判")
 
 
-def check_skill_dir(d: Path, layer: str) -> None:
+def check_skill_dir(d: Path, layer: str, *, plugharbor: bool = False) -> None:
     sk = d / "SKILL.md"
     if not sk.exists():
         add("P0", layer, f"skill 目錄無 SKILL.md：{d}｜可能是本地 plugin 等刻意形態，先查用途再定案")
@@ -69,11 +69,21 @@ def check_skill_dir(d: Path, layer: str) -> None:
     known = {"name", "description", "argument-hint", "arguments", "disable-model-invocation",
              "user-invocable", "allowed-tools", "disallowed-tools", "model", "effort",
              "context", "agent", "background", "hooks", "license", "metadata"}
+    if plugharbor and "triggers" in fm:
+        try:
+            triggers = json.loads(fm["triggers"])
+        except ValueError:
+            triggers = None
+        known.add("triggers")
+        if not (isinstance(triggers, list) and triggers and all(isinstance(t, str) and t.strip() for t in triggers)):
+            add("P1", layer, f"triggers 須為非空字串組成的 JSON 陣列：{sk}")
     for k in fm:
         if k not in known:
             add("P2", layer, f"SKILL.md 非標準 frontmatter 欄位「{k}:」：{sk}")
-    lines = text.count("\n") + 1
-    if lines > 500:
+    lines = len(text.splitlines())
+    if plugharbor and lines > 300:
+        add("P1", layer, f"SKILL.md {lines} 行（Plugharbor 上限 300）：{sk}")
+    elif lines >= 500:
         add("P2", layer, f"SKILL.md {lines} 行（官方建議 <500，宜拆 references/）：{sk}")
     check_md_links(sk, layer)
 
@@ -133,6 +143,8 @@ def scan_layer(root: Path, tag: str) -> dict:
     """掃一個 .claude 層（user 或 project）。回傳 settings dict 供 plugin 對齊檢查。"""
     if (root / "skills").exists():
         for d in (root / "skills").iterdir():
+            if tag == "user" and d.name == ".trash":
+                continue
             if d.is_dir() and d.name != "synced":  # synced/ 是 claude.ai 同步區，結構由官方管
                 check_skill_dir(d, f"{tag}/skills")
     check_rules(root / "rules", f"{tag}/rules")
@@ -163,7 +175,7 @@ def check_claude_md(cm: Path, base: Path, tag: str) -> None:
 def resolve_path(token: str):
     """展開路徑中的家目錄寫法。仍含無法靜態解析的變數（$CLAUDE_PROJECT_DIR 等）時回 None。"""
     home = str(Path.home())
-    t = token.replace("${HOME}", home).replace("$HOME", home).replace("~", home)
+    t = token.replace("${HOME-}", home).replace("${HOME}", home).replace("$HOME", home).replace("~", home)
     return None if "$" in t else t
 
 
@@ -198,7 +210,8 @@ def scan_marketplace(mkt: Path, installed: dict[str, str]) -> None:
     if not mj.exists():
         add("P0", "mkt", f"找不到 marketplace.json：{mj}")
         return
-    for p in json.loads(read(mj)).get("plugins", []):
+    manifest = json.loads(read(mj))
+    for p in manifest.get("plugins", []):
         name, ver = p["name"], p.get("version")
         pj = mkt / "plugins" / name / ".claude-plugin/plugin.json"
         if not pj.exists():
@@ -217,7 +230,7 @@ def scan_marketplace(mkt: Path, installed: dict[str, str]) -> None:
         if (pdir / "skills").exists():
             for d in (pdir / "skills").iterdir():
                 if d.is_dir():
-                    check_skill_dir(d, tag)
+                    check_skill_dir(d, tag, plugharbor=manifest.get("name") == "plugharbor")
         check_agents(pdir / "agents", tag)
 
 

@@ -15,7 +15,8 @@ Chrome headless 的 --print-to-pdf 不支援自訂頁尾樣板（要嘛不印頁
 預設樣式含本機檔案路徑，兩者都不能交付客戶），所以頁碼是 PDF 產出後另外
 用 PyMuPDF 逐頁蓋章，不是列印時產生的。
 """
-import argparse, io, os, re, sys, html, subprocess
+from pathlib import Path
+import argparse, os, re, sys, html, subprocess
 
 try:
     import fitz, markdown  # noqa: F401
@@ -84,7 +85,7 @@ def render_html(src, brand=""):
     except ImportError:
         sys.exit("缺 markdown：跑 ensure-deps.py operation-manual 補齊")
     src_dir = os.path.dirname(os.path.abspath(src))
-    raw = io.open(src, encoding="utf-8").read()
+    raw = Path(src).read_text(encoding="utf-8")
 
     title = re.search(r'^#\s+(.+)$', raw, re.M).group(1).strip().replace("操作手冊：", "")
 
@@ -109,7 +110,7 @@ def render_html(src, brand=""):
         extension_configs={"toc": {"toc_depth": "1-2"}})
     body_html = md.convert(body_md)
 
-    css = io.open(CSS_PATH, encoding="utf-8").read()
+    css = Path(CSS_PATH).read_text(encoding="utf-8")
     meta_rows = "".join("<tr><td>%s</td><td>%s</td></tr>" % (html.escape(k), html.escape(v))
                         for k, v in meta.items() if k != "功能名稱")
 
@@ -132,7 +133,7 @@ def build(src, out, brand=""):
     out = os.path.abspath(out)
     html_path = os.path.splitext(out)[0] + ".build.html"
     doc = render_html(src, brand)
-    io.open(html_path, "w", encoding="utf-8").write(doc)
+    Path(html_path).write_text(doc, encoding="utf-8")
 
     r = subprocess.run(
         [find_chrome(), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",

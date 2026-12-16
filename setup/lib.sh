@@ -77,6 +77,16 @@ ph_version() {  # $1=plugin；讀 .claude-plugin/plugin.json 的 version
     "$REPO_DIR/plugins/$1/.claude-plugin/plugin.json" | tr -d '\r' | head -1
 }
 
+# 讀取失敗時不可把現有安裝當成空清單。
+ph_codex_list() {
+  local out
+  if ! out="$(codex plugin list)" || [[ -z "${out//[[:space:]]/}" ]]; then
+    echo "ERROR: codex plugin list 失敗或輸出空白，停止變更 Codex plugins" >&2
+    return 1
+  fi
+  printf '%s\n' "$out" | tr -d '\r'
+}
+
 # 以下從 stdin 讀 CLI 輸出，印出 <plugin>@plugharbor 的已安裝版號；沒裝印空字串。
 
 # codex plugin list：「agent-ops@plugharbor  installed, enabled  0.1.0  <source>」

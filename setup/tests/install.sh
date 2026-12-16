@@ -573,5 +573,16 @@ OUT="$(PLUGINS="research" run "$H")" || fail "(29) 只裝 research exit 非 0：
 grep -qx "claude plugin uninstall toolkit@plugharbor --scope user" "$STUB_LOG" || fail "(29) 新名不在清單時維持原行為：$(cat "$STUB_LOG")"
 export STUB_STATE="$TMP/state"
 
-echo "PASS: install.sh（29 組）"
+# 30) 清單讀取失敗或空白，不應當成未安裝
+for mode in failed empty; do
+  : > "$STUB_LOG"
+  : > "$STUB_STATE/codex-list"
+  : > "$STUB_STATE/fail"
+  if [ "$mode" = failed ]; then echo 'codex plugin list' > "$STUB_STATE/fail"; fi
+  rc=0
+  OUT="$(PLUGINS=research run "$H" 2>&1)" || rc=$?
+  [ "$rc" -eq 1 ] && [[ "$OUT" == *"codex plugin list"* ]] || fail "(30) ${mode}：$OUT"
+  if grep -E '^codex plugin (marketplace|add|remove)' "$STUB_LOG"; then fail "(30) 不應變更 Codex"; fi
+done
+echo "PASS: install.sh（30 組）"
 

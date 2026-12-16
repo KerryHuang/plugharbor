@@ -12,6 +12,8 @@ argument-hint: "[對象] <任務>"
 
 ## 0. 相依檢查
 
+Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Python 3，失敗則同樣驗證 `python` 並改用它，兩者皆不可用就停止。
+
 先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" agent-dispatch`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
 非 Claude 入口的 `${CLAUDE_PLUGIN_ROOT}` 是本 SKILL.md 所在目錄往上兩層（plugin 根）。

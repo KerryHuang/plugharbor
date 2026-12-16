@@ -18,7 +18,7 @@ if [ -f "$STUB_STATE/fail" ] && grep -qxF "$name $*" "$STUB_STATE/fail"; then ex
 case "$name $*" in
   "claude plugin marketplace list --json") cat "$STUB_STATE/claude-mkt" 2>/dev/null || echo '[]' ;;
   "claude plugin list --json") cat "$STUB_STATE/claude-list" 2>/dev/null || echo '[]' ;;
-  "codex plugin list"*) cat "$STUB_STATE/codex-list" 2>/dev/null || true ;;
+  "codex plugin list"*) cat "$STUB_STATE/codex-list" 2>/dev/null || echo "PLUGIN  STATUS  VERSION  SOURCE" ;;
   "codex mcp list"*) exit 1 ;;
   "agy plugin list"*) cat "$STUB_STATE/agy-list" 2>/dev/null || echo 'Installed plugins:' ;;
   "herdr plugin list"*) cat "$STUB_STATE/herdr-list" 2>/dev/null || echo '0 plugins installed' ;;

@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.60.2] - 2026-12-16
+
+- fix：起因是 Codex 將 SessionEnd 的 15 秒上限縮為 3 秒並警告，改為明訂 3 秒。補上派工必需的 Node 預檢與 Windows Python 選擇。
+
 ## [0.60.1] - 2026-12-16
 
 - fix：起因是一份非 UTF-8 或正規表示式重複次數溢位的 guard 會中斷整批載入。只略過壞檔並記錄警告，回歸測試確認其餘 deny、ask 與放行結果。

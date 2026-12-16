@@ -25,6 +25,8 @@ $ARGUMENTS
 
 ### 1. 取得官方最新規範
 
+先跑 `claude plugin validate --strict .`，再逐一對受檢 plugin 跑 `claude plugin validate --strict plugins/<name>`。記錄退出碼與診斷，無法執行時標未驗證。
+
 使用 WebFetch 抓取 Claude Code 官方文件：
 
 ```
@@ -79,7 +81,7 @@ https://code.claude.com/docs/en/skills
 | frontmatter 必填欄位齊全 | CRITICAL | name, description |
 | 有無官方新增的 frontmatter 欄位 | WARNING | 如新 trigger 語法 |
 | 有無廢棄的 frontmatter 欄位 | WARNING | 舊欄位可能不再支援 |
-| SKILL.md 不超過 300 行 | WARNING | AGENTS.md 慣例，validate.py 超過即報錯 |
+| SKILL.md 不超過 300 行 | CRITICAL | AGENTS.md 慣例，validate.py 超過即報錯 |
 | references/ 引用路徑正確 | CRITICAL | 引用的路徑存在於 plugin 內 |
 
 #### 3.3 目錄結構檢查

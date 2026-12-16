@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [3.0.3] - 2026-12-16
+
+- fix：起因是 convention-first 使用非標準欄位，移除重複的觸發說明，並補足 cleanup-audit 在 Windows 的 Python 選擇。
+
 ## [3.0.2] - 2026-12-16
 
 - fix：起因是相對路徑讓仍在清單的 worktree 被誤報已移除，且無 develop 的專案無法盤點。改從主目錄精確驗證路徑與本機 ref，整合分支依專案選取。

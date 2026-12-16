@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.13.1] - 2026-12-16
+
+- fix：起因是批次 QA 工作區命名含糊，且缺少 spec-check 時仍提示執行。明訂檔名去除副檔名，缺少驗證工具時標記待驗證。
+
 ## [1.13.0] - 2026-12-16
 
 起因：借鏡外部「多 Agent 協作模式」圖表的第五種（競合與決策），使用者 2026-12-16 裁決不等事故直接做；設計見 `docs/superpowers/specs/2026-12-16-ensemble-design.md`。

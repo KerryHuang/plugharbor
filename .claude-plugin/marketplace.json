@@ -11,7 +11,7 @@
       "name": "lifecycle",
       "source": "./plugins/lifecycle",
       "description": "開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin",
-      "version": "6.2.2",
+      "version": "6.2.3",
       "author": {
         "name": "KerryHuang"
       }
@@ -20,7 +20,7 @@
       "name": "tickets",
       "source": "./plugins/tickets",
       "description": "票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira",
-      "version": "1.13.0",
+      "version": "1.13.1",
       "author": {
         "name": "KerryHuang"
       }
@@ -38,7 +38,7 @@
       "name": "delivery",
       "source": "./plugins/delivery",
       "description": "交付文件——操作手冊（Word／PDF／簡報）與示範影片",
-      "version": "1.10.0",
+      "version": "1.10.1",
       "author": {
         "name": "KerryHuang"
       }
@@ -47,7 +47,7 @@
       "name": "workspace",
       "source": "./plugins/workspace",
       "description": "git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、submodule、暫存檔、慣例優先、品質檢查；任何專案都用得到。",
-      "version": "3.0.2",
+      "version": "3.0.3",
       "author": {
         "name": "KerryHuang"
       }
@@ -110,7 +110,7 @@
       "name": "governance",
       "source": "./plugins/governance",
       "description": "agent 設定治理——設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "author": {
         "name": "KerryHuang"
       }
@@ -128,7 +128,7 @@
       "name": "agent-ops",
       "source": "./plugins/agent-ops",
       "description": "agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard",
-      "version": "0.60.1",
+      "version": "0.60.2",
       "author": {
         "name": "KerryHuang"
       }
