@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.61.0] - 2026-12-16
+
+- 新增：塔台看板（`board.py`），本次先建立 Herdr 終端、session 對照與計畫進度資料來源。
+- 起因：使用者 2026-12-16 要離開後回來一眼看全局。
+
 ## [0.60.2] - 2026-12-16
 
 - fix：起因是 Codex 將 SessionEnd 的 15 秒上限縮為 3 秒並警告，改為明訂 3 秒。補上派工必需的 Node 預檢與 Windows Python 選擇。

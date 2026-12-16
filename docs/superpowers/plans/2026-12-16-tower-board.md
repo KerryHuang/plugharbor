@@ -55,7 +55,7 @@
   - `plan_progress(worktree: Path, now: float) -> dict | None`：回 `{"done": int, "total": int, "next": str, "plan": str}`。
   - `HERDR_LS = ["herdr-app", "ls"]`、`PLAN_WINDOW_S = 12 * 3600`。
 
-- [ ] **Step 1：寫失敗測試**（`test_board.py` 用 `unittest`，結尾 `if __name__ == "__main__": unittest.main()`，CI 以 `python <檔>` 執行）
+- [x] **Step 1：寫失敗測試**（`test_board.py` 用 `unittest`，結尾 `if __name__ == "__main__": unittest.main()`，CI 以 `python <檔>` 執行）
 
 ```python
 LS = {"spaces": [
@@ -98,11 +98,11 @@ class Sources(unittest.TestCase):
 
 `...` 處由實作者照註解寫出具體 fixture 與斷言。
 
-- [ ] **Step 2：** `python plugins/agent-ops/skills/tower/scripts/test_board.py`，預期 FAIL（`ModuleNotFoundError: board_sources`）。
-- [ ] **Step 3：** 實作上述 Interfaces。`next` 取第一個未勾行，去掉 `- [ ]`、`**`，前後空白；勾選框 regex `^\s*- \[( |x|X)\]`。
-- [ ] **Step 4：** 重跑，預期全部 PASS、exit 0。
-- [ ] **Step 5：** 版號與 CHANGELOG：用 `release-plugin` skill bump agent-ops 到下一個 minor（見 Global Constraints）；CHANGELOG 條目寫「新增：塔台看板（`board.py`）」與起因。
-- [ ] **Step 6：** `python3 scripts/ci/validate.py` exit 0 後逐檔 `git add`、`git diff --cached --name-only` 複驗，commit：`feat(agent-ops): 塔台看板資料來源（agent-ops 0.61.0）`。
+- [x] **Step 2：** `python plugins/agent-ops/skills/tower/scripts/test_board.py`，預期 FAIL（`ModuleNotFoundError: board_sources`）。
+- [x] **Step 3：** 實作上述 Interfaces。`next` 取第一個未勾行，去掉 `- [ ]`、`**`，前後空白；勾選框 regex `^\s*- \[( |x|X)\]`。
+- [x] **Step 4：** 重跑，預期全部 PASS、exit 0。
+- [x] **Step 5：** 版號與 CHANGELOG：用 `release-plugin` skill bump agent-ops 到下一個 minor（見 Global Constraints）；CHANGELOG 條目寫「新增：塔台看板（`board.py`）」與起因。
+- [x] **Step 6：** `python3 scripts/ci/validate.py` exit 0 後逐檔 `git add`、`git diff --cached --name-only` 複驗，commit：`feat(agent-ops): 塔台看板資料來源（agent-ops 0.61.0）`。
 
 ### Task 2：本機快照（collect_local）
 
