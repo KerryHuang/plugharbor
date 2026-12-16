@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.1.3] - 2026-12-16
+
+- fix：起因是一份非 UTF-8 或正規表示式重複次數溢位的 guard 會中斷整批載入。只略過壞檔並記錄警告，回歸測試確認其餘 deny、ask 與放行結果。
+
 ## [0.1.2] - 2026-12-15
 
 起因：Orca 內建「完成」「需要輸入」通知，guardrails 的 toast 與音效和它重複（使用者裁決 Orca 內關掉）。

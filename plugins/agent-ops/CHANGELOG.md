@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.60.1] - 2026-12-16
+
+- fix：起因是一份非 UTF-8 或正規表示式重複次數溢位的 guard 會中斷整批載入。只略過壞檔並記錄警告，回歸測試確認其餘 deny、ask 與放行結果。
+
 ## [0.60.0] - 2026-12-16
 
 起因：借鏡外部「多 Agent 協作模式」圖表的第五種（競合與決策），使用者 2026-12-16 裁決不等事故直接做；設計見 `docs/superpowers/specs/2026-12-16-ensemble-design.md`。

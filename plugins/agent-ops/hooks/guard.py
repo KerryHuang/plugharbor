@@ -69,7 +69,7 @@ def load_guards(project_dir: str, plugin_root: str | None = None) -> list[dict]:
         for path in sorted(d.glob("*.md")) if d.is_dir() else []:
             try:
                 g = _parse(path)
-            except (OSError, re.error) as e:
+            except (OSError, UnicodeDecodeError, re.error, OverflowError) as e:
                 print(f"guard: {path} 略過：{e}", file=sys.stderr)
                 continue
             if g:

@@ -346,3 +346,18 @@ def test_plugin_only_marker_ignores_leaked_plugin_root_env(tmp_path):
     e = make_env(tmp_path)
     e["CLAUDE_PLUGIN_ROOT"] = str(other)
     assert run(e, "Bash", command=first_case("deny")) == "deny"
+
+
+@pytest.mark.parametrize("broken", [b"\xff", _rule("Bash", "a{99999999999}", "deny").encode("utf-8")])
+def test_broken_file_does_not_disable_other_guards(tmp_path, broken):
+    root = fake_plugin(tmp_path)
+    env = make_env(tmp_path, plugin_root=root)
+    (root / "guards/broken.md").write_bytes(broken)
+    for command, expected in [("FAKE_DENY_CMD", "deny"), ("FAKE_ASK_CMD", "ask"), ("git status", None)]:
+        r = subprocess.run([sys.executable, hook_of(env)], env=env, capture_output=True,
+                           input=json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}),
+                           text=True, encoding="utf-8")
+        assert r.returncode == 0, r.stderr
+        assert "broken.md" in r.stderr and "略過" in r.stderr
+        decision = json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] if r.stdout else None
+        assert decision == expected
