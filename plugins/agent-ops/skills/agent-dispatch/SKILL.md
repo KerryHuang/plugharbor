@@ -75,7 +75,7 @@ argument-hint: "[對象] <任務>"
 ## 競合（多家各出方案，匿名評比）
 
 1. 先擬評分標準（成本、與既有架構一致性、可回退性、風險等，依題目調整），以 `AskUserQuestion` 給使用者確認，題目自帶標準全文。無人值守時照擬稿跑，標準與結果一起列進待決。
-2. 題目寫成自足的 prompt 檔、標準另存一檔，執行：
+2. 題目寫成自足的 prompt 檔、標準另存一檔，**放在 `--cwd` 外面**（如 session scratchpad；輸出預設落在題目檔旁，在 `--cwd` 底下會被拒，因為出題者與評審讀得到答案對照），執行：
 
    ```bash
    node "${CLAUDE_SKILL_DIR}/scripts/ensemble.mjs" --rubric <標準檔> [--n 3] [--cwd <目錄>] [--out-dir <目錄>] <題目檔>

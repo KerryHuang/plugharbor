@@ -91,16 +91,16 @@ function writeShim(f, code) {
 // 假 CLI：prompt 含「方案 A」視為評審；FAIL＝要失敗的出題者、JUDGE_FAIL 檔存在＝評審失敗、LONG＝輸出 20000 字元的出題者
 function setup() {
   const d = mkdtempSync(join(tmpdir(), 'ens-'))
-  const bin = join(d, 'bin'), mark = join(d, 'mark')
-  for (const x of [bin, mark]) spawnSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(x)})`])
+  const bin = join(d, 'bin'), mark = join(d, 'mark'), work = join(d, 'work')  // work＝預設 --cwd，out 放在它外面
+  for (const x of [bin, mark, work]) spawnSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(x)})`])
   for (const name of ['codex', 'claude', 'agy', 'pi']) {
     writeShim(join(bin, name), `
 const fs = require('fs'), path = require('path'), env = process.env
 const p = process.argv.slice(2).join(' ')
 const judge = p.includes('方案 A')
 fs.writeFileSync(path.join(env.MARK, '${name}' + (judge ? '.judge' : '.prop')), p)
-if (judge) { if (fs.existsSync(env.JUDGE_FAIL)) process.exit(1); console.log('建議採用：方案 A'); process.exit(0) }
-if ((env.FAIL || '').split(',').includes('${name}')) { console.log('boom'); process.exit(1) }
+if ((env.FAIL || '').split(',').includes('${name}')) { console.log('boom'); process.exit(1) }  // 登入失效這類：出題、評審都失敗
+if (judge) { if (fs.existsSync(env.JUDGE_FAIL)) process.exit(1); if (env.JUDGE_EMPTY) process.exit(0); console.log('建議採用：方案 A'); process.exit(0) }
 console.log(env.LONG === '${name}' ? 'x'.repeat(20000) : 'As Codex, 方案內容 from ${name}')
 `)
   }
@@ -109,7 +109,7 @@ console.log(env.LONG === '${name}' ? 'x'.repeat(20000) : 'As Codex, 方案內容
   const run = (args, extra = {}, state = { blocks: {} }) => {
     const st = join(d, 'state.json'); writeFileSync(st, JSON.stringify(state))
     return spawnSync(process.execPath, [ENSEMBLE, '--state', st, '--mesh', join(d, 'none.json'), '--timeout', '30', ...args], {
-      encoding: 'utf8', cwd: d,
+      encoding: 'utf8', cwd: work,
       env: { PATH: withSystem(bin), MARK: mark, JUDGE_FAIL: join(d, 'judge-fail'), ...extra }
     })
   }
@@ -137,6 +137,8 @@ test('流程：一家失敗 → 該家缺席不改派、2 份方案照評', () =
   assert.equal(readdirSync(join(s.out, 'proposals')).length, 2)
   assert.match(r.stdout, /缺席：agy/)
   assert.ok(!existsSync(join(s.mark, 'pi.prop')), '不得改派同家族的 pi')
+  assert.ok(!existsSync(join(s.mark, 'agy.judge')), '出題失敗的家族不得當評審')
+  assert.ok(existsSync(join(s.out, 'summary.md')))
 })
 
 test('流程：只剩一家可用 → exit 75、列可用家族、沒派任何題', () => {
@@ -152,6 +154,7 @@ test('流程：評審失敗 → exit 3、方案保留；--judge-only 重跑成�
   writeFileSync(join(s.d, 'judge-fail'), '')
   const r = s.run(['--rubric', s.rubric, '--out-dir', s.out, s.q])
   assert.equal(r.status, 3)
+  assert.doesNotMatch(r.stdout, /summary：/)
   assert.equal(readdirSync(join(s.out, 'proposals')).length, 3)
   assert.ok(existsSync(join(s.out, 'key.json')))
   spawnSync(process.execPath, ['-e', `require('fs').rmSync(${JSON.stringify(join(s.d, 'judge-fail'))})`])
@@ -171,4 +174,74 @@ test('流程：長方案全文進 proposals', () => {
 test('流程：缺 --rubric → exit 2', () => {
   const s = setup()
   assert.equal(s.run([s.q]).status, 2)
+})
+
+test('流程：--judge-only 也排除出題失敗的家族（absent.json）', () => {
+  const s = setup()
+  writeFileSync(join(s.d, 'judge-fail'), '')
+  assert.equal(s.run(['--rubric', s.rubric, '--out-dir', s.out, s.q], { FAIL: 'agy' }).status, 3)
+  spawnSync(process.execPath, ['-e', `require('fs').rmSync(${JSON.stringify(join(s.d, 'judge-fail'))})`])
+  const r = s.run(['--judge-only', s.out], { FAIL: 'agy' })
+  assert.equal(r.status, 0, r.stderr)
+})
+
+// ── 總審修正 ──
+
+test('anonymize：模型 ID 有字界且不分大小寫；正常英文不誤傷', () => {
+  const r = anonymize([
+    { cli: 'claude', model: 'opus', text: 'An octopus. Use this as Codex configuration.' },
+    { cli: 'codex', model: 'gpt-6.1-sol', text: 'Tested on GPT-6.1-SOL. I am Codex, and I suggest Z.' }
+  ], () => 0.9)
+  const all = r.labeled.map(x => x.text).join('\n')
+  assert.match(all, /An octopus/)
+  assert.match(all, /Use this as Codex configuration/)
+  assert.doesNotMatch(all, /GPT-6\.1-SOL|I am Codex/i)
+})
+
+test('buildJudgePrompt：附原題', () => {
+  const p = buildJudgePrompt('成本', [{ label: 'A', text: 'x' }, { label: 'B', text: 'y' }], '選哪種佇列')
+  assert.match(p, /選哪種佇列/)
+})
+
+test('流程：out-dir 在 --cwd 底下 → exit 2（出題者與評審讀得到 key）', () => {
+  const s = setup()
+  const r = s.run(['--rubric', s.rubric, '--cwd', s.d, '--out-dir', join(s.d, 'inside'), s.q])
+  assert.equal(r.status, 2)
+  assert.match(r.stderr, /--cwd/)
+})
+
+test('流程：評審空白輸出 → exit 3', () => {
+  const s = setup()
+  assert.equal(s.run(['--rubric', s.rubric, '--out-dir', s.out, s.q], { JUDGE_EMPTY: '1' }).status, 3)
+})
+
+test('流程：--judge-only 遇到有效方案不足 2 → exit 75，不派評審', () => {
+  const s = setup()
+  assert.equal(s.run(['--rubric', s.rubric, '--out-dir', s.out, s.q]).status, 0)
+  spawnSync(process.execPath, ['-e', `const fs=require('fs');fs.rmSync(${JSON.stringify(join(s.out, 'proposals', 'B.md'))});fs.rmSync(${JSON.stringify(join(s.out, 'proposals', 'C.md'))});fs.rmSync(${JSON.stringify(s.mark)},{recursive:true});fs.mkdirSync(${JSON.stringify(s.mark)})`])
+  const r = s.run(['--judge-only', s.out])
+  assert.equal(r.status, 75)
+  assert.deepEqual(readdirSync(s.mark), [])
+})
+
+test('流程：--judge-only 不採用上一輪殘留的輸出檔', () => {
+  const s = setup()
+  writeFileSync(join(s.d, 'judge-fail'), '')
+  assert.equal(s.run(['--rubric', s.rubric, '--out-dir', s.out, s.q]).status, 3)
+  spawnSync(process.execPath, ['-e', `const fs=require('fs');fs.rmSync(${JSON.stringify(join(s.d, 'judge-fail'))});fs.mkdirSync(${JSON.stringify(join(s.out, 'tmp'))},{recursive:true});fs.writeFileSync(${JSON.stringify(join(s.out, 'tmp', 'judge.out.md'))},'STALE')`])
+  assert.equal(s.run(['--judge-only', s.out]).status, 0)
+  assert.doesNotMatch(readFileSync(join(s.out, 'judge.md'), 'utf8'), /STALE/)
+})
+
+test('流程：相對 --cwd 不被套兩次', () => {
+  const s = setup()
+  spawnSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(join(s.d, 'work', 'sub'))})`])
+  const r = s.run(['--rubric', s.rubric, '--cwd', 'sub', '--out-dir', s.out, s.q])
+  assert.equal(r.status, 0, r.stderr)
+})
+
+test('流程：--cwd 不存在 → exit 2，不崩潰', () => {
+  const s = setup()
+  const r = s.run(['--rubric', s.rubric, '--cwd', join(s.d, 'nope'), '--out-dir', s.out, s.q])
+  assert.equal(r.status, 2)
 })

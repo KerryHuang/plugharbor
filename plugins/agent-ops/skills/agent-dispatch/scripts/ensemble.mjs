@@ -3,7 +3,8 @@
 // 全程唯讀：出題與評審都經 ask.mjs（它會加唯讀指示）；本腳本只寫 --out-dir。
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { statePath as meshStatePath } from '../../agent-mesh-check/scripts/mesh.mjs'
 import { candidates, loadRouting, readMesh, readState, statePath } from './route.mjs'
@@ -11,7 +12,8 @@ import { candidates, loadRouting, readMesh, readState, statePath } from './route
 const NAMES = 'claude|codex|gemini|gpt|chatgpt|pi|antigravity|agy'
 // 只清自我指涉句與實際模型 ID：題目常正常提到 Claude Code、codex 等名稱，清裸名會弄壞正文
 const SELF_REFS = [
-  new RegExp(`\\b(?:as|i am|i'm)\\s+(?:an?\\s+)?(?:${NAMES})\\b[^,.。，\\n]*`, 'gi'),
+  new RegExp(`\\b(?:i am|i'm)\\s+(?:an?\\s+)?(?:${NAMES})\\b`, 'gi'),
+  new RegExp(`\\bas\\s+(?:an?\\s+)?(?:${NAMES})\\b(?=\\s*[,，])`, 'gi'),  // 只認「As Codex, …」；「as Codex configuration」是正文
   new RegExp(`我是\\s*(?:${NAMES})[A-Za-z0-9._-]*`, 'gi')
 ]
 const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -44,7 +46,7 @@ export function anonymize(proposals, rng = Math.random) {
     [order[i], order[k]] = [order[k], order[i]]
   }
   const models = proposals.map(p => p.model).filter(Boolean).map(escapeRegExp)
-  const patterns = [...SELF_REFS, ...(models.length ? [new RegExp(models.join('|'), 'g')] : [])]
+  const patterns = [...SELF_REFS, ...(models.length ? [new RegExp(`(?<![\\w.-])(?:${models.join('|')})(?![\\w-]|\\.\\w)`, 'gi')] : [])]  // 字界：opus 不吃 octopus
   const key = {}
   const labeled = order.map((p, i) => {
     const label = String.fromCharCode(65 + i)
@@ -71,10 +73,10 @@ ${rubric}
 方案最後加「## 參考檔案」一節，列出你讀過並據以判斷的檔案路徑；沒讀檔就寫「無」。`
 }
 
-export function buildJudgePrompt(rubric, labeled) {
+export function buildJudgePrompt(rubric, labeled, question = '') {
   const body = labeled.map(({ label, text }) => `## 方案 ${label}\n\n${text}`).join('\n\n')
   return `你是評審。以下幾份方案針對同一題各自獨立寫成，作者匿名。只照評分標準評比，不要猜作者。
-
+${question ? `\n# 題目\n\n${question}\n` : ''}
 # 評分標準
 
 ${rubric}
@@ -108,6 +110,7 @@ function askTo(c, promptFile, outFile, o) {
   args.push(promptFile)
   return new Promise(resolve => {
     const p = spawn(process.execPath, args, { cwd: o.cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    p.on('error', e => resolve({ ok: false, code: -1, err: e.message }))
     let out = '', err = ''
     p.stdout.on('data', d => { out += d }); p.stderr.on('data', d => { err += d })
     p.on('close', code => {
@@ -121,17 +124,26 @@ function askTo(c, promptFile, outFile, o) {
   })
 }
 
-async function judge(dir, o, ctx) {
+async function judge(dir, o, ctx, exclude = []) {
   const key = JSON.parse(readFileSync(join(dir, 'key.json'), 'utf8'))
   const rubric = readFileSync(join(dir, 'rubric.md'), 'utf8')
-  const labeled = Object.keys(key).sort().map(label => ({ label, text: readFileSync(join(dir, 'proposals', `${label}.md`), 'utf8') }))
-  const j = pickJudge({ proposers: Object.values(key), ...ctx })
+  const labeled = Object.keys(key).sort()
+    .filter(label => existsSync(join(dir, 'proposals', `${label}.md`)))
+    .map(label => ({ label, text: readFileSync(join(dir, 'proposals', `${label}.md`), 'utf8') }))
+    .filter(x => x.text.trim())
+  if (labeled.length < 2) { console.error(`[ensemble] 有效方案不足 2（${dir}/proposals），不派評審`); return 75 }
+  const qf = join(dir, 'question.md'), question = existsSync(qf) ? readFileSync(qf, 'utf8') : ''
+  // 出題時可能剛被封鎖（額度用盡）：重讀狀態再挑評審
+  ctx = { ...ctx, state: readState(o.stateFile), available: readMesh(o.meshFile) }
+  const absent = join(dir, 'absent.json')
+  if (existsSync(absent)) exclude = [...exclude, ...JSON.parse(readFileSync(absent, 'utf8'))]
+  const j = pickJudge({ proposers: Object.values(key), ...ctx, exclude })  // 出題失敗的（多半登入失效或沒額度）不當評審
   if (!j) { console.error('[ensemble] 沒有可用的評審候選；方案已保留，稍後用 --judge-only 重跑'); return 3 }
   const tmp = join(dir, 'tmp'); mkdirSync(tmp, { recursive: true })
-  const pf = join(tmp, 'judge.prompt.md'); writeFileSync(pf, buildJudgePrompt(rubric, labeled))
-  const r = await askTo(j, pf, join(tmp, 'judge.out.md'), o)
-  if (!r.ok) {
-    console.error(`[ensemble] 評審 ${j.cli} 失敗（exit ${r.code}）：${r.err}\n方案已保留，可用 --judge-only ${dir} 重跑`)
+  const pf = join(tmp, 'judge.prompt.md'); writeFileSync(pf, buildJudgePrompt(rubric, labeled, question))
+  const r = await askTo(j, pf, join(tmp, `judge-${randomUUID()}.out.md`), o)  // 唯一檔名：不採用上一輪殘留
+  if (!r.ok || !r.text) {
+    console.error(`[ensemble] 評審 ${j.cli} 失敗（${r.ok ? '空白輸出' : `exit ${r.code}`}）：${r.err ?? ''}\n方案已保留，可用 --judge-only ${dir} 重跑`)
     return 3
   }
   writeFileSync(join(dir, 'judge.md'), r.text + '\n')
@@ -158,11 +170,17 @@ export async function main(argv) {
   }
   o.n = Number(o.n); o.timeout = Number(o.timeout)
   if (!(o.judgeOnly || (file && o.rubric)) || !(o.n >= 2) || !(o.timeout > 0)) { console.error(usage); return 2 }
-  o.stateFile = o.state ?? statePath()
-  o.meshFile = o.mesh ?? meshStatePath(process.env)
+  o.cwd = resolve(o.cwd)
+  if (!existsSync(o.cwd)) { console.error(`--cwd 不存在：${o.cwd}`); return 2 }
+  o.stateFile = resolve(o.state ?? statePath())
+  o.meshFile = resolve(o.mesh ?? meshStatePath(process.env))
+  // out-dir 在 --cwd 底下時，出題者與評審（可讀 --cwd）讀得到 key.json 與他人原稿
+  const inCwd = d => { const r = relative(o.cwd, d); return !r || (!r.startsWith('..') && !isAbsolute(r)) }
+  const outDir = resolve(o.judgeOnly ?? o.outDir ?? `${file}.ensemble`)
+  if (inCwd(outDir)) { console.error(`輸出目錄 ${outDir} 在 --cwd（${o.cwd}）底下，出題者與評審讀得到答案對照；用 --out-dir 指到 --cwd 外面`); return 2 }
   const ctx = { routing: loadRouting(), state: readState(o.stateFile), available: readMesh(o.meshFile) }
 
-  if (o.judgeOnly) return judge(resolve(o.judgeOnly), o, ctx)
+  if (o.judgeOnly) return judge(outDir, o, ctx)
 
   let question, rubric
   try { question = readFileSync(file, 'utf8'); rubric = readFileSync(o.rubric, 'utf8') }
@@ -172,24 +190,29 @@ export async function main(argv) {
     console.error(`[ensemble] 可用家族不足 2（目前可用：${proposers.map(p => `${ctx.routing.family[p.cli]}／${p.cli}`).join('、') || '無'}），競合不成立；改用雙顧問或單一短問答`)
     return 75
   }
-  const dir = resolve(o.outDir ?? `${file}.ensemble`)
+  const dir = outDir
   const tmp = join(dir, 'tmp')
   mkdirSync(join(dir, 'proposals'), { recursive: true }); mkdirSync(tmp, { recursive: true })
-  writeFileSync(join(dir, 'rubric.md'), rubric)
+  writeFileSync(join(dir, 'rubric.md'), rubric); writeFileSync(join(dir, 'question.md'), question)
   const pf = join(tmp, 'proposer.prompt.md'); writeFileSync(pf, buildProposerPrompt(question, rubric))
   // 一家失敗就缺席、不改派：改派會落到已出題的家族，打破獨立性
-  const results = await Promise.all(proposers.map(c => askTo(c, pf, join(tmp, `${c.cli}.out.md`), o)))
-  const got = [], missing = []
-  results.forEach((r, i) => r.ok && r.text ? got.push({ ...proposers[i], text: r.text }) : missing.push(`${proposers[i].cli}（${r.ok ? '空白輸出' : `exit ${r.code}`}）`))
+  const results = await Promise.all(proposers.map(c => askTo(c, pf, join(tmp, `${c.cli}-${randomUUID()}.out.md`), o)))
+  rmSync(tmp, { recursive: true, force: true })  // 具名原稿讀完就刪，評審看不到
+  const got = [], missing = [], failed = []
+  results.forEach((r, i) => {
+    if (r.ok && r.text) return got.push({ ...proposers[i], text: r.text })
+    failed.push(proposers[i].cli); missing.push(`${proposers[i].cli}（${r.ok ? '空白輸出' : `exit ${r.code}`}）`)
+  })
   const { labeled, key } = anonymize(got)
   for (const { label, text } of labeled) writeFileSync(join(dir, 'proposals', `${label}.md`), text + '\n')
   writeFileSync(join(dir, 'key.json'), JSON.stringify(key, null, 2))
+  writeFileSync(join(dir, 'absent.json'), JSON.stringify(failed))  // --judge-only 重跑時也要排除
   if (got.length < 2) {
     console.error(`[ensemble] 有效方案不足 2（缺席：${missing.join('、')}），競合不成立；已收到的方案在 ${dir}/proposals`)
     return 75
   }
-  const code = await judge(dir, o, ctx)
-  console.log(`summary：${join(dir, 'summary.md')}`)
+  const code = await judge(dir, o, ctx, failed)
+  if (code === 0) console.log(`summary：${join(dir, 'summary.md')}`)
   console.log(`出題者：${got.map(g => g.cli).join('、')}`)
   console.log(`缺席：${missing.length ? missing.join('、') : '無'}`)
   return code
