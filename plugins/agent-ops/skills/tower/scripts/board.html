@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant" data-theme="auto"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>塔台看板</title>
+<link rel="icon" href="data:,">
 <style>
 :root{
  --mono:"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
@@ -122,6 +123,8 @@ header{flex-wrap:wrap}
 .r>div:nth-child(2){min-width:0;overflow-wrap:anywhere}
 .mh b,.ph b,.wt h4{min-width:0;overflow-wrap:anywhere}
 .meter{width:120px;height:4px;background:var(--line);border-radius:1px}.meter i{display:block;height:100%;background:var(--done)}
+.prog>span{flex:none;white-space:nowrap}
+.prog b{min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .empty{font:12px var(--mono);color:var(--dim);grid-column:1/-1}
 </style></head><body>
 <header>
@@ -201,7 +204,9 @@ function progressLine(progress) {
   } else {
     gauge = h('span', 'steps', ...Array.from({length: total}, (_, n) => h('i', n < done ? 'ok' : n === done ? 'now' : '')));
   }
-  return h('div', 'prog', gauge, done + '/' + total, h('b', '', next || ''));
+  const step = h('b', '', next || '');
+  step.title = next || '';
+  return h('div', 'prog', gauge, h('span', '', done + '/' + total), step);
 }
 
 function rowNode(row, worktree, nested) {

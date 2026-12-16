@@ -763,6 +763,7 @@ class Board(unittest.TestCase):
         text = body.decode("utf-8")
         self.assertIn('id="kpis"', text)
         self.assertIn("tower-theme", text)
+        self.assertIn('<link rel="icon" href="data:,">', text)
 
     def test_server_routes(self):
         server = self.serve()
