@@ -53,7 +53,9 @@ git fetch --all --prune --quiet
 ```bash
 git worktree list                                   # branch ↔ worktree 對照
 git branch -vv                                      # 追蹤分支 / ahead-behind / gone
-git branch --merged develop                         # 已合併進整合分支的推測
+# BASE 取專案指定的整合 ref，未指定才查 git symbolic-ref --quiet refs/remotes/origin/HEAD。
+# 取不到或無法解析就標未知，禁止據此刪除。
+git branch --merged "$BASE"
 ```
 
 保留 branch / worktree path / 追蹤狀態 / merged 推測，供後續合併。
@@ -122,10 +124,10 @@ git branch -d <branch>     # 或 -D
 # 4. 清孤兒 metadata
 git worktree prune -v
 
-# 5. Post 驗證（三方）
-git worktree list | grep -F "<path>" && echo "❌ 仍在" || echo "✅ 已移除"
-test -d "<path>" && echo "❌ 資料夾仍在（檔案鎖）" || echo "✅ 已消失"
-git branch -a | grep -F "<branch>" && echo "❌ branch 還在" || echo "✅ 已刪"
+# 5. 從主目錄逐項執行，任一步非 0 即未完成。無 worktree 才略過 tree。
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-cleanup.sh" tree "<worktree 絕對路徑>"
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-cleanup.sh" branch "<本機分支名>"
+git show-ref --verify "refs/tags/archive/<branch-slug>"
 ```
 
 **驗證（binary）**：每個授權候選——worktree 不在 list、資料夾消失、branch 已刪、archive tag 存在。任一未達 → 該候選**未完成**，回報檔案鎖等原因，不假裝成功。

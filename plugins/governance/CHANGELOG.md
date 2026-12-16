@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.2.2] - 2026-12-16
+
+- fix：起因是 hook-reviewer 和共用規則把 exit 0 的 JSON deny 誤判為放行。依事件檢查決策，辨識 user、project、local 與 plugin 註冊。
+
 ## [0.2.1] - 2026-12-16
 
 起因：`team wake` 自動開出的接手 prompt 3 次被收進回饋佇列；證據見 `docs/retrospective/20261216-wake-prompt-noise/report.md`。

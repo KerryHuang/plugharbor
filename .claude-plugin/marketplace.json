@@ -11,7 +11,7 @@
       "name": "lifecycle",
       "source": "./plugins/lifecycle",
       "description": "開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin",
-      "version": "6.2.0",
+      "version": "6.2.1",
       "author": {
         "name": "KerryHuang"
       }
@@ -47,7 +47,7 @@
       "name": "workspace",
       "source": "./plugins/workspace",
       "description": "git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、submodule、暫存檔、慣例優先、品質檢查；任何專案都用得到。",
-      "version": "3.0.1",
+      "version": "3.0.2",
       "author": {
         "name": "KerryHuang"
       }
@@ -110,7 +110,7 @@
       "name": "governance",
       "source": "./plugins/governance",
       "description": "agent 設定治理——設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "author": {
         "name": "KerryHuang"
       }
@@ -164,7 +164,7 @@
       "name": "browser",
       "source": "./plugins/browser",
       "description": "瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏",
-      "version": "0.9.1",
+      "version": "0.9.2",
       "author": {
         "name": "KerryHuang"
       }

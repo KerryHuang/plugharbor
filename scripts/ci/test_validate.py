@@ -603,5 +603,18 @@ class ConfigKeyErrors(unittest.TestCase):
         self.assertIn("鍵表", out[0])
 
 
+class HookContract(unittest.TestCase):
+    def test_review_matches_guardrails(self):
+        root = Path(__file__).resolve().parents[2]
+        reviewer = (root / "plugins/governance/agents/hook-reviewer.md").read_text(encoding="utf-8")
+        rule = (root / "setup" / "home" / "shared" / "engineering.md").read_text(encoding="utf-8")
+        for doc in (reviewer, rule):
+            self.assertIn("permissionDecision", doc)
+            self.assertIn("deny", doc)
+        self.assertIn("hooks/hooks.json", reviewer)
+        self.assertNotIn("Exit 0 = pass", reviewer)
+        self.assertNotIn("只有 exit 2", rule)
+
+
 if __name__ == "__main__":
     unittest.main()

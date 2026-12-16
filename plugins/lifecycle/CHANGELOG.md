@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.2.1] - 2026-12-16
+
+- fix：起因是 qa-verify 的內嵌判讀指令讀不到 plugin venv 的 PyYAML。改用 judge.py 入口，缺套件時重啟於專屬環境，實測產生 verdict.json。
+
 ## [6.2.0] - 2026-12-16
 
 起因：借鏡外部「多 Agent 協作模式」圖表的第五種（競合與決策），使用者 2026-12-16 裁決不等事故直接做；設計見 `docs/superpowers/specs/2026-12-16-ensemble-design.md`。

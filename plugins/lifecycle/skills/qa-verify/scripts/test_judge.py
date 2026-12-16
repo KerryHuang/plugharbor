@@ -32,6 +32,25 @@ def mk_obs(結果="擋下", 訊息=None, 位置=None, 失敗=0, 欄位變化=Non
 def mk_run(**rules):
     return {"_meta": {}, "rules": rules}
 
+class TestCli(unittest.TestCase):
+    def test_plugin_venv(self):
+        import json, os, subprocess, sys, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            venv = root / "plugharbor/venv/lifecycle"
+            venv.parent.mkdir(parents=True)
+            venv.symlink_to(sys.prefix, target_is_directory=True)
+            for name, data in [("plan", mk_plan([mk_case("a")])), ("fixtures", mk_fix()),
+                               ("run-ui", mk_run(a=mk_obs()))]:
+                (root / (name + ".yml")).write_text(json.dumps(data), encoding="utf-8")
+            env = dict(os.environ, XDG_DATA_HOME=tmp, LOCALAPPDATA=tmp)
+            env.pop("PLUGHARBOR_DEPS_REEXEC", None)
+            subprocess.run([sys.executable, "-S", Path(__file__).with_name("judge.py"), root],
+                           env=env, check=True)
+            self.assertEqual(json.loads((root / "verdict.json").read_text(encoding="utf-8"))["總計"]["PASS"], 1)
+
+
 class TestStatus(unittest.TestCase):
     def one(self, case, obs, fix=None, plan_kw=None, api=None):
         r = judge(mk_plan([case], **(plan_kw or {})), fix or mk_fix(), mk_run(**{case["id"]: obs}), api)

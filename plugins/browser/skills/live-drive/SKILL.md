@@ -134,13 +134,13 @@ prompt: |
 
 **0. 檔案要在**：`<spec_input>` 不存在 → 不產 spec，報告寫「surveyor 未產 spec-input.json」，不在別處搜尋。
 
-**1. 帳密落檔檢查**（surveyor 回報後、任何步驟讀 `<spec_input>` 或跑 `emit_spec` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
+**1. 帳密落檔檢查**（surveyor 回報後、任何步驟讀 `<spec_input>` 或跑 `emit_spec` 前；使用 Bash 子 shell，值只經內建、管線與環境變數傳遞，不回顯、不進指令引數）：
 
 ```bash
-(ok=1; for K in username password; do
-  V="$(sed -n "s/^live-drive-$K: *//p" <設定檔> | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"
-  if [ -z "$V" ]; then echo "MISSING $K"; ok=0; continue; fi
-  if [ "$(printf '%s\n' "$V" | wc -l)" -gt 1 ]; then echo "ERROR $K（設定檔有多行同鍵）"; ok=0; continue; fi
+(set +x; source "${CLAUDE_SKILL_DIR}/scripts/login.sh" || exit 1
+load_login "<設定檔>" || { echo "ERROR 帳密缺漏、重複或無法讀取"; exit 1; }
+ok=1; for K in username password; do
+  if [ "$K" = username ]; then V=$LIVE_DRIVE_USERNAME; else V=$LIVE_DRIVE_PASSWORD; fi
   if [ "$K" = username ]; then printf '%s\n' "'$V'" "\"$V\"" "\`$V\`"
   else printf '%s\n' "$V"; printf '%s\n' "$V" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
   fi | sed -e 'p' -e 's/\\/\\\\/g' -e 's/"/\\"/g' | grep -qF -f - <spec_input>
@@ -148,7 +148,7 @@ prompt: |
 done; [ "$ok" = 1 ])
 ```
 
-exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值，密碼比對原文與 JS 跳脫寫法，兩者都再加 JSON 跳脫版。`MISSING`（取不到值）或 `ERROR`（讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：只把命中的寫法換成 `process.env.LIVE_DRIVE_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 surveyor），重跑本檢查。
+exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值，密碼比對原文與 JS 跳脫寫法，兩者都再加 JSON 跳脫版。`ERROR`（缺值、重複或讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：只把命中的寫法換成 `process.env.LIVE_DRIVE_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 surveyor），重跑本檢查。
 
 **2. 收 spec**（沒有任何通過的 target → 跳過）：
 
@@ -161,10 +161,12 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/live-drive/scripts/emit_spec.py <spec_input
 - exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑。
 - 印 `NO_PLAYWRIGHT`（spec 落在 `.tmp`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。
 
-**3. 跑一次 spec**：先讀 `<config>`（`<ws>/playwright.config.{ts,js,mjs,cjs}`）的 `baseURL`（不算註解；含 `projects` 內的）：完全沒有，或每一處都讀 `process.env.BASE_URL` → 可重跑；否則（寫死、讀別的變數、判不出）→ **不重跑**，報告寫「專案 config 自訂 baseURL，未重跑」。可重跑時（`<spec>` 取 `WROTE` 那行；帳密只經命令替換帶入，不回顯）：
+**3. 跑一次 spec**：先讀 `<config>`（`<ws>/playwright.config.{ts,js,mjs,cjs}`）的 `baseURL`（不算註解；含 `projects` 內的）：完全沒有，或每一處都讀 `process.env.BASE_URL` → 可重跑；否則（寫死、讀別的變數、判不出）→ **不重跑**，報告寫「專案 config 自訂 baseURL，未重跑」。可重跑時（`<spec>` 取 `WROTE` 那行；用同一個 Bash 函式讀取帳密，不回顯）：
 
 ```bash
-LIVE_DRIVE_USERNAME="$(sed -n 's/^live-drive-username: *//p' <設定檔> | tr -d '\r')" LIVE_DRIVE_PASSWORD="$(sed -n 's/^live-drive-password: *//p' <設定檔> | tr -d '\r')" BASE_URL=<live-drive-url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <ws>/.tmp/live-drive/<session>/pw-results
+(set +x; source "${CLAUDE_SKILL_DIR}/scripts/login.sh" || exit 1
+load_login "<設定檔>" || { echo "ERROR 帳密缺漏、重複或無法讀取"; exit 1; }
+BASE_URL=<live-drive-url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <ws>/.tmp/live-drive/<session>/pw-results)
 ```
 
 **4. 報告**：寫 spec 的相對路徑、通過／失敗數、失敗的 target，跳過時寫原因；不貼含輸入值的 call log。紅燈不改 spec。收進 spec 的「（送出）」target 列為「重跑會建立／修改的資料」清單（id、標題），註明「本輪重跑已執行一次、需要時請自行清理」，不另提問。個資只靠 `--pii` 清單檢查，註明「清單只涵蓋 agent 認出的個資」。spec 不自行 commit。

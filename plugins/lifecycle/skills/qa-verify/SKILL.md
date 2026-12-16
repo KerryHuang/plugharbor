@@ -93,17 +93,8 @@ steps-only 會帶 `畫面斷言目標`（只有目標、沒有期望），runner
 ```
 
 ```bash
-<PY> -B -c "
-import sys, json, yaml
-sys.path.insert(0, '<plugin>/skills/qa-verify/scripts')
-from judge import judge
-W = '<工作區>/'
-L = lambda f: yaml.safe_load(open(W + f, encoding='utf-8'))
-import os
-v = judge(L('plan.yml'), L('fixtures.yml'), L('run-ui.yml'),
-          db_check=L('db-check.yml') if os.path.exists(W + 'db-check.yml') else None)
-json.dump(v, open(W + 'verdict.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=str)
-print(v['總計'], v['判讀'])"
+<PY> -B "<plugin>/skills/qa-verify/scripts/judge.py" "<工作區>"
+# 非 0 立即停，不讀舊 verdict.json。
 <PY> -B <plugin>/skills/qa-verify/scripts/report.py <工作區>/plan.yml <工作區>/fixtures.yml <工作區>/verdict.json \
   --steps <工作區>/steps.yml --run-ui <工作區>/run-ui.yml --out <工作區>/qa-report.md --env <名稱> --date <今天> --by <git user.name> --mode <唯讀|CRUD> --comment [--report-ref <報告放進 repo 後的相對路徑>]
 ```

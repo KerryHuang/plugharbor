@@ -100,11 +100,11 @@ git worktree prune
 **強制流程**：
 
 ```bash
-TARGET="../<repo>-<name>"
-
-# 1. 釋放 cwd（切回主目錄或任何非 TARGET 路徑）
-cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-pwd   # 確認不在 $TARGET 內
+git worktree list --porcelain -z
+# 取第一筆 worktree 的絕對路徑為 MAIN，逐筆精確選定另一筆為 TARGET，記下其本機分支 BRANCH。
+# 不支援 bare 主目錄。未知、同一路徑或未授權就停。以下每步失敗立即停。
+cd -- "$MAIN" || exit 1
+pwd -P  # 確認在主目錄；跨工具呼叫時明設工作目錄為 MAIN。
 
 # 2. 未提交變更 preflight（含 submodule）
 git -C "$TARGET" status --porcelain
@@ -114,16 +114,16 @@ git -C "$TARGET" submodule status 2>&1
 # 3. 執行移除
 git worktree remove "$TARGET"
 
-# 4. 移除後三方驗證（observable end state，不靠 remove 的回傳值）
-git worktree list | grep -F "$TARGET" && echo "❌ 仍在清單" || echo "✅ 已移除"
-test -d "$TARGET" && echo "❌ 資料夾仍在（檔案鎖）" || echo "✅ 資料夾已消失"
-git branch -a | grep -E "feature/$NAME|bugfix/$NAME|hotfix/$NAME"   # 確認 branch 狀態符合預期
+# 4. 從 MAIN 執行。0 才算清除，1 仍存在，2 無法驗證。
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-cleanup.sh" tree "$TARGET"
+# remove 預設保留本機分支，非 detached 時核對
+git show-ref --verify "refs/heads/$BRANCH"
 ```
 
 **若 §4 顯示資料夾未消失**（IDE / shell 鎖住）：
 1. 關閉編輯器對該目錄的 window。
 2. 確認沒有背景 shell 的 cwd 停在裡面。
-3. 仍鎖 → `git worktree remove --force` + `mv "$TARGET" "${TARGET}.del"` 改名 workaround，待 lock 釋放後人工刪。
+3. 仍鎖就停下回報，不自動 force 或改名。
 4. 切忌假裝移除成功就跳下一步。
 
 ## 注意事項
@@ -136,8 +136,8 @@ git branch -a | grep -E "feature/$NAME|bugfix/$NAME|hotfix/$NAME"   # 確認 bra
 
 ```bash
 # 建立新 worktree（sibling 層 + 從遠端整合分支長出）
-git fetch origin develop
-git worktree add ../myapp-feature-101 -b feature/101 origin/develop
+git fetch origin <base-branch>
+git worktree add ../myapp-feature-101 -b feature/101 origin/<base-branch>
 # 複製本機設定檔...
 cd ../myapp-feature-101
 
@@ -145,9 +145,5 @@ cd ../myapp-feature-101
 git worktree list
 cd ../myapp-feature-101
 
-# 移除（走 preflight）
-cd "$(git rev-parse --show-toplevel)"
-git worktree remove ../myapp-feature-101
-git branch -d feature/101
-git worktree prune
+# 移除一律回到「Cleanup 前 preflight 檢查」，分支另行授權。
 ```

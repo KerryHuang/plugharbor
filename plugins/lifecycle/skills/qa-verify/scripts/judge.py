@@ -277,3 +277,30 @@ def judge(plan, fixtures, run_ui, run_api=None, db_check=None):
     else:
         verdict = "通過"
     return {"cases": out, "總計": totals, "判讀": verdict, "規格校正": corrections, "全域訊號": global_signals}
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+    import sys
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description="依 QA 工作區產生 verdict.json")
+    parser.add_argument("workspace", type=Path)
+    work = parser.parse_args().workspace
+    try:
+        import yaml
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+        from deps_bootstrap import reexec_in_venv
+        reexec_in_venv(__file__)
+        parser.error("缺 PyYAML，請重跑 ensure-deps.py qa-verify")
+
+    def load(name):
+        return yaml.safe_load((work / name).read_text(encoding="utf-8"))
+
+    result = judge(load("plan.yml"), load("fixtures.yml"), load("run-ui.yml"),
+                   db_check=load("db-check.yml") if (work / "db-check.yml").exists() else None)
+    (work / "verdict.json").write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str),
+                                      encoding="utf-8")
+    print(result["總計"], result["判讀"])
