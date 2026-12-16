@@ -154,7 +154,7 @@ class Sources(unittest.TestCase):
 - `alert`：該專案有 collision、lost、blocked、waiting 任一。專案排序：alert → 有 working → 其餘。
 - `kpi.collision` 算有撞檔的航班數；`done` 含 Herdr done 與 landed。
 
-- [ ] **Step 1：寫失敗測試**（至少下列，名稱照寫）：
+- [x] **Step 1：寫失敗測試**（至少下列，名稱照寫）：
   - `test_role_and_app_letter`：無 name → main/C；name="x--y"、codex → worker/X；一個 sub_agents → 1 個 sub 子列。
   - `test_waiting_from_tab_title`：tab_title 含 `[ ! ]` → state `waiting`，`kpi()["waiting"] == 1`。
   - `test_session_match_beats_cwd`：同 worktree 兩終端，只有 t2 的 session 對到航班 → 航班掛 t2。
@@ -163,10 +163,10 @@ class Sources(unittest.TestCase):
   - `test_card_by_pane_and_blocked`：卡 holder.pane == 終端 pane、卡 state blocked → 該列 `card.holder is True`、state `blocked`、`kpi()["blocked"] == 1`。
   - `test_no_herdr_flights_only`：`terminals=[]` → 每班航班都在 orphans，專案仍出現。
   - `test_alert_sorting`：有撞檔的專案排第一。
-- [ ] **Step 2：** 跑測試，預期 FAIL。
-- [ ] **Step 3：** 實作 `board_merge.py`（純函式，不碰檔案與子程序）。
-- [ ] **Step 4：** 測試全 PASS。
-- [ ] **Step 5：** commit：`feat(agent-ops): 塔台看板合併規則與總覽`。
+- [x] **Step 2：** 跑測試，預期 FAIL。
+- [x] **Step 3：** 實作 `board_merge.py`（純函式，不碰檔案與子程序）。
+- [x] **Step 4：** 測試全 PASS。
+- [x] **Step 5：** commit：`feat(agent-ops): 塔台看板合併規則與總覽`。
 
 ### Task 4：server、快照指令與遠端（board.py）
 

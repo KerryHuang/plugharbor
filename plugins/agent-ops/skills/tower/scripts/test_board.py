@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import board_merge as m
 import board_sources as s
 
 
@@ -320,6 +321,229 @@ class CollectLocal(unittest.TestCase):
         self.assertEqual(snapshot["cards"], [])
         self.assertEqual(list(self.flights(snapshot)), ["A"])
         self.assertEqual(len(snapshot["errors"]), 2)
+
+
+NOW = datetime(2026, 1, 2, 3, 0, tzinfo=timezone.utc)
+ROOT = "/w/harbor-api"
+
+
+def term(tid, cwd=ROOT, **extra):
+    detail = None if cwd is None else {"cwd": cwd, "title": f"標題 {tid}",
+                                       "status_ms": int(NOW.timestamp() * 1000) - 40000}
+    return {"machine": None, "space": "harbor", "tab_title": "設計", "tab_terminals": 1,
+            "terminal": tid, "pane": f"p-{tid}", "status": "working", "app": "claude-code",
+            "name": None, "subs": [], "detail": detail, **extra}
+
+
+def flight(fid, worktree=ROOT, **extra):
+    return {"id": fid, "goal": f"目標 {fid}", "branch": "main", "worktree": worktree, "state": "flying",
+            "beat": (NOW - timedelta(seconds=90)).isoformat(), "touched": ["src/a.py", "src/b.py"],
+            "session": "", "collisions": [], **extra}
+
+
+def card(cid, pane="", state="active", repo=ROOT, **extra):
+    return {"id": cid, "repo": repo, "title": f"卡 {cid}", "state": state, "inbox": 2,
+            "holder": {"sid": "x", "pane": pane} if pane else None,
+            "blocked_reason": "等帳號" if state == "blocked" else "",
+            "updated": "2026-01-02T02:59:00Z", **extra}
+
+
+def snap(flights=(), cards=(), sessions=None, paths=None, progress=None, repos=None):
+    repos = repos or {f"{ROOT}/.git/tower": {"root": ROOT, "name": "harbor-api", "flights": list(flights)}}
+    if paths is None:
+        paths = {ROOT: {"repo": f"{ROOT}/.git/tower", "worktree": ROOT, "branch": "main"}}
+    return {"schema": 1, "repos": repos, "paths": paths, "cards": list(cards),
+            "sessions": sessions or {}, "progress": progress or {}, "errors": []}
+
+
+class Merge(unittest.TestCase):
+    def build(self, terminals, snapshot, name="本機", local=True):
+        machine = m.build_machine(name, local, terminals, snapshot, None, None, now=NOW)
+        json.dumps(machine)
+        return machine
+
+    def only(self, machine):
+        self.assertEqual(len(machine["projects"]), 1, machine["projects"])
+        return machine["projects"][0]
+
+    def rows(self, machine):
+        return [r for w in self.only(machine)["worktrees"] for r in w["rows"]]
+
+    def test_role_and_app_letter(self):
+        machine = self.build([term("t1", subs=["t14q"]),
+                              term("t2", name="x--y", app="codex")], snap())
+        main, worker = self.rows(machine)
+        self.assertEqual((main["role"], main["app"], main["kind"]), ("main", "C", "terminal"))
+        self.assertEqual((worker["role"], worker["app"]), ("worker", "X"))
+        self.assertEqual((main["title"], main["age_s"], main["terminal"]), ("標題 t1", 40, "t1"))
+        self.assertEqual([(r["role"], r["state"], r["title"], r["terminal"], r["age_s"]) for r in main["subs"]],
+                         [("sub", "working", "t14q", None, None)])
+        self.assertEqual(m.kpi([machine])["working"], 2)  # 找不到終端的 sub 不重複計數
+        self.assertEqual((machine["name"], machine["local"], machine["fetched_at"], machine["error"]),
+                         ("本機", True, None, None))
+
+    def test_sub_terminal_in_same_worktree_is_nested(self):
+        machine = self.build([term("t1", subs=["t2", "t3"]),
+                              term("t2", status="idle", app="codex"),
+                              term("t3", name="x--y", status="done", subs=["t1"])], snap())
+        (main,) = self.rows(machine)
+        self.assertEqual([(r["terminal"], r["role"], r["state"], r["app"], r["age_s"]) for r in main["subs"]],
+                         [("t2", "sub", "idle", "X", 40), ("t3", "worker", "done", "C", 40)])
+        counts = m.kpi([machine])
+        self.assertEqual((counts["working"], counts["idle"], counts["done"]), (1, 1, 1))
+
+    def test_sub_terminal_in_other_worktree_stays_top_level(self):
+        machine = self.build([term("t1", subs=["t2"]), term("t2", cwd="/w/harbor-api-x", name="x--y")],
+                             snap(flights=[flight("B", "/w/harbor-api-x")]))
+        project = self.only(machine)
+        self.assertEqual([w["path"] for w in project["worktrees"]], [ROOT, "/w/harbor-api-x"])
+        self.assertEqual(project["worktrees"][0]["rows"][0]["subs"], [])
+        self.assertEqual(project["worktrees"][1]["rows"][0]["role"], "worker")
+
+    def test_waiting_from_tab_title(self):
+        machine = self.build([term("t1", tab_title="[ ! ] Action Required | 設計")], snap())
+        self.assertEqual(self.rows(machine)[0]["state"], "waiting")
+        self.assertEqual(m.kpi([machine])["waiting"], 1)
+        self.assertTrue(self.only(machine)["alert"])
+
+    def test_waiting_skips_working_terminal_in_split_tab(self):
+        tab = {"tab_title": "[ ! ] Action Required", "tab_terminals": 2}
+        machine = self.build([term("t1", **tab), term("t2", status="idle", **tab)], snap())
+        self.assertEqual([r["state"] for r in self.rows(machine)], ["working", "waiting"])
+
+    def test_session_match_beats_cwd(self):
+        machine = self.build([term("t1"), term("t2")],
+                             snap(flights=[flight("A", session="s2")], sessions={"t2": "s2"}))
+        first, second = self.rows(machine)
+        self.assertIsNone(first["flight"])
+        self.assertEqual(second["flight"], {"id": "A", "goal": "目標 A", "touched_n": 2,
+                                            "state": "flying", "collision": False})
+        self.assertEqual(self.only(machine)["orphans"], [])
+
+    def test_single_candidate_matches_by_cwd(self):
+        machine = self.build([term("t1", cwd=ROOT + "/src")],
+                             snap(flights=[flight("old", state="landed"), flight("A")],
+                                  paths={ROOT + "/src": {"repo": f"{ROOT}/.git/tower", "worktree": ROOT,
+                                                         "branch": "main"}}))
+        self.assertEqual(self.rows(machine)[0]["flight"]["id"], "A")
+        self.assertEqual([r["flight"]["id"] for r in self.only(machine)["orphans"]], ["old"])
+
+    def test_ambiguous_cwd_goes_orphan(self):
+        machine = self.build([term("t1"), term("t2")], snap(flights=[flight("A")]))
+        self.assertEqual([r["flight"] for r in self.rows(machine)], [None, None])
+        (orphan,) = self.only(machine)["orphans"]
+        self.assertEqual((orphan["kind"], orphan["role"], orphan["state"], orphan["age_s"], orphan["app"]),
+                         ("flight", "flight", "working", 90, ""))
+        self.assertEqual((orphan["title"], orphan["terminal"]), ("目標 A", None))
+
+    def test_two_flights_one_terminal_not_forced(self):
+        machine = self.build([term("t1")], snap(flights=[flight("A"), flight("B")]))
+        self.assertIsNone(self.rows(machine)[0]["flight"])
+        self.assertEqual(len(self.only(machine)["orphans"]), 2)
+
+    def test_remote_prefix_stripped(self):
+        machine = self.build([term("work-pc/t9", cwd="C:\\Src\\Orchard\\", machine="work-pc")],
+                             snap(flights=[flight("A", "D:/other", session="s9")], sessions={"t9": "s9"},
+                                  repos={"k": {"root": "c:/src/orchard", "name": "orchard",
+                                               "flights": [flight("A", "D:/other", session="s9")]}},
+                                  paths={}),
+                             name="work-pc", local=False)
+        self.assertEqual(self.only(machine)["name"], "orchard")
+        self.assertEqual(self.rows(machine)[0]["flight"]["id"], "A")
+
+    def test_card_by_pane_and_blocked(self):
+        machine = self.build([term("t1")], snap(cards=[card("x--y", "p-t1", "blocked")]))
+        row = self.rows(machine)[0]
+        self.assertEqual(row["card"], {"id": "x--y", "inbox": 2, "blocked_reason": "等帳號", "holder": True})
+        self.assertEqual(row["state"], "blocked")
+        self.assertEqual(m.kpi([machine])["blocked"], 1)
+        self.assertEqual(self.only(machine)["orphans"], [])
+
+    def test_card_holder_pane_may_be_terminal_id(self):
+        machine = self.build([term("work-pc/t9", machine="work-pc")],
+                             snap(cards=[card("x--y", "work-pc/t9")]), name="work-pc", local=False)
+        self.assertTrue(self.rows(machine)[0]["card"]["holder"])
+
+    def test_card_via_flight_then_orphan(self):
+        machine = self.build([], snap(flights=[flight("A", card="a--a")],
+                                      cards=[card("a--a"), card("b--b", state="blocked"),
+                                             card("c--c", state="vacant"), card("d--d", state="done")]))
+        orphans = {r["title"]: r for r in self.only(machine)["orphans"]}
+        self.assertEqual(sorted(orphans), ["卡 b--b", "卡 c--c", "目標 A"])
+        self.assertEqual(orphans["目標 A"]["card"]["holder"], False)
+        blocked = orphans["卡 b--b"]
+        self.assertEqual((blocked["kind"], blocked["role"], blocked["state"], blocked["age_s"]),
+                         ("card", "card", "blocked", 60))
+        self.assertEqual(orphans["卡 c--c"]["state"], "vacant")
+        self.assertEqual(m.kpi([machine])["blocked"], 1)
+
+    def test_no_herdr_flights_only(self):
+        machine = self.build([], snap(flights=[flight("A"), flight("B", "/w/gone", state="lost"),
+                                               flight("C", state="landed"), flight("D", state="released")]))
+        project = self.only(machine)
+        self.assertEqual([(r["flight"]["id"], r["state"]) for r in project["orphans"]],
+                         [("A", "working"), ("B", "lost"), ("C", "landed")])
+        self.assertEqual(project["worktrees"], [])
+        self.assertTrue(project["alert"])
+        counts = m.kpi([machine])
+        self.assertEqual((counts["working"], counts["done"]), (1, 1))
+        self.assertEqual(sorted(counts), ["blocked", "collision", "done", "idle", "waiting", "working"])
+
+    def test_lost_flight_on_live_terminal_alerts(self):
+        machine = self.build([term("t1")], snap(flights=[flight("A", state="lost")]))
+        self.assertEqual(self.rows(machine)[0]["flight"]["state"], "lost")
+        self.assertTrue(self.only(machine)["alert"])
+
+    def test_alert_sorting(self):
+        repos = {key: {"root": f"/w/{key}", "name": key, "flights": flights} for key, flights in [
+            ("quiet", [flight("Q", "/w/quiet", state="landed")]),
+            ("busy", [flight("W", "/w/busy")]),
+            ("clash", [flight("A", "/w/clash", collisions=["src/b.py"]),
+                       flight("B", "/w/clash-x", collisions=["src/b.py", "src/a.py"])]),
+            ("empty", [])]}
+        machine = self.build([], snap(repos=repos, paths={}))
+        self.assertEqual([p["name"] for p in machine["projects"]], ["clash", "busy", "quiet"])
+        clash = machine["projects"][0]
+        self.assertTrue(clash["alert"])
+        self.assertEqual([(w["path"], w["collisions"], w["rows"]) for w in clash["worktrees"]],
+                         [("/w/clash", ["src/b.py"], []), ("/w/clash-x", ["src/a.py", "src/b.py"], [])])
+        self.assertEqual(m.kpi([machine])["collision"], 2)
+
+    def test_unknown_cwd_uses_space_name(self):
+        machine = self.build([term("t1", cwd="/tmp/plain"), term("t2", cwd=None)], None)
+        project = self.only(machine)
+        self.assertEqual((project["name"], project["root"], project["alert"]), ("harbor", "", False))
+        self.assertEqual([(w["path"], len(w["rows"])) for w in project["worktrees"]],
+                         [("", 1), ("/tmp/plain", 1)])
+        self.assertEqual(self.rows(machine)[0]["title"], "設計")
+
+    def test_linked_worktree_from_paths(self):
+        linked = "/w/harbor-api-x"
+        machine = self.build([term("t1", cwd=linked)],
+                             snap(paths={linked: {"repo": f"{ROOT}/.git/tower", "worktree": linked,
+                                                  "branch": "feat/x"}}))
+        project = self.only(machine)
+        self.assertEqual(project["name"], "harbor-api")
+        self.assertEqual([(w["path"], w["branch"]) for w in project["worktrees"]], [(linked, "feat/x")])
+
+    def test_blocked_card_wins_the_row_and_none_is_lost(self):
+        machine = self.build([term("t1")], snap(cards=[card("a--a", "p-t1"), card("b--b", "p-t1", "blocked"),
+                                                       card("c--c", repo="/w/gone")]))
+        self.assertEqual(self.rows_of(machine, "harbor-api")[0]["card"]["id"], "b--b")
+        self.assertEqual([(p["name"], [r["title"] for r in p["orphans"]]) for p in machine["projects"]],
+                         [("harbor-api", ["卡 a--a"]), ("gone", ["卡 c--c"])])
+
+    def rows_of(self, machine, name):
+        return [r for p in machine["projects"] if p["name"] == name
+                for w in p["worktrees"] for r in w["rows"]]
+
+    def test_progress_follows_row_worktree(self):
+        done = {"done": 1, "total": 2, "next": "乙", "plan": "a.md"}
+        machine = self.build([term("t1"), term("t2", cwd="/w/harbor-api-x")],
+                             snap(flights=[flight("B", "/w/harbor-api-x", session="zz")],
+                                  progress={ROOT: done}))
+        first, second = self.rows(machine)
+        self.assertEqual((first["progress"], second["progress"]), (done, None))
 
 
 if __name__ == "__main__":
