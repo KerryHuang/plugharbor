@@ -47,12 +47,13 @@ def fetch_remote(run: s.Runner, machine: str, cwds: list[str]) -> tuple[dict | N
 
 
 class RemotePoller(threading.Thread):
-    """背景抓遠端快照：新機器立刻抓，之後每 interval 秒；每台各用一條執行緒，互不拖累。"""
+    """背景抓遠端的終端 detail 與快照：新機器立刻抓，之後每 interval 秒；每台各用一條執行緒，互不拖累。"""
 
     def __init__(self, run: s.Runner, remotes: dict, interval: float = REMOTE_INTERVAL_S,
-                 tick: float = 0.5):
+                 tick: float = 0.5, detail_run: s.Runner | None = None):
         super().__init__(daemon=True)
         self.run_command, self.remotes = run, remotes
+        self.detail_run = detail_run or run
         self.interval, self.tick = interval, tick
         self._halt = threading.Event()
 
@@ -75,7 +76,16 @@ class RemotePoller(threading.Thread):
 
     def _fetch(self, machine: str, entry: dict) -> None:
         try:
-            snap, error = fetch_remote(self.run_command, machine, entry.get("cwds") or [])
+            # cache 只有這台的抓取執行緒會碰；同一台不會同時有兩條
+            cache = entry.setdefault("cache", {})
+            details = {}
+            for terminal, status in (entry.get("terminals") or {}).items():
+                detail = s.terminal_detail(self.detail_run, terminal, cache, status)
+                if detail:
+                    details[terminal] = detail
+            entry["details"] = details  # 先公開，不用等下面的 hc exec
+            cwds = sorted({d["cwd"] for d in details.values() if d["cwd"]})
+            snap, error = fetch_remote(self.run_command, machine, cwds)
         except Exception as exc:  # 任何失敗只記在該機
             snap, error = None, f"{machine} 的快照抓取失敗：{exc}"
         entry.update(snap=snap, error=error,
@@ -103,7 +113,7 @@ def _column(name: str, local: bool, terminals: list[dict], snap: dict | None, fe
 
 
 def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
-    """`/api/state` 的內容。遠端只讀 remotes 現有資料，並把目前的遠端機器與 cwd 登記給輪詢。"""
+    """`/api/state` 的內容。遠端只讀 remotes 現有資料（不對遠端下指令），並把目前的遠端終端登記給輪詢。"""
     with _STATE_LOCK:
         errors: list[str] = []
         codes: list[int] = []
@@ -122,16 +132,16 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
 
         local, groups = [], {}
         for terminal in terminals or []:
+            if terminal["machine"]:  # 遠端的 hc get 會等網路，交給輪詢
+                groups.setdefault(terminal["machine"], []).append(terminal)
+                continue
             detail = _guard(errors, f"終端 {terminal['terminal']} 讀取", None, s.terminal_detail,
                             run, terminal["terminal"], cache, terminal.get("status") or "")
-            terminal = {**terminal, "detail": detail}
-            (groups.setdefault(terminal["machine"], []) if terminal["machine"] else local).append(terminal)
+            local.append({**terminal, "detail": detail})
 
-        def cwds(rows):
-            return sorted({r["detail"]["cwd"] for r in rows if r["detail"] and r["detail"]["cwd"]})
-
+        cwds = sorted({r["detail"]["cwd"] for r in local if r["detail"] and r["detail"]["cwd"]})
         snap = _guard(errors, "本機資料讀取", None,
-                      lambda: s.collect_local([*cwds(local), os.getcwd()], now))
+                      lambda: s.collect_local([*cwds, os.getcwd()], now))
         errors += (snap or {}).get("errors", [])
         machines = [_column("本機", True, local, snap, None, None, now, errors)]
 
@@ -139,13 +149,17 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
             for gone in set(remotes) - set(groups):
                 del remotes[gone]
         for name, rows in groups.items():
-            paths = _guard(errors, f"{name} 的目錄清單", [], cwds, rows)
+            # 每次換一份新的 dict，輪詢端迭代中的舊份不會被改到
+            wanted = {r["terminal"]: r.get("status") or "" for r in rows}
             entry = remotes.get(name)
             if entry is None:
-                # 整筆一次放進去，輪詢端不會看到還沒有 cwds 的半成品
-                entry = remotes[name] = {"snap": None, "error": None, "fetched_at": None, "cwds": paths}
-            entry["cwds"] = paths
+                # 整筆一次放進去，輪詢端不會看到還沒有終端清單的半成品
+                entry = remotes[name] = {"snap": None, "error": None, "fetched_at": None,
+                                         "terminals": wanted}
+            entry["terminals"] = wanted
             seen = dict(entry)
+            details = seen.get("details") or {}
+            rows = [{**r, "detail": details.get(r["terminal"])} for r in rows]
             snap = seen.get("snap")
             if seen.get("error"):
                 errors.append(seen["error"])
@@ -219,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
 
     remotes: dict = {}
     server = make_server(args.port, s.run, {}, remotes)
-    RemotePoller(remote_run, remotes).start()
+    RemotePoller(remote_run, remotes, detail_run=s.run).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(url, flush=True)  # 背景執行時要立刻看得到網址
     if not args.no_open:

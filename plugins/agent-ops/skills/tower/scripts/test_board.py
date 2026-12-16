@@ -602,7 +602,7 @@ def herdr(*spaces, details=None):
 
 
 def entry():
-    return {"snap": None, "error": None, "fetched_at": None, "cwds": []}
+    return {"snap": None, "error": None, "fetched_at": None, "terminals": {}, "details": {}}
 
 
 class Board(unittest.TestCase):
@@ -673,7 +673,9 @@ class Board(unittest.TestCase):
                          [("本機", True), ("work-pc", False), ("home-pc", False)])
         self.assertEqual(first["machines"][0]["projects"][0]["worktrees"][0]["rows"][0]["title"], "標題 t1")
         self.assertEqual(sorted(remotes), ["home-pc", "work-pc"])
-        self.assertEqual(remotes["work-pc"]["cwds"], ["C:/src/orchard"])
+        self.assertEqual(remotes["work-pc"]["terminals"], {"work-pc/t9": "idle", "work-pc/t10": "idle"})
+        detail = {"cwd": "C:/src/orchard", "title": "遠端標題", "status_ms": 0}
+        remotes["work-pc"]["details"] = {"work-pc/t9": detail, "work-pc/t10": detail}
         flights = [flight("R", "C:/src/orchard")]
         remote_snap = snap(paths={}, repos={
             "k": {"root": "C:/src/orchard", "name": "orchard", "flights": flights}})
@@ -684,6 +686,7 @@ class Board(unittest.TestCase):
         _, work, home = second["machines"]
         self.assertEqual(work["fetched_at"], "2026-01-02T03:00:00+00:00")
         self.assertEqual([p["name"] for p in work["projects"]], ["orchard"])
+        self.assertIn("遠端標題", json.dumps(work, ensure_ascii=False))
         self.assertEqual(home["error"], "home-pc 的 agent-ops 版本不符或未裝")
         self.assertEqual([p["name"] for p in home["projects"]], ["quarry"])
         self.assertEqual(second["errors"], ["work-pc：航班檔壞了", "home-pc 的 agent-ops 版本不符或未裝"])
@@ -818,6 +821,38 @@ class Poller(unittest.TestCase):
         self.wait(lambda: remotes["work-pc"]["snap"])
         self.assertIsNone(remotes["work-pc"]["error"])
         self.assertTrue(poller.is_alive())
+
+    def test_state_returns_while_remote_detail_is_still_fetching(self):
+        listing = herdr(("orchard", "home-pc", ["home-pc/t2"]), ("quarry", "work-pc", ["work-pc/t9"]))
+        release, request_calls, poller_calls = threading.Event(), [], []
+        def request_run(argv):
+            request_calls.append(argv)
+            return listing(argv)
+        def poller_run(argv):
+            poller_calls.append(argv)
+            if argv == ["hc", "get", "home-pc/t2"]:
+                release.wait(10)
+            if argv[1] == "get":
+                return 0, json.dumps({"cwd": f"C:/src/{argv[2][:4]}", "title": "T", "status_ms": 0}), ""
+            return 0, json.dumps({"schema": 1}), ""
+        remotes = {}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, {"AGENT_TEAM_DIR": tmp, "XDG_STATE_HOME": tmp}):
+            def state():
+                return b.state(request_run, datetime.now(timezone.utc), {}, remotes)
+            state()
+            self.start(poller_run, remotes)
+            self.addCleanup(release.set)
+            # 慢的那台卡在 hc get，另一台照樣抓完
+            self.wait(lambda: remotes["work-pc"]["snap"])
+            self.wait(lambda: ["hc", "get", "home-pc/t2"] in poller_calls)
+            result = state()
+        self.assertFalse(release.is_set())
+        self.assertEqual([x["name"] for x in result["machines"]], ["本機", "home-pc", "work-pc"])
+        self.assertIsNone(remotes["home-pc"]["snap"])
+        self.assertEqual([c for c in request_calls if c[0] == "hc"], [])
+        self.assertIn(["hc", "exec", "--on", "work-pc", "--", "python", b.REMOTE_BOARD,
+                       "--snapshot", "--repos", "C:/src/work"], poller_calls)
 
     def test_defaults(self):
         self.assertEqual(b.RemotePoller(b.remote_run, {}).interval, 30)
