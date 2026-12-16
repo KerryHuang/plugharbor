@@ -208,7 +208,7 @@ class Sources(unittest.TestCase):
 
 - [x] **Step 1：** 寫 `test_html_served`：`GET /` 200、`text/html`、內容含 `id="kpis"` 與 `tower-theme`。跑，預期 FAIL。
 - [x] **Step 2：** 實作 board.html 與 `/` 路由；測試 PASS。
-- [ ] **Step 3：實機驗證**：在 worktree 跑 `python plugins/agent-ops/skills/tower/scripts/board.py --no-open`（背景），用 claude-in-chrome 開印出的網址截圖；對照同時跑的 `herdr-app ls`、`tower.py radar`、`team.py board` 三方輸出，終端數、航班數、卡數一致。切三種主題各截一張。拿掉 PATH 中 `herdr-app` 再起一次，確認降級橫幅。完成後關掉 server 與自己開的分頁。
+- [x] **Step 3：實機驗證**：在 worktree 跑 `python plugins/agent-ops/skills/tower/scripts/board.py --no-open`（背景），用 claude-in-chrome 開印出的網址截圖；對照同時跑的 `herdr-app ls`、`tower.py radar`、`team.py board` 三方輸出，終端數、航班數、卡數一致。切三種主題各截一張。拿掉 PATH 中 `herdr-app` 再起一次，確認降級橫幅。完成後關掉 server 與自己開的分頁。
 - [x] **Step 4：** commit：`feat(agent-ops): 塔台看板網頁`。
 
 ### Task 6：文件、遠端實測與發佈
@@ -219,8 +219,8 @@ class Sources(unittest.TestCase):
 - Modify：`docs/feature.md`（塔台看板項目改 `[x]`，段落計數改「完成 2／共 3」）
 - Modify：`plugins/agent-ops/CHANGELOG.md`（0.61.0 條目定稿）
 
-- [ ] **Step 1：** 改文件；`wc -l plugins/agent-ops/skills/tower/SKILL.md` ≤ 300。
-- [ ] **Step 2：遠端實測**：push 前遠端還沒有新版，先用 `hc file write --on work-pc` 在遠端暫存目錄重建 `skills/tower/scripts/`（board*.py、tower.py）與 `skills/team/scripts/`（team.py、teamlib.py、orca.py）的相對結構（board_sources 以相對路徑 import team），再 `hc exec --on work-pc -- python <暫存>/skills/tower/scripts/board.py --snapshot`，確認 exit 0、`schema == 1`；用完刪除暫存。遠端主機名以 `herdr-app ls` 的 machine 為準，兩台都測。測不到就在回報標「未驗證」，不擋發佈。
-- [ ] **Step 3：** `python3 scripts/ci/validate.py` exit 0；`python plugins/agent-ops/skills/tower/scripts/test_tower.py` 與 `test_board.py` 都 exit 0；`python -m pytest plugins/agent-ops/hooks/tests -q` exit 0（確認沒碰壞 hook）。
-- [ ] **Step 4：** `claude -p --plugin-dir plugins/agent-ops "開塔台看板，回報網址就好"` 實測 agent 會照 SKILL.md 啟動（看到網址即可，之後關掉）。
+- [x] **Step 1：** 改文件；`wc -l plugins/agent-ops/skills/tower/SKILL.md` ≤ 300。
+- [x] **Step 2：遠端實測**：push 前遠端還沒有新版，先用 `hc file write --on work-pc` 在遠端暫存目錄重建 `skills/tower/scripts/`（board*.py、tower.py）與 `skills/team/scripts/`（team.py、teamlib.py、orca.py）的相對結構（board_sources 以相對路徑 import team），再 `hc exec --on work-pc -- python <暫存>/skills/tower/scripts/board.py --snapshot`，確認 exit 0、`schema == 1`；用完刪除暫存。遠端主機名以 `herdr-app ls` 的 machine 為準，兩台都測。測不到就在回報標「未驗證」，不擋發佈。
+- [x] **Step 3：** `python3 scripts/ci/validate.py` exit 0；`python plugins/agent-ops/skills/tower/scripts/test_tower.py` 與 `test_board.py` 都 exit 0；`python -m pytest plugins/agent-ops/hooks/tests -q` exit 0（確認沒碰壞 hook）。
+- [x] **Step 4：** `claude -p --plugin-dir plugins/agent-ops "開塔台看板，回報網址就好"` 實測 agent 會照 SKILL.md 啟動（看到網址即可，之後關掉）。
 - [ ] **Step 5：** `tower.py land-check` exit 0；commit：`feat(agent-ops): 塔台看板（agent-ops 0.61.0）`；`git push origin HEAD:main`（被拒先 `git pull --rebase origin main`，不 force）；`gh run watch --exit-status` 等 CI 綠燈；`tower.py landed`、`tower.py release`。

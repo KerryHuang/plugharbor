@@ -78,6 +78,20 @@ shared:
 - 有票號且裝了 tickets plugin：經 `tickets:ticket-ops` 更新票（comment 與狀態），不直接呼叫票務 MCP 或 CLI；沒裝就在回報裡寫明票未更新。
 - 有 `docs/feature.md` 的專案，把對應項目勾成 `[x]`（land-check 會提醒）。`.plugharbor/lifecycle.yml` 有 `ticket.planning` 時改成更新票的階段（沒裝 tickets 就在回報寫明票未更新），不動 feature.md。
 
+## 看板
+
+想一眼看全局（離開回來、多個 session 並行）時開本機網頁看板：各機器、各專案的終端、航班、工作卡與計畫進度，每 3 秒更新。
+
+```
+"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/board.py [--port N] [--no-open]
+```
+
+- 印出 `http://127.0.0.1:<port>/` 並開瀏覽器，前景執行、Ctrl+C 結束。agent 代開時用背景執行，回報網址。
+- 純看：只聽 127.0.0.1，沒有任何寫入操作；點一列只是複製 `hc attach <終端>` 或 worktree 路徑。
+- 沒有 Herdr 時降級：只有工作卡所在 repo 與啟動目錄的航班、工作卡，畫面頂部會標示。
+- Herdr 連著的遠端機器也顯示航班與卡，該機的 agent-ops 要有 `board.py`（沒有就只顯示終端並列錯誤），且 `python` 可執行。
+- 進度取該 worktree `docs/superpowers/plans/` 裡 12 小時內改過、最新一份計畫的勾選框。
+
 ## 子指令速查
 
 | 指令 | 用途 |
@@ -88,6 +102,7 @@ shared:
 | `radar [--json]` | 全部航班 |
 | `override --kind scope\|collision --reason` | 放行越界（10）或撞檔（11），並記理由 |
 | `land-check` | 落地核對 |
+| `board.py [--port N] [--no-open]` | 開看板網頁；`--snapshot [--repos 路徑…]` 印本機快照 JSON（遠端抓取用） |
 | `landed` / `release` | 標記已落地 / 刪除登記 |
 
 從別的 worktree 操作某航班時，除 `takeoff`、`radar` 外都可加 `--id <航班 id>`。
