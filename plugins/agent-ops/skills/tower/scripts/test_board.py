@@ -605,6 +605,14 @@ def entry():
     return {"snap": None, "error": None, "fetched_at": None, "terminals": {}, "details": {}}
 
 
+class OrphanWorktree(unittest.TestCase):
+    def test_orphan_flight_row_keeps_its_worktree(self):
+        flight = {"id": "0911", "goal": "g", "worktree": "/w/harbor-feat", "state": "lost"}
+        snap = {"repos": {"r": {"root": "/w/harbor-api", "name": "harbor-api", "flights": [flight]}}}
+        column = m.build_machine("本機", True, [], snap, None, None)
+        self.assertEqual(column["projects"][0]["orphans"][0]["worktree"], "/w/harbor-feat")
+
+
 class Board(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -744,6 +752,17 @@ class Board(unittest.TestCase):
         except urllib.error.HTTPError as error:
             with error:
                 return error.code, b""
+
+    def test_html_served(self):
+        server = self.serve()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        with opener.open(url, timeout=10) as response:
+            status, kind, body = response.status, response.headers["Content-Type"], response.read()
+        self.assertEqual((status, kind), (200, "text/html; charset=utf-8"))
+        text = body.decode("utf-8")
+        self.assertIn('id="kpis"', text)
+        self.assertIn("tower-theme", text)
 
     def test_server_routes(self):
         server = self.serve()

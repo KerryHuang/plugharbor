@@ -157,6 +157,7 @@ def _attach_flights(machine: _Machine, records: list[dict], sessions: dict, now:
             state = "working" if flight["state"] == "flying" else flight["state"]
             row = _row("flight", "flight", flight.get("goal") or flight["id"], state,
                        age_s=_age(_stamp(flight.get("beat")), now), flight=_flight_info(flight),
+                       worktree=flight.get("worktree"),
                        progress=machine.progress.get(_norm(flight.get("worktree"))))
             machine.projects[key]["orphans"].append(row)
         attached.append((flight, row, key))

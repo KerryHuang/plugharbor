@@ -8,6 +8,8 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from pathlib import Path
+import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -18,6 +20,7 @@ import board_sources as s
 
 REMOTE_BOARD = ".claude/plugins/marketplaces/plugharbor/plugins/agent-ops/skills/tower/scripts/board.py"
 REMOTE_INTERVAL_S = 30
+PAGE = Path(__file__).resolve().with_name("board.html")
 # hc exec 要連到對方機器再起 python，預設的 10 秒不夠
 remote_run = partial(s.run, timeout=60)
 # 多個請求共用 detail 快取與 remotes，整輪組裝一次只放一個
@@ -188,8 +191,26 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def reply(self, kind: str, data: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self) -> None:
-        if urlsplit(self.path).path != "/api/state":
+        path = urlsplit(self.path).path
+        if path == "/":
+            try:
+                page = PAGE.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                print(f"board: 讀不到 {PAGE.name}：{exc}", file=sys.stderr)
+                self.send_error(500)
+                return
+            self.reply("text/html", page.encode("utf-8"))
+            return
+        if path != "/api/state":
             self.send_error(404)
             return
         now = datetime.now(timezone.utc)
@@ -200,13 +221,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
                                "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
                                "machines": [], "kpi": {}})
-        data = body.encode("ascii")
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(data)
+        self.reply("application/json", body.encode("ascii"))
 
     def log_message(self, *args) -> None:
         pass  # 網頁每 3 秒輪詢，不洗版

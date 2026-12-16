@@ -206,10 +206,10 @@ class Sources(unittest.TestCase):
 
 外觀照 `docs/superpowers/specs/2026-12-16-tower-board-mockup.html`：沿用其 CSS 變數、三主題（`data-theme` light／dark／auto、`localStorage` 鍵 `tower-theme`）、KPI 六格（運行、等你、閒置、完成、撞檔、卡住）、角色徽章（⌘ main、⚙ worker、↳ sub、✈ flight）、步驟格（`progress.done`／`total`，超過 12 格時改顯示數字條）。差異：資料改由 JS 從 `/api/state` 渲染；拿掉「模擬」按鈕與假資料；`machines.length === 1` 時套 single 版面（不畫機器層、專案多欄鋪滿），否則機器分欄。頂部：LIVE 秒數、Herdr 狀態（`unavailable` 時顯示「未偵測到 Herdr，只顯示航班與工作卡」）、`errors[]` 逐條。連線失敗顯示「已中斷」並每 3 秒重試。點列：`navigator.clipboard.writeText(terminal ? "hc attach " + terminal : worktree)`。所有字串以 `textContent` 或跳脫後插入（標題可能含 `<`）。
 
-- [ ] **Step 1：** 寫 `test_html_served`：`GET /` 200、`text/html`、內容含 `id="kpis"` 與 `tower-theme`。跑，預期 FAIL。
-- [ ] **Step 2：** 實作 board.html 與 `/` 路由；測試 PASS。
+- [x] **Step 1：** 寫 `test_html_served`：`GET /` 200、`text/html`、內容含 `id="kpis"` 與 `tower-theme`。跑，預期 FAIL。
+- [x] **Step 2：** 實作 board.html 與 `/` 路由；測試 PASS。
 - [ ] **Step 3：實機驗證**：在 worktree 跑 `python plugins/agent-ops/skills/tower/scripts/board.py --no-open`（背景），用 claude-in-chrome 開印出的網址截圖；對照同時跑的 `herdr-app ls`、`tower.py radar`、`team.py board` 三方輸出，終端數、航班數、卡數一致。切三種主題各截一張。拿掉 PATH 中 `herdr-app` 再起一次，確認降級橫幅。完成後關掉 server 與自己開的分頁。
-- [ ] **Step 4：** commit：`feat(agent-ops): 塔台看板網頁`。
+- [x] **Step 4：** commit：`feat(agent-ops): 塔台看板網頁`。
 
 ### Task 6：文件、遠端實測與發佈
 
