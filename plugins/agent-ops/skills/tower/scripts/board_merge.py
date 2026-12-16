@@ -133,16 +133,20 @@ def _attach_flights(machine: _Machine, records: list[dict], sessions: dict, now:
         else:
             rest.append((key, flight))
 
+    # session 已知屬於某個現存終端的剩餘航班，不可再靠 cwd 改掛
+    known = {sessions.get(_bare(r["t"]["terminal"])) for r in records} - {None, ""}
     groups: dict = {}
     for key, flight in rest:
+        if flight.get("session") in known:
+            continue
         groups.setdefault((key, _norm(flight.get("worktree"))), []).append(flight)
     matched = {}
     for (key, path), group in groups.items():
         # 只看最優先狀態那一層（已排序），舊的 landed 班不擋住正在飛的
         tier = [f for f in group if f["state"] == group[0]["state"]]
-        candidates = [r for r in records if r["cwd"] and not r["row"]["flight"]
-                      and r["key"] == key and _norm(r["path"]) == path]
-        if len(tier) == 1 and len(candidates) == 1:
+        # 候選算 worktree 裡全部終端（含已掛航班的）
+        candidates = [r for r in records if r["cwd"] and r["key"] == key and _norm(r["path"]) == path]
+        if len(tier) == 1 and len(candidates) == 1 and not candidates[0]["row"]["flight"]:
             matched[id(tier[0])] = candidates[0]["row"]
 
     for key, flight in rest:
@@ -273,7 +277,9 @@ def kpi(machines: list[dict]) -> dict:
             for row in _project_rows(project):
                 if row["kind"] == "terminal" and row["terminal"] is None:
                     continue  # 佔位子列的狀態是沿用父列的，不重複計數
-                if row["state"] == "landed":
+                landed = row["flight"] and row["flight"]["state"] == "landed"
+                # 一列只算一格：landed 的閒置終端算完成；仍在動的照目前狀態
+                if row["state"] == "landed" or (landed and row["state"] == "idle"):
                     counts["done"] += 1
                 elif row["state"] in KPI_STATES:
                     counts[row["state"]] += 1

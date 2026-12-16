@@ -441,6 +441,36 @@ class Merge(unittest.TestCase):
         self.assertIsNone(self.rows(machine)[0]["flight"])
         self.assertEqual(len(self.only(machine)["orphans"]), 2)
 
+    def test_flight_of_known_session_not_rehung_by_cwd(self):
+        older = (NOW - timedelta(hours=1)).isoformat()
+        machine = self.build([term("t1"), term("t2")],
+                             snap(flights=[flight("new", session="s2"),
+                                           flight("old", state="landed", session="s2", beat=older)],
+                                  sessions={"t2": "s2"}))
+        self.assertEqual([r["flight"] and r["flight"]["id"] for r in self.rows(machine)], [None, "new"])
+        self.assertEqual([r["flight"]["id"] for r in self.only(machine)["orphans"]], ["old"])
+        # 另一個終端在別的 worktree 也一樣：session 已知屬於它，就不掛到這裡
+        machine = self.build([term("t1"), term("t2", cwd="/tmp/plain")],
+                             snap(flights=[flight("new", session="s2"),
+                                           flight("old", state="landed", session="s2", beat=older)],
+                                  sessions={"t2": "s2"}))
+        self.assertEqual([r["flight"]["id"] for p in machine["projects"] for r in p["orphans"]], ["old"])
+
+    def test_cwd_fallback_counts_every_terminal_in_worktree(self):
+        machine = self.build([term("t1"), term("t2")],
+                             snap(flights=[flight("A", session="s2"), flight("B")], sessions={"t2": "s2"}))
+        self.assertEqual([r["flight"] and r["flight"]["id"] for r in self.rows(machine)], [None, "A"])
+        self.assertEqual([r["flight"]["id"] for r in self.only(machine)["orphans"]], ["B"])
+
+    def test_landed_flight_counts_as_done_once(self):
+        landed = [flight("A", state="landed", session="s1")]
+        for status, expected in [("idle", {"done": 1}), ("done", {"done": 1}), ("working", {"working": 1})]:
+            machine = self.build([term("t1", status=status)], snap(flights=landed, sessions={"t1": "s1"}))
+            counts = {k: v for k, v in m.kpi([machine]).items() if v}
+            self.assertEqual(counts, expected, status)
+        orphan = self.build([], snap(flights=landed))
+        self.assertEqual(m.kpi([orphan])["done"], 1)
+
     def test_remote_prefix_stripped(self):
         machine = self.build([term("work-pc/t9", cwd="C:\\Src\\Orchard\\", machine="work-pc")],
                              snap(flights=[flight("A", "D:/other", session="s9")], sessions={"t9": "s9"},
