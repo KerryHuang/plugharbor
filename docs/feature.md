@@ -31,12 +31,13 @@
 
 ## toolkit：Session 塔台（2026-11-15 規劃） #24
 
-完成 1／共 2。
+完成 1／共 3。
 
 同一專案多個 session 互相看不到，造成重工與合併衝突；起飛申報、飛行追蹤、進 main 前核對、下機釋放。設計見 `docs/superpowers/specs/2026-11-15-session-tower-design.md`。
 
 - [x] 單機塔台（段 T1）：`tower.py` 登記表、起飛提醒、改動追蹤、進 main 前硬擋（只 Claude Code）、feature.md 核對、unattended 可選接入（使用者 2026-11-15 裁決 11 項） #25
 - [ ] 💡 第二階段（段 T2）：跨機器跨人（票的 in-progress／git ref 同步）與 git pre-commit／pre-push 硬擋 #26
+- [ ] 📋 塔台看板：本機網頁即時看各機器、各專案的 session／worker／航班／工作卡（純看、科技感、淺深自動主題、遠端經 Herdr 抓）。設計見 `docs/superpowers/specs/2026-12-16-tower-board-design.md`（使用者 2026-12-16 核准）
 
 ## toolkit：Session 團隊（2026-12-07 規劃） #92
 
