@@ -118,9 +118,10 @@ metrics:
     criterion: 有 .plugharbor/lifecycle.yml 的 repo 中，叫 writing-plans／executing-plans／subagent-driven-development 的 session，同 session 也叫 lifecycle:implement 的比例 ≥ 80%
     due: {date: "2026-12-14"}
     if_not: (a) hook 失敗就改 (b) after.md 併入計畫範本、implement 降為選用；到期時 R1 未套用則判 fail 並重新排程
-    status: open
+    status: failed
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-14，未到期"}
+      - {date: "2026-12-16", verdict: fail, evidence: "本機 transcript 11-24～12-14：30 session 僅 3 叫到 implement（10%）；設定檔存在後開的 2/8（25%）。見 20261216-wake-prompt-noise/"}
   - id: M-20261123-02
     source: 20261123-implement-bypass/report.md
     layer: lifecycle
@@ -128,9 +129,10 @@ metrics:
     criterion: 2026-11-24～12-14 plugharbor commit 中寫「補開票／撞號／對帳差異」的筆數＝0
     due: {date: "2026-12-14"}
     if_not: 清單新增項目一律走腳本開票並回寫號碼
-    status: open
+    status: failed
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-14，未到期"}
+      - {date: "2026-12-16", verdict: fail, evidence: "commit f7cd191（12-08）補票並改 PR 撞號"}
   - id: M-20261123-03
     source: 20261123-implement-bypass/report.md
     layer: workspace
@@ -138,9 +140,10 @@ metrics:
     criterion: 退場後到 2026-12-14，回饋佇列中要求恢復或找不到該 skill 的糾正筆數＝0
     due: {date: "2026-12-14"}
     if_not: 恢復為只在沒裝 superpowers 時觸發的退路版
-    status: open
+    status: passed
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-14，未到期"}
+      - {date: "2026-12-16", verdict: pass, evidence: "queue／archive／ledger 無要求恢復或找不到 skill 的糾正"}
   - id: M-20261123-04
     source: 20261123-feedback-plugin-handoff/report.md
     layer: workspace
@@ -151,6 +154,7 @@ metrics:
     status: open
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
+      - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
   - id: M-20261123-05
     source: 20261123-feedback-plugin-handoff/report.md
     layer: toolkit
@@ -161,6 +165,7 @@ metrics:
     status: open
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
+      - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
   - id: M-20261123-06
     source: 20261123-feedback-plugin-handoff/report.md
     layer: workspace
@@ -171,6 +176,7 @@ metrics:
     status: open
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
+      - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
 
   - id: M-20261126-01
     source: 20261126-session-title-context/report.md
@@ -180,7 +186,8 @@ metrics:
     due: {date: "2026-12-17"}
     if_not: 看注入的 additionalContext 有沒有出現在 transcript；有出現仍誤判就把關鍵字擴大或改成每回合注入
     status: open
-    checks: []
+    checks:
+      - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-17，未到期；本次未另查"}
   - id: M-20261126-02
     source: 20261126-session-title-context/report.md
     layer: toolkit
@@ -189,7 +196,8 @@ metrics:
     due: {date: "2026-12-17"}
     if_not: 排隊以外還有漏套用路徑，逐例看 hook 當下的 transcript 尾段
     status: open
-    checks: []
+    checks:
+      - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-17，未到期；本次未另查"}
   - id: M-20261128-01
     source: 20261128-language-guard-blind-spots/report.md
     layer: toolkit
@@ -198,7 +206,8 @@ metrics:
     due: {date: "2026-12-19"}
     if_not: 逐例重播當下的 Stop（截在那則英文回覆、last_assistant_message 帶入），看 guard 選到哪一列當提問與回合起點
     status: open
-    checks: []
+    checks:
+      - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-19，未到期；本次未另查"}
   - id: M-20261208-01
     source: 20261208-home-drift/report.md
     layer: setup
@@ -206,5 +215,15 @@ metrics:
     criterion: 2026-12-09～2027-01-05 用 20261208-home-drift/drift.py 重算，plugharbor session 開工時（非自改 setup/home）install.sh --check 報 rules／shared DIFF 的 session 數 ≤ 1；到期時轉交項（佇列 20261208092549-e4fa5c）未修則判 fail 並重新排程
     due: {date: "2027-01-05"}
     if_not: 改由 toolkit SessionStart 在 plugharbor repo 內比對 setup/home 與 ~/.claude 雜湊並提醒
+    status: open
+    checks:
+      - {date: "2026-12-16", verdict: not-due, evidence: "due 2027-01-05，未到期；本次未另查"}
+  - id: M-20261216-01
+    source: 20261216-wake-prompt-noise/report.md
+    layer: governance
+    metric: wake prompt 不入回饋佇列
+    criterion: governance 0.2.1 發版後，queue＋archive 中 excerpt 以「你是工作卡 」開頭的新筆數＝0
+    due: {date: "2027-01-05"}
+    if_not: 查實際送進 hook 的 prompt 開頭（是否被包裝），改用固定標記
     status: open
     checks: []

@@ -93,6 +93,19 @@ payload "背景 worker 任務（規則見最後一段）：修正輪，改用新
 payload "你派的背景 worker 任務怎麼沒回報" | HOME="$H5" USERPROFILE="$H5" "$PY" "$CAPTURE" >/dev/null
 [ "$(wc -l < "$Q5" | tr -d ' ')" = 1 ] || fail "不在開頭的糾正應仍記錄"
 
+# 13) team wake 自動開出的接手 prompt 不算糾正；不在開頭的才算（獨立 HOME）
+#     開頭直接取自 agent-ops 的 WAKE_PROMPT，那邊改了措辭這裡會紅（只裝 governance 的環境沒有該檔，用固定字串）
+H6="$TMP/home6"; Q6="$H6/.claude/feedback-loop/queue.jsonl"; mkdir -p "$H6"
+TEAM="$PLUGIN_DIR/../agent-ops/skills/team/scripts/team.py"
+WAKE='你是工作卡 x（標題）的接手人，由 team wake 自動開出。'
+if [ -f "$TEAM" ]; then
+  WAKE="$(PYTHONIOENCODING=utf-8 "$PY" -c 'import re,sys; print(re.search(r"WAKE_PROMPT = \"\"\"([^\n]*)", open(sys.argv[1], encoding="utf-8").read()).group(1))' "$TEAM")" || fail "team.py 找不到 WAKE_PROMPT"
+fi
+payload "$WAKE 不要再問，照收件匣做" | HOME="$H6" USERPROFILE="$H6" "$PY" "$CAPTURE" >/dev/null
+[ ! -f "$Q6" ] || fail "team wake 接手 prompt 不該進佇列"
+payload "你是工作卡的接手人吧，怎麼沒回報" | HOME="$H6" USERPROFILE="$H6" "$PY" "$CAPTURE" >/dev/null
+[ "$(wc -l < "$Q6" | tr -d ' ')" = 1 ] || fail "不是 wake 開頭的糾正應仍記錄"
+
 # --- feedback-reminder ---
 R="$TMP/rhome"; RF="$R/.claude/feedback-loop"
 rrun() { HOME="$R" USERPROFILE="$R" "$PY" "$REMINDER"; }

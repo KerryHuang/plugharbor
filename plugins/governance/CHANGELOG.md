@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.2.1] - 2026-12-16
+
+起因：`team wake` 自動開出的接手 prompt 3 次被收進回饋佇列；證據見 `docs/retrospective/20261216-wake-prompt-noise/report.md`。
+- fix(feedback-capture)：排除以「你是工作卡 」開頭的 prompt；測試取 agent-ops 的 `WAKE_PROMPT` 首行比對。
+
 ## [0.2.0] - 2026-12-09
 
 起因：plugin 邊界重整階段三（spec 2026-12-08-plugin-boundary-design）；邊界證據見 `docs/audits/2026-12-08-plugin-boundary/`。
