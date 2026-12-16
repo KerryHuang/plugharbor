@@ -34,18 +34,22 @@ def mk_run(**rules):
 
 class TestCli(unittest.TestCase):
     def test_plugin_venv(self):
-        import json, os, subprocess, sys, tempfile
+        import json, os, shutil, subprocess, sys, tempfile, venv
+        import yaml
         from pathlib import Path
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            venv = root / "plugharbor/venv/lifecycle"
-            venv.parent.mkdir(parents=True)
-            venv.symlink_to(sys.prefix, target_is_directory=True)
+            # CI 可能直接用系統 Python。連回 sys.prefix 會被視為已進入 plugin venv。
+            plugin_env = root / "plugharbor/venv/lifecycle"
+            venv.EnvBuilder(with_pip=False).create(plugin_env)
+            lib = "Lib" if os.name == "nt" else f"lib/python{sys.version_info.major}.{sys.version_info.minor}"
+            shutil.copytree(Path(yaml.__file__).parent, plugin_env / lib / "site-packages/yaml")
             for name, data in [("plan", mk_plan([mk_case("a")])), ("fixtures", mk_fix()),
                                ("run-ui", mk_run(a=mk_obs()))]:
                 (root / (name + ".yml")).write_text(json.dumps(data), encoding="utf-8")
             env = dict(os.environ, XDG_DATA_HOME=tmp, LOCALAPPDATA=tmp)
             env.pop("PLUGHARBOR_DEPS_REEXEC", None)
+            env.pop("PYTHONPATH", None)
             subprocess.run([sys.executable, "-S", Path(__file__).with_name("judge.py"), root],
                            env=env, check=True)
             self.assertEqual(json.loads((root / "verdict.json").read_text(encoding="utf-8"))["總計"]["PASS"], 1)

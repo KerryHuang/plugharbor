@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.2.2] - 2026-12-16
+
+- fix：起因是 GitHub runner 上的測試把 plugin venv 連回系統 Python，導致判讀測試跳過重啟。改建獨立 venv 並隔離 PYTHONPATH，正式判讀邏輯不變。
+
 ## [6.2.1] - 2026-12-16
 
 - fix：起因是 qa-verify 的內嵌判讀指令讀不到 plugin venv 的 PyYAML。改用 judge.py 入口，缺套件時重啟於專屬環境，實測產生 verdict.json。
