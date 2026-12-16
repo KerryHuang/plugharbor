@@ -184,16 +184,16 @@ class Sources(unittest.TestCase):
   - `RemotePoller`（`threading.Thread`, daemon）：每 30 秒對每台遠端 `fetch_remote`，結果存 `remotes[machine] = {"snap","error","fetched_at"}`；`/api/state` 只讀這份，不等待。
   - HTTP：`ThreadingHTTPServer(("127.0.0.1", port))`；`port=0` 由系統挑；啟動印 `http://127.0.0.1:<port>/`，沒 `--no-open` 就 `webbrowser.open`。其他路徑回 404，非 GET 回 405。
 
-- [ ] **Step 1：寫失敗測試**：
+- [x] **Step 1：寫失敗測試**：
   - `test_parse_snapshot_skips_warning_lines`：`"warn: x\n" + json.dumps({"schema":1,...})` → dict；`schema: 2` → None；空字串 → None。
   - `test_fetch_remote_error_message`：fake runner 回 `(1,"","not found")` → `(None, "work-pc 的 agent-ops 版本不符或未裝")`。
   - `test_state_without_herdr`：runner 對 `herdr-app ls` 回 `(127,"","")` → `herdr == "unavailable"`、`machines[0]["local"] is True`、不拋例外。
   - `test_snapshot_cli`：`subprocess.run([sys.executable, board.py, "--snapshot", "--repos", <暫存 repo>])` exit 0 且輸出 `schema == 1`。
   - `test_server_routes`：起 server（port 0、`--no-open` 等效的參數），`GET /api/state` 200 且 JSON；`GET /x` 404；`POST /api/state` 405；`server.server_address[0] == "127.0.0.1"`。
-- [ ] **Step 2：** 跑測試，預期 FAIL。
-- [ ] **Step 3：** 實作。
-- [ ] **Step 4：** 測試全 PASS。
-- [ ] **Step 5：** commit：`feat(agent-ops): 塔台看板 server 與遠端快照`。
+- [x] **Step 2：** 跑測試，預期 FAIL。
+- [x] **Step 3：** 實作。
+- [x] **Step 4：** 測試全 PASS。
+- [x] **Step 5：** commit：`feat(agent-ops): 塔台看板 server 與遠端快照`。
 
 ### Task 5：網頁（board.html）
 

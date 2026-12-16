@@ -6,10 +6,15 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
+import urllib.error
+import urllib.request
 
+import board as b
 import board_merge as m
 import board_sources as s
 
@@ -582,6 +587,242 @@ class Merge(unittest.TestCase):
                                   progress={ROOT: done}))
         first, second = self.rows(machine)
         self.assertEqual((first["progress"], second["progress"]), (done, None))
+
+
+def herdr(*spaces, details=None):
+    """假 runner：herdr-app ls 回指定 space；hc get 依 details（terminal → cwd）回。"""
+    listing = [{"name": name, "machine": machine, "tabs": [{"name": "T", "terminals": [
+        {"terminal": tid, "status": "idle", "app": "codex"} for tid in tids]}]}
+        for name, machine, tids in spaces]
+    outputs = {("herdr-app", "ls"): (0, json.dumps({"spaces": listing}), "")}
+    for tid, cwd in (details or {}).items():
+        body = json.dumps({"cwd": cwd, "title": f"標題 {tid}", "status_ms": 0})
+        outputs[("hc", "get", tid)] = (0, body, "")
+    return fake(outputs)
+
+
+def entry():
+    return {"snap": None, "error": None, "fetched_at": None, "cwds": []}
+
+
+class Board(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(os.path.realpath(temp.name))
+        self.repo = self.tmp / "harbor-api"
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, capture_output=True)
+        # 隔離本機真實的工作卡、session 對照與目前目錄
+        for patcher in (patch.dict(os.environ, {"AGENT_TEAM_DIR": str(self.tmp / "team"),
+                                                "XDG_STATE_HOME": str(self.tmp / "state")}),
+                        patch.object(b.os, "getcwd", return_value=str(self.repo))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.now = datetime.now(timezone.utc)
+        s.tower.save_flight(self.repo / ".git/tower", {
+            "id": "A", "branch": "main", "worktree": str(self.repo), "state": "flying",
+            "beat": self.now.isoformat(), "goal": "目標"})
+
+    def state(self, run, remotes=None, cache=None):
+        result = b.state(run, self.now, {} if cache is None else cache,
+                         {} if remotes is None else remotes)
+        json.dumps(result)
+        return result
+
+    def test_parse_snapshot_skips_warning_lines(self):
+        body = json.dumps({"schema": 1, "repos": {}})
+        self.assertEqual(b.parse_snapshot("warn: x\r\n{舊的\n" + body + "\n"), {"schema": 1, "repos": {}})
+        for bad in [json.dumps({"schema": 2}), "", "warn", "{broken"]:
+            self.assertIsNone(b.parse_snapshot(bad), bad)
+
+    def test_fetch_remote_command_and_error_message(self):
+        calls = []
+        def ok(argv):
+            calls.append(argv)
+            return 0, json.dumps({"schema": 1}), ""
+        self.assertEqual(b.fetch_remote(ok, "work-pc", ["C:/src/orchard"]), ({"schema": 1}, None))
+        self.assertEqual(calls, [["hc", "exec", "--on", "work-pc", "--", "python", b.REMOTE_BOARD,
+                                  "--snapshot", "--repos", "C:/src/orchard"]])
+        message = "work-pc 的 agent-ops 版本不符或未裝"
+        for output in [(1, "", "not found"), (0, "garbage", ""), (1, json.dumps({"schema": 1}), "")]:
+            self.assertEqual(b.fetch_remote(lambda argv: output, "work-pc", []), (None, message))
+
+    def test_state_without_herdr(self):
+        result = self.state(lambda argv: (127, "", ""))
+        self.assertEqual((result["schema"], result["herdr"], result["errors"]), (1, "unavailable", []))
+        (local,) = result["machines"]
+        self.assertEqual((local["name"], local["local"]), ("本機", True))
+        self.assertEqual([p["name"] for p in local["projects"]], ["harbor-api"])  # 目前目錄的 repo
+        self.assertEqual(result["kpi"]["working"], 1)
+        self.assertEqual(datetime.fromisoformat(result["generated_at"]), self.now.replace(microsecond=0))
+
+    def test_state_reports_broken_herdr(self):
+        for output in [(0, "warning", ""), (124, "", "timeout")]:
+            result = self.state(lambda argv: output)
+            self.assertEqual((result["herdr"], len(result["errors"])), ("unavailable", 1))
+
+    def test_state_merges_local_and_remote(self):
+        run = herdr(("harbor", None, ["t1"]), ("orchard", "work-pc", ["work-pc/t9", "work-pc/t10"]),
+                    ("quarry", "home-pc", ["home-pc/t2"]),
+                    details={"t1": str(self.repo), "work-pc/t9": "C:/src/orchard",
+                             "work-pc/t10": "C:/src/orchard"})
+        remotes = {"gone-pc": entry()}
+        first = self.state(run, remotes)
+        self.assertEqual((first["herdr"], first["errors"]), ("ok", []))
+        self.assertEqual([(x["name"], x["local"]) for x in first["machines"]],
+                         [("本機", True), ("work-pc", False), ("home-pc", False)])
+        self.assertEqual(first["machines"][0]["projects"][0]["worktrees"][0]["rows"][0]["title"], "標題 t1")
+        self.assertEqual(sorted(remotes), ["home-pc", "work-pc"])
+        self.assertEqual(remotes["work-pc"]["cwds"], ["C:/src/orchard"])
+        flights = [flight("R", "C:/src/orchard")]
+        remote_snap = snap(paths={}, repos={
+            "k": {"root": "C:/src/orchard", "name": "orchard", "flights": flights}})
+        remote_snap["errors"] = ["航班檔壞了"]
+        remotes["work-pc"].update(snap=remote_snap, fetched_at="2026-01-02T03:00:00+00:00")
+        remotes["home-pc"].update(error="home-pc 的 agent-ops 版本不符或未裝")
+        second = self.state(run, remotes)
+        _, work, home = second["machines"]
+        self.assertEqual(work["fetched_at"], "2026-01-02T03:00:00+00:00")
+        self.assertEqual([p["name"] for p in work["projects"]], ["orchard"])
+        self.assertEqual(home["error"], "home-pc 的 agent-ops 版本不符或未裝")
+        self.assertEqual([p["name"] for p in home["projects"]], ["quarry"])
+        self.assertEqual(second["errors"], ["work-pc：航班檔壞了", "home-pc 的 agent-ops 版本不符或未裝"])
+        # Herdr 暫時讀不到時保留遠端資料
+        self.state(lambda argv: (124, "", ""), remotes)
+        self.assertEqual(sorted(remotes), ["home-pc", "work-pc"])
+
+    def test_state_passes_status_to_detail_cache(self):
+        cache = {}
+        self.state(herdr(("harbor", None, ["t1"]), details={"t1": str(self.repo)}), cache=cache)
+        self.assertEqual(cache[("status", "t1")], "idle")
+
+    def test_state_source_exceptions_become_errors(self):
+        run = herdr(("harbor", None, ["t1"]), ("orchard", "work-pc", ["work-pc/t9"]))
+        def boom(*args, **kwargs):
+            raise RuntimeError("壞了")
+        for target, name in [(b.s, "herdr_terminals"), (b.s, "terminal_detail"), (b.s, "collect_local"),
+                             (b.m, "build_machine"), (b.m, "kpi")]:
+            with patch.object(target, name, boom):
+                result = self.state(run)
+            self.assertTrue(any("壞了" in e for e in result["errors"]), name)
+            self.assertIn("kpi", result)
+        # 遠端快照形狀不對：該欄退回只顯示終端
+        remotes = {"work-pc": {**entry(), "snap": {"schema": 1, "repos": {"k": {}}}}}
+        result = self.state(run, remotes)
+        self.assertEqual([p["name"] for p in result["machines"][1]["projects"]], ["orchard"])
+        self.assertEqual(len(result["errors"]), 1)
+
+    def test_snapshot_cli(self):
+        script = str(Path(b.__file__).resolve())
+        env = {**os.environ, "PYTHONIOENCODING": "cp950"}
+        for extra, expected in [(["--repos", str(self.repo)], ["harbor-api"]), (["--repos"], []), ([], [])]:
+            done = subprocess.run([sys.executable, script, "--snapshot", *extra], capture_output=True,
+                                  env=env, cwd=str(self.tmp), timeout=60)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            data = json.loads(done.stdout.decode("ascii"))
+            self.assertEqual(data["schema"], 1)
+            self.assertEqual([r["name"] for r in data["repos"].values()], expected)
+
+    def serve(self):
+        server = b.make_server(0, lambda argv: (127, "", ""), {}, {})
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return server
+
+    def request(self, server, path, method="GET", host=None):
+        port = server.server_address[1]
+        request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method,
+                                         headers={"Host": host} if host else {})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(request, timeout=10) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, b""
+
+    def test_server_routes(self):
+        server = self.serve()
+        self.assertEqual(server.server_address[0], "127.0.0.1")
+        status, body = self.request(server, "/api/state")
+        self.assertEqual((status, json.loads(body)["schema"]), (200, 1))
+        self.assertEqual(self.request(server, "/x")[0], 404)
+        for method in ("POST", "PUT", "DELETE", "HEAD", "OPTIONS", "BREW"):
+            self.assertEqual(self.request(server, "/api/state", method)[0], 405, method)
+
+    def test_server_rejects_foreign_host(self):
+        server = self.serve()
+        port = server.server_address[1]
+        self.assertEqual(self.request(server, "/api/state", host=f"localhost:{port}")[0], 200)
+        for host in [f"evil.example:{port}", "127.0.0.1", f"127.0.0.1:{port + 1}"]:
+            self.assertEqual(self.request(server, "/api/state", host=host)[0], 403, host)
+
+    def test_server_answers_200_when_state_fails(self):
+        server = self.serve()
+        with patch.object(b, "state", side_effect=RuntimeError("壞了")):
+            status, body = self.request(server, "/api/state")
+        data = json.loads(body)
+        self.assertEqual((status, data["machines"]), (200, []))
+        self.assertIn("壞了", data["errors"][0])
+
+
+class Poller(unittest.TestCase):
+    def start(self, run, remotes, **kwargs):
+        poller = b.RemotePoller(run, remotes, tick=0.01, **kwargs)
+        self.assertTrue(poller.daemon)
+        poller.start()
+        self.addCleanup(poller.join, 5)
+        self.addCleanup(poller.stop)
+        return poller
+
+    def wait(self, condition):
+        pause = threading.Event()
+        for _ in range(500):
+            if condition():
+                return
+            pause.wait(0.01)
+        self.fail("等不到")
+
+    def test_new_machine_fetched_at_once_and_slow_one_does_not_block(self):
+        release, calls = threading.Event(), []
+        def run(argv):
+            calls.append(argv[3])
+            if argv[3] == "home-pc":
+                release.wait(10)
+            return 0, json.dumps({"schema": 1}), ""
+        remotes = {"home-pc": entry()}
+        self.start(run, remotes)
+        self.addCleanup(release.set)
+        self.wait(lambda: calls == ["home-pc"])
+        remotes["work-pc"] = entry()
+        self.wait(lambda: remotes["work-pc"]["snap"] == {"schema": 1})
+        self.assertTrue(remotes["work-pc"]["fetched_at"])
+        self.assertIsNone(remotes["home-pc"]["snap"])
+        self.assertEqual(calls, ["home-pc", "work-pc"])  # 30 秒內不重抓
+
+    def test_repeats_and_survives_exceptions(self):
+        first, release = [True], threading.Event()
+        def run(argv):
+            if first:
+                first.clear()
+                raise RuntimeError("壞了")
+            release.wait(10)
+            return 0, json.dumps({"schema": 1}), ""
+        remotes = {"work-pc": entry()}
+        poller = self.start(run, remotes, interval=0.05)
+        self.addCleanup(release.set)
+        self.wait(lambda: remotes["work-pc"]["error"])
+        self.assertIn("壞了", remotes["work-pc"]["error"])
+        release.set()
+        self.wait(lambda: remotes["work-pc"]["snap"])
+        self.assertIsNone(remotes["work-pc"]["error"])
+        self.assertTrue(poller.is_alive())
+
+    def test_defaults(self):
+        self.assertEqual(b.RemotePoller(b.remote_run, {}).interval, 30)
+        self.assertGreaterEqual(b.remote_run.keywords["timeout"], 40)
+        self.assertIs(b.remote_run.func, s.run)
 
 
 if __name__ == "__main__":

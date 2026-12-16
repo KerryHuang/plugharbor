@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""塔台看板：本機唯讀網頁 server、快照指令與遠端輪詢（只用標準庫）。"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+import threading
+import time
+from urllib.parse import urlsplit
+import webbrowser
+
+import board_merge as m
+import board_sources as s
+
+REMOTE_BOARD = ".claude/plugins/marketplaces/plugharbor/plugins/agent-ops/skills/tower/scripts/board.py"
+REMOTE_INTERVAL_S = 30
+# hc exec 要連到對方機器再起 python，預設的 10 秒不夠
+remote_run = partial(s.run, timeout=60)
+# 多個請求共用 detail 快取與 remotes，整輪組裝一次只放一個
+_STATE_LOCK = threading.Lock()
+
+
+def parse_snapshot(stdout: str) -> dict | None:
+    """從最後一個 `{` 開頭的行解析到結尾（前面可能混了警告行）。"""
+    lines = stdout.splitlines()
+    for index in range(len(lines) - 1, -1, -1):
+        if lines[index].startswith("{"):
+            try:
+                data = json.loads("\n".join(lines[index:]))
+            except ValueError:
+                return None
+            return data if data.get("schema") == 1 else None
+    return None
+
+
+def fetch_remote(run: s.Runner, machine: str, cwds: list[str]) -> tuple[dict | None, str | None]:
+    code, output, _ = run(["hc", "exec", "--on", machine, "--", "python", REMOTE_BOARD,
+                           "--snapshot", "--repos", *cwds])
+    snap = None if code else parse_snapshot(output)
+    if snap is None:
+        return None, f"{machine} 的 agent-ops 版本不符或未裝"
+    return snap, None
+
+
+class RemotePoller(threading.Thread):
+    """背景抓遠端快照：新機器立刻抓，之後每 interval 秒；每台各用一條執行緒，互不拖累。"""
+
+    def __init__(self, run: s.Runner, remotes: dict, interval: float = REMOTE_INTERVAL_S,
+                 tick: float = 0.5):
+        super().__init__(daemon=True)
+        self.run_command, self.remotes = run, remotes
+        self.interval, self.tick = interval, tick
+        self._halt = threading.Event()
+
+    def stop(self) -> None:
+        self._halt.set()
+
+    def run(self) -> None:
+        while not self._halt.is_set():
+            for machine, entry in list(self.remotes.items()):
+                job = entry.get("job")
+                if job and (job.is_alive() or time.monotonic() - entry["started"] < self.interval):
+                    continue
+                job = threading.Thread(target=self._fetch, args=(machine, entry), daemon=True)
+                entry.update(job=job, started=time.monotonic())
+                try:
+                    job.start()
+                except RuntimeError as exc:  # 開不出執行緒：下一輪再試
+                    entry.update(job=None, error=f"{machine} 的快照抓取失敗：{exc}")
+            self._halt.wait(self.tick)
+
+    def _fetch(self, machine: str, entry: dict) -> None:
+        try:
+            snap, error = fetch_remote(self.run_command, machine, entry.get("cwds") or [])
+        except Exception as exc:  # 任何失敗只記在該機
+            snap, error = None, f"{machine} 的快照抓取失敗：{exc}"
+        entry.update(snap=snap, error=error,
+                     fetched_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
+def _guard(errors: list[str], label: str, default, func, *args):
+    """單一來源丟例外只記進 errors，其餘照常。"""
+    try:
+        return func(*args)
+    except Exception as exc:
+        errors.append(f"{label}失敗：{exc}")
+        return default
+
+
+def _column(name: str, local: bool, terminals: list[dict], snap: dict | None, fetched_at: str | None,
+            error: str | None, now: datetime, errors: list[str]) -> dict:
+    """一台機器的欄；快照形狀不對時退回只顯示終端。"""
+    for candidate in ([snap, None] if snap else [None]):
+        column = _guard(errors, f"{name} 的資料合併", None, m.build_machine,
+                        name, local, terminals, candidate, fetched_at, error, now)
+        if column:
+            return column
+    return {"name": name, "local": local, "fetched_at": fetched_at, "error": error, "projects": []}
+
+
+def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
+    """`/api/state` 的內容。遠端只讀 remotes 現有資料，並把目前的遠端機器與 cwd 登記給輪詢。"""
+    with _STATE_LOCK:
+        errors: list[str] = []
+        codes: list[int] = []
+
+        def listing(argv):
+            result = run(argv)
+            codes.append(result[0])
+            return result
+
+        terminals = _guard(errors, "Herdr 讀取", None, s.herdr_terminals, listing)
+        herdr = "unavailable" if terminals is None else "ok"
+        # 127＝沒裝 Herdr，是正常的降級（畫面橫幅說明），不算錯誤
+        if terminals is None and codes and codes[0] != 127:
+            errors.append(f"herdr-app ls 失敗（exit {codes[0]}）" if codes[0]
+                          else "herdr-app ls 的輸出解析不了")
+
+        local, groups = [], {}
+        for terminal in terminals or []:
+            detail = _guard(errors, f"終端 {terminal['terminal']} 讀取", None, s.terminal_detail,
+                            run, terminal["terminal"], cache, terminal.get("status") or "")
+            terminal = {**terminal, "detail": detail}
+            (groups.setdefault(terminal["machine"], []) if terminal["machine"] else local).append(terminal)
+
+        def cwds(rows):
+            return sorted({r["detail"]["cwd"] for r in rows if r["detail"] and r["detail"]["cwd"]})
+
+        snap = _guard(errors, "本機資料讀取", None,
+                      lambda: s.collect_local([*cwds(local), os.getcwd()], now))
+        errors += (snap or {}).get("errors", [])
+        machines = [_column("本機", True, local, snap, None, None, now, errors)]
+
+        if terminals is not None:  # Herdr 暫時讀不到時保留遠端資料
+            for gone in set(remotes) - set(groups):
+                del remotes[gone]
+        for name, rows in groups.items():
+            paths = _guard(errors, f"{name} 的目錄清單", [], cwds, rows)
+            entry = remotes.get(name)
+            if entry is None:
+                # 整筆一次放進去，輪詢端不會看到還沒有 cwds 的半成品
+                entry = remotes[name] = {"snap": None, "error": None, "fetched_at": None, "cwds": paths}
+            entry["cwds"] = paths
+            seen = dict(entry)
+            snap = seen.get("snap")
+            if seen.get("error"):
+                errors.append(seen["error"])
+            errors += _guard(errors, f"{name} 的錯誤清單", [],
+                             lambda: [f"{name}：{e}" for e in (snap or {}).get("errors") or []])
+            machines.append(_column(name, False, rows, snap, seen.get("fetched_at"), seen.get("error"),
+                                    now, errors))
+
+        return {"schema": 1, "generated_at": now.isoformat(timespec="seconds"), "herdr": herdr,
+                "errors": errors, "machines": machines,
+                "kpi": _guard(errors, "總覽計算", {}, m.kpi, machines)}
+
+
+class Handler(BaseHTTPRequestHandler):
+    """只有唯讀的 GET；Host 不是本機名稱一律拒絕（擋 DNS rebinding）。"""
+
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        port = self.server.server_address[1]
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            self.send_error(403)
+            return False
+        if self.command != "GET":
+            self.send_error(405)
+            return False
+        return True
+
+    def do_GET(self) -> None:
+        if urlsplit(self.path).path != "/api/state":
+            self.send_error(404)
+            return
+        now = datetime.now(timezone.utc)
+        server = self.server
+        try:
+            body = json.dumps(state(server.run_command, now, server.cache, server.remotes))
+        except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
+            body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
+                               "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
+                               "machines": [], "kpi": {}})
+        data = body.encode("ascii")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args) -> None:
+        pass  # 網頁每 3 秒輪詢，不洗版
+
+
+def make_server(port: int, run: s.Runner, cache: dict, remotes: dict) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.run_command, server.cache, server.remotes = run, cache, remotes
+    return server
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="塔台看板（唯讀，只聽 127.0.0.1）")
+    parser.add_argument("--port", type=int, default=0, help="預設由系統挑空的 port")
+    parser.add_argument("--no-open", action="store_true", help="不要自動開瀏覽器")
+    parser.add_argument("--snapshot", action="store_true", help="印本機快照 JSON 後結束（遠端呼叫用）")
+    parser.add_argument("--repos", nargs="*", default=[], help="快照要讀的目錄")
+    args = parser.parse_args(argv)
+
+    if args.snapshot:
+        # ensure_ascii（預設）：Windows 遠端的 stdout 是 cp950
+        print(json.dumps(s.collect_local(args.repos, datetime.now(timezone.utc))))
+        return 0
+
+    remotes: dict = {}
+    server = make_server(args.port, s.run, {}, remotes)
+    RemotePoller(remote_run, remotes).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(url, flush=True)  # 背景執行時要立刻看得到網址
+    if not args.no_open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
