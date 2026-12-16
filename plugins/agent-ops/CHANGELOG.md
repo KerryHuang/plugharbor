@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.60.0] - 2026-12-16
+
+起因：借鏡外部「多 Agent 協作模式」圖表的第五種（競合與決策），使用者 2026-12-16 裁決不等事故直接做；設計見 `docs/superpowers/specs/2026-12-16-ensemble-design.md`。
+- feat：agent-dispatch 新增「競合」模式與 `scripts/ensemble.mjs`：每個模型家族各派一家獨立出方案（失敗缺席不改派），機械匿名後交新的唯讀 session 照評分標準評比；評分標準先給使用者確認，無人值守照擬稿跑並列進待決。
+
 ## [0.59.4] - 2026-12-15
 
 起因：實測自動駕駛做完整個 roadmap、帳本已記「模式結束」後，看門狗 3 分鐘後照樣喚醒，白跑一個回合。

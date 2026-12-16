@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.13.0] - 2026-12-16
+
+起因：借鏡外部「多 Agent 協作模式」圖表的第五種（競合與決策），使用者 2026-12-16 裁決不等事故直接做；設計見 `docs/superpowers/specs/2026-12-16-ensemble-design.md`。
+- feat：顧問台編制新增「競合（多家各出方案）」，照 agent-ops 的競合模式跑；沒裝 agent-ops 或可用家族不足時退回雙顧問。
+
 ## [1.12.0] - 2026-12-15
 
 起因：Orca 裡 `mux.py env` 回 `none`，雙顧問退成 subagent，看不到討論也不能插話（使用者裁決要有 Orca 路徑）。
