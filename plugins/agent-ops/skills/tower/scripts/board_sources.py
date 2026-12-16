@@ -88,7 +88,7 @@ def default_state_root() -> Path:
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
 
 
-def session_map(state_root: Path | None = None) -> dict[str, str]:
+def session_map(state_root: Path | None = None, errors: list[str] | None = None) -> dict[str, str]:
     root = default_state_root() if state_root is None else state_root
     sessions = {}
     for path in (root / "plugharbor/hc-sessions").glob("*"):
@@ -98,7 +98,11 @@ def session_map(state_root: Path | None = None) -> dict[str, str]:
             if path.is_file():
                 sessions[path.name] = path.read_text(encoding="utf-8").strip()
         except (OSError, UnicodeDecodeError) as exc:
-            print(f"board: 略過讀不了的 session 檔 {path.name}: {exc}", file=sys.stderr)
+            message = f"略過讀不了的 session 檔 {path.name}：{exc}"
+            if errors is None:
+                print(f"board: {message}", file=sys.stderr)
+            else:
+                errors.append(message)
     return sessions
 
 
@@ -138,8 +142,9 @@ def _cards(team_state: Path | None, now: datetime, errors: list[str]) -> list[di
     state = teamlib.state_dir() if team_state is None else team_state
     cards = []
     try:
-        for card in teamlib.load_all(state):
+        for path in sorted((Path(state) / "cards").glob("*.md")):
             try:
+                card = teamlib.parse_card(path.read_text(encoding="utf-8"))
                 cards.append({
                     **{key: card.get(key) for key in ("id", "repo", "title", "holder",
                                                       "blocked_reason", "updated")},
@@ -147,24 +152,47 @@ def _cards(team_state: Path | None, now: datetime, errors: list[str]) -> list[di
                     "inbox": teamlib.inbox_count(card.get("body", "")),
                 })
             except Exception as exc:  # 單張壞卡不拖垮整份快照
-                errors.append(f"工作卡 {card.get('id')} 讀取失敗：{exc}")
+                errors.append(f"工作卡 {path.name} 讀取失敗：{exc}")
     except OSError as exc:
         errors.append(f"工作卡讀不到：{exc}")
     return cards
 
 
-def _flights(tdir: str, now: datetime) -> list[dict]:
+def _load_flights(tdir: str, errors: list[str]) -> list[dict]:
+    """同 tower.load_flights，但壞檔記進 errors（原函式只印 stderr；攔 stderr 在多執行緒下不安全）。"""
     flights = []
-    for flight in tower.load_flights(tdir):
+    for path in sorted((Path(tdir) / "flights").glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("不是 JSON 物件")
+            missing = [key for key in tower.REQUIRED_KEYS if key not in data]
+            if missing:
+                raise ValueError(f"缺欄位 {','.join(missing)}")
+        except (ValueError, OSError) as exc:
+            errors.append(f"{tdir} 的航班檔 {path.name} 讀取失敗：{exc}")
+            continue
+        flights.append(data)
+    return flights
+
+
+def _flights(tdir: str, now: datetime, errors: list[str]) -> list[dict]:
+    flights = _load_flights(tdir, errors)
+    # 狀態與撞檔共用同一個 now 判定的活航班（tower.compute_overlaps 會用實際目前時間）
+    live = [f for f in flights if f["state"] == "flying" and not tower.is_lost(f, now)]
+    result = []
+    for flight in flights:
         state, collisions = flight["state"], set()
-        if state == "flying" and tower.is_lost(flight, now):
-            state = "lost"
-        if state == "flying":
-            for hit in tower.compute_overlaps(tdir, flight):
+        if flight in live:
+            others = [o for o in live if o["id"] != flight["id"]
+                      and o["worktree"] != flight["worktree"]]
+            for hit in tower.overlaps(flight, others, tower.shared_globs(flight["worktree"] or ".")):
                 if hit["kind"] == "path":
                     collisions.update(hit["detail"])
-        flights.append({**flight, "state": state, "collisions": sorted(collisions)})
-    return flights
+        elif state == "flying":
+            state = "lost"
+        result.append({**flight, "state": state, "collisions": sorted(collisions)})
+    return result
 
 
 def collect_local(repo_paths: list[str], now: datetime, team_state: Path | None = None,
@@ -174,7 +202,8 @@ def collect_local(repo_paths: list[str], now: datetime, team_state: Path | None 
     cards = _cards(team_state, now, errors)
     repos, paths, worktrees = {}, {}, set()
     card_repos = [card["repo"] for card in cards if card["state"] != "done"]
-    for path in dict.fromkeys([*repo_paths, *card_repos]):
+    given = list(dict.fromkeys([*repo_paths, *card_repos]))
+    for path in given:
         try:
             # 不存在的路徑不可交給 locate：它會往上找到別的 repo
             if not path or not os.path.isdir(path):
@@ -189,14 +218,17 @@ def collect_local(repo_paths: list[str], now: datetime, team_state: Path | None 
             if key not in repos:
                 root = tdir.parent.parent  # common git dir 的上一層＝主 worktree
                 repos[key] = {"root": str(root), "name": root.name, "flights": []}
-                repos[key]["flights"] = _flights(key, now)
+                repos[key]["flights"] = _flights(key, now, errors)
                 worktrees.update(f["worktree"] for f in repos[key]["flights"])
         except Exception as exc:  # 單一 repo 壞掉不拖垮整份快照
             errors.append(f"{path} 讀取失敗：{exc}")
 
     progress = {}
-    # 相對或空的 worktree 會被解讀成目前目錄，略過
-    for worktree in sorted(w for w in worktrees if isinstance(w, str) and os.path.isabs(w)):
+    # 傳入路徑本身也查（非 git 目錄、子目錄可能有自己的計畫）；
+    # 相對或空的航班 worktree 會被解讀成目前目錄，略過
+    candidates = {w for w in worktrees if isinstance(w, str) and os.path.isabs(w)}
+    candidates.update(p for p in given if isinstance(p, str) and os.path.isdir(p))
+    for worktree in sorted(candidates):
         try:
             found_progress = plan_progress(Path(worktree), now.timestamp())
         except (OSError, UnicodeDecodeError) as exc:
@@ -206,7 +238,7 @@ def collect_local(repo_paths: list[str], now: datetime, team_state: Path | None 
             progress[worktree] = found_progress
 
     try:
-        sessions = session_map(state_root)
+        sessions = session_map(state_root, errors)
     except OSError as exc:
         errors.append(f"session 對照讀取失敗：{exc}")
         sessions = {}

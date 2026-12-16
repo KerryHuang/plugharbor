@@ -1,6 +1,6 @@
 """塔台看板資料來源測試。"""
 import contextlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
@@ -230,6 +230,50 @@ class CollectLocal(unittest.TestCase):
         self.assertEqual(snapshot["paths"][str(linked)],
                          {"repo": str(self.tower), "worktree": str(linked), "branch": "feat/x"})
         self.assertEqual(snapshot["errors"], [])
+
+    def test_collisions_use_given_time(self):
+        self.now = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        other = self.tmp / "other"
+        other.mkdir()
+        self.flight("A", self.repo)
+        for age, state, collisions in [(s.tower.LOST_AFTER, "flying", ["src/a.py"]),
+                                       (s.tower.LOST_AFTER + timedelta(seconds=1), "lost", [])]:
+            self.flight("B", other, beat=(self.now - age).isoformat())
+            flights = self.flights(self.collect(self.repo))
+            self.assertEqual((flights["B"]["state"], flights["B"]["collisions"]), (state, collisions))
+            self.assertEqual((flights["A"]["state"], flights["A"]["collisions"]), ("flying", collisions))
+
+    def test_progress_covers_given_paths(self):
+        plain = self.tmp / "plain"
+        sub = self.repo / "sub"
+        for directory in (plain, sub):
+            plans = directory / "docs/superpowers/plans"
+            plans.mkdir(parents=True)
+            (plans / "a.md").write_text("- [ ] 甲", encoding="utf-8")
+        snapshot = self.collect(plain, sub)
+        self.assertEqual(sorted(snapshot["progress"]), sorted([str(plain), str(sub)]))
+        self.assertEqual(snapshot["errors"], [])
+
+    def test_bad_files_are_reported(self):
+        self.flight("A", self.repo)
+        self.card("orchard--etl", self.repo)
+        sessions = self.state / "plugharbor/hc-sessions"
+        sessions.mkdir(parents=True)
+        (sessions / "t1").write_text("sid-1", encoding="utf-8")
+        bad = {self.tower / "flights/broken.json": b"{", self.tower / "flights/list.json": b"[]",
+               self.tower / "flights/partial.json": b'{"id": "P"}',
+               self.team / "cards/bad--card.md": b"no frontmatter",
+               self.team / "cards/bad--bytes.md": b"\xff\xfe\xfa",
+               sessions / "t2": b"\xff\xfe\xfa"}
+        for path, content in bad.items():
+            path.write_bytes(content)
+        snapshot = self.collect(self.repo)
+        self.assertEqual(list(self.flights(snapshot)), ["A"])
+        self.assertEqual([c["id"] for c in snapshot["cards"]], ["orchard--etl"])
+        self.assertEqual(snapshot["sessions"], {"t1": "sid-1"})
+        self.assertEqual(len(snapshot["errors"]), len(bad), snapshot["errors"])
+        for path in bad:
+            self.assertTrue(any(path.name in error for error in snapshot["errors"]), path.name)
 
     def test_cards_bring_their_repo_unless_done(self):
         other = self.init("orchard")
