@@ -46,6 +46,8 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 
 ## 外掛一覽
 
+查看[外掛與 skill 使用指南](./docs/plugin-guide.md)，依任務選擇工具，查閱適用情境與使用範例。
+
 | 外掛 | 版本 | 內容 |
 |------|------|------|
 | [lifecycle](./plugins/lifecycle/README.md) | 6.1.0 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
