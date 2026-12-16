@@ -158,6 +158,8 @@ function h(tag, cls, ...kids) {
 
 const tone = (node, color) => { node.style.setProperty('--c', color); return node; };
 const norm = path => String(path || '').replace(/\\/g, '/').replace(/\/+$/, '');
+// 比對用（同後端 board_merge._norm）：Windows 形式不分大小寫；顯示仍用 norm
+const pathKey = path => { const s = norm(path); return /^([A-Za-z]:|\/\/)/.test(s) ? s.toLowerCase() : s; };
 const baseName = path => norm(path).split('/').pop();
 
 function age(seconds) {
@@ -252,15 +254,17 @@ function rowTree(row, worktree, nested = false) {
   return nodes;
 }
 
-function alertTags(rows, collisionFiles) {
-  const count = state => rows.filter(r => r.state === state && !(r.kind === 'terminal' && !r.terminal)).length;
-  const collisions = collisionFiles !== undefined ? collisionFiles : rows.filter(r => r.flight && r.flight.collision).length;
-  return [[collisions, 'bad', '撞檔'], [count('lost'), 'bad', 'lost'], [count('waiting'), 'warn', '等你'], [count('blocked'), 'warn', '卡住']]
+function alertTags(rows) {
+  const real = rows.filter(r => !(r.kind === 'terminal' && !r.terminal));
+  const count = state => real.filter(r => r.state === state).length;
+  const lost = real.filter(r => r.state === 'lost' || (r.flight && r.flight.state === 'lost')).length;
+  const collisions = rows.filter(r => r.flight && r.flight.collision).length;
+  return [[collisions, 'bad', '撞檔'], [lost, 'bad', 'lost'], [count('waiting'), 'warn', '等你'], [count('blocked'), 'warn', '卡住']]
     .filter(([n]) => n).map(([n, cls, text]) => h('span', 'tag ' + cls, text + ' ' + n));
 }
 
 function worktreeNode(project, worktree) {
-  const main = project.root && norm(worktree.path) === norm(project.root);
+  const main = project.root && pathKey(worktree.path) === pathKey(project.root);
   const name = main ? 'MAIN' : project.root ? '../' + baseName(worktree.path) : worktree.path || '目錄不明';
   const head = h('h4', '', 'WORKTREE · ' + name);
   head.title = [worktree.path, worktree.branch].filter(Boolean).join(' @ ');

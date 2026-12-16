@@ -25,6 +25,8 @@ PAGE = Path(__file__).resolve().with_name("board.html")
 remote_run = partial(s.run, timeout=60)
 # 多個請求共用 detail 快取與 remotes，整輪組裝一次只放一個
 _STATE_LOCK = threading.Lock()
+# 只護住 remotes 與各機 entry 的記憶體讀寫（state 與輪詢端共用）；持鎖時不下指令
+_REMOTES_LOCK = threading.Lock()
 
 
 def parse_snapshot(stdout: str) -> dict | None:
@@ -43,6 +45,8 @@ def parse_snapshot(stdout: str) -> dict | None:
 def fetch_remote(run: s.Runner, machine: str, cwds: list[str]) -> tuple[dict | None, str | None]:
     code, output, _ = run(["hc", "exec", "--on", machine, "--", "python", REMOTE_BOARD,
                            "--snapshot", "--repos", *cwds])
+    if code == 124:
+        return None, f"{machine} 的遠端抓取逾時"
     snap = None if code else parse_snapshot(output)
     if snap is None:
         return None, f"{machine} 的 agent-ops 版本不符或未裝"
@@ -65,34 +69,49 @@ class RemotePoller(threading.Thread):
 
     def run(self) -> None:
         while not self._halt.is_set():
-            for machine, entry in list(self.remotes.items()):
-                job = entry.get("job")
-                if job and (job.is_alive() or time.monotonic() - entry["started"] < self.interval):
-                    continue
-                job = threading.Thread(target=self._fetch, args=(machine, entry), daemon=True)
-                entry.update(job=job, started=time.monotonic())
-                try:
-                    job.start()
-                except RuntimeError as exc:  # 開不出執行緒：下一輪再試
-                    entry.update(job=None, error=f"{machine} 的快照抓取失敗：{exc}")
+            try:
+                self._poll()
+            except Exception as exc:  # 執行緒不可死：下一輪再試
+                print(f"board: 遠端輪詢失敗：{exc}", file=sys.stderr)
             self._halt.wait(self.tick)
+
+    def _poll(self) -> None:
+        with _REMOTES_LOCK:
+            items = list(self.remotes.items())
+        for machine, entry in items:
+            try:
+                with _REMOTES_LOCK:
+                    job = entry.get("job")
+                    if job and (job.is_alive() or time.monotonic() - entry["started"] < self.interval):
+                        continue
+                    job = threading.Thread(target=self._fetch, args=(machine, entry), daemon=True)
+                    entry.update(job=job, started=time.monotonic())
+                job.start()
+            except Exception as exc:  # 只記在該機（含開不出執行緒），下一輪再試
+                with _REMOTES_LOCK:
+                    entry.update(job=None, error=f"{machine} 的快照抓取失敗：{exc}")
 
     def _fetch(self, machine: str, entry: dict) -> None:
         try:
-            # cache 只有這台的抓取執行緒會碰；同一台不會同時有兩條
-            cache = entry.setdefault("cache", {})
+            # cache 的內容只有這台的抓取執行緒會碰；同一台不會同時有兩條
+            with _REMOTES_LOCK:
+                cache = entry.setdefault("cache", {})
+                terminals = entry.get("terminals") or {}  # state 只整份換掉，不就地改
             details = {}
-            for terminal, status in (entry.get("terminals") or {}).items():
+            for terminal, status in terminals.items():
                 detail = s.terminal_detail(self.detail_run, terminal, cache, status)
                 if detail:
                     details[terminal] = detail
-            entry["details"] = details  # 先公開，不用等下面的 hc exec
+            s.prune_details(cache, terminals)
+            with _REMOTES_LOCK:
+                entry["details"] = details  # 先公開，不用等下面的 hc exec
             cwds = sorted({d["cwd"] for d in details.values() if d["cwd"]})
             snap, error = fetch_remote(self.run_command, machine, cwds)
         except Exception as exc:  # 任何失敗只記在該機
             snap, error = None, f"{machine} 的快照抓取失敗：{exc}"
-        entry.update(snap=snap, error=error,
-                     fetched_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        with _REMOTES_LOCK:
+            entry.update(snap=snap, error=error,
+                         fetched_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 
 def _guard(errors: list[str], label: str, default, func, *args):
@@ -141,6 +160,8 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
             detail = _guard(errors, f"終端 {terminal['terminal']} 讀取", None, s.terminal_detail,
                             run, terminal["terminal"], cache, terminal.get("status") or "")
             local.append({**terminal, "detail": detail})
+        if terminals is not None:
+            s.prune_details(cache, {r["terminal"] for r in local})
 
         cwds = sorted({r["detail"]["cwd"] for r in local if r["detail"] and r["detail"]["cwd"]})
         snap = _guard(errors, "本機資料讀取", None,
@@ -149,18 +170,18 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
         machines = [_column("本機", True, local, snap, None, None, now, errors)]
 
         if terminals is not None:  # Herdr 暫時讀不到時保留遠端資料
-            for gone in set(remotes) - set(groups):
-                del remotes[gone]
+            with _REMOTES_LOCK:
+                for gone in set(remotes) - set(groups):
+                    del remotes[gone]
         for name, rows in groups.items():
             # 每次換一份新的 dict，輪詢端迭代中的舊份不會被改到
             wanted = {r["terminal"]: r.get("status") or "" for r in rows}
-            entry = remotes.get(name)
-            if entry is None:
-                # 整筆一次放進去，輪詢端不會看到還沒有終端清單的半成品
-                entry = remotes[name] = {"snap": None, "error": None, "fetched_at": None,
-                                         "terminals": wanted}
-            entry["terminals"] = wanted
-            seen = dict(entry)
+            with _REMOTES_LOCK:
+                entry = remotes.get(name)
+                if entry is None:
+                    entry = remotes[name] = {"snap": None, "error": None, "fetched_at": None}
+                entry["terminals"] = wanted
+                seen = dict(entry)
             details = seen.get("details") or {}
             rows = [{**r, "detail": details.get(r["terminal"])} for r in rows]
             snap = seen.get("snap")
@@ -248,7 +269,8 @@ def main(argv: list[str] | None = None) -> int:
 
     remotes: dict = {}
     server = make_server(args.port, s.run, {}, remotes)
-    RemotePoller(remote_run, remotes, detail_run=s.run).start()
+    poller = RemotePoller(remote_run, remotes, detail_run=s.run)
+    poller.start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(url, flush=True)  # 背景執行時要立刻看得到網址
     if not args.no_open:
@@ -258,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        poller.stop()
         server.server_close()
     return 0
 

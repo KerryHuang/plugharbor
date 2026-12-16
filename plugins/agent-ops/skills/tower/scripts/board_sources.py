@@ -84,6 +84,13 @@ def terminal_detail(run: Runner, terminal: str, cache: dict, status: str = "") -
     return detail
 
 
+def prune_details(cache: dict, live) -> None:
+    """移除已消失終端的 detail 與 status 紀錄。"""
+    for key in list(cache):
+        if (key[1] if isinstance(key, tuple) else key) not in live:
+            del cache[key]
+
+
 def default_state_root() -> Path:
     return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
 

@@ -654,6 +654,20 @@ class Board(unittest.TestCase):
         message = "work-pc 的 agent-ops 版本不符或未裝"
         for output in [(1, "", "not found"), (0, "garbage", ""), (1, json.dumps({"schema": 1}), "")]:
             self.assertEqual(b.fetch_remote(lambda argv: output, "work-pc", []), (None, message))
+        self.assertEqual(b.fetch_remote(lambda argv: (124, "", "timeout"), "work-pc", []),
+                         (None, "work-pc 的遠端抓取逾時"))
+
+    def test_main_stops_poller(self):
+        class Server:
+            server_address = ("127.0.0.1", 1)
+            def serve_forever(self):
+                raise KeyboardInterrupt
+            def server_close(self):
+                pass
+        with patch.object(b, "make_server", return_value=Server()), \
+                patch.object(b, "RemotePoller") as poller, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(b.main(["--no-open"]), 0)
+        poller.return_value.stop.assert_called_once_with()
 
     def test_state_without_herdr(self):
         result = self.state(lambda argv: (127, "", ""))
@@ -706,6 +720,14 @@ class Board(unittest.TestCase):
         cache = {}
         self.state(herdr(("harbor", None, ["t1"]), details={"t1": str(self.repo)}), cache=cache)
         self.assertEqual(cache[("status", "t1")], "idle")
+
+    def test_state_cache_drops_closed_terminals(self):
+        cache = {"t0": {}, ("status", "t0"): "idle"}
+        run = herdr(("harbor", None, ["t1"]), details={"t1": str(self.repo)})
+        self.state(lambda argv: (124, "", ""), cache=cache)
+        self.assertIn("t0", cache)  # Herdr 暫時讀不到時不清
+        self.state(run, cache=cache)
+        self.assertEqual(set(cache), {"t1", ("status", "t1")})
 
     def test_state_source_exceptions_become_errors(self):
         run = herdr(("harbor", None, ["t1"]), ("orchard", "work-pc", ["work-pc/t9"]))
@@ -873,6 +895,59 @@ class Poller(unittest.TestCase):
         self.assertEqual([c for c in request_calls if c[0] == "hc"], [])
         self.assertIn(["hc", "exec", "--on", "work-pc", "--", "python", b.REMOTE_BOARD,
                        "--snapshot", "--repos", "C:/src/work"], poller_calls)
+
+    def test_poller_survives_dict_errors_outside_fetch(self):
+        class Flaky(dict):
+            fails = 2
+            def items(self):
+                if self.fails:
+                    self.fails -= 1
+                    raise RuntimeError("dictionary changed size during iteration")
+                return super().items()
+        remotes = Flaky({"work-pc": entry()})
+        poller = self.start(lambda argv: (0, json.dumps({"schema": 1}), ""), remotes)
+        self.wait(lambda: remotes["work-pc"]["snap"])
+        self.assertTrue(poller.is_alive())
+
+    def test_bad_entry_records_error_and_others_still_fetched(self):
+        remotes = {"home-pc": {**entry(), "job": object()}, "work-pc": entry()}
+        poller = self.start(lambda argv: (0, json.dumps({"schema": 1}), ""), remotes)
+        self.wait(lambda: remotes["work-pc"]["snap"])
+        self.wait(lambda: remotes["home-pc"]["error"])
+        self.assertIn("home-pc 的快照抓取失敗", remotes["home-pc"]["error"])
+        self.assertTrue(poller.is_alive())
+
+    def test_poller_and_state_wait_for_remotes_lock(self):
+        calls, done = [], threading.Event()
+        def run(argv):
+            calls.append(argv)
+            return 0, json.dumps({"schema": 1}), ""
+        remotes = {"work-pc": entry()}
+        listing = herdr(("orchard", "work-pc", ["work-pc/t9"]))
+        def state():
+            b.state(listing, datetime.now(timezone.utc), {}, remotes)
+            done.set()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, {"AGENT_TEAM_DIR": tmp, "XDG_STATE_HOME": tmp}):
+            thread = threading.Thread(target=state, daemon=True)
+            with b._REMOTES_LOCK:
+                self.start(run, remotes)
+                thread.start()
+                self.assertFalse(done.wait(1))
+                self.assertEqual(calls, [])
+                self.assertNotIn("job", remotes["work-pc"])
+            self.assertTrue(done.wait(5))
+            self.wait(lambda: remotes["work-pc"]["snap"])
+
+    def test_remote_cache_drops_closed_terminals(self):
+        def run(argv):
+            if argv[1] == "get":
+                return 0, json.dumps({"cwd": "C:/src/x", "title": "T", "status_ms": 0}), ""
+            return 0, json.dumps({"schema": 1}), ""
+        item = {**entry(), "terminals": {"work-pc/t9": "idle"},
+                "cache": {"work-pc/t1": {}, ("status", "work-pc/t1"): "idle"}}
+        b.RemotePoller(run, {"work-pc": item})._fetch("work-pc", item)
+        self.assertEqual(set(item["cache"]), {"work-pc/t9", ("status", "work-pc/t9")})
 
     def test_defaults(self):
         self.assertEqual(b.RemotePoller(b.remote_run, {}).interval, 30)
