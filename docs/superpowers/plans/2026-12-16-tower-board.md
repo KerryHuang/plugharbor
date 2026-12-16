@@ -36,8 +36,8 @@
 
 不在 main checkout 動手（那裡有別的 session 未提交的 agent-ops 改動）。
 
-- [ ] **Step 1：** 在主 checkout `git fetch` 後 `git worktree add --detach ../plugharbor-tower-board origin/main`。之後所有指令在 `../plugharbor-tower-board` 執行。
-- [ ] **Step 2：** 塔台登記：`tower.py takeoff --goal "塔台看板" --feature 塔台看板 --paths plugins/agent-ops docs/feature.md README.md .claude-plugin/marketplace.json docs/superpowers`；預期 exit 0、`overlaps` 為空（非空就停下回報）。
+- [x] **Step 1：** 在主 checkout `git fetch` 後 `git worktree add --detach ../plugharbor-tower-board origin/main`。之後所有指令在 `../plugharbor-tower-board` 執行。
+- [x] **Step 2：** 塔台登記：`tower.py takeoff --goal "塔台看板" --feature 塔台看板 --paths plugins/agent-ops docs/feature.md README.md .claude-plugin/marketplace.json docs/superpowers`；預期 exit 0、`overlaps` 為空（非空就停下回報）。
 
 ### Task 1：資料來源（board_sources.py）
 
@@ -124,11 +124,11 @@ class Sources(unittest.TestCase):
  "errors": ["..."]}
 ```
 
-- [ ] **Step 1：寫失敗測試**：在暫存目錄 `git init` 一個 repo，`tower.save_flight` 寫兩班（A：flying、`touched=["src/a.py"]`；B：另一 worktree 路徑不存在、`touched=["src/a.py"]`）；呼叫 `collect_local([repo], now)`。斷言：該 repo 出現在 `repos`；B 的 `state == "lost"`；A 的 `collisions == []`（B 已 lost，不算活航班）；`errors == []`。再加一例：兩班都 flying 且各自 worktree 存在、touched 相同 → 兩班 `collisions == ["src/a.py"]`。
-- [ ] **Step 2：** 跑測試，預期 FAIL。
-- [ ] **Step 3：** 實作。repo 以 `tower.locate(path)[2]`（tower 目錄）去重；`locate` 回 None 的路徑略過不報錯。`collisions` 取 `compute_overlaps` 中 `kind == "path"` 的 `detail` 聯集。卡的 `state` 用 `effective_state(card, now)`（不傳 alive，避免每輪呼叫 mux）。`progress` 對每班航班的 `worktree` 與每個傳入路徑跑 `plan_progress`。
-- [ ] **Step 4：** 測試全 PASS。
-- [ ] **Step 5：** commit：`feat(agent-ops): 塔台看板本機快照`（CHANGELOG 0.61.0 條目視需要補一句）。
+- [x] **Step 1：寫失敗測試**：在暫存目錄 `git init` 一個 repo，`tower.save_flight` 寫兩班（A：flying、`touched=["src/a.py"]`；B：另一 worktree 路徑不存在、`touched=["src/a.py"]`）；呼叫 `collect_local([repo], now)`。斷言：該 repo 出現在 `repos`；B 的 `state == "lost"`；A 的 `collisions == []`（B 已 lost，不算活航班）；`errors == []`。再加一例：兩班都 flying 且各自 worktree 存在、touched 相同 → 兩班 `collisions == ["src/a.py"]`。
+- [x] **Step 2：** 跑測試，預期 FAIL。
+- [x] **Step 3：** 實作。repo 以 `tower.locate(path)[2]`（tower 目錄）去重；`locate` 回 None 的路徑略過不報錯。`collisions` 取 `compute_overlaps` 中 `kind == "path"` 的 `detail` 聯集。卡的 `state` 用 `effective_state(card, now)`（不傳 alive，避免每輪呼叫 mux）。`progress` 對每班航班的 `worktree` 與每個傳入路徑跑 `plan_progress`。
+- [x] **Step 4：** 測試全 PASS。
+- [x] **Step 5：** commit：`feat(agent-ops): 塔台看板本機快照`（CHANGELOG 0.61.0 條目視需要補一句）。
 
 ### Task 3：合併與總覽（board_merge.py）
 
