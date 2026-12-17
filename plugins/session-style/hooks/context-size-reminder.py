@@ -17,7 +17,6 @@ from pathlib import Path
 THRESHOLD = 250_000
 STEP = 150_000
 TAIL_BYTES = 512 * 1024
-STATE_DIR = Path(os.path.expanduser("~/.claude")) / "context-reminder"
 
 
 def version_tuple(v):
@@ -56,19 +55,40 @@ def last_context(transcript):
         f.seek(0, os.SEEK_END)
         f.seek(max(0, f.tell() - TAIL_BYTES))
         lines = f.read().decode("utf-8", "ignore").splitlines()
+    latest = None
     for line in reversed(lines):
-        if '"usage"' not in line:
+        if '"usage"' not in line and '"token_count"' not in line and '"compacted"' not in line:
             continue
         try:
             d = json.loads(line)
         except ValueError:
             continue
-        if d.get("type") != "assistant" or d.get("isSidechain"):
+        kind = d.get("type")
+        if kind == "compacted":
+            return latest or 0, THRESHOLD, True
+        if kind == "assistant" and not d.get("isSidechain"):
+            u = (d.get("message") or {}).get("usage") or {}
+            if "input_tokens" in u:
+                return (u["input_tokens"] + u.get("cache_read_input_tokens", 0)
+                        + u.get("cache_creation_input_tokens", 0)), THRESHOLD, False
+        payload = d.get("payload") or {}
+        if not isinstance(payload, dict):
             continue
-        u = (d.get("message") or {}).get("usage") or {}
-        return (u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0)
-                + u.get("cache_creation_input_tokens", 0))
-    return 0
+        # Codex 的 input_tokens 已含快取。只看最新請求，不用整個 thread 的累計。
+        if kind == "event_msg" and payload.get("type") == "token_count":
+            info = payload.get("info") or {}
+            usage = info.get("last_token_usage") or {}
+            window = info.get("model_context_window")
+        elif kind == "token_usage_record":
+            usage, window = payload.get("usage") or {}, None
+        else:
+            continue
+        count = usage.get("input_tokens")
+        if latest is None and type(count) is int and count >= 0:
+            latest = count
+        if latest is not None and type(window) is int and window > 1:
+            return latest, min(THRESHOLD, window * 4 // 5), True
+    return (latest, THRESHOLD, True) if latest is not None else None
 
 
 def main():
@@ -76,27 +96,36 @@ def main():
     payload = json.load(sys.stdin)
     sid = payload.get("session_id") or ""
     transcript = payload.get("transcript_path") or ""
+    from rotation import marker, defer
     if not sid or not os.path.isfile(transcript):
         return
-    ctx = last_context(transcript)
-    state = STATE_DIR / sid
-    if ctx < THRESHOLD:
+    result = last_context(transcript)
+    if result is None:
+        return
+    ctx, limit, codex = result
+    state = marker(sid).with_suffix("")
+    if ctx < limit:
         state.unlink(missing_ok=True)   # compact 後掉回門檻下，再長上來要重新提醒
         return
-    bucket = (ctx - THRESHOLD) // STEP
+    bucket = (ctx - limit) // STEP
     try:
         last = int(state.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         last = -1
     if bucket <= last:
         return
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(str(bucket), encoding="utf-8")
     root = os.environ.get("CLAUDE_PLUGIN_ROOT")
-    cont = ("先跑 /handoff 落交接檔再 /clear" if root and find_handoff(Path(root))
+    available = root and find_handoff(Path(root))
+    if available:
+        defer(sid)
+    cont = ("先跑 /handoff 落交接檔再 /clear" if available
             else "先把進度與待辦寫進檔案再 /clear")
     msg = ("context %dK：每輪都會整份重送。要換主題就先 /rename 再 /clear"
            "（之後可 /resume 找回）；同一件事還要接續，%s。") % (ctx // 1000, cont)
+    if codex:
+        msg = f"context {ctx // 1000}K：換題可用 /clear。任務未完時先寫交接檔，再確認是否換新。"
     sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps({"systemMessage": msg}, ensure_ascii=False))
 

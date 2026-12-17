@@ -1,0 +1,17 @@
+{
+  "deps": [
+    {
+      "name": "powershell.exe",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "powershell.exe -NoProfile -NonInteractive -Command exit",
+      "install": {
+        "win32": "使用 Windows 內建的 Windows PowerShell",
+        "linux": "不需要，使用 notify-send",
+        "darwin": "不需要，使用 osascript"
+      },
+      "fallback": "僅 Windows 桌面通知使用。缺少時保留輪替紀錄，其他平台沿用原生通知。"
+    }
+  ]
+}

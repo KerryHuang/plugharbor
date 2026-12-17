@@ -6,18 +6,37 @@
 #   nohup sh self-rotate.sh [接回訊息] [log] >/dev/null 2>&1 &
 # /clear 後立刻送的指令會在畫面重繪時被吞掉，所以每步都確認生效、最多試 3 次。
 # 閒置不能只看後端回報：有背景 shell 時，Claude Code 在回合結束後仍可能回報 working，所以另外看畫面是否停在輸入框。
-# 失敗一定送訊息叫醒本終端，macOS／Linux 另發系統通知；只寫 log 的話 session 會停著沒人知道。
+# 失敗記錄並嘗試系統通知，Codex 不盲送喚醒訊息。
 set -u
 MSG="${1:-繼續自動駕駛}"; LOG="${2:-/dev/null}"; D="${ROTATE_DELAY:-3}"
 
 MUX="$(dirname "$0")/../../agent-dispatch/scripts/mux.py"
 PY=""; SELF=""; BACKEND=mux
+# 明確指定優先，避免從父 CLI 繼承錯誤的環境。
+CLI="${ROTATE_CLI:-}"
+if [ -z "$CLI" ]; then
+  if [ -n "${CODEX_THREAD_ID:-}" ]; then CLI=codex
+  else CLI=claude; fi
+fi
+case "$CLI" in claude|codex) ;; *) echo "未知 CLI" >&2; exit 1 ;; esac
 notify_os() {
   _t="plugharbor 換新 session 失敗"; _b="$(printf '%s' "$1" | tr -d '"\\' | tr '\n' ' ')"
   if command -v osascript >/dev/null 2>&1; then
     osascript -e "display notification \"$_b\" with title \"$_t\" sound name \"Glass\""
   elif command -v notify-send >/dev/null 2>&1; then
     notify-send "$_t" "$_b"
+  elif command -v powershell.exe >/dev/null 2>&1; then
+    ROTATE_TITLE="$_t" ROTATE_REASON="$_b" powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command '
+      Add-Type -AssemblyName System.Windows.Forms
+      Add-Type -AssemblyName System.Drawing
+      $icon = New-Object System.Windows.Forms.NotifyIcon
+      try {
+        $icon.Icon = [System.Drawing.SystemIcons]::Warning
+        $icon.Visible = $true
+        $icon.ShowBalloonTip(5000, $env:ROTATE_TITLE, $env:ROTATE_REASON, "Warning")
+        Start-Sleep -Seconds 5
+      } finally { $icon.Dispose() }
+    '
   fi >/dev/null 2>&1 || :
 }
 # Orca 的終端指令。Git Bash 會把 /clear 這種引數轉成 Windows 路徑，所以一律 MSYS_NO_PATHCONV=1
@@ -80,6 +99,8 @@ screen() {
 }
 # 叫醒本終端：停在對話框時不打字（不會替使用者回答），那時只剩系統通知
 wake() {
+  # Codex 可能已換到新對話，或整個 pane 已回到 shell。不得盲送喚醒句。
+  [ "$CLI" != codex ] || return 0
   [ -n "$SELF" ] || return 0
   tsend "[self-rotate 腳本訊息，不是使用者] 換新 session 失敗：${1}（紀錄：${LOG}）。這不代表使用者回來了；照換新失敗的處理做完就接著做，不要停下來等。原接續句：$MSG" >>"$LOG" 2>&1 || :
 }
@@ -104,6 +125,14 @@ fi
 [ -n "$SELF" ] || { echo "不在 herdr、Herdr.app 或 Orca 的終端內" >&2; fail "不在 herdr、Herdr.app 或 Orca 的終端內"; }
 # 畫面上有 Claude Code 的輸入框（對話框的 ❯ 後面是編號選項，不算）
 input_box() {
+  if [ "$CLI" = codex ]; then
+    # 只認最下方的 Codex 提示與狀態列，不能拿歷史畫面當成現在的輸入框。
+    printf '%s' "$1" | perl -Mutf8 -CSD -0777 -ne '
+      s/\r//g;
+      exit 1 if /esc to interrupt|Disconnected\. No turn is running/i;
+      exit(/^\h*›\h*(?:Ask Codex to do anything|Ask a follow-up question|Explain this codebase)?\h*\n(?:\h*\n)*\h*[^\n]*(?:context left|context remaining|\? for shortcuts|gpt-\d|剩餘上下文)[^\n]*(?:\n[^\n]*\? for shortcuts)?\s*\z/mi ? 0 : 1)'
+    return $?
+  fi
   printf '%s' "$1" | perl -Mutf8 -CSD -0777 -ne '@p = split /^─{4}[^\n]*\n(?=❯(?!\h*\d+\.))/m; exit(@p > 1 && $p[-1] =~ /\n─{4}/ ? 0 : 1)'
 }
 # 畫面停在 Claude Code 的輸入框：最後一個輸入框下方沒有「esc to interrupt」，且隔 SETTLE 秒讀三次完全相同
@@ -143,6 +172,37 @@ send() {
 sleep "$D"
 wait_idle "$IDLE_TIMEOUT" || fail "等不到閒置"
 OLD="$(sid)"
+if [ "$CLI" = codex ]; then
+  # /new 在 Git 目錄會詢問 worktree。/clear 直接回到同目錄的空白對話。
+  matches_id() { [ "$1" = "$2" ] || [ "$1" = "\"session\": \"$2\"" ]; }
+  [ -n "${CODEX_THREAD_ID:-}" ] && matches_id "$OLD" "$CODEX_THREAD_ID" || fail "原 session id 不符"
+  BEFORE="$(screen)"
+  input_box "$BEFORE" && [ "$(sid)" = "$OLD" ] || fail "不是原 Codex 輸入框"
+  tsend /clear >>"$LOG" 2>&1 || fail "/clear"
+  # Codex 的 SessionStart 在第一則訊息才寫入新 id。先確認舊對話消失，不能靠計時猜。
+  fresh() {
+    _view="$(screen)"
+    input_box "$_view" && [ "$_view" != "$BEFORE" ] &&
+      printf '%s\n' "$_view" | grep -qF 'OpenAI Codex' &&
+      printf '%s\n' "$_view" | grep -qF 'ctrl+x b cycle' &&
+      [ "$(printf '%s\n' "$_view" | grep -c '^[[:space:]]*›')" = 1 ]
+  }
+  for _ in 1 2 3 4 5; do sleep "$D"; fresh && break; done
+  fresh || fail "未確認新對話，保留交接檔"
+  NEW="$(sid)"
+  [ -n "$NEW" ] && fresh || fail "新對話未就緒"
+  tsend "$MSG" >>"$LOG" 2>&1 || fail "接續句送出失敗"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep "$D"
+    S="$(sid)"
+    [ -n "$S" ] && [ "$S" != "$OLD" ] || continue
+    [ "$NEW" = "$OLD" ] || [ "$NEW" = "$S" ] || fail "接手期間 session 已改變"
+    if screen | perl -CS -0777 -pe 's/\s+//g' | grep -qF -- "$(printf '%s' "$MSG" | perl -CS -0777 -pe 's/\s+//g')"; then
+      echo 完成 >>"$LOG"; exit 0
+    fi
+  done
+  fail "未確認新 session id 與接續句，請查看交接檔"
+fi
 # Orca 沒有狀態檔＝session 比記 id 的 hook 早開：/clear 不重載 plugin，先 /reload-plugins 換上新 hook，
 # 之後以「狀態檔出現」認定清掉了（handle 是本終端獨有的）
 if [ "$BACKEND" = orca ] && [ -z "$OLD" ]; then

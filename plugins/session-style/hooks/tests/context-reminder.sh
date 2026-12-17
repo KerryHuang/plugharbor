@@ -47,4 +47,30 @@ if echo "$OUT" | grep -q '/handoff'; then fail "沒有 agent-ops handoff 不該�
 mkdir -p "$PL/agent-ops/skills/handoff"; echo "# handoff" > "$PL/agent-ops/skills/handoff/SKILL.md"
 OUT="$(runp s4 "$PL/session-style")"; echo "$OUT" | grep -q '/handoff' || fail "有 agent-ops handoff 應建議 /handoff：$OUT"
 
-echo "PASS: context-reminder（12 項）"
+echo '{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":210000,"cached_input_tokens":209000},"total_token_usage":{"input_tokens":900000},"model_context_window":258400}}}' > "$T"
+OUT="$(runp cx "$PL/session-style")"
+echo "$OUT" | grep -q '210K' || fail "Codex 應依視窗提前提示，不能重算快取"
+[ -z "$(runp cx "$PL/session-style")" ] || fail "不應重複提醒"
+echo '{"type":"token_usage_record","payload":{"usage":{"input_tokens":12000},"thread_token_usage":{"input_tokens":800000}}}' >> "$T"
+[ -z "$(runp cx2 "$PL/session-style")" ] || fail "不能拿累計用量判斷"
+echo '{"type":"token_usage_record","payload":{"usage":{"input_tokens":212000}}}' >> "$T"
+OUT="$(runp mixed "$PL/session-style")"
+echo "$OUT" | grep -q '212K' || fail "最新用量須沿用前一筆視窗資訊"
+echo '{"type":"compacted"}' >> "$T"
+echo '{"type":"token_usage_record","payload":{"usage":{"input_tokens":260000}}}' >> "$T"
+OUT="$(runp cx3 "$PL/session-style")"
+echo "$OUT" | grep -q '260K' || fail "新版用量紀錄"
+# 壓縮與用量門檻共用待辦；等候結束或下一輪再提醒，完成後停止。
+pending() {
+  printf '{"hook_event_name":"%s","session_id":"%s"}' "$1" "$2" |
+    HOME="$H" USERPROFILE="$H" CLAUDE_PLUGIN_ROOT="$PL/session-style" "$PY" "$PLUGIN_DIR/hooks/$3.py"
+}
+OUT="$(pending UserPromptSubmit cx rotation)"
+echo "$OUT" | grep -q 'UserPromptSubmit' || fail "用量待辦未保留"
+[ -z "$(pending UserPromptSubmit other rotation)" ] || fail "待辦跨對話"
+pending SessionStart compact1 compact-context >/dev/null
+OUT="$(pending PostToolUse compact1 rotation)"
+echo "$OUT" | grep -q 'PostToolUse' || fail "等候後未重查"
+HOME="$H" USERPROFILE="$H" "$PY" "$PLUGIN_DIR/hooks/rotation.py" done compact1
+[ -z "$(pending UserPromptSubmit compact1 rotation)" ] || fail "完成後還在提醒"
+echo "PASS: context-reminder"

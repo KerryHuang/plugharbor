@@ -2,6 +2,7 @@
 # self-rotate.sh 行為測試：herdr、hc、orca 三種後端各跑同一組情境（Windows 只跑 orca）。
 # stub 模擬 /clear 換 session id、/clear 後第一個指令被吞掉；PATH 只含 stub、python 與系統目錄，不碰真的 hc／herdr／orca。
 set -euo pipefail
+unset CODEX_THREAD_ID CODEX_SESSION_ID CLAUDECODE ROTATE_CLI
 PY=; for c in python3 python; do "$c" -c "" 2>/dev/null && { PY="$(command -v "$c")"; break; }; done  # Windows 的 python3 可能是 Store 空殼，要實跑
 PYDIR="$(dirname "$PY")"
 # 假的 hc core 要 AF_UNIX socket（Windows 的 python 沒有），herdr stub 也要靠 shebang 執行：Windows 只跑 orca
@@ -28,6 +29,14 @@ deliver() {
     else echo "❯ $1" >> "$S/screen"; fi
     return 0
   fi
+  if [ "$M" = codex ] || [ "$M" = noid ] || [ "$M" = unchanged ]; then
+    if [ "$1" = /clear ]; then
+      [ "$M" != unchanged ] && printf '  >_ OpenAI Codex\n  Local  ctrl+x b cycle\n' > "$S/screen"
+    else
+      [ "$M" = noid ] || echo s1 > "$SIDFILE"; echo "› $1" >> "$S/screen"
+    fi
+    return 0
+  fi
   if [ "$M" = blank ]; then [ "$1" = /clear ] && { touch "$S/blank"; rm -f "$SIDFILE"; }; return 0; fi
   if [ "$1" = /clear ]; then
     echo s1 > "$SIDFILE"; : > "$S/screen"
@@ -47,6 +56,11 @@ show() {
   [ "$M" = empty ] && return 0
   cat "$S/screen" 2>/dev/null || true
   case "$M" in
+    unchanged) printf '› Ask a follow-up question\n  GPT-6 · test\n  ← for agents · ? for shortcuts\n' ;;
+    codex|noid) printf '› Ask Codex to do anything\r\n\r\n  GPT-6 · test\r\n  ← for agents · ? for shortcuts\r\n' ;;
+    draft) printf '› 尚未送出的文字\n  GPT-6 · test\n  ← for agents · ? for shortcuts\n' ;;
+    worktree) printf 'Where should the new conversation run?\n› 1. Use current Git worktree\n  enter select · esc back\n' ;;
+    disconnected) printf '› Explain this codebase\n  gpt-6 · 80%% context left\nPS C:> exit\n' ;;
     bgshell|noscreen) printf '────────\n❯ \n────────\n  auto mode on · 1 shell · ↓ to manage\n' ;;
     busy) printf '────────\n❯ \n────────\n  auto mode on · 1 shell · esc to interrupt\n' ;;
     anim) echo x >> "$S/tick"; printf '✻ %s\n────────\n❯ \n────────\n  auto mode on\n' "$(wc -l < "$S/tick")" ;;
@@ -92,7 +106,7 @@ echo "${MSYS_NO_PATHCONV-unset}" >> "$S/pathconv"
 case "$2" in
   read) src=screen; [ "$M" = noscreen ] && src=screen-unavailable
     # 真的畫面：沒有對話框時底部是輸入框
-    { show; case "$M" in bgshell|busy|anim|blocked|empty|noscreen) ;; *) printf '────────\n❯ \n────────\n' ;; esac; } | "$STUB_PY" -c 'import json,sys; print(json.dumps({"ok": True, "result": {"terminal": {"tail": sys.stdin.buffer.read().decode("utf-8").splitlines(), "source": sys.argv[1]}}}))' "$src" ;;
+    { show; case "$M" in codex|unchanged|noid|draft|worktree|disconnected|bgshell|busy|anim|blocked|empty|noscreen) ;; *) printf '────────\n❯ \n────────\n' ;; esac; } | "$STUB_PY" -c 'import json,sys; print(json.dumps({"ok": True, "result": {"terminal": {"tail": sys.stdin.buffer.read().decode("utf-8").splitlines(), "source": sys.argv[1]}}}))' "$src" ;;
   send) deliver "$6" ;;
   wait) if [ "$M" = flaky ]; then  # 第一次正常回 idle，之後都回錯誤
       [ -e "$S/waited" ] && { echo '{"ok":false,"error":{"code":"runtime_unavailable"}}'; exit 1; }
@@ -199,6 +213,20 @@ for B in $BACKENDS; do
     fi
   done
 done
+
+reset_sid orca; CODEX_THREAD_ID=s0 rot orca codex 接續測試 "$TMP/log" || true
+check "Codex 只送一次新對話與接續句" "$([ "$(cat "$TMP/sent")" = "$(printf '/clear\n接續測試')" ] && [ "$(tail -1 "$TMP/log")" = 完成 ]; echo $?)"
+reset_sid orca; CODEX_THREAD_ID=s0 rot orca unchanged 接續測試 "$TMP/log" || true
+check "Codex 未換畫面不重送" "$([ "$(cat "$TMP/sent")" = /clear ]; echo $?)"
+reset_sid orca; CODEX_THREAD_ID=s0 rot orca noid 接續測試 "$TMP/log" || true
+check "Codex 接續句只送一次且舊 id 不算成功" "$([ "$(grep -cx 接續測試 "$TMP/sent")" = 1 ] && grep -q '失敗：未確認新 session id' "$TMP/log"; echo $?)"
+for m in disconnected blocked empty draft worktree; do
+  reset_sid orca; CODEX_THREAD_ID=s0 rot orca "$m" 接續測試 "$TMP/log" || true
+  check "Codex $m 不打字" "$([ ! -s "$TMP/sent" ]; echo $?)"
+done
+reset_sid orca; CODEX_THREAD_ID=other rot orca codex 接續測試 "$TMP/log" || true
+check "Codex 換過對話通知失敗" "$([ -s "$TMP/notified" ]; echo $?)"
+check "Codex 換過對話不打字" "$([ ! -s "$TMP/sent" ]; echo $?)"
 
 # orca 專屬
 reset_sid orca; rot orca swallow /clear後的接回句 "$TMP/log" || true

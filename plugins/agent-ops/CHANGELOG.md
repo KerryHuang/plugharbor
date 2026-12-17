@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.64.0] - 2026-12-17
+
+- 起因：Codex 輪替時不支援 Claude 的重載指令，且新對話選單會詢問 worktree。改用原目錄清空、畫面與 session ID 驗證，接續句只送一次。
+
 ## [0.63.0] - 2026-12-17
 
 - 新增：塔台看板新增唯讀「排程」分頁，列本機 launchd（`com.plugharbor.*`）與 Orca automations 的規則、下次／上次執行與結果；失敗與逾期排前面並標在分頁鈕。Orca 背景每 30 秒抓一次，未連線時只在分頁內標示、不影響其他分頁。
