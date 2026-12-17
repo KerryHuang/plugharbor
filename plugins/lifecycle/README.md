@@ -51,7 +51,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 
 ## Hooks
 
-`hooks/implement-gate.py`（PreToolUse，matcher `Skill`，原在 toolkit）：repo 有 `.plugharbor/lifecycle.yml` 時，session 第一次叫 `superpowers:writing-plans`／`executing-plans`／`subagent-driven-development` 會被擋一次，提示先叫 `lifecycle:implement`；重叫同一個 skill 即放行。需要 `python3`（或 `python`）與 bash，找不到 python 時靜默放行。
+`hooks/implement-gate.py`（PreToolUse，matcher `Write`）：repo 有 `.plugharbor/lifecycle.yml` 時，寫 `docs/superpowers/plans/*.md` 而內容沒有指到 `implement/references/after.md`（驗收對照與回填）就擋下；計畫寫一行「不做 after.md：<原因>」即放行。Edit 既有計畫不檢查。需要 `python3`（或 `python`）與 bash，找不到 python 時靜默放行。
 
 ## 搬到哪
 

@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.3.0] - 2026-12-17
+
+起因：implement 閘門擋下 6 次、重叫放行 6 次，沒有一次改走 implement，漏掉的是計畫裡的驗收回填 task（回顧 `docs/retrospective/20261217-implement-gate-bypass/`）。
+- feat：`implement-gate` 改掛 `Write`，`docs/superpowers/plans/*.md` 沒指到 `after.md` 就擋。
+- 移除：叫用 `writing-plans`／`executing-plans`／`subagent-driven-development` 不再先擋。
+
 ## [6.2.3] - 2026-12-16
 
 - fix：起因是 qa-verify 預設案例路徑與 qa-sweep 批次約定不同。批次採指定的功能碼檔名，工作區不含副檔名。

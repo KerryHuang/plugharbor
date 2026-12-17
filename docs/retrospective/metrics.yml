@@ -155,6 +155,7 @@ metrics:
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
+      - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
   - id: M-20261123-05
     source: 20261123-feedback-plugin-handoff/report.md
     layer: toolkit
@@ -166,6 +167,7 @@ metrics:
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
+      - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
   - id: M-20261123-06
     source: 20261123-feedback-plugin-handoff/report.md
     layer: workspace
@@ -177,6 +179,7 @@ metrics:
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
+      - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
 
   - id: M-20261126-01
     source: 20261126-session-title-context/report.md
@@ -185,9 +188,10 @@ metrics:
     criterion: toolkit 0.42.0 發版後到 2026-12-17，回饋佇列出現「誤判 session 標題／改名沒生效／拿 derived 名稱當標題」的糾正或 friction 筆數＝0
     due: {date: "2026-12-17"}
     if_not: 看注入的 additionalContext 有沒有出現在 transcript；有出現仍誤判就把關鍵字擴大或改成每回合注入
-    status: open
+    status: passed
     checks:
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-17，未到期；本次未另查"}
+      - {date: "2026-12-17", verdict: pass, evidence: "11-26 起佇列歸檔 25、待處理 0，標題／改名類 0 筆。見 20261217-implement-gate-bypass/"}
   - id: M-20261126-02
     source: 20261126-session-title-context/report.md
     layer: toolkit
@@ -195,9 +199,10 @@ metrics:
     criterion: 0.42.0 發版後到 2026-12-17，建議行之後第一則使用者 prompt 前後沒有對應 custom-title 的案例（排除 nameSource=user）≤ 5%；基準為發版前正常送出 11/211、排隊送出 4/4 漏套用（用本報告目錄的 scan.py 重算）
     due: {date: "2026-12-17"}
     if_not: 排隊以外還有漏套用路徑，逐例看 hook 當下的 transcript 尾段
-    status: open
+    status: passed
     checks:
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-17，未到期；本次未另查"}
+      - {date: "2026-12-17", verdict: pass, evidence: "正常送出漏 10/155；扣非使用者輸入的 7 例後 3/148（2%），其中 2 例標題本就相同。見 20261217-implement-gate-bypass/"}
   - id: M-20261128-01
     source: 20261128-language-guard-blind-spots/report.md
     layer: toolkit
@@ -208,6 +213,7 @@ metrics:
     status: open
     checks:
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-19，未到期；本次未另查"}
+      - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-19，未到期；本次未另查"}
   - id: M-20261208-01
     source: 20261208-home-drift/report.md
     layer: setup
@@ -218,6 +224,7 @@ metrics:
     status: open
     checks:
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2027-01-05，未到期；本次未另查"}
+      - {date: "2026-12-17", verdict: not-due, evidence: "due 2027-01-05，未到期；本次未另查"}
   - id: M-20261216-01
     source: 20261216-wake-prompt-noise/report.md
     layer: governance
@@ -225,5 +232,24 @@ metrics:
     criterion: governance 0.2.1 發版後，queue＋archive 中 excerpt 以「你是工作卡 」開頭的新筆數＝0
     due: {date: "2027-01-05"}
     if_not: 查實際送進 hook 的 prompt 開頭（是否被包裝），改用固定標記
+    status: open
+    checks:
+      - {date: "2026-12-17", verdict: not-due, evidence: "due 2027-01-05，未到期；本次未另查"}
+  - id: M-20261217-01
+    source: 20261217-implement-gate-bypass/report.md
+    layer: lifecycle
+    metric: 計畫帶 after.md
+    criterion: 啟用 lifecycle 的專案在裝到 lifecycle 6.3.0 後新增的計畫檔，含 after.md 且不是「不做」行的比例 ≥ 90%，且分母 ≥ 3
+    due: {date: "2027-01-07"}
+    if_not: 查是 hook 沒觸發、被 shell 寫檔繞過，還是寫了「不做」；分母不足就順延
+    status: open
+    checks: []
+  - id: M-20261217-02
+    source: 20261217-implement-gate-bypass/report.md
+    layer: lifecycle
+    metric: 清單票號
+    criterion: 到期日前 main 的 CI 票號檢查紅燈 ≤ 1 次，且紅燈都在下一個 commit 修掉
+    due: {date: "2027-01-07"}
+    if_not: 改成 commit 前檢查，或 plugharbor 改用 ticket.planning
     status: open
     checks: []

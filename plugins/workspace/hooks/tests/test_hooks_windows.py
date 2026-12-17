@@ -60,11 +60,9 @@ def _lifecycle_probe(tmp):
     (repo / ".git").mkdir(parents=True)
     (repo / ".plugharbor").mkdir()
     (repo / ".plugharbor" / "lifecycle.yml").write_text("spec:\n  dir: docs\n", encoding="utf-8")
-    transcript = tmp / "t.jsonl"
-    transcript.write_text("", encoding="utf-8")
-    payload = {"tool_name": "Skill", "tool_input": {"skill": "superpowers:writing-plans"}, "cwd": str(repo),
-               "transcript_path": str(transcript), "session_id": "probe-1"}
-    return payload, {"IMPLEMENT_GATE_STATE_DIR": str(tmp / "state")}
+    plan = repo / "docs" / "superpowers" / "plans" / "probe.md"
+    payload = {"tool_name": "Write", "tool_input": {"file_path": str(plan), "content": "plan"}, "cwd": str(repo)}
+    return payload, {}
 
 
 def _workspace_probe(tmp):
@@ -89,7 +87,7 @@ PROBES = {
     "guardrails": ("guard.py", _plain({"tool_name": "Bash", "tool_input": {"command": "git add -A"}}), "deny"),
     "session-style": ("ask-question-guard.py", _plain({"tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "太短", "options": []}]}}), "deny"),
     "workspace": ("rm-scratch-allow.py", _workspace_probe, "allow"),
-    "lifecycle": ("implement-gate.py", _lifecycle_probe, "lifecycle:implement"),
+    "lifecycle": ("implement-gate.py", _lifecycle_probe, "after.md"),
     "governance": ("memory-context.py", _governance_probe, "探針記憶"),
 }
 

@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 jobs:
   validate:
@@ -22,6 +24,13 @@ jobs:
         run: |
           python scripts/ci/validate.py
           python scripts/ci/test_validate.py
+
+      - name: 功能清單票號檢查（行尾 #n 要是 issue、不是 PR）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/ci/test_check_feature_tickets.py
+          python scripts/ci/check_feature_tickets.py
 
       - name: Plugin 腳本測試
         run: |

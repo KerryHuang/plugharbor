@@ -205,8 +205,8 @@ ticket skill 的 GitHub 後端從沒實測過；拿專案雙軌並行驗證：re
 - [x] 叫用端跟上：unattended 自動駕駛取段、tower 警告、feature-checklist、commit 檢查在有 `ticket.planning` 時改走票；`setup/home` 裡的 `rules/superpowers.md` 改成可選（agent-ops 0.54.0） #128
 - [ ] 💡 GitLab、Gitea、Azure DevOps 實作新操作（有專案要用時） #129
 
-## agent-ops：usage-report（用量統計） #130
+## agent-ops：usage-report（用量統計）
 
 設計：`docs/superpowers/specs/2026-12-10-usage-report-design.md`；計畫：`docs/superpowers/plans/2026-12-10-usage-report.md`。起因：使用者要看訂閱額度花在哪（2026-12-10）。
 
-- [x] 本機解析 claude／codex／agy／pi 紀錄，產出 1d／7d／30d 的 HTML 報表＋文字解讀；token 主要量不含 cache 讀取（使用者裁決）；agy 解碼試過無 token，只計 step（agent-ops 0.55.0） #131
+- [x] 本機解析 claude／codex／agy／pi 紀錄，產出 1d／7d／30d 的 HTML 報表＋文字解讀；token 主要量不含 cache 讀取（使用者裁決）；agy 解碼試過無 token，只計 step（agent-ops 0.55.0）
