@@ -1,6 +1,6 @@
 # 塔台看板：排程分頁加 hc 常駐服務
 
-> 實作前檢查：✅ 2026-12-17（內容 39e43a92）
+> 實作前檢查：✅ 2026-12-17（內容 5a827450）
 
 ## 意圖
 
@@ -18,7 +18,7 @@
 
 ## 決定
 
-- **來源**：每次組 state 時跑 `hc ls --all --json`（實測約 0.08 秒）。欄位：`address`、`agent`、`cwd`、`exit_code`、`name`、`reason`、`state`（`live`／`finished`）。
+- **來源**：背景執行緒每 5 秒跑一次 `hc ls --all --json`，看板請求只讀結果（比照 Orca；第一輪前標籤「讀取中」）。總審發現結束終端的 `hc get` 碰到離線遠端會等到逾時、拖住整個看板，所以不放在請求路徑。欄位：`address`、`agent`、`cwd`、`exit_code`、`name`、`reason`、`state`（`live`／`finished`）。
 - **認定為服務**（使用者裁決）：有 `name`，且 `agent` 不是 agent CLI。agent 判定：取 `agent` 的檔名（去目錄、去 `.exe`／`.cmd`／`.ps1`、小寫）屬於 `claude-code`、`claude`、`codex`、`agy`、`pi`、`gemini`。例：`C:\…\node\codex.cmd` → agent，不列；`pwsh`、`C:\Program Files\Git\bin\bash.exe` → 服務。
 - **含剛結束的**（使用者裁決）：`finished` 的終端在結束後 24 小時內列出，超過就不列。結束時間取 `hc get <address> --json` 的 `finished_ms`，依 address 快取（結束後不會再變）；讀不到時照列（寧可多列不漏）。
 - **同名去重**：同一台機器同名的多筆只留一筆——有 live 就留 live，否則留 `finished_ms` 最新的。服務重開後舊的那筆（`killed`、exit 1）不再顯示成失敗。
