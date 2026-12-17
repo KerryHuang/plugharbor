@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "id": "cli-upgraded:claude",
+    "kind": "cli-upgraded",
+    "first_seen": "2026-12-17",
+    "detail": "claude: 2.1.347 (Claude Code) -> 2.1.351 (Claude Code)"
+  },
+  {
+    "id": "cli-upgraded:agy",
+    "kind": "cli-upgraded",
+    "first_seen": "2026-12-17",
+    "detail": "agy: 1.5.30 -> 1.5.32"
+  }
+]
