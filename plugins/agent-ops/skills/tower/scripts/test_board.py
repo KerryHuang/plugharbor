@@ -702,6 +702,11 @@ class OrphanWorktree(unittest.TestCase):
 LAUNCHD_OK = {"source": "launchd", "status": "ok", "message": ""}
 
 
+def hc_result(items):
+    return {"source": "hc", "status": "ok", "message": "", "fetched_at": "2026-12-17T07:00:00+00:00",
+            "items": items}
+
+
 def orca_result(items):
     return {"source": "orca", "status": "ok", "message": "", "fetched_at": "2026-12-17T07:00:00+00:00",
             "items": items}
@@ -719,7 +724,8 @@ class Board(unittest.TestCase):
                                                 "XDG_STATE_HOME": str(self.tmp / "state")}),
                         patch.object(b.os, "getcwd", return_value=str(self.repo)),
                         # 不讀本機真實的 LaunchAgents
-                        patch.object(sc, "launchd_items", return_value=(LAUNCHD_OK, []))):
+                        patch.object(sc, "launchd_items", return_value=(LAUNCHD_OK, [])),
+):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.now = datetime.now(timezone.utc)
@@ -771,11 +777,13 @@ class Board(unittest.TestCase):
                 pass
         with patch.object(b, "make_server", return_value=Server()) as make, \
                 patch.object(b, "RemotePoller") as poller, patch.object(sc, "OrcaPoller") as orca, \
-                contextlib.redirect_stdout(io.StringIO()):
+                patch.object(sc, "HcPoller") as hc, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(b.main(["--no-open"]), 0)
         poller.return_value.stop.assert_called_once_with()
         orca.return_value.stop.assert_called_once_with()
+        hc.return_value.stop.assert_called_once_with()
         store = orca.call_args.args[1]
+        self.assertIs(hc.call_args.args[1], store)
         self.assertIs(make.call_args.args[4], store)  # 輪詢與 server 共用同一份 store
 
     def test_state_includes_schedules(self):
@@ -787,13 +795,85 @@ class Board(unittest.TestCase):
         schedules = result["schedules"]
         self.assertEqual(schedules["alert"], 1)
         self.assertEqual([i["id"] for i in schedules["items"]], ["com.plugharbor.a", "o1"])
-        self.assertEqual([src["source"] for src in schedules["sources"]], ["launchd", "orca"])
+        self.assertEqual([src["source"] for src in schedules["sources"]], ["launchd", "orca", "hc"])
         self.assertIsNone(schedules["sources"][0]["fetched_at"])
         self.assertNotIn("items", schedules["sources"][1])
         self.assertEqual(schedules["sources"][1]["fetched_at"], "2026-12-17T07:00:00+00:00")
         passed_now = launchd.call_args.args[1]
         self.assertIsNotNone(passed_now.tzinfo)
         self.assertEqual(passed_now.utcoffset(), self.now.astimezone().utcoffset())
+
+    def test_hc_alert_counts(self):
+        failed = {"source": "hc", "id": "m/t1", "state": "failed", "next_run": None}
+        stopped = {"source": "hc", "id": "m/t2", "state": "stopped", "next_run": None}
+        for rows, alert in (([failed], 1), ([stopped], 0), ([failed, stopped], 1)):
+            with self.subTest(rows=[r["state"] for r in rows]):
+                store = {"hc": hc_result(rows)}
+                self.assertEqual(self.state(lambda argv: (127, "", ""), orca_store=store)["schedules"]["alert"], alert)
+
+    def test_hc_failure_keeps_others(self):
+        item = {"source": "launchd", "id": "com.plugharbor.a", "state": "ok", "next_run": None}
+        orca = orca_result([{"source": "orca", "id": "o1", "state": "ok", "next_run": None}])
+
+        def runner(ls):
+            return lambda argv: ls if argv == sc.HC_LS else (127, "", "")
+
+        def boom(argv):
+            raise RuntimeError("壞了")
+
+        def polled(run):  # 背景輪詢跑一輪後的 store["hc"]
+            store = {}
+            poller = sc.HcPoller(run, store, tick=0.01)
+            poller.start()
+            self.addCleanup(poller.join, 5)
+            deadline = time.monotonic() + 5
+            while "hc" not in store and time.monotonic() < deadline:
+                time.sleep(0.01)
+            poller.stop()
+            return store["hc"]
+
+        with patch.object(sc, "launchd_items", return_value=(LAUNCHD_OK, [item])):
+            baseline = len(self.state(lambda argv: (127, "", ""), orca_store={"orca": orca})["errors"])
+            cases = [("例外", polled(boom), "unavailable"),
+                     ("exit 1", sc.hc_fetch(runner((1, "", "down"))), "unavailable"),
+                     ("exit 127", sc.hc_fetch(runner((127, "", ""))), "not_installed")]
+            for label, hc_store, status in cases:
+                with self.subTest(label):
+                    result = self.state(lambda argv: (127, "", ""), orca_store={"orca": orca, "hc": hc_store})
+                    schedules = result["schedules"]
+                    self.assertEqual(sorted(i["id"] for i in schedules["items"]), ["com.plugharbor.a", "o1"])
+                    self.assertEqual(len(result["errors"]), baseline)
+                    hc = schedules["sources"][2]
+                    self.assertEqual(hc["status"], status)
+                    self.assertNotIn("items", hc)
+                    if status == "not_installed":
+                        self.assertEqual(hc["message"], "未安裝 hc")
+                    else:
+                        self.assertTrue(hc["message"].startswith("hc 讀不到（"), hc["message"])
+
+    def test_items_have_machine(self):
+        launchd = {"source": "launchd", "id": "com.plugharbor.a", "state": "ok", "next_run": None}
+        live = [{"address": "ms-1822/t10d", "agent": "pwsh", "name": "pr-watch", "state": "live"}]
+        run = lambda argv: (0, json.dumps({"terminals": live}), "") if argv == sc.HC_LS else (127, "", "")
+        store = {"orca": orca_result([{"source": "orca", "id": "o1", "state": "ok", "next_run": None}]),
+                 "hc": sc.hc_fetch(run)}
+        with patch.object(sc, "launchd_items", return_value=(LAUNCHD_OK, [launchd])):
+            items = {i["id"]: i for i in self.state(lambda argv: (127, "", ""), orca_store=store)["schedules"]["items"]}
+        self.assertEqual(items["com.plugharbor.a"]["machine"], "本機")
+        self.assertEqual(items["o1"]["machine"], "本機")
+        hc = items["ms-1822/t10d"]
+        self.assertEqual((hc["machine"], hc["rule"], hc["next_run"], hc["last_run"]),
+                         ("ms-1822", "常駐", None, None))
+
+    def test_request_never_calls_hc(self):
+        calls = []
+        def run(argv):
+            calls.append(argv)
+            return 127, "", ""
+        schedules = self.state(run, orca_store={})["schedules"]
+        self.assertEqual([c for c in calls if c[0] == "hc"], [])
+        self.assertEqual(schedules["sources"][2],
+                         {"source": "hc", "status": "pending", "message": "讀取中", "fetched_at": None})
 
     def test_orca_pending_before_first_fetch(self):
         schedules = self.state(lambda argv: (127, "", ""), orca_store={})["schedules"]

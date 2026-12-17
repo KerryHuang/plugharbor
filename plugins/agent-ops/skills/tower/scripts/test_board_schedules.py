@@ -1,4 +1,4 @@
-"""board_schedules 的測試：launchd 與 Orca 排程來源。"""
+"""board_schedules 的測試：launchd、Orca 與 hc 常駐服務來源。"""
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -449,6 +449,173 @@ class Sort(unittest.TestCase):
             {"id": "fail", "state": "failed", "next_run": None},
         ]
         self.assertEqual([i["id"] for i in sc.sort_items(items)], ["fail", "over", "soon", "late", "none"])
+
+
+# ── hc 常駐服務 ──────────────────────────────────────────────────
+HC_NOW = datetime(2026, 12, 17, 12, 0, tzinfo=TZ)
+HC_LS = ("hc", "ls", "--all", "--json")
+
+
+def hc_ms(hours):
+    return int((HC_NOW - timedelta(hours=hours)).timestamp() * 1000)
+
+
+def hc_term(address, agent="pwsh", name="svc", state="live", **extra):
+    term = {"address": address, "agent": agent, "state": state, "cwd": "C:/x/svc", **extra}
+    if name is not None:
+        term["name"] = name
+    return term
+
+
+def hc_run(terms, finished=None, ls=None, counter=None):
+    """假 runner：hc ls 回 terms；hc get <addr> --json 依 finished（addr → ms、None＝缺欄、"fail"＝exit 1）。"""
+    finished = finished or {}
+
+    def run(argv):
+        if tuple(argv) == HC_LS:
+            return ls if ls is not None else (0, json.dumps({"hidden_finished": 0, "machines": [], "terminals": terms}), "")
+        if argv[:2] == ["hc", "get"]:
+            if counter is not None:
+                counter[argv[2]] = counter.get(argv[2], 0) + 1
+            value = finished.get(argv[2], "fail")
+            if value == "fail":
+                return 1, "", "no"
+            if value == "empty":
+                return 0, "{}", ""
+            return 0, json.dumps({"finished_ms": value}), ""
+        return 1, "", "unexpected"
+    return run
+
+
+class Hc(unittest.TestCase):
+    def items(self, terms, finished=None, cache=None, **kw):
+        source, items = sc.hc_items(hc_run(terms, finished, **kw), HC_NOW, {} if cache is None else cache)
+        return source, items
+
+    def test_lists_remote_service(self):
+        source, items = self.items([hc_term("ms-1822/t10d", name="pr-watch")])
+        self.assertEqual(source["status"], "ok")
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual((item["source"], item["machine"], item["name"], item["state"]),
+                         ("hc", "ms-1822", "pr-watch", "running"))
+        self.assertEqual(item["copy"], "hc read ms-1822/t10d")
+        self.assertEqual((item["rule"], item["next_run"], item["last_run"]), ("常駐", None, None))
+
+    def test_agents_and_unnamed_skipped(self):
+        _, items = self.items([
+            hc_term("ms-1822/t107", agent="C:\\x\\codex.cmd", name="rotation-smoke-cli"),
+            hc_term("t14w", agent="zsh", name=None),
+            hc_term("msi/t3h", agent="C:\\Program Files\\Git\\bin\\bash.exe", name="ph-update"),
+        ])
+        self.assertEqual([i["name"] for i in items], ["ph-update"])
+
+    def test_agent_path_variants(self):
+        _, items = self.items([
+            hc_term("a/t1", agent="C:\\x\\Codex.CMD", name="a"),
+            hc_term("a/t2", agent="/usr/local/bin/claude", name="b"),
+            hc_term("a/t3", agent="claude-code", name="c"),
+        ])
+        self.assertEqual(items, [])
+
+    def test_failed_service(self):
+        _, items = self.items([hc_term("msi/t3h", name="ph-update", state="finished", exit_code=2)],
+                              {"msi/t3h": hc_ms(1)})
+        self.assertEqual((items[0]["state"], items[0]["exit_code"]), ("failed", 2))
+        self.assertEqual(items[0]["last_run"], (HC_NOW - timedelta(hours=1)).isoformat())
+
+    def test_window(self):
+        term = [hc_term("msi/t1", state="finished", exit_code=0)]
+        _, items = self.items(term, {"msi/t1": hc_ms(23)})
+        self.assertEqual([i["state"] for i in items], ["ok"])
+        _, items = self.items(term, {"msi/t1": hc_ms(25)})
+        self.assertEqual(items, [])
+
+    def test_restart_keeps_live(self):
+        _, items = self.items([
+            hc_term("ms-1822/t105", name="pr-watch", state="finished", exit_code=1, reason="killed"),
+            hc_term("ms-1822/t10d", name="pr-watch"),
+        ], {"ms-1822/t105": hc_ms(0.5)})
+        self.assertEqual([i["id"] for i in items], ["ms-1822/t10d"])
+
+    def test_same_name_other_machine_kept(self):
+        _, items = self.items([hc_term("ms-1822/t1", name="pr-watch"), hc_term("msi/t2", name="pr-watch")])
+        self.assertEqual(sorted(i["machine"] for i in items), ["ms-1822", "msi"])
+
+    def test_killed_is_stopped(self):
+        _, items = self.items([hc_term("ms-1822/t105", name="pr-watch", state="finished", exit_code=1,
+                                       reason="killed")], {"ms-1822/t105": hc_ms(0.2)})
+        self.assertEqual(items[0]["state"], "stopped")
+
+    def test_finished_states(self):
+        _, items = self.items([hc_term("m/t1", name="a", state="finished", exit_code=0),
+                               hc_term("m/t2", name="b", state="finished")],
+                              {"m/t1": hc_ms(1), "m/t2": hc_ms(1)})
+        self.assertEqual({i["name"]: i["state"] for i in items}, {"a": "ok", "b": "failed"})
+
+    def test_finished_time_unknown_still_listed(self):
+        term = [hc_term("m/t1", state="finished", exit_code=0)]
+        for bad in ("fail", "empty", None):
+            with self.subTest(bad=bad):
+                cache, counter = {}, {}
+                for _ in range(2):
+                    _, items = sc.hc_items(hc_run(term, {"m/t1": bad}, counter=counter), HC_NOW, cache)
+                    self.assertEqual(len(items), 1)
+                    self.assertIsNone(items[0]["last_run"])
+                self.assertEqual(counter["m/t1"], 2)
+                self.assertNotIn("m/t1", cache)
+        cache, counter = {}, {}
+        for _ in range(2):
+            sc.hc_items(hc_run(term, {"m/t1": hc_ms(1)}, counter=counter), HC_NOW, cache)
+        self.assertEqual(counter["m/t1"], 1)
+
+    def test_finished_dedupe_keeps_newest(self):
+        newer = hc_term("m/t2", name="job", state="finished", exit_code=2)
+        older = hc_term("m/t1", name="job", state="finished", exit_code=0)
+        times = {"m/t2": hc_ms(1), "m/t1": hc_ms(2)}
+        for terms in ([newer, older], [older, newer]):
+            _, items = self.items(terms, times)
+            self.assertEqual([(i["id"], i["state"]) for i in items], [("m/t2", "failed")])
+        _, items = self.items([newer, older], {"m/t1": hc_ms(2)})  # m/t2 時間未知
+        self.assertEqual([i["id"] for i in items], ["m/t2"])
+
+    def test_bad_finished_value_not_cached(self):
+        term = [hc_term("m/t1", state="finished", exit_code=0)]
+        for bad in (True, 18446744073709551615):
+            with self.subTest(bad=bad):
+                cache, counter = {}, {}
+                for _ in range(2):
+                    source, items = sc.hc_items(hc_run(term, {"m/t1": bad}, counter=counter), HC_NOW, cache)
+                    self.assertEqual(source["status"], "ok")
+                    self.assertEqual([i["last_run"] for i in items], [None])
+                self.assertEqual(counter["m/t1"], 2)
+                self.assertNotIn("m/t1", cache)
+
+    def test_fetch_wraps_items(self):
+        result = sc.hc_fetch(hc_run([hc_term("ms-1822/t10d", name="pr-watch")]))
+        self.assertEqual((result["source"], result["status"]), ("hc", "ok"))
+        self.assertEqual([i["name"] for i in result["items"]], ["pr-watch"])
+        self.assertIsNotNone(result["fetched_at"])
+
+    def test_local_machine(self):
+        _, items = self.items([hc_term("t14w", name="dev-server")])
+        self.assertEqual(items[0]["machine"], "本機")
+
+    def test_ls_missing(self):
+        source, items = self.items([], ls=(127, "", "not found"))
+        self.assertEqual((source["status"], source["message"], items), ("not_installed", "未安裝 hc", []))
+
+    def test_ls_failed(self):
+        source, items = self.items([], ls=(1, "", "core down"))
+        self.assertEqual(source["status"], "unavailable")
+        self.assertTrue(source["message"].startswith("hc 讀不到（"))
+        self.assertEqual(items, [])
+
+    def test_unexpected_shape(self):
+        for out in ("{}", "[]", '{"terminals": "x"}', "not json"):
+            with self.subTest(out=out):
+                source, items = self.items([], ls=(0, out, ""))
+                self.assertEqual((source["status"], items), ("unavailable", []))
 
 
 if __name__ == "__main__":

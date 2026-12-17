@@ -1,4 +1,4 @@
-"""看板「排程」分頁的資料來源：本機 launchd（com.plugharbor.*）與 Orca automations。唯讀。"""
+"""看板「排程」分頁的資料來源：本機 launchd（com.plugharbor.*）、Orca automations 與 hc 常駐服務。唯讀。"""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -278,15 +278,17 @@ def orca_fetch(run: Runner) -> dict:
     return {"source": "orca", "status": "ok", "message": "", "fetched_at": fetched_at, "items": items}
 
 
-def read_orca(store: dict) -> dict | None:
+def read_orca(store: dict, key: str = "orca") -> dict | None:
     with _ORCA_LOCK:
-        return store.get("orca")
+        return store.get(key)
 
 
-class OrcaPoller(threading.Thread):
-    """背景每 interval 秒抓一次 Orca 排程，整份換進 store["orca"]；看板請求只讀 store，不等 Orca。"""
+class _StorePoller(threading.Thread):
+    """背景每 interval 秒呼叫 fetch(run)，整份換進 store[key]；看板請求只讀 store，不等外部指令。"""
+    key = label = ""
+    fetch: Callable[[Runner], dict]
 
-    def __init__(self, run: Runner, store: dict, interval: float = ORCA_INTERVAL_S, tick: float = 0.5):
+    def __init__(self, run: Runner, store: dict, interval: float, tick: float = 0.5):
         super().__init__(daemon=True)
         self.run_command, self.store, self.interval, self.tick = run, store, interval, tick
         self._halt = threading.Event()
@@ -300,10 +302,111 @@ class OrcaPoller(threading.Thread):
             if last is None or time.monotonic() - last >= self.interval:
                 last = time.monotonic()
                 try:
-                    result = orca_fetch(self.run_command)
+                    result = type(self).fetch(self.run_command)
                 except Exception as exc:  # 執行緒不可死：記成讀不到，下一輪再試
-                    result = {"source": "orca", "status": "unavailable", "message": f"Orca 讀不到（{exc}）",
+                    result = {"source": self.key, "status": "unavailable", "message": f"{self.label} 讀不到（{exc}）",
                               "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "items": []}
                 with _ORCA_LOCK:
-                    self.store["orca"] = result
+                    self.store[self.key] = result
             self._halt.wait(self.tick)
+
+
+class OrcaPoller(_StorePoller):
+    key, label, fetch = "orca", "Orca", orca_fetch
+
+    def __init__(self, run: Runner, store: dict, interval: float = ORCA_INTERVAL_S, tick: float = 0.5):
+        super().__init__(run, store, interval, tick)
+
+
+# ── hc 常駐服務 ──────────────────────────────────────────────────
+HC_LS = ["hc", "ls", "--all", "--json"]
+HC_WINDOW = timedelta(hours=24)
+HC_AGENTS = {"claude-code", "claude", "codex", "agy", "pi", "gemini"}
+HC_INTERVAL_S = 5
+_HC_FINISHED: dict[str, int] = {}  # address → finished_ms；結束後不再變，成功讀到才快取
+
+
+def _agent_name(agent: str | None) -> str:
+    base = re.split(r"[\\/]", agent or "")[-1].lower()
+    return re.sub(r"\.(exe|cmd|ps1)$", "", base)
+
+
+def _finished_ms(run: Runner, address: str, cache: dict) -> int | None:
+    if address in cache:
+        return cache[address]
+    code, out, _ = run(["hc", "get", address, "--json"])
+    if code:
+        return None
+    try:
+        value = json.loads(out).get("finished_ms")
+    except (ValueError, AttributeError):
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    try:  # 轉不成時間的值當成未知，不快取、下輪重試
+        datetime.fromtimestamp(value / 1000, timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return None
+    cache[address] = value
+    return value
+
+
+def _hc_state(term: dict) -> str:
+    if term.get("state") == "live":
+        return "running"
+    if term.get("reason") == "killed":
+        return "stopped"
+    return "ok" if term.get("exit_code") == 0 else "failed"
+
+
+def hc_items(run: Runner, now: datetime, finished_cache: dict | None = None) -> tuple[dict, list[dict]]:
+    """本機 hc 看得到的所有機器上，有名字、非 agent 的終端；結束超過 24 小時的不列，同機器同名只留最新。"""
+    cache = _HC_FINISHED if finished_cache is None else finished_cache
+    code, out, err = run(HC_LS)
+    if code == 127:
+        return {"source": "hc", "status": "not_installed", "message": "未安裝 hc"}, []
+    try:  # 格式：{"terminals": [...], "machines": [...], "hidden_finished": N}
+        terms = json.loads(out).get("terminals") if not code else None
+    except (ValueError, AttributeError):
+        terms = None
+    if not isinstance(terms, list):
+        reason = f"exit {code}" if code else "輸出格式不符"
+        return {"source": "hc", "status": "unavailable", "message": f"hc 讀不到（{reason}）"}, []
+
+    best: dict[tuple[str, str], tuple[tuple, dict]] = {}
+    for term in terms:
+        name, address = term.get("name"), term.get("address") or ""
+        if not name or _agent_name(term.get("agent")) in HC_AGENTS:
+            continue
+        machine = address.split("/", 1)[0] if "/" in address else "本機"
+        live = term.get("state") == "live"
+        finished = None if live else _finished_ms(run, address, cache)
+        last = datetime.fromtimestamp(finished / 1000, now.tzinfo) if finished is not None else None
+        if last is not None and now - last > HC_WINDOW:
+            continue
+        item = {
+            "source": "hc", "id": address, "name": name, "machine": machine, "rule": "常駐",
+            "next_run": None, "last_run": last.isoformat() if last else None,
+            "exit_code": term.get("exit_code"), "state": _hc_state(term),
+            "repo": term.get("cwd"), "copy": f"hc read {address}",
+        }
+        # 優先序：live > 時間未知（視為最新）> finished_ms 大者
+        rank = (live, finished is None, finished or 0)
+        key = (machine, name)
+        if key not in best or rank > best[key][0]:
+            best[key] = (rank, item)
+    return {"source": "hc", "status": "ok", "message": ""}, [item for _, item in best.values()]
+
+
+def hc_fetch(run: Runner) -> dict:
+    now = datetime.now().astimezone()
+    source, items = hc_items(run, now)
+    return {**source, "fetched_at": now.astimezone(timezone.utc).isoformat(timespec="seconds"), "items": items}
+
+
+class HcPoller(_StorePoller):
+    """hc 的 get 可能碰到離線的遠端而等到逾時，所以放背景，請求只讀 store["hc"]。"""
+    key, label, fetch = "hc", "hc", hc_fetch
+
+    def __init__(self, run: Runner, store: dict, interval: float = HC_INTERVAL_S, tick: float = 0.5):
+        super().__init__(run, store, interval, tick)

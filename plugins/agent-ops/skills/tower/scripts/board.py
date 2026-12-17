@@ -139,7 +139,7 @@ def _column(name: str, local: bool, terminals: list[dict], snap: dict | None, fe
 
 
 def schedules(run: s.Runner, now: datetime, orca_store: dict | None) -> dict:
-    """排程分頁：launchd 即時讀，Orca 只讀背景輪詢放進 store 的結果（不在請求裡呼叫 orca）。"""
+    """排程分頁：launchd 即時讀，Orca 與 hc 只讀背景輪詢放進 store 的結果（請求裡不呼叫 orca、hc）。"""
     try:  # 兩個來源各自容錯：launchd 壞了照樣列 Orca
         launchd, items = sc.launchd_items(run, now.astimezone())
     except Exception as exc:
@@ -150,8 +150,15 @@ def schedules(run: s.Runner, now: datetime, orca_store: dict | None) -> dict:
     else:
         orca_source = {k: v for k, v in orca.items() if k != "items"}
         items = items + list(orca.get("items") or [])
+    items = [{**i, "machine": "本機"} for i in items]  # launchd、Orca 都在本機
+    hc = sc.read_orca(orca_store or {}, "hc")  # 背景輪詢的結果；一支 ls 涵蓋所有機器，自帶 machine 欄
+    if hc is None:
+        hc_source = {"source": "hc", "status": "pending", "message": "讀取中", "fetched_at": None}
+    else:
+        hc_source = {k: v for k, v in hc.items() if k != "items"}
+        items = items + list(hc.get("items") or [])
     items = sc.sort_items(items)
-    return {"sources": [{**launchd, "fetched_at": None}, orca_source], "items": items,
+    return {"sources": [{**launchd, "fetched_at": None}, orca_source, hc_source], "items": items,
             "alert": sum(i["state"] in ("failed", "overdue") for i in items)}
 
 
@@ -300,6 +307,8 @@ def main(argv: list[str] | None = None) -> int:
     server = make_server(args.port, s.run, {}, remotes, orca_store)
     orca = sc.OrcaPoller(s.run, orca_store)
     orca.start()
+    hc = sc.HcPoller(s.run, orca_store)
+    hc.start()
     poller = RemotePoller(remote_run, remotes, detail_run=s.run)
     poller.start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
@@ -313,6 +322,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         poller.stop()
         orca.stop()
+        hc.stop()
         server.server_close()
     return 0
 

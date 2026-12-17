@@ -199,8 +199,8 @@ const CARD_STATES = {active:'進行中', blocked:'卡住', stale:'租約過期',
 const CARD_SECTIONS = ['下一步', '收件匣', '進度', '已拍板的決定', '排除過的方向', '職責'];
 const FLASH_MS = 2000;
 const SCHED_STATES = {failed:['var(--bad)','失敗'], overdue:['var(--bad)','逾期'], running:['var(--work)','執行中'],
-  unloaded:['var(--idle)','未載入'], ok:['var(--done)','正常']};
-const SCHED_SOURCES = {launchd:'launchd', orca:'Orca'};
+  unloaded:['var(--idle)','未載入'], stopped:['var(--idle)','已停止'], ok:['var(--done)','正常']};
+const SCHED_SOURCES = {launchd:'launchd', orca:'Orca', hc:'hc 常駐服務'};
 
 const $ = id => document.getElementById(id);
 
@@ -531,7 +531,8 @@ function schedRow(item, now) {
   const [color, label] = SCHED_STATES[item.state] || ['var(--idle)', item.state];
   const result = item.state === 'failed' && item.exit_code !== null && item.exit_code !== undefined ? label + '（' + item.exit_code + '）' : label;
   const tr = h('tr', '',
-    h('td', 'sub', SCHED_SOURCES[item.source] || item.source), h('td', '', item.name), h('td', '', item.rule),
+    h('td', 'sub', SCHED_SOURCES[item.source] || item.source), h('td', '', item.machine || '本機'),
+    h('td', '', item.name), h('td', '', item.rule),
     h('td', '', when(item.next_run, now)), h('td', '', item.last_run ? when(item.last_run, now) : '—'),
     tone(h('td', 'st', result), color), h('td', 'sub', item.repo ? baseName(item.repo) : '—'));
   tr.onclick = () => copy(item.copy);
@@ -543,7 +544,7 @@ function renderSchedules(sched, now) {
   $('schedBadge').textContent = sched.alert ? String(sched.alert) : '';
   $('schedSources').replaceChildren(...(sched.sources || []).map(src => h('span', 'src', sourceText(src, now))));
   if (!items.length) return $('schedTable').replaceChildren(h('div', 'empty', '沒有排程'));
-  const head = h('tr', '', ...['來源', '名稱', '規則', '下次執行', '上次執行', '結果', 'repo'].map(t => h('th', '', t)));
+  const head = h('tr', '', ...['來源', '機器', '名稱', '規則', '下次執行', '上次執行', '結果', '位置'].map(t => h('th', '', t)));
   $('schedTable').replaceChildren(h('table', 'sched', h('thead', '', head), h('tbody', '', ...items.map(i => schedRow(i, now)))));
 }
 
