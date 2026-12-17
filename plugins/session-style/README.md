@@ -17,7 +17,8 @@ claude plugin install session-style@plugharbor
 | 事件 | Hook | 作用 |
 |------|------|------|
 | PreToolUse `AskUserQuestion` | `ask-question-guard.py` | 題目太短、選項沒說明、沒標（推薦）就退回 |
-| Stop | `context-size-reminder.py` | context 越過級距時提醒 |
+| Stop | `context-size-reminder.py` | Claude Code 250K，Codex 取視窗 80% 與 250K 較低者，無視窗資訊時用 250K |
+| UserPromptSubmit、PostToolUse（等待結束） | `rotation.py` | 有交接技能時按 session 記住用量或壓縮提醒，待背景工作結束重新確認。完成或拒絕時依提醒清除待辦 |
 | Stop | `reply-language-guard.py` | 使用者用中日韓文提問、這回合卻有整段英文回覆時擋下一次，要求用使用者的語言重述 |
 | PreToolUse `Bash\|PowerShell` | `reply-language-guard.py` | 同一套判斷套在工具呼叫的 description，英文就退回改寫 |
 | Stop | `text-question-guard.py` | 回合以文字問句結尾、這回合又沒呼叫 AskUserQuestion 時擋下一次，要求改用 AskUserQuestion |

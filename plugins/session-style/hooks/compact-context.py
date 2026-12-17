@@ -84,8 +84,15 @@ def drift_note() -> str:
 
 
 def main():
+    note = handoff_note()
+    if note:
+        try:
+            from rotation import defer
+            defer(json.load(sys.stdin)["session_id"])
+        except (OSError, KeyError, TypeError, ValueError):
+            pass  # 舊版或測試沒有 session id 時仍送出原提醒。
     out = json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                             "additionalContext": MSG + drift_note() + handoff_note()}},
+                                             "additionalContext": MSG + drift_note() + note}},
                      ensure_ascii=False)
     sys.stdout.buffer.write(out.encode("utf-8"))
     return 0
