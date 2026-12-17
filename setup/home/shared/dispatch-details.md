@@ -6,7 +6,7 @@
 
 - 判準表定怎麼派，路由表定派給誰。照該派法能用的第一個候選派（pane 沒有 claude-api）、帶回傳的 `model`、`effort`；claude 以外（含 claude-api）走 `agent-dispatch`。
 - Agent subagent 只派 claude，限要 MCP／Web、未提交改動、目前對話 context 三種；首選不是 claude 時回報寫偏離理由。
-- 一般審查跑 `reviewer <作者 CLI>`，最終與高風險審查照 agent-dispatch 第 4 節。退件兩次才升一級，寫「升級理由：…」。
+- 一般審查跑 `reviewer <作者 CLI>`，最終與高風險審查照 agent-dispatch 第 4 節；逐件（task）審查例外，只派同家族一位，`crossReview` 的路徑與行數門檻改由推送前那次整條分支的跨家族審查涵蓋（使用者 2026-12-17）。退件兩次才升一級，寫「升級理由：…」。
 
 ## 拆分與平行
 
