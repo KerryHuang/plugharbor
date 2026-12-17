@@ -293,12 +293,31 @@ class CollectLocal(unittest.TestCase):
         snapshot = s.collect_local([], self.now)
         self.assertEqual([r["name"] for r in snapshot["repos"].values()], ["orchard"])
         cards = {c["id"]: c for c in snapshot["cards"]}
-        self.assertEqual(cards["orchard--etl"],
+        self.assertEqual({key: cards["orchard--etl"][key] for key in
+                          ("id", "repo", "title", "state", "holder", "inbox", "blocked_reason", "updated")},
                          {"id": "orchard--etl", "repo": str(other), "title": "標題", "state": "blocked",
                           "holder": holder, "inbox": 1, "blocked_reason": "等帳號",
                           "updated": s.teamlib.iso(self.now)})
+        etl = cards["orchard--etl"]
+        self.assertEqual(etl["status"], "blocked")
+        self.assertEqual(etl["sections"]["收件匣"], "- [ ] 甲\n- [x] 乙")
+        self.assertEqual(list(etl["sections"]), list(s.teamlib.SECTIONS))
+        self.assertEqual(etl["next"], "")
         self.assertEqual(cards["finished--old"]["state"], "done")
         json.dumps(snapshot)
+
+    def test_card_null_status_becomes_empty_string(self):
+        self.card("harbor--etl", self.repo, status=None)
+        snapshot = self.collect(self.repo)
+        self.assertEqual(snapshot["cards"][0]["status"], "")
+
+    def test_card_next_is_first_non_empty_line(self):
+        card = self.card("harbor-api--next", self.repo)
+        card["body"] = s.teamlib.section_set(card["body"], "下一步", "\n  先跑測試  \n再改文件")
+        s.teamlib.save_card(self.team, card)
+        snapshot = self.collect(self.repo)
+        self.assertEqual(snapshot["cards"][0]["next"], "先跑測試")
+        self.assertTrue(snapshot["cards"][0]["sections"]["下一步"].startswith("先跑測試"))
 
     def test_sessions_and_progress(self):
         other = self.tmp / "other"
@@ -591,6 +610,69 @@ class Merge(unittest.TestCase):
         self.assertEqual([r["progress"] for r in self.only(machine)["orphans"]], [None])
 
 
+class CardBoard(unittest.TestCase):
+    def board(self, cards, terminals=None, machine=None):
+        return m.card_board([(machine, cards, terminals or {})], NOW)
+
+    def test_lanes(self):
+        cases = [("done", None, "done"), ("blocked", None, "attention"), ("stale", None, "attention"),
+                 ("vacant", "blocked", "attention"), ("vacant", "active", "open"), ("active", None, "active")]
+        for state, status, lane in cases:
+            self.assertEqual(m.card_lane({"state": state, "status": status}), lane, (state, status))
+
+    def test_inbox_does_not_move_lane(self):
+        self.assertEqual(m.card_lane(card("a--a", inbox=3)), "active")
+
+    def test_order_within_lanes(self):
+        def at(cid, state, minute, **extra):
+            return card(cid, state=state, updated=f"2026-01-02T02:{minute:02d}:00Z", **extra)
+
+        cards = [at("done-old", "done", 1), at("active-old", "active", 1),
+                 at("stale", "stale", 1), at("blocked-new", "blocked", 9),
+                 at("gone-old", "vacant", 5, status="blocked"),
+                 at("open-new", "vacant", 9, inbox=0), at("open-inbox", "vacant", 1, inbox=1),
+                 at("open-inbox-new", "vacant", 2, inbox=1),
+                 at("active-new", "active", 9), at("done-new", "done", 9)]
+        self.assertEqual([c["id"] for c in self.board(cards)],
+                         ["gone-old", "blocked-new", "stale",
+                          "open-inbox-new", "open-inbox", "open-new",
+                          "active-new", "active-old", "done-new", "done-old"])
+
+    def test_terminal_row_for_every_card_of_same_pane(self):
+        cards = [card("a--a", "p-t1"), card("b--b", "p-t1", "blocked")]
+        column = m.build_machine("本機", True, [term("t1")], snap(cards=cards), None, None, now=NOW)
+        self.assertEqual(column["card_terminals"], {"a--a": "t1", "b--b": "t1"})
+        self.assertEqual([c["terminal_row"] for c in self.board(cards, column["card_terminals"])],
+                         ["t1", "t1"])
+        remote = m.build_machine("work-pc", False, [term("work-pc/t9", machine="work-pc")],
+                                 snap(cards=[card("c--c", "t9")]), None, None, now=NOW)
+        self.assertEqual(remote["card_terminals"], {"c--c": "work-pc/t9"})
+
+    def test_done_and_paneless_cards_have_no_terminal(self):
+        cards = [card("a--a", "p-t1", "done"), card("b--b")]
+        column = m.build_machine("本機", True, [term("t1")], snap(cards=cards), None, None, now=NOW)
+        self.assertEqual(column["card_terminals"], {})
+        self.assertEqual([c["terminal_row"] for c in self.board(cards)], [None, None])
+
+    def test_outdated_remote_card(self):
+        (old,) = self.board([card("a--a", state="vacant")])
+        self.assertEqual((old["outdated"], old["sections"], old["next"], old["lane"]),
+                         (True, None, None, "open"))
+        (new,) = self.board([card("b--b", sections={"下一步": "跑測試"}, next="跑測試")])
+        self.assertEqual((new["outdated"], new["sections"], new["next"], new["age_s"]),
+                         (False, {"下一步": "跑測試"}, "跑測試", 60))
+
+    def test_flags(self):
+        cards = [card("a--a", state="vacant", status="blocked"), card("b--b", state="stale"),
+                 card("c--c", state="blocked", status="blocked")]
+        flags = {c["id"]: (c["holder_gone"], c["lease_expired"]) for c in self.board(cards)}
+        self.assertEqual(flags, {"a--a": (True, False), "b--b": (False, True), "c--c": (False, False)})
+
+    def test_machine_tag(self):
+        cards = m.card_board([(None, [card("a--a")], {}), ("work-pc", [card("b--b")], {})], NOW)
+        self.assertEqual({c["id"]: c["machine"] for c in cards}, {"a--a": None, "b--b": "work-pc"})
+
+
 def herdr(*spaces, details=None):
     """假 runner：herdr-app ls 回指定 space；hc get 依 details（terminal → cwd）回。"""
     listing = [{"name": name, "machine": machine, "tabs": [{"name": "T", "terminals": [
@@ -727,6 +809,26 @@ class Board(unittest.TestCase):
         self.state(lambda argv: (124, "", ""), remotes)
         self.assertEqual(sorted(remotes), ["home-pc", "work-pc"])
 
+    def test_state_cards_local_and_remote(self):
+        team = self.tmp / "team"
+        (team / "cards").mkdir(parents=True)
+        s.teamlib.save_card(team, s.teamlib.blank_card("a--a", str(self.repo), "本機卡", self.now))
+        remote_card = {"id": "c--c", "repo": "C:/src/orchard", "title": "遠端卡", "state": "active",
+                       "status": "active", "updated": s.teamlib.iso(self.now)}  # 舊版快照沒有 sections
+        remotes = {"work-pc": {**entry(), "snap": {**snap(paths={}, repos={}), "cards": [remote_card]}}}
+        result = self.state(herdr(("orchard", "work-pc", ["work-pc/t9"])), remotes)
+        cards = {c["id"]: c for c in result["cards"]}
+        self.assertEqual(len(result["cards"]), 2)
+        self.assertEqual((cards["a--a"]["machine"], cards["c--c"]["machine"]), (None, "work-pc"))
+        self.assertTrue(cards["c--c"]["outdated"])
+
+    def test_state_cards_failure_is_reported(self):
+        with patch.object(b.m, "card_board", side_effect=ValueError("壞")):
+            result = self.state(herdr(("harbor", None, ["t1"]), details={"t1": str(self.repo)}))
+        self.assertEqual(result["cards"], [])
+        self.assertTrue(any("工作卡整理" in e for e in result["errors"]), result["errors"])
+        self.assertEqual([p["name"] for p in result["machines"][0]["projects"]], ["harbor-api"])
+
     def test_state_passes_status_to_detail_cache(self):
         cache = {}
         self.state(herdr(("harbor", None, ["t1"]), details={"t1": str(self.repo)}), cache=cache)
@@ -819,7 +921,7 @@ class Board(unittest.TestCase):
         with patch.object(b, "state", side_effect=RuntimeError("壞了")):
             status, body = self.request(server, "/api/state")
         data = json.loads(body)
-        self.assertEqual((status, data["machines"]), (200, []))
+        self.assertEqual((status, data["machines"], data["cards"]), (200, [], []))
         self.assertIn("壞了", data["errors"][0])
 
 

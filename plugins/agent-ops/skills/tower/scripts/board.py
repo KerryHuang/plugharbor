@@ -132,7 +132,8 @@ def _column(name: str, local: bool, terminals: list[dict], snap: dict | None, fe
                         name, local, terminals, candidate, fetched_at, error, now)
         if column:
             return column
-    return {"name": name, "local": local, "fetched_at": fetched_at, "error": error, "projects": []}
+    return {"name": name, "local": local, "fetched_at": fetched_at, "error": error, "projects": [],
+            "card_terminals": {}}
 
 
 def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
@@ -169,6 +170,8 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
                       lambda: s.collect_local([*cwds, os.getcwd()], now))
         errors += (snap or {}).get("errors", [])
         machines = [_column("本機", True, local, snap, None, None, now, errors)]
+        # 工作卡合併的來源：（機器名（本機 None）, 快照 cards, 該欄的 card_terminals）
+        card_sources = [(None, (snap or {}).get("cards") or [], machines[0]["card_terminals"])]
 
         if terminals is not None:  # Herdr 暫時讀不到時保留遠端資料
             with _REMOTES_LOCK:
@@ -192,9 +195,11 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
                              lambda: [f"{name}：{e}" for e in (snap or {}).get("errors") or []])
             machines.append(_column(name, False, rows, snap, seen.get("fetched_at"), seen.get("error"),
                                     now, errors))
+            card_sources.append((name, (snap or {}).get("cards") or [], machines[-1]["card_terminals"]))
 
         return {"schema": 1, "generated_at": now.isoformat(timespec="seconds"), "herdr": herdr,
                 "errors": errors, "machines": machines,
+                "cards": _guard(errors, "工作卡整理", [], m.card_board, card_sources, now),
                 "kpi": _guard(errors, "總覽計算", {}, m.kpi, machines)}
 
 
@@ -242,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
             body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
                                "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
-                               "machines": [], "kpi": {}})
+                               "machines": [], "cards": [], "kpi": {}})
         self.reply("application/json", body.encode("ascii"))
 
     def log_message(self, *args) -> None:

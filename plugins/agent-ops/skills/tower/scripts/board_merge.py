@@ -7,6 +7,7 @@ import re
 APP_LETTER = {"claude-code": "C", "claude": "C", "codex": "X", "agy": "A", "pi": "P"}
 KPI_STATES = ("working", "waiting", "idle", "done", "blocked")
 FLIGHT_ORDER = {"flying": 0, "lost": 1, "landed": 2}
+LANES = ("attention", "open", "active", "done")
 
 
 def _norm(path: str | None) -> str:
@@ -204,13 +205,30 @@ def _nest_subs(machine: _Machine, records: list[dict]) -> None:
             machine.worktree(record["key"], record["path"])["rows"].append(record["row"])
 
 
+def _on_pane(record: dict, pane: str) -> bool:
+    """卡持有者的 pane（已去前綴、非空）是否就是這個終端。"""
+    return pane in (_bare(record["t"]["terminal"]), _bare(record["t"].get("pane")))
+
+
+def _card_terminals(cards: list[dict], records: list[dict]) -> dict[str, str]:
+    """卡 id → 持有者終端；同一終端可對到多張卡。"""
+    found = {}
+    for card in cards:
+        pane = _bare((card.get("holder") or {}).get("pane"))
+        if card["state"] == "done" or not pane:
+            continue
+        record = next((r for r in records if _on_pane(r, pane)), None)
+        if record:
+            found[card["id"]] = record["row"]["terminal"]
+    return found
+
+
 def _attach_cards(machine: _Machine, cards: list[dict], records: list[dict], flights: list,
                   now: datetime) -> None:
     # blocked 先掛：一列只放一張卡，卡住的不能被擠掉
     for card in sorted((c for c in cards if c["state"] != "done"), key=lambda c: c["state"] != "blocked"):
         pane = _bare((card.get("holder") or {}).get("pane"))
-        row = next((r["row"] for r in records if pane and not r["row"]["card"]
-                    and pane in (_bare(r["t"]["terminal"]), _bare(r["t"].get("pane")))), None)
+        row = next((r["row"] for r in records if pane and not r["row"]["card"] and _on_pane(r, pane)), None)
         holder = row is not None
         if row is None:
             row = next((row for flight, row, _ in flights
@@ -256,6 +274,7 @@ def build_machine(name: str, local: bool, terminals: list[dict], snap: dict | No
     flights = _attach_flights(machine, records, snap.get("sessions") or {}, now)
     _nest_subs(machine, records)
     _attach_cards(machine, snap.get("cards") or [], records, flights, now)
+    card_terminals = _card_terminals(snap.get("cards") or [], records)
 
     projects = []
     for data in machine.projects.values():
@@ -273,7 +292,44 @@ def build_machine(name: str, local: bool, terminals: list[dict], snap: dict | No
         projects.append(project)
     projects.sort(key=lambda p: 0 if p["alert"] else
                   1 if any(r["state"] == "working" for r in _project_rows(p)) else 2)
-    return {"name": name, "local": local, "fetched_at": fetched_at, "error": error, "projects": projects}
+    return {"name": name, "local": local, "fetched_at": fetched_at, "error": error, "projects": projects,
+            "card_terminals": card_terminals}
+
+
+def card_lane(card: dict) -> str:
+    """卡在看板上的分欄；收件匣不影響分欄。"""
+    state = card.get("state")
+    if state == "done":
+        return "done"
+    if state in ("blocked", "stale") or (state == "vacant" and card.get("status") == "blocked"):
+        return "attention"
+    return "open" if state == "vacant" else "active"
+
+
+def _card_order(card: dict) -> tuple:
+    """欄序 → 欄內優先項 → 更新時間（要處理的舊到新，其餘新到舊）。"""
+    lane = card["lane"]
+    updated = _stamp(card.get("updated")) or 0
+    first = (card["lease_expired"] if lane == "attention"
+             else not card.get("inbox") if lane == "open" else False)
+    return LANES.index(lane), first, updated if lane == "attention" else -updated
+
+
+def card_board(sources: list[tuple[str | None, list[dict], dict[str, str]]], now: datetime) -> list[dict]:
+    """各機器的（機器名, 快照 cards, card_terminals）攤平成排序好的工作卡清單。"""
+    cards = []
+    for machine, snapshot_cards, terminals in sources:
+        for card in snapshot_cards:
+            outdated = "sections" not in card  # 遠端舊版快照沒有內文
+            entry = {**card, "machine": machine, "lane": card_lane(card),
+                     "terminal_row": terminals.get(card["id"]),
+                     "holder_gone": card.get("state") == "vacant" and card.get("status") == "blocked",
+                     "lease_expired": card.get("state") == "stale",
+                     "age_s": _age(_stamp(card.get("updated")), now), "outdated": outdated}
+            if outdated:
+                entry.update(sections=None, next=None)
+            cards.append(entry)
+    return sorted(cards, key=_card_order)
 
 
 def kpi(machines: list[dict]) -> dict:

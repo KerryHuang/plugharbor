@@ -80,7 +80,7 @@ shared:
 
 ## 看板
 
-想一眼看全局（離開回來、多個 session 並行）時開本機網頁看板：各機器、各專案的終端、航班、工作卡與計畫進度，每 3 秒更新。
+想一眼看全局（離開回來、多個 session 並行）時開本機網頁看板：各機器、各專案的終端、航班、工作卡與計畫進度，每 3 秒更新；內含唯讀「工作卡」分頁（Kanban 四欄、點卡看全文、跨機器、跳到終端）。
 
 ```
 "$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/board.py [--port N] [--no-open]

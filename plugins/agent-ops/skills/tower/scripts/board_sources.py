@@ -152,11 +152,16 @@ def _cards(team_state: Path | None, now: datetime, errors: list[str]) -> list[di
         for path in sorted((Path(state) / "cards").glob("*.md")):
             try:
                 card = teamlib.parse_card(path.read_text(encoding="utf-8"))
+                body = card.get("body", "")
+                sections = {name: teamlib.section_get(body, name) for name in teamlib.SECTIONS}
                 cards.append({
                     **{key: card.get(key) for key in ("id", "repo", "title", "holder",
                                                       "blocked_reason", "updated")},
                     "state": teamlib.effective_state(card, now),
-                    "inbox": teamlib.inbox_count(card.get("body", "")),
+                    "inbox": teamlib.inbox_count(body),
+                    "status": card.get("status") or "",
+                    "sections": sections,
+                    "next": next((line.strip() for line in sections["下一步"].splitlines() if line.strip()), ""),
                 })
             except Exception as exc:  # 單張壞卡不拖垮整份快照
                 errors.append(f"工作卡 {path.name} 讀取失敗：{exc}")
