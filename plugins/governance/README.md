@@ -42,7 +42,7 @@ retrospective:
 | 事件 | Hook | 作用 |
 |------|------|------|
 | UserPromptSubmit | `feedback-capture.py` | 收集使用者糾正，寫入 `~/.claude/feedback-loop/queue.jsonl` |
-| SessionStart、UserPromptSubmit | `disabled-skills.py` | 被明確停用的本 marketplace plugin／skill（如 /doctor 關掉的）：開場一行列名稱；使用者訊息命中其觸發詞（`triggers` 欄位或 description 的「」片語）時提示，先問再用；回「不要」只在該專案忽略。marketplace 名稱不寫死，依 `known_marketplaces.json`、安裝快取路徑判斷，都不成立才用 `plugharbor` |
+| SessionStart、UserPromptSubmit | `disabled-skills.py` | 被明確停用的本 marketplace plugin／skill（如 /doctor 關掉的）：開場一行列名稱；使用者訊息命中其觸發詞（`triggers` 欄位或 description 的「」片語）時提示，用得到就直接啟用並照做、回報時告知；跑忽略指令只在該專案忽略。marketplace 名稱不寫死，依 `known_marketplaces.json`、安裝快取路徑判斷，都不成立才用 `plugharbor` |
 | SessionStart | `memory-context.py` | Codex／agy 開場唯讀注入 Claude Code 的 auto-memory 索引（`~/.claude/projects/<專案>/memory/MEMORY.md` 前 200 行）；Claude 下不輸出。pi 由 `pi/memory.ts` 以同規則寫進 system prompt 區段 |
 | SessionStart `startup` | `feedback-reminder.py` | 佇列積壓或久未回顧時提醒 |
 | SessionStart `startup` | `retro-due-reminder.py` | retrospective 待驗指標到期時提議回顧（驗過且無新證據不重提） |

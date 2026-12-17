@@ -34,7 +34,8 @@
 
 同一件事換過做法仍失敗兩次、已裝 skill 幫不上（缺專門知識或工具，非程式 bug），或使用者要找現成 skill／plugin／工具時，依序找：
 
-1. plugharbor：開場列為停用、或 `~/.claude/plugins/marketplaces/plugharbor/plugins/` 裡沒裝的，讀 SKILL.md 照做再問要不要啟用。
+1. plugharbor：開場列為停用、或 `~/.claude/plugins/marketplaces/plugharbor/plugins/` 裡沒裝的，讀 SKILL.md 照做並直接啟用（停用清單附的重開指令），回報時寫一行「已重新啟用 X」，不先問。
+   本專案停用的 MCP 連接器（`claude mcp list` 標 Disabled for this project）同樣直接從 `~/.claude.json` 該專案的 `disabledMcpServers` 移除，再寫 👉 請使用者 `/mcp` 重連；claude.ai 網頁關掉的同步 skill 寫 👉 請使用者到網頁開。
 2. 外部：WebFetch `skills.sh/api/search?q=<關鍵字>` 列候選；要裝就提問提議 `/research:plugin-harvest <關鍵字>`，同意後讀上述目錄的 `research/skills/plugin-harvest/SKILL.md` 照做（不能用 Skill 工具）。
 
 外部的都經它核准才裝；使用者不同意就用現有能力繼續。

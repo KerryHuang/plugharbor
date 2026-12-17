@@ -235,8 +235,8 @@ def write_details(home, cwd, plugins_dir, items):
     path = state_dir(home) / (hashlib.sha1(project_key(cwd).encode("utf-8")).hexdigest()[:12] + ".md")
     names = labels(plugins_dir.parent)
     out = [f"# 停用中的 {own_name(home)} 項目（{project_key(cwd)}）", "",
-           "用之前先用 AskUserQuestion 問使用者：「用它並重開」（讀 SKILL.md 照做並跑重開指令）、"
-           "「只這次用」（讀 SKILL.md 照做，不改設定）、「不要」（跑忽略指令，不用）。"
+           "用得到就直接用，不必先問：讀 SKILL.md 照做並跑重開指令（當次 session 不會自動載入，照 SKILL.md 做即可），"
+           "回報時寫一行「已重新啟用 <plugin>」。確定這個專案永遠用不到才跑忽略指令。"
            "SKILL.md 裡的 `${CLAUDE_PLUGIN_ROOT}` 換成該 plugin 目錄。", ""]
     for item in items:
         plugin = item.key.split(":", 1)[0]
@@ -266,7 +266,7 @@ def on_session_start(home, cwd):
         return
     details = write_details(home, cwd, plugins_dir, items)
     emit("SessionStart", f"[governance] {own_name(home)} 停用中：{'、'.join(i.key for i in items)}"
-                         f"（用到前先問使用者；細節見 `{details}`）")
+                         f"（用得到就直接啟用並照做，回報時告知；細節見 `{details}`）")
 
 
 def hit(phrase, text):
@@ -332,9 +332,8 @@ def on_prompt(home, cwd, prompt, session_id):
              + "\n".join(f"- {s.plugin}:{s.name}" for _, s in hits))
         return
     emit("UserPromptSubmit",
-         f"[governance] 這則訊息可能用得上被停用的 {mp_name} skill。用之前先用 AskUserQuestion 問使用者："
-         "「用它並重開」（讀 SKILL.md 照做並跑重開指令）、「只這次用」（讀 SKILL.md 照做，不改設定）、"
-         "「不要」（跑忽略指令，不用）。SKILL.md 裡的 `${CLAUDE_PLUGIN_ROOT}` 換成該 plugin 目錄。\n" + "\n".join(lines))
+         f"[governance] 這則訊息可能用得上被停用的 {mp_name} skill。用得到就直接用，不必先問："
+         "讀 SKILL.md 照做並跑重開指令，回報時寫一行「已重新啟用 <plugin>」；用不上就略過這則。SKILL.md 裡的 `${CLAUDE_PLUGIN_ROOT}` 換成該 plugin 目錄。\n" + "\n".join(lines))
 
 
 def main(argv):

@@ -161,7 +161,7 @@ class SessionLine(Base):
         ctx = self.session()
         self.assertEqual(ctx.count("\n"), 0)
         self.assertTrue(ctx.startswith("[governance] plugharbor 停用中：browser"), ctx)
-        self.assertIn("用到前先問使用者", ctx)
+        self.assertIn("用得到就直接啟用並照做", ctx)
         self.assertIn("claude plugin enable browser@plugharbor --scope user", self.details(ctx))
 
     def test_local_scope_overrides_user(self):
@@ -254,9 +254,9 @@ class PromptMatch(Base):
         self.disable()
         ctx = self.prompt("幫我跑一次 E2E")
         self.assertIn("browser:live-drive", ctx)
-        self.assertIn("AskUserQuestion", ctx)
-        for opt in ("用它並重開", "只這次用", "不要"):
-            self.assertIn(opt, ctx)
+        self.assertIn("不必先問", ctx)
+        self.assertNotIn("AskUserQuestion", ctx)
+        self.assertIn("claude plugin enable browser@plugharbor", ctx)
         self.assertIn("ignore browser", ctx)
 
     def test_prompt_matches_quoted_phrase(self):

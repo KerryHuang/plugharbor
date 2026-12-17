@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.3.0] - 2026-12-17
+
+- feat：起因是使用者每次都要回答「要不要重開停用的 skill」，答案幾乎都是要。停用提示改成用得到就直接跑重開指令並照 SKILL.md 做，回報時告知，不再先問；subagent 交回與無人值守仍不啟用。
+
 ## [0.2.3] - 2026-12-16
 
 - fix：起因是健檢誤報回收區、自訂 triggers 和 HOME 路徑。驗證 triggers 格式，統一命名、行數與 SessionEnd 審查標準，修正虛擬環境路徑造成的測試誤判。
