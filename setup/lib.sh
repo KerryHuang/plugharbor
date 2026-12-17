@@ -80,7 +80,8 @@ ph_version() {  # $1=plugin；讀 .claude-plugin/plugin.json 的 version
 # 讀取失敗時不可把現有安裝當成空清單。
 ph_codex_list() {
   local out
-  if ! out="$(codex plugin list)" || [[ -z "${out//[[:space:]]/}" ]]; then
+  # 判空白用正規式：輸出可達數 MB，${out//[[:space:]]/} 在 bash 是平方級，會 CPU 空轉不結束
+  if ! out="$(codex plugin list)" || ! [[ "$out" =~ [^[:space:]] ]]; then
     echo "ERROR: codex plugin list 失敗或輸出空白，停止變更 Codex plugins" >&2
     return 1
   fi

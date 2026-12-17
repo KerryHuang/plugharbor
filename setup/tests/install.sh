@@ -279,6 +279,15 @@ BIG="$(printf 'Marketplace `plugharbor`\n'; for i in $(seq 1 3000); do printf 'f
 printf '%s\n' "$BIG" | ph_codex_has_marketplace || fail "codex 輸出很長時偵測不到 plugharbor marketplace"
 BIGJ="$(printf '[{"name": "plugharbor"}'; for i in $(seq 1 3000); do printf ',{"name": "filler-%s", "source": "https://example.invalid/long/path/%s"}' "$i" "$i"; done; printf ']')"
 printf '%s\n' "$BIGJ" | ph_claude_has_marketplace || fail "claude 輸出很長時偵測不到 plugharbor marketplace"
+# 真實 codex plugin list 可達數 MB（2026-12-17 實測 4.5 MB），判空白不能用 ${out//…/}（bash 平方級，CPU 空轉不結束）
+HUGE="$TMP/codex-huge"
+for i in $(seq 1 20000); do printf 'filler-%s@other  not installed  0.1.0  https://example.invalid/%0180d\n' "$i" 0; done > "$HUGE"
+( codex() { cat "$HUGE"; }; ph_codex_list > "$TMP/codex-huge.out" ) & LIST_PID=$!
+for _ in $(seq 1 100); do kill -0 "$LIST_PID" 2>/dev/null || break; sleep 0.2; done
+if kill -0 "$LIST_PID" 2>/dev/null; then kill "$LIST_PID"; fail "codex 輸出數 MB 時 ph_codex_list 20 秒內沒結束"; fi
+wait "$LIST_PID" || fail "codex 輸出數 MB 時 ph_codex_list 失敗"
+[ "$(wc -l < "$TMP/codex-huge.out")" -eq 20000 ] || fail "ph_codex_list 輸出行數不對"
+( codex() { printf '  \n\n'; }; ph_codex_list ) 2>/dev/null && fail "codex 輸出全空白時 ph_codex_list 應失敗"
 
 # ---------- 16) 舊的本機目錄 marketplace：先 remove 再以 GitHub 來源重加 ----------
 export STUB_STATE="$TMP/state-dir"; mkdir -p "$STUB_STATE"
