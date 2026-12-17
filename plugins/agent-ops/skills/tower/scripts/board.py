@@ -43,14 +43,15 @@ def parse_snapshot(stdout: str) -> dict | None:
 
 
 def fetch_remote(run: s.Runner, machine: str, cwds: list[str]) -> tuple[dict | None, str | None]:
-    code, output, _ = run(["hc", "exec", "--on", machine, "--", "python", REMOTE_BOARD,
-                           "--snapshot", "--repos", *cwds])
-    if code == 124:
-        return None, f"{machine} 的遠端抓取逾時"
-    snap = None if code else parse_snapshot(output)
-    if snap is None:
-        return None, f"{machine} 的 agent-ops 版本不符或未裝"
-    return snap, None
+    for python in ("python", "python3"):  # macOS 只有 python3
+        code, output, _ = run(["hc", "exec", "--on", machine, "--", python, REMOTE_BOARD,
+                               "--snapshot", "--repos", *cwds])
+        if code == 124:
+            return None, f"{machine} 的遠端抓取逾時"
+        snap = None if code else parse_snapshot(output)
+        if snap is not None:
+            return snap, None
+    return None, f"{machine} 的 agent-ops 版本不符或未裝"
 
 
 class RemotePoller(threading.Thread):

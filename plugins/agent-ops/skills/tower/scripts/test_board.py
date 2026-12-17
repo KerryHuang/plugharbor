@@ -659,6 +659,15 @@ class Board(unittest.TestCase):
         self.assertEqual(b.fetch_remote(lambda argv: (124, "", "timeout"), "work-pc", []),
                          (None, "work-pc 的遠端抓取逾時"))
 
+    def test_fetch_remote_falls_back_to_python3(self):
+        # macOS 只有 python3：python 找不到時改用 python3 再試一次
+        calls = []
+        def mac(argv):
+            calls.append(argv[5])
+            return (0, json.dumps({"schema": 1}), "") if argv[5] == "python3" else (127, "", "not found")
+        self.assertEqual(b.fetch_remote(mac, "mac", []), ({"schema": 1}, None))
+        self.assertEqual(calls, ["python", "python3"])
+
     def test_main_stops_poller(self):
         class Server:
             server_address = ("127.0.0.1", 1)
