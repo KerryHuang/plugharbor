@@ -169,6 +169,14 @@ def whoami(a):
     return T.me(sid=a.sid, name=a.name, cli=a.cli)
 
 
+def caller(a):
+    """交辦端（route／deliver／wake）不持卡：認不出 session 也能用（例：PR 盯場服務跑在一般終端）。"""
+    try:
+        return whoami(a)
+    except T.TeamError:
+        return {"sid": "", "name": a.name or "", "pane": "", "mux": "", "cli": a.cli}
+
+
 def cmd_new(a, state, now):
     if not T.SLUG_RE.fullmatch(a.slug):
         raise T.TeamError("usage", f"--slug 只能小寫英數與連字號：{a.slug!r}")
@@ -428,7 +436,7 @@ def main_checkout_path(p, cwd):
 
 
 def cmd_route(a, state, now):
-    who = whoami(a)
+    who = caller(a)
     if a.card:
         cards, matches = [T.load_card(state, a.card)], [{"id": a.card, "by": "card"}]
     else:
@@ -491,7 +499,7 @@ def _from_card(a, state, who):
         if not T.ID_RE.fullmatch(a.from_):
             raise T.TeamError("usage", f"--from 卡 id 格式不符：{a.from_!r}")
         return a.from_
-    for cid in T.held_get(state, who["sid"]):
+    for cid in T.held_get(state, who["sid"]) if who["sid"] else ():
         try:
             if same_repo(os.getcwd(), T.load_card(state, cid)["repo"]):
                 return cid
@@ -647,7 +655,7 @@ def _spawn_mux(state, card, wid, depth, done, model, effort, prompt):
 
 
 def cmd_deliver(a, state, now):
-    who = whoami(a)
+    who = caller(a)
     text = _one_line(a.text)
     src = _from_card(a, state, who)
     stamp = now.astimezone().strftime("%Y-%m-%d %H:%M")
@@ -679,7 +687,7 @@ def cmd_deliver(a, state, now):
 
 
 def cmd_wake(a, state, now):
-    who = whoami(a)
+    who = caller(a)
     decide(state, T.load_card(state, a.id), who, now)  # 先在鎖外暖好 mux／存活快取，鎖內重判才快
     emit(do_wake(state, a.id, who, now, _from_card(a, state, who), ""))
 

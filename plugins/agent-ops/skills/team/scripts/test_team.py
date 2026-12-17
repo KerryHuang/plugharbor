@@ -945,6 +945,20 @@ class OrcaTest(TeamM2Base):
         self.assertNotIn("repo_added", r)
         self.assertEqual(self.orca_calls("repo add"), [])
 
+    def test_deliver_and_wake_without_session_identity(self):
+        # PR 盯場服務跑在一般終端：沒有 session id、沒有 pane，一樣要叫得醒空缺卡
+        self.vacant()
+        self.trust(self.repo)
+        r = self.j("", "deliver", "web--leave", "--text", "x", "--from", "pr-bot--watch")
+        self.assertEqual((r["action"], r["pane"], r["prompt_sent"]), ("wake", "term_new", True))
+        self.assertIn("from pr-bot--watch", self.card("web--leave")["body"])
+        cid = self.vacant("again")
+        self.trust(self.repo)
+        self.assertEqual(self.j("", "route", "--card", cid)["action"], "wake")
+        self.assertEqual(self.j("", "wake", cid)["action"], "wake")
+        # 要持卡的指令照舊要身分
+        self.assertEqual(self.j("", "card", "claim", self.vacant("mine"), code=2)["error"], "usage")
+
     def test_orca_not_ready_degrades_to_inbox(self):
         self.vacant()
         self.trust(self.repo)

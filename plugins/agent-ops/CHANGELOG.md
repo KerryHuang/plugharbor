@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.61.4] - 2026-12-17
+
+- 修正：`team.py` 的 `route`、`deliver`、`wake` 在認不出 session 身分的終端也能用（例：PR 盯場服務跑在一般終端）。持卡類指令照舊要身分。
+- 起因：2026-12-17 PR 盯場喚醒補驗，服務在非 Orca／Herdr 終端呼叫 `deliver` 回 exit 2，事項沒寫進收件匣、沒喚醒，只發了 toast。
+
 ## [0.61.3] - 2026-12-17
 
 - 修正：塔台落地 hook 解析指令前先拿掉 shell 重導向（`2>&1`、`>檔`、`2>/dev/null`、`< 檔` 等），引號內的字串不動。原本重導向被當成 git 參數：預設分支上同步遠端預設分支被誤擋；反向的 `git push origin 2>&1`、`git checkout <分支> 2>&1 && git commit` 則漏核對。
