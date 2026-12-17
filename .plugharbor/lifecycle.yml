@@ -8,6 +8,9 @@ ticket:
     in-review: "stage:in-review"
     done: closed
     canceled: "closed: not planned"
+  planning:
+    kinds: {segment: segment}
+    rank: {mode: native}
   project:
     owner: KerryHuang
     number: 1

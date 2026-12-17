@@ -15,7 +15,7 @@
 - 其他 repo 不動，發現的問題只寫進回來報告。
 
 ## 待辦檔
-沒有；空檔從 `docs/roadmap.md` 近期段的前置與審查留下的缺陷挑。
+沒有；空檔從看板上近期段的前置與審查留下的缺陷挑。
 
 ## 單元流程
 預設：設計夠細不另寫計畫、整段一次審查一次 CI。改 skill／agent／references／templates 的段，同一個 PR 內完成 CHANGELOG 與三處版號同步（`release-plugin` skill）。
@@ -27,7 +27,7 @@
 沒有部署；各機器靠 install.sh 或 marketplace autoUpdate 取新版。
 
 ## 不並行的工作
-- 共用檔：`.claude-plugin/marketplace.json`、根 `README.md`（版號欄與 skills 表）、`scripts/ci/validate.py`、`setup/install.sh`、`docs/feature.md`、`docs/roadmap.md`。兩條線碰到同一個就照順序。
+- 共用檔：`.claude-plugin/marketplace.json`、根 `README.md`（版號欄與 skills 表）、`scripts/ci/validate.py`、`setup/install.sh`。兩條線碰到同一個就照順序。
 - 改 plugin 名稱或搬 skill（邊界重整）時不開平行線。
 
 ## 電源與睡眠

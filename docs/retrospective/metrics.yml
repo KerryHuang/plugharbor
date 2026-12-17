@@ -251,5 +251,6 @@ metrics:
     criterion: 到期日前 main 的 CI 票號檢查紅燈 ≤ 1 次，且紅燈都在下一個 commit 修掉
     due: {date: "2027-01-07"}
     if_not: 改成 commit 前檢查，或 plugharbor 改用 ticket.planning
-    status: open
+    status: retired
+    note: 使用者 2026-12-17 裁決改用票務看板，清單與 CI 票號檢查一併移除，本指標沒有對象
     checks: []

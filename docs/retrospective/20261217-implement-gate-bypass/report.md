@@ -42,3 +42,7 @@
 |------|------|------|------|-----------|
 | M-20261217-01 | 計畫帶 after.md | 啟用 lifecycle 的專案在裝到 lifecycle 6.3.0 後新增的計畫檔，含 `after.md` 且不是「不做」行的比例 ≥ 90%，且分母 ≥ 3 | 2027-01-07 | 查是 hook 沒觸發、被 shell 寫檔繞過，還是寫了「不做」；分母不足就順延 |
 | M-20261217-02 | 清單票號 | 到期日前 main 的 CI 票號檢查紅燈 ≤ 1 次，且紅燈都在下一個 commit 修掉 | 2027-01-07 | 改成 commit 前檢查，或 plugharbor 改用 `ticket.planning` |
+
+## 後續（同日使用者裁決）
+
+implement-gate 改法保留；CI 票號檢查不保留，改用票務看板並廢掉清單（見 `docs/superpowers/specs/2026-12-17-plugharbor-ticket-board-design.md`）；plugharbor 啟用 lifecycle。M-20261217-02 停用。

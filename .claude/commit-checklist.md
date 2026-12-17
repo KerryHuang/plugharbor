@@ -17,7 +17,7 @@
 |---|---|
 | `skills/`、`agents/`、`references/`、`templates/` | 該 plugin 的 `CHANGELOG.md`（寫起因）、三處版號、根 `README.md` |
 | 新增、改名、刪除 skill 或 agent | 根 `README.md` 的「skills 與 agents」表、該 plugin 的 README |
-| 功能規劃與進度 | `docs/feature.md` |
+| 功能規劃與進度 | GitHub issue 與看板（`ticket.planning`），不寫清單檔 |
 
 ## 測試
 
