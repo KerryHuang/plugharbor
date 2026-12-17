@@ -132,6 +132,17 @@ header{flex-wrap:wrap}
 .tabs button.on{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
 body.cards #kpis,body.cards #board,body.cards header .card-err,body:not(.cards) #cardsView{display:none}
 #cardsView{padding:18px 22px}
+/* 排程分頁 */
+body.schedules #kpis,body.schedules #board,body.schedules header .card-err,body:not(.schedules) #schedulesView{display:none}
+#schedulesView{padding:18px 22px}
+.badge{margin-left:6px;padding:0 6px;border-radius:8px;background:var(--bad);color:#fff;font-size:11px}.badge:empty{display:none}
+#schedSources{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.src{font:12px var(--mono);color:var(--dim);border:1px solid var(--line2);padding:4px 10px;border-radius:4px}
+.sched{width:100%;border-collapse:collapse;font:12px var(--mono);background:var(--panel)}
+.sched th{text-align:left;color:var(--dim);font-weight:500;letter-spacing:.08em;padding:8px 10px;border-bottom:1px solid var(--line2)}
+.sched td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.sched tbody tr{cursor:pointer}.sched tbody tr:hover{background:var(--rowbg)}
+.sched .st{color:var(--c);font-weight:600}.sched .sub{color:var(--dim)}
 #cardErrors{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}#cardErrors:empty{display:none}
 .kanban{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:18px;overflow-x:auto;align-items:start}
 .lane{border:1px solid var(--line2);background:var(--panel);padding:12px;border-top:2px solid var(--c);min-width:0}
@@ -161,7 +172,7 @@ button.lh{cursor:pointer}
 </style></head><body>
 <header>
  <div class="logo">TOWER<small>// 塔台看板</small></div>
- <nav class="tabs" id="tabs"><button data-tab="">塔台</button><button data-tab="#cards">工作卡</button></nav>
+ <nav class="tabs" id="tabs"><button data-tab="">塔台</button><button data-tab="#cards">工作卡</button><button data-tab="#schedules">排程<span class="badge" id="schedBadge"></span></button></nav>
  <span class="stat"><span class="led pulse" id="led" style="--c:var(--idle)"></span><span id="live">連線中</span></span>
  <span class="stat" id="herdr"></span>
  <span class="stat" id="mc"></span>
@@ -170,6 +181,7 @@ button.lh{cursor:pointer}
 </header>
 <section class="kpis" id="kpis"></section>
 <main id="board"></main>
+<section id="schedulesView"><div id="schedSources"></div><div id="schedTable"></div></section>
 <section id="cardsView"><div id="cardErrors"></div><div class="kanban" id="kanban"></div></section>
 <div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 <div class="copied" id="cp"></div>
@@ -186,6 +198,9 @@ const LANES = [['attention','k','要你處理','沒有要你處理的卡'], ['op
 const CARD_STATES = {active:'進行中', blocked:'卡住', stale:'租約過期', vacant:'空缺', done:'結案'};
 const CARD_SECTIONS = ['下一步', '收件匣', '進度', '已拍板的決定', '排除過的方向', '職責'];
 const FLASH_MS = 2000;
+const SCHED_STATES = {failed:['var(--bad)','失敗'], overdue:['var(--bad)','逾期'], running:['var(--work)','執行中'],
+  unloaded:['var(--idle)','未載入'], ok:['var(--done)','正常']};
+const SCHED_SOURCES = {launchd:'launchd', orca:'Orca'};
 
 const $ = id => document.getElementById(id);
 
@@ -474,10 +489,11 @@ function renderModal() {
 }
 
 function showTab() {
-  const onCards = location.hash === '#cards';
-  document.body.classList.toggle('cards', onCards);
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', (b.dataset.tab === '#cards') === onCards));
-  if (!onCards) closeModal(false);  // 離開分頁（含跳到終端）不把焦點搶回卡片
+  const tab = ['#cards', '#schedules'].includes(location.hash) ? location.hash : '';
+  document.body.classList.toggle('cards', tab === '#cards');
+  document.body.classList.toggle('schedules', tab === '#schedules');
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if (tab !== '#cards') closeModal(false);  // 離開分頁（含跳到終端）不把焦點搶回卡片
 }
 
 function jumpTo(terminal) {
@@ -489,6 +505,46 @@ function jumpTo(terminal) {
   node.style.animationDelay = '0ms';
   node.classList.add('flash');
   node.scrollIntoView({block: 'center', inline: 'nearest'});
+}
+
+const pad2 = n => String(n).padStart(2, '0');
+
+// 本地 MM-DD HH:MM＋相對時間；沒有時間顯示「—」
+function when(iso, now) {
+  if (!iso) return '—';
+  const at = new Date(iso);
+  const diff = Math.round((at.getTime() - now) / 1000);
+  const rel = diff >= 0 ? age(diff) + ' 後' : age(-diff) + ' 前';
+  return pad2(at.getMonth() + 1) + '-' + pad2(at.getDate()) + ' ' + pad2(at.getHours()) + ':' + pad2(at.getMinutes()) + ' · ' + rel;
+}
+
+function sourceText(src, now) {
+  const name = SCHED_SOURCES[src.source] || src.source;
+  if (src.status === 'unsupported') return name + '：此平台不支援';
+  if (src.status === 'pending') return name + '：讀取中';
+  if (src.status !== 'ok') return src.message || name + '：' + src.status;  // message 已含來源名，如「Orca 未連線」
+  const fresh = src.fetched_at ? ' · 資料 ' + age(Math.max(0, Math.round((now - Date.parse(src.fetched_at)) / 1000))) + ' 前' : '';
+  return name + '：已連線' + fresh + (src.message ? ' · ' + src.message : '');
+}
+
+function schedRow(item, now) {
+  const [color, label] = SCHED_STATES[item.state] || ['var(--idle)', item.state];
+  const result = item.state === 'failed' && item.exit_code !== null && item.exit_code !== undefined ? label + '（' + item.exit_code + '）' : label;
+  const tr = h('tr', '',
+    h('td', 'sub', SCHED_SOURCES[item.source] || item.source), h('td', '', item.name), h('td', '', item.rule),
+    h('td', '', when(item.next_run, now)), h('td', '', item.last_run ? when(item.last_run, now) : '—'),
+    tone(h('td', 'st', result), color), h('td', 'sub', item.repo ? baseName(item.repo) : '—'));
+  tr.onclick = () => copy(item.copy);
+  return tr;
+}
+
+function renderSchedules(sched, now) {
+  const items = sched.items || [];
+  $('schedBadge').textContent = sched.alert ? String(sched.alert) : '';
+  $('schedSources').replaceChildren(...(sched.sources || []).map(src => h('span', 'src', sourceText(src, now))));
+  if (!items.length) return $('schedTable').replaceChildren(h('div', 'empty', '沒有排程'));
+  const head = h('tr', '', ...['來源', '名稱', '規則', '下次執行', '上次執行', '結果', 'repo'].map(t => h('th', '', t)));
+  $('schedTable').replaceChildren(h('table', 'sched', h('thead', '', head), h('tbody', '', ...items.map(i => schedRow(i, now)))));
 }
 
 function render(state) {
@@ -521,6 +577,7 @@ function render(state) {
   $('cardErrors').replaceChildren(...cardErrors.map(text => h('span', 'alertbar', '⚠ ' + text)));
   if (!opened) renderCards();
   renderModal();
+  renderSchedules(state.schedules || {}, now);
 }
 
 let lastOk = null, broken = '';

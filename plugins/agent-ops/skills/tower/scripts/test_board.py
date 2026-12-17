@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 import urllib.error
@@ -16,6 +17,7 @@ import urllib.request
 
 import board as b
 import board_merge as m
+import board_schedules as sc
 import board_sources as s
 
 
@@ -697,6 +699,14 @@ class OrphanWorktree(unittest.TestCase):
         self.assertEqual(column["projects"][0]["orphans"][0]["worktree"], "/w/harbor-feat")
 
 
+LAUNCHD_OK = {"source": "launchd", "status": "ok", "message": ""}
+
+
+def orca_result(items):
+    return {"source": "orca", "status": "ok", "message": "", "fetched_at": "2026-12-17T07:00:00+00:00",
+            "items": items}
+
+
 class Board(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -707,7 +717,9 @@ class Board(unittest.TestCase):
         # 隔離本機真實的工作卡、session 對照與目前目錄
         for patcher in (patch.dict(os.environ, {"AGENT_TEAM_DIR": str(self.tmp / "team"),
                                                 "XDG_STATE_HOME": str(self.tmp / "state")}),
-                        patch.object(b.os, "getcwd", return_value=str(self.repo))):
+                        patch.object(b.os, "getcwd", return_value=str(self.repo)),
+                        # 不讀本機真實的 LaunchAgents
+                        patch.object(sc, "launchd_items", return_value=(LAUNCHD_OK, []))):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.now = datetime.now(timezone.utc)
@@ -715,9 +727,9 @@ class Board(unittest.TestCase):
             "id": "A", "branch": "main", "worktree": str(self.repo), "state": "flying",
             "beat": self.now.isoformat(), "goal": "目標"})
 
-    def state(self, run, remotes=None, cache=None):
+    def state(self, run, remotes=None, cache=None, orca_store=None):
         result = b.state(run, self.now, {} if cache is None else cache,
-                         {} if remotes is None else remotes)
+                         {} if remotes is None else remotes, orca_store)
         json.dumps(result)
         return result
 
@@ -757,10 +769,79 @@ class Board(unittest.TestCase):
                 raise KeyboardInterrupt
             def server_close(self):
                 pass
-        with patch.object(b, "make_server", return_value=Server()), \
-                patch.object(b, "RemotePoller") as poller, contextlib.redirect_stdout(io.StringIO()):
+        with patch.object(b, "make_server", return_value=Server()) as make, \
+                patch.object(b, "RemotePoller") as poller, patch.object(sc, "OrcaPoller") as orca, \
+                contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(b.main(["--no-open"]), 0)
         poller.return_value.stop.assert_called_once_with()
+        orca.return_value.stop.assert_called_once_with()
+        store = orca.call_args.args[1]
+        self.assertIs(make.call_args.args[4], store)  # 輪詢與 server 共用同一份 store
+
+    def test_state_includes_schedules(self):
+        failed = {"source": "launchd", "id": "com.plugharbor.a", "state": "failed", "next_run": None}
+        store = {"orca": orca_result([{"source": "orca", "id": "o1", "state": "ok",
+                                       "next_run": "2026-12-18T09:00:00+08:00"}])}
+        with patch.object(sc, "launchd_items", return_value=(LAUNCHD_OK, [failed])) as launchd:
+            result = self.state(lambda argv: (127, "", ""), orca_store=store)
+        schedules = result["schedules"]
+        self.assertEqual(schedules["alert"], 1)
+        self.assertEqual([i["id"] for i in schedules["items"]], ["com.plugharbor.a", "o1"])
+        self.assertEqual([src["source"] for src in schedules["sources"]], ["launchd", "orca"])
+        self.assertIsNone(schedules["sources"][0]["fetched_at"])
+        self.assertNotIn("items", schedules["sources"][1])
+        self.assertEqual(schedules["sources"][1]["fetched_at"], "2026-12-17T07:00:00+00:00")
+        passed_now = launchd.call_args.args[1]
+        self.assertIsNotNone(passed_now.tzinfo)
+        self.assertEqual(passed_now.utcoffset(), self.now.astimezone().utcoffset())
+
+    def test_orca_pending_before_first_fetch(self):
+        schedules = self.state(lambda argv: (127, "", ""), orca_store={})["schedules"]
+        self.assertEqual(schedules["sources"][1],
+                         {"source": "orca", "status": "pending", "message": "讀取中", "fetched_at": None})
+
+    def test_state_survives_schedule_failure(self):
+        with patch.object(sc, "launchd_items", side_effect=RuntimeError("壞了")):
+            result = self.state(lambda argv: (127, "", ""))
+        self.assertEqual([p["name"] for p in result["machines"][0]["projects"]], ["harbor-api"])
+        self.assertIn("cards", result)
+        self.assertEqual(result["schedules"]["sources"][0]["status"], "unavailable")
+        self.assertEqual(result["schedules"]["items"], [])
+
+    def test_launchd_failure_keeps_orca(self):
+        store = {"orca": orca_result([{"source": "orca", "id": "o1", "state": "ok", "next_run": None}])}
+        with patch.object(sc, "launchd_items", side_effect=RuntimeError("壞了")):
+            result = self.state(lambda argv: (127, "", ""), orca_store=store)
+        schedules = result["schedules"]
+        self.assertEqual([i["id"] for i in schedules["items"]], ["o1"])
+        self.assertEqual(schedules["sources"][0]["status"], "unavailable")
+        self.assertIn("壞了", schedules["sources"][0]["message"])
+
+    def test_orca_unavailable_not_in_errors(self):
+        item = {"source": "launchd", "id": "com.plugharbor.a", "state": "ok", "next_run": None}
+        store = {"orca": {"source": "orca", "status": "unavailable", "message": "Orca 未連線",
+                          "fetched_at": "2026-12-17T07:00:00+00:00", "items": []}}
+        with patch.object(sc, "launchd_items", return_value=(LAUNCHD_OK, [item])):
+            result = self.state(lambda argv: (127, "", ""), orca_store=store)
+        self.assertEqual([i["id"] for i in result["schedules"]["items"]], ["com.plugharbor.a"])
+        self.assertFalse([e for e in result["errors"] if "Orca" in e])
+
+    def test_state_does_not_wait_for_orca(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        def blocked(argv):
+            release.wait(10)
+            return 127, "", ""
+        store = {}
+        poller = sc.OrcaPoller(blocked, store, tick=0.01)
+        poller.start()
+        self.addCleanup(poller.join, 5)
+        self.addCleanup(poller.stop)
+        started = time.monotonic()
+        result = self.state(lambda argv: (127, "", ""), orca_store=store)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual(result["schedules"]["sources"][1]["status"], "pending")
+        self.assertEqual([p["name"] for p in result["machines"][0]["projects"]], ["harbor-api"])
 
     def test_state_without_herdr(self):
         result = self.state(lambda argv: (127, "", ""))
@@ -869,8 +950,8 @@ class Board(unittest.TestCase):
             self.assertEqual(data["schema"], 1)
             self.assertEqual([r["name"] for r in data["repos"].values()], expected)
 
-    def serve(self):
-        server = b.make_server(0, lambda argv: (127, "", ""), {}, {})
+    def serve(self, orca_store=None):
+        server = b.make_server(0, lambda argv: (127, "", ""), {}, {}, orca_store)
         self.addCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
@@ -923,6 +1004,16 @@ class Board(unittest.TestCase):
         data = json.loads(body)
         self.assertEqual((status, data["machines"], data["cards"]), (200, [], []))
         self.assertIn("壞了", data["errors"][0])
+        self.assertEqual(data["schedules"], {"sources": [], "items": [], "alert": 0})
+
+    def test_http_serves_orca_store(self):
+        item = {"source": "orca", "id": "o1", "state": "ok", "next_run": None}
+        server = self.serve(orca_store={"orca": orca_result([item])})
+        status, body = self.request(server, "/api/state")
+        orca = json.loads(body)["schedules"]["sources"][1]
+        self.assertEqual((status, orca["status"]), (200, "ok"))
+        self.assertTrue(orca["fetched_at"])
+        self.assertEqual([i["id"] for i in json.loads(body)["schedules"]["items"]], ["o1"])
 
 
 class Poller(unittest.TestCase):

@@ -68,7 +68,7 @@
 - `test_never_exited`：`last exit code = (never exited)` → `exit_code` None
 - 結束碼 113（找不到 service）→ `loaded` False
 
-`launchd_items`（tmp 目錄放假 plist，log 以 `os.utime` 設 mtime，repo 以建 `.git` 目錄模擬）：
+`launchd_items`（tmp 目錄放假 plist，stdout log 寫入內容並以 `os.utime` 設 mtime，repo 以建 `.git` 目錄模擬；上次執行只認有內容的 `StandardOutPath`，見設計文件）：
 - 上次結束碼 1 → `failed`
 - 每天 21:00，now 今天 10:00：log mtime 前天 21:01 → `overdue`；昨天 21:01 → `ok`；prev 在 now 前 10 分鐘且 log 早於 prev → 仍 `ok`（寬限）
 - StartInterval 3600：log mtime 1 小時 20 分前 → `overdue`；50 分前 → `ok`
@@ -76,7 +76,8 @@
 - 未載入 → `unloaded`；running → `running`
 - 非 `com.plugharbor.` 開頭的 plist 不列
 - `repo`：`WorkingDirectory`，沒有就用 log 路徑，往上找第一個含 `.git` 的目錄；都沒有 → None
-- `copy`：stdout／stderr 中 mtime 較新的路徑，都沒有就是 plist 路徑
+- `copy`：存在的 stdout，否則存在的 stderr，否則 plist 路徑
+- `test_stderr_only_gives_no_last_run`、`test_empty_stdout_gives_no_last_run`：只有 stderr（0 bytes、mtime 很舊）或 stdout 為空 → `last_run` None、`ok`
 - `test_broken_plist_skipped`：一壞一好 → 只列好的，來源 `message` 含壞檔名；另以 `patch` 讓讀檔丟 `OSError`，結果相同
 - 萬用 calendar 與 `(never exited)` 經 `launchd_items` 驗：前者 `next_run` None、不判逾期；後者 `state == "ok"`
 - `platform="linux"` → `({"source": "launchd", "status": "unsupported", ...}, [])`，且沒呼叫 runner

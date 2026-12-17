@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import webbrowser
 
 import board_merge as m
+import board_schedules as sc
 import board_sources as s
 
 REMOTE_BOARD = ".claude/plugins/marketplaces/plugharbor/plugins/agent-ops/skills/tower/scripts/board.py"
@@ -25,6 +26,7 @@ PAGE = Path(__file__).resolve().with_name("board.html")
 remote_run = partial(s.run, timeout=60)
 # 多個請求共用 detail 快取與 remotes，整輪組裝一次只放一個
 _STATE_LOCK = threading.Lock()
+EMPTY_SCHEDULES = {"sources": [], "items": [], "alert": 0}
 # 只護住 remotes 與各機 entry 的記憶體讀寫（state 與輪詢端共用）；持鎖時不下指令
 _REMOTES_LOCK = threading.Lock()
 
@@ -136,7 +138,24 @@ def _column(name: str, local: bool, terminals: list[dict], snap: dict | None, fe
             "card_terminals": {}}
 
 
-def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
+def schedules(run: s.Runner, now: datetime, orca_store: dict | None) -> dict:
+    """排程分頁：launchd 即時讀，Orca 只讀背景輪詢放進 store 的結果（不在請求裡呼叫 orca）。"""
+    try:  # 兩個來源各自容錯：launchd 壞了照樣列 Orca
+        launchd, items = sc.launchd_items(run, now.astimezone())
+    except Exception as exc:
+        launchd, items = {"source": "launchd", "status": "unavailable", "message": f"launchd 讀不到（{exc}）"}, []
+    orca = sc.read_orca(orca_store or {})
+    if orca is None:
+        orca_source = {"source": "orca", "status": "pending", "message": "讀取中", "fetched_at": None}
+    else:
+        orca_source = {k: v for k, v in orca.items() if k != "items"}
+        items = items + list(orca.get("items") or [])
+    items = sc.sort_items(items)
+    return {"sources": [{**launchd, "fetched_at": None}, orca_source], "items": items,
+            "alert": sum(i["state"] in ("failed", "overdue") for i in items)}
+
+
+def state(run: s.Runner, now: datetime, cache: dict, remotes: dict, orca_store: dict | None = None) -> dict:
     """`/api/state` 的內容。遠端只讀 remotes 現有資料（不對遠端下指令），並把目前的遠端終端登記給輪詢。"""
     with _STATE_LOCK:
         errors: list[str] = []
@@ -200,7 +219,8 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict) -> dict:
         return {"schema": 1, "generated_at": now.isoformat(timespec="seconds"), "herdr": herdr,
                 "errors": errors, "machines": machines,
                 "cards": _guard(errors, "工作卡整理", [], m.card_board, card_sources, now),
-                "kpi": _guard(errors, "總覽計算", {}, m.kpi, machines)}
+                "kpi": _guard(errors, "總覽計算", {}, m.kpi, machines),
+                "schedules": _guard(errors, "排程讀取", EMPTY_SCHEDULES, schedules, run, now, orca_store)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -243,20 +263,22 @@ class Handler(BaseHTTPRequestHandler):
         now = datetime.now(timezone.utc)
         server = self.server
         try:
-            body = json.dumps(state(server.run_command, now, server.cache, server.remotes))
+            body = json.dumps(state(server.run_command, now, server.cache, server.remotes, server.orca_store))
         except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
             body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
                                "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
-                               "machines": [], "cards": [], "kpi": {}})
+                               "machines": [], "cards": [], "kpi": {}, "schedules": EMPTY_SCHEDULES})
         self.reply("application/json", body.encode("ascii"))
 
     def log_message(self, *args) -> None:
         pass  # 網頁每 3 秒輪詢，不洗版
 
 
-def make_server(port: int, run: s.Runner, cache: dict, remotes: dict) -> ThreadingHTTPServer:
+def make_server(port: int, run: s.Runner, cache: dict, remotes: dict,
+                orca_store: dict | None = None) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.run_command, server.cache, server.remotes = run, cache, remotes
+    server.orca_store = orca_store
     return server
 
 
@@ -274,7 +296,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     remotes: dict = {}
-    server = make_server(args.port, s.run, {}, remotes)
+    orca_store: dict = {}
+    server = make_server(args.port, s.run, {}, remotes, orca_store)
+    orca = sc.OrcaPoller(s.run, orca_store)
+    orca.start()
     poller = RemotePoller(remote_run, remotes, detail_run=s.run)
     poller.start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
@@ -287,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
         pass
     finally:
         poller.stop()
+        orca.stop()
         server.server_close()
     return 0
 

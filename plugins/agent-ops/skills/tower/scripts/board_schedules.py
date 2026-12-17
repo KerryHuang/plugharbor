@@ -1,0 +1,309 @@
+"""看板「排程」分頁的資料來源：本機 launchd（com.plugharbor.*）與 Orca automations。唯讀。"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import sys
+import threading
+from xml.parsers.expat import ExpatError
+import time
+from typing import Callable
+
+Runner = Callable[[list[str]], tuple[int, str, str]]
+GRACE = timedelta(minutes=15)
+LABEL_PREFIX = "com.plugharbor."
+WEEKDAY_NAMES = {0: "日", 1: "一", 2: "二", 3: "三", 4: "四", 5: "五", 6: "六"}
+SCAN_DAYS = 366
+
+
+def _entries(plist: dict) -> list[dict]:
+    raw = plist.get("StartCalendarInterval")
+    if raw is None:
+        return []
+    return raw if isinstance(raw, list) else [raw]
+
+
+def _wildcard(entries: list[dict]) -> bool:
+    return any("Hour" not in e or "Minute" not in e for e in entries)
+
+
+def describe_rule(plist: dict) -> str:
+    entries = _entries(plist)
+    if entries:
+        if _wildcard(entries):
+            return "原始設定：" + "；".join(", ".join(f"{k}={v}" for k, v in e.items()) for e in entries)
+        groups: dict[tuple, set[int]] = {}
+        for e in entries:
+            key = (e["Hour"], e["Minute"], e.get("Month"), e.get("Day"))
+            days = groups.setdefault(key, set())
+            if "Weekday" in e:
+                days.add(e["Weekday"] % 7)
+            else:
+                days.update(range(7))
+        parts = []
+        for (hour, minute, month, day), days in groups.items():
+            clock = f"{hour:02d}:{minute:02d}"
+            if day is not None:
+                prefix = f"{month} 月 {day} 日" if month is not None else f"每月 {day} 日"
+            elif days == set(range(7)):
+                prefix = "每天"
+            elif days == {1, 2, 3, 4, 5}:
+                prefix = "平日"
+            else:
+                prefix = "、".join("週" + WEEKDAY_NAMES[d] for d in sorted(days, key=lambda d: (d == 0, d)))
+            parts.append(f"{prefix} {clock}")
+        return "；".join(parts)
+    interval = plist.get("StartInterval")
+    if interval:
+        if interval % 3600 == 0:
+            return f"每 {interval // 3600} 小時"
+        if interval % 60 == 0:
+            return f"每 {interval // 60} 分鐘"
+        return f"每 {interval} 秒"
+    return "非排程"
+
+
+def _matches(entry: dict, day: date) -> bool:
+    if "Month" in entry and entry["Month"] != day.month:
+        return False
+    if "Day" in entry and entry["Day"] != day.day:
+        return False
+    if "Weekday" in entry and entry["Weekday"] % 7 != day.isoweekday() % 7:
+        return False
+    return True
+
+
+def next_and_prev(plist: dict, now: datetime) -> tuple[datetime | None, datetime | None]:
+    entries = _entries(plist)
+    if not entries or _wildcard(entries):
+        return None, None
+    nxt = prev = None
+    today = now.date()
+    for offset in range(-SCAN_DAYS, SCAN_DAYS + 1):
+        day = today + timedelta(days=offset)
+        for e in entries:
+            if not _matches(e, day):
+                continue
+            # 以系統本地時區規則給每天各自的 offset（夏令時間切換日前後不同）
+            when = datetime(day.year, day.month, day.day, e["Hour"], e["Minute"]).astimezone()
+            if when > now:
+                nxt = when if nxt is None else min(nxt, when)
+            else:
+                prev = when if prev is None else max(prev, when)
+    return nxt, prev
+
+
+def parse_launchctl(code: int, out: str) -> dict:
+    if code != 0:
+        return {"loaded": False, "running": False, "exit_code": None, "runs": None}
+    state = re.search(r"^\s*state = (.+)$", out, re.M)  # 第一個（頂層）state
+    exit_code = re.search(r"^\s*last exit code = (-?\d+)\s*$", out, re.M)
+    runs = re.search(r"^\s*runs = (\d+)\s*$", out, re.M)
+    return {"loaded": True, "running": bool(state) and state.group(1).strip() == "running",
+            "exit_code": int(exit_code.group(1)) if exit_code else None,
+            "runs": int(runs.group(1)) if runs else None}
+
+
+def _repo_of(path: str | None) -> str | None:
+    if not path:
+        return None
+    for folder in [Path(path), *Path(path).parents]:
+        if (folder / ".git").exists():
+            return str(folder)
+    return None
+
+
+def _last_run(plist: dict) -> float | None:
+    """只認有內容的 stdout log 的 mtime：工作沒輸出時 launchd 不會動到 log 檔，mtime 不代表上次執行。"""
+    path = plist.get("StandardOutPath")
+    if not path:
+        return None
+    try:
+        info = Path(path).stat()
+    except OSError:
+        return None
+    return info.st_mtime if info.st_size > 0 else None
+
+
+def _copy_target(plist: dict, file: Path) -> str:
+    for key in ("StandardOutPath", "StandardErrorPath"):
+        if plist.get(key) and Path(plist[key]).exists():
+            return plist[key]
+    return str(file)
+
+
+def _state(status: dict, plist: dict, prev: datetime | None, last: datetime | None, now: datetime) -> str:
+    if not status["loaded"]:
+        return "unloaded"
+    if status["running"]:
+        return "running"
+    if status["exit_code"]:
+        return "failed"
+    if last is not None:
+        interval = plist.get("StartInterval")
+        if prev is not None and last < prev:  # prev＝已超過寬限的最近一次應執行時刻
+            return "overdue"
+        if not _entries(plist) and interval and now - last > timedelta(seconds=interval) + GRACE:
+            return "overdue"
+    return "ok"
+
+
+def launchd_items(run: Runner, now: datetime, agents_dir: Path | None = None,
+                  platform: str = sys.platform, uid: int | None = None) -> tuple[dict, list[dict]]:
+    if platform != "darwin":
+        return {"source": "launchd", "status": "unsupported", "message": "此平台不支援"}, []
+    agents_dir = agents_dir or Path.home() / "Library/LaunchAgents"
+    uid = os.getuid() if uid is None else uid
+    items, broken = [], []
+    for file in sorted(agents_dir.glob(LABEL_PREFIX + "*.plist")):
+        try:
+            plist = plistlib.loads(file.read_bytes())
+        except (OSError, plistlib.InvalidFileException, ValueError, ExpatError) as exc:
+            broken.append(f"{file.name}（{exc}）")
+            continue
+        label = plist.get("Label") or file.stem
+        code, out, _ = run(["launchctl", "print", f"gui/{uid}/{label}"])
+        status = parse_launchctl(code, out)
+        nxt, _ = next_and_prev(plist, now)
+        _, prev = next_and_prev(plist, now - GRACE)
+        mtime = _last_run(plist)
+        last = datetime.fromtimestamp(mtime, now.tzinfo) if mtime is not None else None
+        items.append({
+            "source": "launchd", "id": label, "name": label, "rule": describe_rule(plist),
+            "next_run": nxt.isoformat() if nxt else None,
+            "last_run": last.isoformat() if last else None,
+            "exit_code": status["exit_code"],
+            "state": _state(status, plist, prev, last, now),
+            "repo": _repo_of(plist.get("WorkingDirectory")) or _repo_of(plist.get("StandardOutPath")
+                                                                       or plist.get("StandardErrorPath")),
+            "copy": _copy_target(plist, file),
+        })
+    message = "讀不到：" + "、".join(broken) if broken else ""
+    return {"source": "launchd", "status": "ok", "message": message}, items
+
+
+def sort_items(items: list[dict]) -> list[dict]:
+    rank = {"failed": 0, "overdue": 1}
+    return sorted(items, key=lambda i: (rank.get(i["state"], 2), i.get("next_run") is None,
+                                        datetime.fromisoformat(i["next_run"]) if i.get("next_run") else 0))
+
+
+# ── Orca automations ─────────────────────────────────────────────
+ORCA_INTERVAL_S = 30
+ORCA_LIST = ["orca", "automations", "list", "--json"]
+ORCA_RUNS = ["orca", "automations", "runs", "--limit", "50", "--json"]
+ORCA_FAILED = {"failed", "error", "timed_out"}
+ORCA_RUNNING = {"pending", "queued", "dispatched", "running"}
+RRULE_DAYS = {"SU": 0, "MO": 1, "TU": 2, "WE": 3, "TH": 4, "FR": 5, "SA": 6}
+_ORCA_LOCK = threading.Lock()
+
+
+def describe_rrule(rrule: str) -> str:
+    """常見的 Orca 規則轉白話；看不懂的照原字串。"""
+    parts = dict(p.split("=", 1) for p in rrule.split(";") if "=" in p)
+    freq, interval = parts.get("FREQ"), int(parts.get("INTERVAL", "1") or 1)
+    clock = None
+    if parts.get("BYHOUR", "").isdigit() and parts.get("BYMINUTE", "").isdigit():
+        clock = f"{int(parts['BYHOUR']):02d}:{int(parts['BYMINUTE']):02d}"
+    if freq == "HOURLY" and set(parts) <= {"FREQ", "INTERVAL"}:
+        return f"每 {interval} 小時"
+    if clock and interval == 1 and set(parts) <= {"FREQ", "INTERVAL", "BYHOUR", "BYMINUTE", "BYDAY"}:
+        if freq == "DAILY" and "BYDAY" not in parts:
+            return f"每天 {clock}"
+        if freq == "WEEKLY" and "BYDAY" in parts:
+            days = [RRULE_DAYS.get(d) for d in parts["BYDAY"].split(",")]
+            if None not in days:
+                return describe_rule({"StartCalendarInterval": [
+                    {"Weekday": d, "Hour": int(clock[:2]), "Minute": int(clock[3:])} for d in days]})
+    return rrule
+
+
+def _ms_iso(ms) -> str | None:
+    if not isinstance(ms, (int, float)):
+        return None
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone().isoformat()
+
+
+def _orca_json(run: Runner, argv: list[str]) -> tuple[dict | None, str, str]:
+    """回 (result, status, message)；status 為 ok／unavailable／not_installed。"""
+    code, out, err = run(argv)
+    if code == 127:
+        return None, "not_installed", "未安裝 Orca"
+    try:
+        reply = json.loads(out)
+    except ValueError:
+        reason = err.strip() or out.strip()[:80] or f"exit {code}"
+        return None, "unavailable", f"Orca 讀不到（{reason}）" if code else "Orca 輸出解析不了"
+    if not reply.get("ok"):
+        error = reply.get("error") or {}
+        if error.get("code") == "runtime_unavailable":
+            return None, "unavailable", "Orca 未連線"
+        return None, "unavailable", f"Orca 讀不到（{error.get('message') or error.get('code') or f'exit {code}'}）"
+    return reply.get("result") or {}, "ok", ""
+
+
+def orca_fetch(run: Runner) -> dict:
+    fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    result, status, message = _orca_json(run, ORCA_LIST)
+    if result is None:
+        return {"source": "orca", "status": status, "message": message, "fetched_at": fetched_at, "items": []}
+    runs_result, _, _ = _orca_json(run, ORCA_RUNS)
+    latest: dict[str, dict] = {}
+    for r in (runs_result or {}).get("runs") or []:
+        aid, started = r.get("automationId"), r.get("startedAt") or r.get("createdAt") or 0
+        if aid and started >= (latest.get(aid, {}).get("startedAt") or latest.get(aid, {}).get("createdAt") or -1):
+            latest[aid] = r
+    items = []
+    for a in result.get("automations") or []:
+        last = latest.get(a.get("id"))
+        if not a.get("enabled", True):
+            state = "unloaded"
+        elif last and (last.get("error") or last.get("status") in ORCA_FAILED):
+            state = "failed"
+        elif last and last.get("status") in ORCA_RUNNING:
+            state = "running"
+        else:
+            state = "ok"
+        items.append({
+            "source": "orca", "id": a.get("id"), "name": a.get("name") or a.get("id"),
+            "rule": describe_rrule(a.get("rrule") or ""), "next_run": _ms_iso(a.get("nextRunAt")),
+            "last_run": _ms_iso((last or {}).get("startedAt") or (last or {}).get("createdAt")),
+            "exit_code": None, "state": state, "repo": (a.get("runContext") or {}).get("path"),
+            "copy": f"orca automations show {a.get('id')}",
+        })
+    return {"source": "orca", "status": "ok", "message": "", "fetched_at": fetched_at, "items": items}
+
+
+def read_orca(store: dict) -> dict | None:
+    with _ORCA_LOCK:
+        return store.get("orca")
+
+
+class OrcaPoller(threading.Thread):
+    """背景每 interval 秒抓一次 Orca 排程，整份換進 store["orca"]；看板請求只讀 store，不等 Orca。"""
+
+    def __init__(self, run: Runner, store: dict, interval: float = ORCA_INTERVAL_S, tick: float = 0.5):
+        super().__init__(daemon=True)
+        self.run_command, self.store, self.interval, self.tick = run, store, interval, tick
+        self._halt = threading.Event()
+
+    def stop(self) -> None:
+        self._halt.set()
+
+    def run(self) -> None:
+        last = None
+        while not self._halt.is_set():
+            if last is None or time.monotonic() - last >= self.interval:
+                last = time.monotonic()
+                try:
+                    result = orca_fetch(self.run_command)
+                except Exception as exc:  # 執行緒不可死：記成讀不到，下一輪再試
+                    result = {"source": "orca", "status": "unavailable", "message": f"Orca 讀不到（{exc}）",
+                              "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "items": []}
+                with _ORCA_LOCK:
+                    self.store["orca"] = result
+            self._halt.wait(self.tick)
