@@ -8,12 +8,14 @@ exit 0：有 findings，叫醒 agent。exit 3：沒有 findings（印 NO_FINDING
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import traceback
 import urllib.request
 from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -31,6 +33,7 @@ CLIS = ("claude", "codex", "agy", "pi", "herdr", "orca")
 SKILLS_URL = "https://skills.sh/api/search?q=claude%20code%20plugin"
 TOP = 30
 PARTIAL = "__partial__"  # default_fetch 用這個 key 回報「有一個來源失敗」
+NEW_COMMIT = re.compile(r"[0-9a-f]{7,40} -> ([0-9a-f]{7,40})")  # harvest.py 變動行的上游新 commit
 
 def finding(kind: str, severity: str, detail: str, autofix: bool = False, key: str = "") -> Finding:
     fid = f"{kind}:{key}" if key else kind
@@ -84,7 +87,37 @@ def check_monthly_due(mode: str) -> list[Finding]:
     return [finding("monthly-healthcheck", "medium", "每月健檢到期")]
 
 
+_deferred: list | None = None  # deferred_snapshots() 期間收集待寫快照
+
+
+def write_snapshot(path: Path, data: dict) -> None:
+    """check 改寫快照一律走這裡：直接呼叫 check 時立即寫入，main 流程內延後。"""
+    if _deferred is None:
+        save_snapshot(path, data)
+    else:
+        _deferred.append((path, data))
+
+
+@contextmanager
+def deferred_snapshots():
+    """交出待寫清單；呼叫端確認 pending.json 寫成功後自己落檔。"""
+    global _deferred
+    _deferred = []
+    try:
+        yield _deferred
+    finally:
+        _deferred = None
+
+
+def load_lock_seen(path: Path) -> dict:
+    data = load_snapshot(path)
+    if not all(isinstance(v, str) for v in data.values()):
+        raise ValueError(f"{path.name} 的值要是 commit 字串")
+    return data
+
+
 def check_lock(repo: Path, run=subprocess.run) -> list[Finding]:
+    """同一個上游 commit 只報一次（lock-seen.json）；harvest-lock.json 記的是採納版本，這裡不動。"""
     lock = repo / "harvest-lock.json"
     if not lock.exists():
         return []
@@ -104,7 +137,10 @@ def check_lock(repo: Path, run=subprocess.run) -> list[Finding]:
         return []
     if result.returncode != 3:
         raise RuntimeError(f"harvest.py lock check exit {result.returncode}: {result.stderr.strip()}")
-    findings, unreachable = [], []
+    snapshot = repo / "docs" / "bot" / "state" / "lock-seen.json"
+    old = load_lock_seen(snapshot)
+    seen = dict(old)
+    findings, unreachable, repeated = [], [], False
     for line in filter(None, map(str.strip, result.stdout.splitlines())):
         status, _, rest = line.partition(" ")
         if status.startswith("SAME") or status == "PINNED":
@@ -113,10 +149,18 @@ def check_lock(repo: Path, run=subprocess.run) -> list[Finding]:
             unreachable.append(line)
         else:  # UPDATED、LICENSE-CHANGED；不認得的行也當變動，交給 agent 看
             key = rest.split(" ")[0]
+            commit = NEW_COMMIT.search(line)
+            if commit:  # 解析不到新 commit 的行每次都報
+                if old.get(key) == commit[1]:
+                    repeated = True
+                    continue
+                seen[key] = commit[1]
             findings.append(finding("lock-changed", "medium", line, key=key))
-    if unreachable or not findings:
+    if unreachable or not (findings or repeated):
         detail = "\n".join(unreachable) or "harvest.py lock check exit 3，但沒有可辨識的變動行"
         findings.append(finding("precheck-error", "high", detail, key="lock"))
+    if seen != old:
+        write_snapshot(snapshot, dict(sorted(seen.items())))
     return findings
 
 
@@ -163,7 +207,7 @@ def check_cli_versions(state: Path, probe: Callable[[str], str | None] = default
         if old.get(name) and current[name] and old[name] != current[name]:
             detail = f"{name}: {old[name]} -> {current[name]}"
             findings.append(finding("cli-upgraded", "low", detail, key=name))
-    save_snapshot(snapshot, current)
+    write_snapshot(snapshot, current)
     return findings
 
 
@@ -224,7 +268,7 @@ def check_external(state: Path, fetch: Callable[[], list[dict]] = default_fetch)
     # 失敗那邊的舊 key 要留著，否則下次全變新進榜；成功那邊完全以本輪為準
     failed = {r["source"] for r in rows if r["key"] == PARTIAL}
     current = {**{k: s for k, s in old.items() if s in failed}, **current}
-    save_snapshot(snapshot, dict(sorted(current.items())))
+    write_snapshot(snapshot, dict(sorted(current.items())))
     return findings
 
 
@@ -317,13 +361,21 @@ def main(argv: list[str]) -> int:
 
 def write_report(args: argparse.Namespace, roots: set[str]) -> int:
     repo = args.repo.resolve()
-    findings = run_checks(args.mode, build_checks(args.mode, repo))
+    with deferred_snapshots() as snapshots:  # pending.json 寫成功才落檔
+        findings = run_checks(args.mode, build_checks(args.mode, repo))
     findings = [{**f, "detail": scrub(f["detail"], roots)} for f in findings]
     try:
         save_pending(repo / "docs" / "bot" / "state", findings)
-    except Exception as e:  # 佇列壞掉就不覆寫，本輪 findings 照樣寫進結果檔
+    except Exception as e:  # 佇列壞掉就不覆寫，快照也不前進（下輪重報）；本輪 findings 照樣寫進結果檔
         detail = scrub(f"pending.json 寫不進去：{e}", roots)
         findings.append(finding("precheck-error", "high", detail, key="pending-write"))
+    else:
+        for path, data in snapshots:
+            try:
+                save_snapshot(path, data)
+            except Exception as e:
+                detail = scrub(f"{path.name} 寫不進去：{e}", roots)
+                findings.append(finding("precheck-error", "high", detail, key=f"snapshot:{path.name}"))
     report = {
         "mode": args.mode,
         "generated": datetime.now().astimezone().isoformat(timespec="seconds"),

@@ -171,6 +171,112 @@ class Lock(unittest.TestCase):
             precheck.check_lock(lock_repo(self.tmp), run=fake_run(2, stderr="鎖定檔格式壞了"))
 
 
+class LockSeen(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = lock_repo(tmp.name)
+        self.seen = self.repo / "docs" / "bot" / "state" / "lock-seen.json"
+
+    def check(self, stdout):
+        return [f["id"] for f in precheck.check_lock(self.repo, run=fake_run(3, stdout))]
+
+    def read(self):
+        return json.loads(self.seen.read_text(encoding="utf-8"))
+
+    def test_first_run_reports_and_records_new_commit(self):
+        stdout = ("UPDATED o/b 1111111 -> 2222222\n"
+                  "LICENSE-CHANGED c MIT -> 無（commit 3333333 -> 4444444）\n")
+        self.assertEqual(self.check(stdout), ["lock-changed:o/b", "lock-changed:c"])
+        self.assertEqual(self.read(), {"c": "4444444", "o/b": "2222222"})
+
+    def test_same_upstream_commit_is_not_reported_again(self):
+        self.check("UPDATED b 1111111 -> 2222222\n")
+        self.assertEqual(self.check("UPDATED b 1111111 -> 2222222\n"), [])
+
+    def test_upstream_advance_is_reported_again(self):
+        self.check("UPDATED b 1111111 -> 2222222\n")
+        self.check("SAME b\nUPDATED a 5555555 -> 6666666\n")  # 這輪沒出現的 key 要留著
+        self.assertEqual(self.check("UPDATED b 1111111 -> 7777777\n"), ["lock-changed:b"])
+        self.assertEqual(self.read(), {"a": "6666666", "b": "7777777"})
+
+    def test_line_without_commit_is_always_reported(self):
+        for _ in range(2):
+            self.assertEqual(self.check("CHANGED b\n"), ["lock-changed:b"])
+
+    def test_invalid_lock_seen_is_error_and_untouched(self):
+        self.seen.parent.mkdir(parents=True)
+        for content in ("null\n", "[]\n", "{broken", '{"b": 1}\n'):
+            with self.subTest(content=content):
+                self.seen.write_text(content, encoding="utf-8")
+                findings = precheck.run_checks("weekly", [precheck.partial(
+                    precheck.check_lock, self.repo, run=fake_run(3, "UPDATED b 1111111 -> 2222222\n"))])
+                self.assertEqual([f["kind"] for f in findings], ["precheck-error"])
+                self.assertEqual(self.seen.read_text(encoding="utf-8"), content)
+
+
+class DeferredSnapshots(unittest.TestCase):
+    """一次性 finding 要先進 pending.json，快照才能前進。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = lock_repo(tmp.name)
+        self.state = self.repo / "docs" / "bot" / "state"
+        self.state.mkdir(parents=True)
+        self.out = self.repo / "findings.json"
+        self.old = {"cli-versions.json": '{"codex": "1.0"}\n',
+                    "external-rank.json": '{"o/a": "github"}\n',
+                    "lock-seen.json": '{"b": "1111111"}\n'}
+        for name, content in self.old.items():
+            (self.state / name).write_text(content, encoding="utf-8")
+
+    def run_main(self):
+        def checks(mode, repo):
+            return [
+                precheck.partial(precheck.check_lock, repo,
+                                 run=fake_run(3, "UPDATED b 1111111 -> 2222222\n")),
+                precheck.partial(precheck.check_cli_versions, self.state,
+                                 probe=lambda n: "2.0" if n == "codex" else None),
+                precheck.partial(precheck.check_external, self.state,
+                                 fetch=lambda: [row("o/a"), row("o/new")]),
+            ]
+
+        with mock.patch.object(precheck, "build_checks", checks), redirect_stdout(io.StringIO()):
+            code = precheck.main(["--mode", "weekly", "--out", str(self.out), "--repo", str(self.repo)])
+        ids = [f["id"] for f in json.loads(self.out.read_text(encoding="utf-8"))["findings"]]
+        self.assertEqual(code, 0 if ids else 3)
+        return ids
+
+    def snapshots(self):
+        return {name: (self.state / name).read_text(encoding="utf-8") for name in self.old}
+
+    EVENTS = ["lock-changed:b", "cli-upgraded:codex", "external-new:o/new"]
+
+    def test_pending_failure_keeps_baselines_and_next_run_reports_again(self):
+        pending = self.state / "pending.json"
+        pending.write_text("{broken", encoding="utf-8")
+        self.assertEqual(self.run_main(), self.EVENTS + ["precheck-error:pending-write"])
+        self.assertEqual(self.snapshots(), self.old)
+        pending.unlink()
+        self.assertEqual(self.run_main(), self.EVENTS)
+        self.assertNotEqual(self.snapshots(), self.old)
+        self.assertEqual(self.run_main(), [])  # 快照已前進（這裡的替身沒放 check_pending）
+
+    def test_snapshot_write_failure_is_reported_and_others_still_written(self):
+        real = precheck.save_snapshot
+
+        def save(path, data):
+            if path.name == "cli-versions.json":
+                raise OSError("disk full")
+            real(path, data)
+
+        with mock.patch.object(precheck, "save_snapshot", save):
+            ids = self.run_main()
+        self.assertEqual(ids, self.EVENTS + ["precheck-error:snapshot:cli-versions.json"])
+        self.assertIn("2222222", self.snapshots()["lock-seen.json"])
+
+
 class CliVersions(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

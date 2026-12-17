@@ -17,7 +17,7 @@ harbor-bot 是維護 plugharbor 的 Orca bot。`scripts/bot/precheck.py` 查出�
 [{"id": "external-new:o/r", "kind": "external-new", "detail": "…", "first_seen": "<YYYY-MM-DD>"}]
 ```
 
-precheck 也會寫 pending：`external-new`、`lock-changed`、`cli-upgraded` 寫結果檔時就併進佇列（快照已前進，你沒跑起來也不能掉）。其他 kind 仍由你登記。
+precheck 也會寫 pending：`external-new`、`lock-changed`、`cli-upgraded` 寫結果檔時就併進佇列（寫成功才推進快照，你沒跑起來也不能掉；寫失敗就保留舊基準、下輪重報）。其他 kind 仍由你登記。
 
 「登記待辦」是指讀 `docs/bot/state/findings.json`，把每筆 finding 併進佇列：
 
@@ -150,7 +150,7 @@ gh run view <databaseId> --log-failed
 1. 過去的報告已評過同一個 `<key>` 與同一個新 commit：記「已評過」，跳過。
 2. 讀 `harvest-lock.json` 裡 `key` 相同的條目，取 `clone_url`、`ref`、`subpath`、`targets`。這三個定位欄位照用，不重新 `parse-url`、不照 4.3 重找 skill。
 3. 照 4.3 的步驟 4、6、7 重評（`ref`、`subpath` 用條目的值），卡片寫「重評：上游更新」。
-4. 值得借或授權有變要改自家內容：開 PR，並照 `plugin-harvest` 的 `SKILL.md`「套用」步驟更新 `harvest-lock.json`。不值得借：鎖定檔不改，在報告記下 `<key>` 與新 commit。
+4. 值得借或授權有變要改自家內容：開 PR，並照 `plugin-harvest` 的 `SKILL.md`「套用」步驟更新 `harvest-lock.json`。不值得借：鎖定檔不改，在報告記下 `<key>` 與新 commit。precheck 把報過的新 commit 記在 `docs/bot/state/lock-seen.json`，上游再前進才會重報（不用手改）。
 
 ### 4.3 `external-new`
 
@@ -331,7 +331,7 @@ git ls-files "docs/bot/reports/*-weekly.md"
 git rm <較舊的週報告>
 ```
 
-逐檔 add 報告、有變動的 `docs/bot/state/pending.json`、`cli-versions.json` 與 `external-rank.json`、月健檢改過的 `docs/agent-parity.md`：
+逐檔 add 報告、有變動的 `docs/bot/state/pending.json`、`cli-versions.json`、`external-rank.json` 與 `lock-seen.json`、月健檢改過的 `docs/agent-parity.md`：
 
 先確認外洩黑名單可用（`validate.py` 沒黑名單也會過，不能當依據）：
 
