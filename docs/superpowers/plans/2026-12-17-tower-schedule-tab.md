@@ -12,7 +12,8 @@
 
 ## Global Constraints
 
-- 只看不寫：看板執行時只准呼叫 `launchctl print gui/<uid>/<label>`、`orca automations list --json`、`orca automations runs --limit 50 --json`。
+- 只看不寫：新增的排程來源只准呼叫 `launchctl print gui/<uid>/<label>`、`orca automations list --json`、`orca automations runs --limit 50 --json`（既有的 `herdr-app`、`hc` 呼叫不受此限、不得改動）。
+- 提交切法：repo 規定改 `skills/` 要與 CHANGELOG、版號在同一個 commit。Task 1～3 只跑測試、不 commit；Task 4 一次提交全部改動並 bump 0.63.0。
 - launchd 只讀 `~/Library/LaunchAgents/com.plugharbor.*.plist`；非 macOS（`sys.platform != "darwin"`）該來源狀態 `unsupported`，畫面「此平台不支援」。
 - Orca 背景每 30 秒一次；未連線／未安裝不進 `errors[]`。
 - 逾期寬限 15 分鐘。
@@ -76,7 +77,8 @@
 - 非 `com.plugharbor.` 開頭的 plist 不列
 - `repo`：`WorkingDirectory`，沒有就用 log 路徑，往上找第一個含 `.git` 的目錄；都沒有 → None
 - `copy`：stdout／stderr 中 mtime 較新的路徑，都沒有就是 plist 路徑
-- `test_broken_plist_skipped`：一壞一好 → 只列好的，來源 `message` 含壞檔名
+- `test_broken_plist_skipped`：一壞一好 → 只列好的，來源 `message` 含壞檔名；另以 `patch` 讓讀檔丟 `OSError`，結果相同
+- 萬用 calendar 與 `(never exited)` 經 `launchd_items` 驗：前者 `next_run` None、不判逾期；後者 `state == "ok"`
 - `platform="linux"` → `({"source": "launchd", "status": "unsupported", ...}, [])`，且沒呼叫 runner
 
 `sort_items`：failed、overdue、ok（next 早）、ok（next 晚）、ok（next None）。
@@ -98,12 +100,6 @@ Expected: FAIL（`ModuleNotFoundError: board_schedules`）
 Run: `python3 plugins/agent-ops/skills/tower/scripts/test_board_schedules.py`
 Expected: OK
 
-- [ ] **Step 5: Commit**
-
-```bash
-git add plugins/agent-ops/skills/tower/scripts/board_schedules.py plugins/agent-ops/skills/tower/scripts/test_board_schedules.py
-git commit -m "feat(agent-ops): 看板讀取 launchd 排程與狀態判定"
-```
 
 ### Task 2: Orca 來源與背景輪詢
 
@@ -115,7 +111,7 @@ git commit -m "feat(agent-ops): 看板讀取 launchd 排程與狀態判定"
 - Consumes: Task 1 的項目 dict 欄位
 - Produces:
   - `ORCA_INTERVAL_S = 30`
-  - `orca_fetch(run: Runner) -> dict`：`{"status": "ok" | "unavailable" | "not_installed", "message": str, "items": list[dict], "fetched_at": ISO}`
+  - `orca_fetch(run: Runner) -> dict`：`{"source": "orca", "status": "ok" | "unavailable" | "not_installed", "message": str, "fetched_at": ISO, "items": list[dict]}`
   - `class OrcaPoller(threading.Thread)`：`__init__(self, run: Runner, store: dict, interval: float = ORCA_INTERVAL_S, tick: float = 0.5)`、`stop()`；daemon；每 interval 秒把 `orca_fetch` 結果整份換進 `store["orca"]`（模組內 `_ORCA_LOCK` 保護）；例外不讓執行緒死
   - `read_orca(store: dict) -> dict | None`：加鎖取 `store.get("orca")`
 
@@ -146,28 +142,26 @@ Expected: FAIL（`orca_fetch` 未定義）
 Run: `python3 plugins/agent-ops/skills/tower/scripts/test_board_schedules.py`
 Expected: OK
 
-- [ ] **Step 6: Commit**
-
-```bash
-git add plugins/agent-ops/skills/tower/scripts/board_schedules.py plugins/agent-ops/skills/tower/scripts/test_board_schedules.py
-git commit -m "feat(agent-ops): 看板背景輪詢 Orca 排程"
-```
 
 ### Task 3: `/api/state` 帶排程
 
 **Files:**
-- Modify: `plugins/agent-ops/skills/tower/scripts/board.py`（`state()`、`Handler.do_GET` 的錯誤回應、`make_server`、`main`）
+- Modify: `plugins/agent-ops/skills/tower/scripts/board.py`（`state()`、`Handler.do_GET`、`make_server`、`main`）
 - Test: `plugins/agent-ops/skills/tower/scripts/test_board.py`（`Board` 類別）
 
 **Interfaces:**
 - Consumes: `launchd_items`、`read_orca`、`sort_items`、`OrcaPoller`
 - Produces: `state(run, now, cache, remotes, orca_store: dict | None = None)` 多回一鍵
-  `"schedules": {"sources": [launchd 來源, orca 來源], "items": [...], "alert": int}`；Orca 尚未抓到第一次時 orca 來源為 `{"source": "orca", "status": "pending", "message": "讀取中"}`。`alert`＝`state` 為 `failed` 或 `overdue` 的項目數。
+  `"schedules": {"sources": [launchd 來源, orca 來源], "items": [...], "alert": int}`。來源 dict 欄位一律 `source`、`status`、`message`、`fetched_at`（launchd 為 None）；orca 來源＝`orca_fetch` 結果去掉 `items`，尚未抓到第一次時為 `{"source": "orca", "status": "pending", "message": "讀取中", "fetched_at": None}`。`alert`＝`state` 為 `failed` 或 `overdue` 的項目數。
+  - `make_server(port, run, cache, remotes, orca_store: dict | None = None)`；`Handler.do_GET` 呼叫 `state(..., server.orca_store)`。`main` 建的同一份 `orca_store` 傳給 `OrcaPoller` 與 `make_server`。`state()` 只讀 store，不呼叫 orca。
 
 - [ ] **Step 1: 寫失敗的測試**
 
 - `test_state_includes_schedules`：`patch("board_schedules.launchd_items", ...)` 回一筆 failed、`orca_store={"orca": {...一筆 ok...}}` → `schedules["alert"] == 1`、items 兩筆且 failed 在前
 - `test_state_survives_schedule_failure`：`launchd_items` 丟例外 → `machines`／`cards` 照常，`errors` 含「排程讀取」，`schedules["items"] == []`
+- `test_orca_unavailable_not_in_errors`：store 內 orca 為 `unavailable`（Orca 未連線）→ launchd 項目照列、`errors` 沒有含「Orca」的字串
+- `test_state_does_not_wait_for_orca`：`OrcaPoller` 的 runner 阻塞在 `threading.Event` 上（未放行），此時呼叫 `state()` 在 1 秒內回傳，orca 來源為 `pending`，`machines`／`cards`／launchd 項目正常
+- `test_http_serves_orca_store`：照 `Board` 類別既有 HTTP 測試寫法起 `make_server(..., orca_store={"orca": <一筆 ok 的 orca_fetch 結果>})`，GET `/api/state` 的 orca 來源 `status == "ok"` 且 `fetched_at` 非空、items 含該筆
 - `do_GET` 例外分支的 JSON 含 `"schedules": {"sources": [], "items": [], "alert": 0}`
 - 傳給 `launchd_items` 的 now 是本地時區（`now.astimezone()`）
 
@@ -178,19 +172,13 @@ Expected: FAIL（`KeyError: 'schedules'`）
 
 - [ ] **Step 3: 實作**
 
-`state()` 末端以既有 `_guard(errors, "排程讀取", ...)` 包住組裝；`make_server` 存 `server.orca_store`；`main` 建 `orca_store = {}`、啟動 `OrcaPoller(s.run, orca_store)`，`finally` 裡 `stop()`。`--snapshot` 不帶排程。
+`state()` 末端以既有 `_guard(errors, "排程讀取", ...)` 包住組裝；`main` 的 `finally` 裡 `OrcaPoller.stop()`。`--snapshot` 不帶排程。
 
 - [ ] **Step 4: 跑兩份測試確認通過**
 
 Run: `python3 plugins/agent-ops/skills/tower/scripts/test_board.py`，再跑 `python3 plugins/agent-ops/skills/tower/scripts/test_board_schedules.py`
 Expected: 兩份都 OK
 
-- [ ] **Step 5: Commit**
-
-```bash
-git add plugins/agent-ops/skills/tower/scripts/board.py plugins/agent-ops/skills/tower/scripts/test_board.py
-git commit -m "feat(agent-ops): 看板 API 帶本機排程"
-```
 
 ### Task 4: 排程分頁畫面、文件、發版
 
@@ -216,7 +204,8 @@ git commit -m "feat(agent-ops): 看板 API 帶本機排程"
 Expected：
 - 列出 `com.plugharbor.d1-reconcile`（每天 21:00）與 `com.plugharbor.formwright-ticket-report`（平日 08:30），結束碼與 `launchctl print gui/$(id -u)/<label>` 的 `last exit code` 一致。
 - Orca 關著 → 顯示「Orca 未連線」；切回塔台、工作卡分頁正常。
-- `orca open` 後 30 秒內 Orca 來源轉為已連線並列出其排程（無排程則 0 筆）。
+- `orca open` 後 30 秒內 Orca 來源轉為已連線、顯示資料時間「Ns 前」並列出其排程（無排程則 0 筆）。
+- 以假資料驗畫面（瀏覽器 console 對 `render()` 餵一份含 failed＋結束碼 1 的 state）：該列顯示「失敗（1）」、分頁鈕數字 1；alert 0 時數字隱藏；點列複製出 `copy` 欄位內容。
 - 截圖存 scratchpad；驗完關掉自己起的 board.py 與分頁。
 
 - [ ] **Step 3: SKILL.md、CHANGELOG、bump**
@@ -230,7 +219,7 @@ Expected: exit 0。另跑 `test_board.py`、`test_board_schedules.py` 都 OK。
 
 - [ ] **Step 5: Commit**
 
-逐檔 `git add`（board.html、SKILL.md、CHANGELOG.md、plugin.json、marketplace.json、README.md），`git status` 確認後：
+逐檔 `git add`（board_schedules.py、test_board_schedules.py、board.py、test_board.py、board.html、SKILL.md、CHANGELOG.md、plugin.json、marketplace.json、README.md），`git status` 確認後：
 
 ```bash
 git commit -m "feat(agent-ops): 塔台看板排程分頁（agent-ops 0.63.0）"
