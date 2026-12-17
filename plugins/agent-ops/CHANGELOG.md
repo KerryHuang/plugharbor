@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.63.0] - 2026-12-17
+
+- 新增：塔台看板新增唯讀「排程」分頁，列本機 launchd（`com.plugharbor.*`）與 Orca automations 的規則、下次／上次執行與結果；失敗與逾期排前面並標在分頁鈕。Orca 背景每 30 秒抓一次，未連線時只在分頁內標示、不影響其他分頁。
+- launchd 的上次執行只認有內容的 stdout log：實機發現工作沒輸出時 launchd 不更新 log 檔，用 stderr 的修改時間會誤判逾期。
+- 起因：使用者 2026-12-17 要在看板看本機背景定期跑的排程（launchd、Orca）。
+
 ## [0.62.0] - 2026-12-17
 
 - 新增：塔台看板新增唯讀「工作卡」分頁（Kanban 四欄、點卡看全文、跨機器、跳到終端、鍵盤可操作）。
