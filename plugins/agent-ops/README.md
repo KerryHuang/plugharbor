@@ -52,6 +52,27 @@ claude plugin install agent-ops@plugharbor
 
 Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
 
+### 看板的啟動與關閉
+
+看板只看得到自己機器的資料（Herdr 連著的遠端機器除外），只聽 127.0.0.1，要在哪台看就在哪台開。需要 Python 3，不用另裝套件。
+
+- **請 agent 開**：在 Claude Code 說「開塔台看板」，agent 會在背景啟動並回報網址。跟它說「關看板」就會關，關掉該 session 也會一起停。
+- **自己開**：在終端機執行下列指令，會印出 `http://127.0.0.1:<port>/` 並開啟瀏覽器。在該視窗按 Ctrl+C 或關掉視窗就會停。
+
+  ```bash
+  # macOS／Linux
+  python3 ~/.claude/plugins/marketplaces/plugharbor/plugins/agent-ops/skills/tower/scripts/board.py
+  ```
+
+  ```powershell
+  # Windows（PowerShell）
+  python "$HOME\.claude\plugins\marketplaces\plugharbor\plugins\agent-ops\skills\tower\scripts\board.py"
+  ```
+
+- 參數：`--port N` 固定 port（預設由系統挑，固定後網址可加書籤）、`--no-open` 不自動開瀏覽器。
+- 看板沒有閒置自動關閉，會一直跑到被關掉為止。網頁打開過一次後，即使沒人在看，也會每 30 秒抓一次遠端機器。想常駐（例如登入就啟動）要自己用排程工作或 launchd 設定，plugin 不代管。
+- Windows 執行 `python` 跳出 Microsoft Store，表示沒裝 Python。遠端機器要裝 agent-ops 0.61 以上，且能執行 `python` 或 `python3`，才會顯示航班與卡。
+
 ## unattended
 
 使用者不在時連續推進工作單元，回來時交報告；「自動駕駛」照 `docs/roadmap.md` 段序推進到喊暫停。專案細節放 `.plugharbor/unattended.md`。裝了 `workspace` 時暫存位置與 worktree 清理照它的 skill。
