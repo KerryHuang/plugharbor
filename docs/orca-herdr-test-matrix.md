@@ -8,20 +8,20 @@
 |---|---|---|---|---|
 | SessionStart hooks：記 session id | ✅ | `~/.local/state/plugharbor/orca-sessions/<handle>` 每個測試分頁各一筆 | ✅ | `hc-sessions/<id>` 有本次 session（0.59.1） |
 | SessionStart hooks：tower、team 開場 | ✅ | 自動駕駛 session 開場有塔台航班；喚醒的分頁認領工作卡成功 | ✅ | 自動駕駛 session 開場有塔台航班 |
-| agent-dispatch 短問答 | ✅ | `ask.mjs` 跨家族審查回傳結果（0.58.1） | ⏳ | |
-| agent-dispatch 背景 worker（`bg.mjs`） | ✅ | claude haiku，`state=done`、`code=0`，worktree 有 commit（0.59.2） | ⏳ | |
+| agent-dispatch 短問答 | ✅ | `ask.mjs` 跨家族審查回傳結果（0.58.1） | ✅ | `ask.mjs --to claude --model haiku`，exit 0，輸出 `ok`（2026-12-17） |
+| agent-dispatch 背景 worker（`bg.mjs`） | ✅ | claude haiku，`state=done`、`code=0`，worktree 有 commit（0.59.2） | ✅ | `state=done`、`code=0`，worktree 有 commit，結果檔在（2026-12-17） |
 | agent-dispatch 長任務 | ✅ | `orchestration worker-start` → `worker_done`，結果檔存在（claude haiku 不帶 `--effort`） | ✅ | `mux.py spawn`→`send`→`read`→`close`（claude sonnet，從 Orca 終端以 `MUX_BACKEND=hc` 驅動；沒跑 `send --wait`） |
 | handoff self-rotate | ✅ | 沒有 state 檔的 session：`/reload-plugins` → `/clear`，exit 0（0.58.1）；自動駕駛段尾換新後接續（0.59.1） | ✅ | 段尾 `/clear`、`/reload-plugins`、接回訊息，log 結尾 `完成`（0.59.1） |
 | unattended 全程 | ✅ | 兩段 roadmap：s1 → 換新 → 只做 s2 → 累積報告後停；`check.sh` exit 0、單元 worktree 已清（0.59.1） | ✅ | 兩段 roadmap 同 Orca 欄；auto mode 下沒卡權限（0.59.1→0.59.3） |
 | unattended 看門狗喚醒 | 🧪 | `hooks/tests/autopilot.sh` Orca 案；實機那輪沒閒置，沒觸發 | ✅ | 實機閒置 3 分鐘後喚醒一次；當時帳本已收尾，0.59.4 改為收尾後不喚醒 |
 | area queue 與 test lock | 🧪 | 與終端後端無關，走既有單元測試 | 🧪 | 同左 |
-| team claim／release | ✅ | 喚醒的 pr-bot 卡認領、完成、release | ⏳ | |
-| team deliver／wake（空缺卡） | ✅ | 實際跨專案事項：開分頁、認領、改碼推送、再交辦下一張卡（0.59.0） | ⏳ | |
-| team wake 停在啟動對話框 | 🧪 | 回 `prompt_sent: false` 與 `hint`（0.59.2）；起因是實機遇到 | ⏳ | |
+| team claim／release | ✅ | 喚醒的 pr-bot 卡認領、完成、release | ✅ | `card new` 認領 → `release` 為 vacant |
+| team deliver／wake（空缺卡） | ✅ | 實際跨專案事項：開分頁、認領、改碼推送、再交辦下一張卡（0.59.0） | ✅ | 在 Herdr 內 `deliver` 回 `action: wake`、pane `t9f`、帳本 `mux: hc`；worker commit `hc.txt`、卡 done、pane 關閉（2026-12-17）。第一次被 pane 上限（3）擋下排隊，關掉已收尾的 pane 後通過 |
+| team wake 停在啟動對話框 | 🧪 | 回 `prompt_sent: false` 與 `hint`（0.59.2）；起因是實機遇到 | ➖ | hc 後端的 `send` 自己先查狀態，停在對話框回 `blocked`（實機：信任對話框） |
 | 通知持有者：對話框開著不送字 | 🧪 | `test_team.py`、`self-rotate.sh`、`autopilot.sh`；`terminal wait` 回 `timeout` 是實機量到的（0.59.1） | ➖ | 後端自己拒絕（實機：`mux.py send` 回 `blocked`） |
 | 從非 Orca 終端喚醒（PR 盯場服務） | 🧪 | `test_team.py` OrcaTest；真實 PR 的喚醒全程未驗證 | ⏳ | |
 | tower | ✅ | 自動駕駛兩班航班起飛、`land-check` 0、release | ✅ | 兩班航班起飛與 release |
-| agent-mesh-check | ✅ | exit 0，claude／codex／agy／pi 全過（claude-api 沒設 key 略過；0.58.1） | ⏳ | |
+| agent-mesh-check | ✅ | exit 0，claude／codex／agy／pi 全過（claude-api 沒設 key 略過；0.58.1） | ✅ | `mesh.mjs --from claude` exit 0，claude／codex／agy／pi 安裝、自己回話、與 claude 互叫全過（2026-12-17） |
 
 ## 這輪找到並修掉的問題
 
@@ -33,6 +33,12 @@
 | 0.59.2 | 喚醒的分頁停在啟動對話框仍回報已接手 |
 | 0.59.3 | Orca 開 claude haiku 帶 `--effort` 被拒 |
 | 0.59.4 | 自動駕駛模式結束後看門狗仍喚醒一次 |
+
+## 其他
+
+- pi-claude-bridge 0.13.3 裝好後與 pi-code 1.10.2 並存，`claude-bridge/*` 模型可用，mesh 的 pi 項目全過（2026-12-17）。
+- Herdr 的 `deliver` 回傳沒有 `close` 欄（只有 Orca 附），收尾照 `mux.py close <pane>`。
+- 「從非 Orca 終端喚醒（PR 盯場服務）」Herdr 欄未測。
 
 ## 已知限制
 

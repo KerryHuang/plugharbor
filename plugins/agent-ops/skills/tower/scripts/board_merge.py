@@ -110,7 +110,7 @@ def _terminal_records(machine: _Machine, terminals: list[dict], now: datetime) -
                    detail.get("title") or terminal.get("name") or terminal.get("tab_title") or "",
                    _terminal_state(terminal), app=APP_LETTER.get(terminal.get("app"), ""),
                    age_s=_age(None if status_ms is None else status_ms / 1000, now),
-                   terminal=terminal["terminal"], progress=machine.progress.get(_norm(path)))
+                   terminal=terminal["terminal"])
         records.append({"t": terminal, "key": key, "path": path, "cwd": cwd, "row": row})
     return records
 
@@ -124,11 +124,16 @@ def _attach_flights(machine: _Machine, records: list[dict], sessions: dict, now:
     flights.sort(key=lambda item: FLIGHT_ORDER.get(item[1]["state"], len(FLIGHT_ORDER)))
     attached, rest = [], []
 
+    def pin(record, flight):
+        # 進度只掛在有航班的列：同 checkout 的其他 session 不是照計畫跑的那個
+        record["row"]["flight"] = _flight_info(flight)
+        record["row"]["progress"] = machine.progress.get(_norm(flight.get("worktree") or record["path"]))
+
     for key, flight in flights:
         record = next((r for r in records if flight.get("session") and not r["row"]["flight"]
                        and sessions.get(_bare(r["t"]["terminal"])) == flight["session"]), None)
         if record:
-            record["row"]["flight"] = _flight_info(flight)
+            pin(record, flight)
             attached.append((flight, record["row"], key))
         else:
             rest.append((key, flight))
@@ -147,12 +152,13 @@ def _attach_flights(machine: _Machine, records: list[dict], sessions: dict, now:
         # 候選算 worktree 裡全部終端（含已掛航班的）
         candidates = [r for r in records if r["cwd"] and r["key"] == key and _norm(r["path"]) == path]
         if len(tier) == 1 and len(candidates) == 1 and not candidates[0]["row"]["flight"]:
-            matched[id(tier[0])] = candidates[0]["row"]
+            matched[id(tier[0])] = candidates[0]
 
     for key, flight in rest:
-        row = matched.get(id(flight))
-        if row:
-            row["flight"] = _flight_info(flight)
+        record = matched.get(id(flight))
+        if record:
+            pin(record, flight)
+            row = record["row"]
         else:
             state = "working" if flight["state"] == "flying" else flight["state"]
             row = _row("flight", "flight", flight.get("goal") or flight["id"], state,
@@ -225,8 +231,7 @@ def _attach_cards(machine: _Machine, cards: list[dict], records: list[dict], fli
             machine.project(key, _norm(repo).rsplit("/", 1)[-1], repo)
         machine.projects[key]["orphans"].append(_row(
             "card", "card", card.get("title") or card["id"], card["state"], card=info,
-            age_s=_age(_stamp(card.get("updated")), now),
-            progress=machine.progress.get(_norm(machine.projects[key]["root"]))))
+            age_s=_age(_stamp(card.get("updated")), now)))
 
 
 def _walk(rows: list[dict]):

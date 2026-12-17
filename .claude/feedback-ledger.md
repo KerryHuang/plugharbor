@@ -13,3 +13,16 @@
 - 狀態：觀察中
 - 驗效紀錄：
   - 2026-12-14 ⏳ 已核准、開票 #137，尚未實作；實作合併後才開始計觀察期
+  - 2026-12-16 ⏳ #137 狀態 OPEN；期間 plugharbor 內無設定未同步相關糾正
+
+## 2026-12-16｜feedback-capture 排除 team wake 接手 prompt
+
+- 來源佇列：20261215095503-1ec27f, 20261215100046-379bfb, 20261216114645-effb6e
+- 目標檔：`plugins/governance/hooks/feedback-capture.py`（commit b97d538，governance 0.2.1）
+- 改了什麼：前綴排除清單加 `"你是工作卡 "`，team wake 的 WAKE_PROMPT 不再進回饋佇列；`hooks/tests/feedback-hooks.sh` 補測試（先紅後綠）
+- 強制方式：hook
+- 預期效果：回顧時不再出現 wake 接手 prompt 的雜訊
+- 驗效訊號：佇列中 excerpt 以「你是工作卡」開頭的筆數（只算 governance 0.2.1 載入後開的 session）
+- 狀態：觀察中
+- 驗效紀錄：
+  - 2026-12-16 ⏳ 改動當天；本機快取已有 0.2.1
