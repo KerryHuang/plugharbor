@@ -222,6 +222,29 @@ class LandingTest(HookTest):
                     "git merge @{upstream}", "git rebase remotes/origin/main", "git merge main"):
             self.assertIsNone(self.landing(cmd), cmd)
 
+    def test_redirections_are_not_refs(self):
+        self.takeoff(self.repo, "docs", ("docs/**",))
+        self.dirty_extra(self.repo)
+        for tail in ("2>&1", "2>&1 | tail -3", ">log.txt", "> log.txt", ">> log.txt", "2>/dev/null",
+                     "2> /dev/null", "&>log.txt", "&> log.txt", ">|log.txt", "< in.txt",
+                     '>"my log.txt" 2>&1'):
+            for cmd in (f"git rebase --autostash origin/main {tail}", f"git merge --ff-only origin/main {tail}"):
+                self.assertIsNone(self.landing(cmd), cmd)
+        self.assertIsNone(self.landing("git 2>&1 merge origin/main"))
+        # 引號內的 > 是訊息內容，不是重導向，不能把後面的 ref 吃掉
+        self.assertIsNone(self.landing("git merge -m '>' origin/main"))
+        self.assertEqual(self.landing("git merge -m '>' feat/other")["permissionDecision"], "deny")
+
+    def test_redirections_do_not_bypass_checks(self):
+        git(self.repo, "checkout", "-q", "-b", "feat/x")
+        self.takeoff()
+        self.dirty_extra(self.repo)
+        self.assertEqual(self.landing("git checkout main 2>&1 && git commit -m x")["permissionDecision"], "deny")
+        self.assertEqual(self.landing("git switch main >/dev/null; git merge feat/x")["permissionDecision"], "deny")
+        git(self.repo, "checkout", "-q", "main")
+        for cmd in ("git push origin 2>&1", "git push origin >log.txt", "git push origin main>log.txt"):
+            self.assertEqual(self.landing(cmd)["permissionDecision"], "deny", cmd)
+
     def test_merge_feature_from_unflighted_main_checks_feature_flight(self):
         wt, fid = self.mkwt("fa", branch="feat/x")
         self.dirty_extra(wt)

@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.61.3] - 2026-12-17
+
+- 修正：塔台落地 hook 解析指令前先拿掉 shell 重導向（`2>&1`、`>檔`、`2>/dev/null`、`< 檔` 等），引號內的字串不動。原本重導向被當成 git 參數：預設分支上同步遠端預設分支被誤擋；反向的 `git push origin 2>&1`、`git checkout <分支> 2>&1 && git commit` 則漏核對。
+- 起因：2026-12-17 主 checkout 上 `git rebase --autostash origin/main 2>&1 | tail -3` 被 deny，拒絕訊息叫人重跑同一個 rebase，照做仍一直被擋。
+
 ## [0.61.2] - 2026-12-17
 
 - 修正：塔台看板抓遠端快照時，`python` 執行失敗就改用 `python3` 再試，macOS 當遠端機器也抓得到航班與卡。

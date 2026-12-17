@@ -24,6 +24,11 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "skills" / "tower" / "scripts"))
 SYNC_ONLY = {"--abort", "--continue", "--skip", "--quit"}
+# 引號字串／跳脫字元（group 1，原樣保留）或一個重導向連同它的目標（`2>&1`、`>> f`、`&>f`、`< f`）
+_QUOTED = r""""(?:\\.|[^"\\])*"|'[^']*'"""
+REDIRECT = re.compile(
+    rf"""({_QUOTED}|\\.)"""
+    rf"""|(?:(?<![^\s;&|()])\d+|&)?(?:<<<|<<-?|>>|>&|>\||<&|<>|>|<)[ \t]*(?:{_QUOTED}|[^\s;&|<>()"'])*""")
 
 
 def native(path):
@@ -39,6 +44,7 @@ def git_calls(command, cwd):
     """
     out = []
     where = cwd
+    command = REDIRECT.sub(lambda m: m.group(1) or " ", command)  # 重導向是給 shell 的，不是 git 參數
     for seg in re.split(r"&&|\|\||;|\||\n", command):
         seg = seg.strip()
         if seg.endswith(")") and "(" not in seg:
