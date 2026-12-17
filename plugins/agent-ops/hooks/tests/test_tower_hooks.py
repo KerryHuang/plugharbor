@@ -508,6 +508,32 @@ class TrackTest(HookTest):
         self.track("PreToolUse", tool_name="Read", tool_input={})
         self.assertEqual(self.flight(fid)["beat"], old)
 
+    def test_other_session_does_not_revive_flight(self):
+        # 事故：12/11 的 session 已死，同 worktree 的新 session 每次工具呼叫都替它續心跳，殭屍 6 天
+        fid = self.takeoff()
+        self.set_flight(fid, session="dead-session")
+        old = self.old_beat(fid)
+        self.track("PreToolUse", session_id="new-session", tool_name="Read", tool_input={})
+        self.track("PostToolUse", session_id="new-session", tool_name="Write",
+                   tool_input={"file_path": str(self.repo / "a.py")})
+        f = self.flight(fid)
+        self.assertEqual(f["beat"], old)
+        self.assertEqual(f["touched"], [])
+
+    def test_same_session_still_beats(self):
+        fid = self.takeoff()
+        self.set_flight(fid, session="s1")
+        old = self.old_beat(fid)
+        self.track("PreToolUse", session_id="s1", tool_name="Read", tool_input={})
+        self.assertGreater(self.flight(fid)["beat"], old)
+
+    def test_proxy_flight_beats_from_any_session(self):
+        fid = self.takeoff(self.repo, "g", ("a.py",), "--proxy")
+        self.set_flight(fid, session="main-session")
+        self.track("PostToolUse", session_id="sub-session", tool_name="Write",
+                   tool_input={"file_path": str(self.repo / "a.py")})
+        self.assertEqual(self.flight(fid)["touched"], ["a.py"])
+
     def test_touch_records_and_warns(self):
         a = self.takeoff()
         self.run_cli(self.repo, "beat", "--touched", "a.py")

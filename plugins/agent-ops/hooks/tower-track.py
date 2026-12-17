@@ -2,6 +2,7 @@
 """塔台心跳與改動追蹤（PreToolUse／UserPromptSubmit／PostToolUse／Stop 共用，依 stdin 的 hook_event_name 分流）。
 
 - PreToolUse／UserPromptSubmit：只更新此 worktree 航班的 beat（純檔案操作，不開 git 子程序）。
+  航班登記的 session 與本 session 不同時不更新也不記改動（代管航班除外）。
 - PostToolUse（Edit|Write|MultiEdit）：把 tool_input.file_path 記進 touched；該檔首次記錄且與他班
   （活的）航班重疊時，輸出一行 additionalContext 提醒。
 - Stop：同 PreToolUse 只更新心跳，不輸出。
@@ -49,7 +50,7 @@ def tower_part(payload):
         return None
     root, _gitdir, tdir, _branch = loc
     flight = tower.find_flight(tdir, root)
-    if flight is None:
+    if flight is None or not _mine(flight, payload):
         return None
     msg = rel = None
     if payload.get("hook_event_name") == "PostToolUse":
@@ -66,6 +67,15 @@ def tower_part(payload):
     fresh["beat"] = tower.now_iso()
     tower.save_flight(tdir, fresh)
     return msg
+
+
+def _mine(flight, payload):
+    """同 worktree 的別個 session 不替航班續心跳，否則死掉的 session 留下的航班永遠不會 lost。
+    代管航班（subagent）與任一邊沒有 session id 時照舊放行。"""
+    if flight.get("proxy"):
+        return True
+    owner, me = flight.get("session"), payload.get("session_id")
+    return not (owner and me) or owner == me
 
 
 def team_part(payload):

@@ -122,6 +122,17 @@ class TowerTest(unittest.TestCase):
         r = self.run_cli(self.repo, "takeoff", "--goal", "g2", "--paths", "b.py")
         self.assertEqual(r.returncode, 2)
         self.assertIn(out["id"], r.stdout + r.stderr)
+        self.assertNotIn("release", r.stderr)
+
+    def test_takeoff_over_other_session_flight_hints_release(self):
+        r = self.run_cli(self.repo, "takeoff", "--goal", "g", "--paths", "a.py",
+                         env_extra={"CLAUDE_CODE_SESSION_ID": "dead"})
+        fid = json.loads(r.stdout)["id"]
+        r = self.run_cli(self.repo, "takeoff", "--goal", "g2", "--paths", "b.py",
+                         env_extra={"CLAUDE_CODE_SESSION_ID": "new"})
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(r.stdout.strip(), fid)
+        self.assertIn(f"release --id {fid}", r.stderr)
 
     def test_beat_updates_time_and_touched(self):
         out = self.takeoff()
