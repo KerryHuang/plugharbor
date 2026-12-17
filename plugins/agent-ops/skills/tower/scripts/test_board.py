@@ -580,13 +580,15 @@ class Merge(unittest.TestCase):
         return [r for p in machine["projects"] if p["name"] == name
                 for w in p["worktrees"] for r in w["rows"]]
 
-    def test_progress_follows_row_worktree(self):
+    def test_progress_only_on_flight_rows(self):
+        # 同一 checkout 多個 session 時，只有掛航班（照計畫跑）的那列顯示進度
         done = {"done": 1, "total": 2, "next": "乙", "plan": "a.md"}
-        machine = self.build([term("t1"), term("t2", cwd="/w/harbor-api-x")],
-                             snap(flights=[flight("B", "/w/harbor-api-x", session="zz")],
-                                  progress={ROOT: done}))
-        first, second = self.rows(machine)
-        self.assertEqual((first["progress"], second["progress"]), (done, None))
+        machine = self.build([term("t1"), term("t2")],
+                             snap(flights=[flight("A", ROOT, session="s2")], cards=[card("a--a")],
+                                  sessions={"t2": "s2"}, progress={ROOT: done}))
+        by_terminal = {r["terminal"]: r["progress"] for r in self.rows(machine)}
+        self.assertEqual(by_terminal, {"t1": None, "t2": done})
+        self.assertEqual([r["progress"] for r in self.only(machine)["orphans"]], [None])
 
 
 def herdr(*spaces, details=None):

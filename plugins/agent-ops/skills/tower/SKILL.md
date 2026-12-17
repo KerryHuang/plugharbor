@@ -90,7 +90,7 @@ shared:
 - 純看：只聽 127.0.0.1，沒有任何寫入操作；點一列只是複製 `hc attach <終端>` 或 worktree 路徑。
 - 沒有 Herdr 時降級：只有工作卡所在 repo 與啟動目錄的航班、工作卡，畫面頂部會標示。
 - Herdr 連著的遠端機器也顯示航班與卡，該機的 agent-ops 要有 `board.py`（沒有就只顯示終端並列錯誤），且 `python` 可執行。
-- 進度取該 worktree `docs/superpowers/plans/` 裡 12 小時內改過、最新一份計畫的勾選框。
+- 進度只顯示在掛了航班的列，取該 worktree `docs/superpowers/plans/` 裡 12 小時內改過、最新一份計畫的勾選框。
 
 ## 子指令速查
 
