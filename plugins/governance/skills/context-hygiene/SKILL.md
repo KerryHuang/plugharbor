@@ -46,7 +46,7 @@ description: Use when 對話很長 / context 快滿 / 連續修同一錯誤失�
 ## 交接與搬家
 
 - 多階段接力只交結論、佐證出處與已排除的假設，不交過程；進實作前先落 checkpoint，驗證完之前不壓掉實作中的線索。
-- 對話開錯目錄、要歸到別的專案：照 [references/move-session.md](references/move-session.md)。
+- 對話開錯目錄、要歸到別的專案：照 [references/move-session.md](references/move-session.md)（有 agent-ops 先走自動化）。
 - CLAUDE.md、rules 太肥或不知道該放哪層：照 [references/config-layering.md](references/config-layering.md)。
 
 ## 禁止

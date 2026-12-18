@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.66.0] - 2026-12-18
+
+- 新增：`handoff` 附 `move-session.sh`，把目前對話搬到別的專案目錄全自動做完（等本回合結束 → `/exit` → 複製 jsonl 與 `<sid>/` → 同一個 pane `cd` 後 `claude --resume`）。只在 herdr／Herdr.app／Orca 內可用；驗證沒過不送 `/exit`，目標目錄未信任時不替使用者回答。
+- 起因：2026-12-18 在 personal/products 開的 session clone 了 DatabaseDescriptionApp，要搬過去；照原流程要使用者自己 `/exit`、手動複製檔案再 `cd`＋`--resume`，使用者要求自動化。
+
 ## [0.65.0] - 2026-12-17
 
 - 起因：ms-1822 用 hc 終端常駐跑 PR 盯場（pr-watch），塔台看板的排程分頁看不到它是否還活著。

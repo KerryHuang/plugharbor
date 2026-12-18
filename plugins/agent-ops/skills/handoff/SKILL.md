@@ -73,3 +73,7 @@ Start-Process -WindowStyle Hidden -FilePath 'C:\Program Files\Git\bin\bash.exe' 
 ```
 
 這種情況（含 Herdr.app 的 core 沒跑）不要自己執行 `/clear`（做不到）。交接檔在任務完成前不刪；完成後由接手的 session 依「收工清理」刪除——指示寫在檔內與接續句，接手者一開工就讀到，不另設 hook。
+
+## 搬對話到別的專案目錄
+
+`scripts/move-session.sh <目標目錄> <log>`：同一套後端，等回合結束後 `/exit`、複製對話檔、在同一個 pane `cd` 並 `claude --resume`。只支援 Claude Code，啟動方式與流程見 governance 的 `context-hygiene/references/move-session.md`；腳本自己的說明在檔頭。
