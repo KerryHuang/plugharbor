@@ -12,6 +12,32 @@
         "darwin": "不需要，使用 osascript"
       },
       "fallback": "僅 Windows 桌面通知使用。缺少時保留輪替紀錄，其他平台沿用原生通知。"
+    },
+    {
+      "name": "orca",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "orca --version",
+      "install": {
+        "win32": "只在 Orca 內使用，隨 Orca 安裝",
+        "linux": "只在 Orca 內使用，隨 Orca 安裝",
+        "darwin": "只在 Orca 內使用，隨 Orca 安裝"
+      },
+      "fallback": "不在 Orca 內時改用 herdr 後端；兩者都沒有就不能自動搬家或換新。"
+    },
+    {
+      "name": "notify-send",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "notify-send --version",
+      "install": {
+        "win32": "不需要，使用 powershell.exe",
+        "linux": "安裝 libnotify-bin",
+        "darwin": "不需要，使用 osascript"
+      },
+      "fallback": "僅 Linux 桌面通知使用。缺少時只寫 log。"
     }
   ]
 }

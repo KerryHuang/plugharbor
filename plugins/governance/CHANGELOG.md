@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.4.0] - 2026-12-18
+
+- feat：`context-hygiene` 的搬 session 流程改成有裝 agent-ops 就先走自動化（`handoff/scripts/move-session.sh`），沒裝或不在 herdr／Orca 內才退回手動三步。起因：2026-12-18 使用者要搬一個 session 到另一專案，手動複製檔案與 `cd`＋`--resume` 太繁。
+
 ## [0.3.0] - 2026-12-17
 
 - feat：起因是使用者每次都要回答「要不要重開停用的 skill」，答案幾乎都是要。停用提示改成用得到就直接跑重開指令並照 SKILL.md 做，回報時告知，不再先問；subagent 交回與無人值守仍不啟用。
