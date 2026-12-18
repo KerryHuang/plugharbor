@@ -536,9 +536,15 @@ def _target(args, tdir, root):
 def cmd_takeoff(args):
     cwd, tdir, root = _context(args)
     existing = find_flight(tdir, root)
+    session = (args.session or os.environ.get("CLAUDE_CODE_SESSION_ID")
+               or os.environ.get("CLAUDE_SESSION_ID", ""))
     if existing:
         print(f"tower: 此 worktree 已有航班 {existing['id']}（{existing['goal']}）",
               file=sys.stderr)
+        owner = existing.get("session")
+        if owner and session and owner != session and not existing.get("proxy"):
+            print(f"tower: 該航班屬於 session {owner}，本 session 不會替它續心跳；"
+                  f"確認沒人在做就 release --id {existing['id']} 後重新 takeoff", file=sys.stderr)
         print(existing["id"])
         return 2
     t = now_iso()
@@ -547,8 +553,7 @@ def cmd_takeoff(args):
         "work": {"segment": args.segment, "feature": args.feature, "ticket": args.ticket},
         "paths": _posix(args.paths), "touched": [],
         "branch": current_branch(cwd), "worktree": root,
-        "session": (args.session or os.environ.get("CLAUDE_CODE_SESSION_ID")
-                    or os.environ.get("CLAUDE_SESSION_ID", "")),
+        "session": session,
         "cli": args.cli, "host": host_hash(),
         "mode": args.mode, "started": t, "beat": t,
         "overrides": [], "state": "flying", "proxy": bool(args.proxy),

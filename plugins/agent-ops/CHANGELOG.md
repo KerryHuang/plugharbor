@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.66.1] - 2026-12-18
+
+- 起因：12/11 的 session 結束後沒釋放航班，同一個 worktree 的其他 session 每次工具呼叫都替它續心跳，殭屍航班在看板上 flying／lost 來回跳了 6 天。修正：塔台心跳與改動追蹤只認登記航班的 session（代管航班除外）；takeoff 遇到別的 session 的航班時提示 release 後重新登記。
+
 ## [0.66.0] - 2026-12-18
 
 - 新增：`handoff` 附 `move-session.sh`，把目前對話搬到別的專案目錄全自動做完（等本回合結束 → `/exit` → 複製 jsonl 與 `<sid>/` → 同一個 pane `cd` 後 `claude --resume`）。只在 herdr／Herdr.app／Orca 內可用；驗證沒過不送 `/exit`，目標目錄未信任時不替使用者回答。

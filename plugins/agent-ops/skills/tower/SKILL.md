@@ -28,7 +28,7 @@ tower.py takeoff --goal "<一句話目標>" --paths <預計會改的路徑或 gl
 - `--paths` 寫預計範圍，寧可略寬；可重複給，目錄代表其下全部；範圍外的改動落地時會被 land-check 擋（退出碼 10）。
 - 無人值守執行時加 `--mode unattended`。
 - `--card`：這班屬於哪張工作卡（`agent-ops:team`）；`team.py card claim` 在 repo 裡會自動帶上。撞檔提醒與 land-check 的 `collisions` 會帶出對方的卡 id。
-- 此 worktree 已有航班時退出碼 2，stdout 印既有航班 id；沿用它，不重複登記。
+- 此 worktree 已有航班時退出碼 2，stdout 印既有航班 id；沿用它，不重複登記。stderr 寫「屬於 session …」時，那是別的 session 的航班，本 session 不會替它續心跳：確認沒人在做就照提示 release 再 takeoff。
 - 主控替 Agent tool subagent 登記（subagent 不送心跳）：在該 worktree 內加 `--proxy`，航班不因沒心跳判 `lost`（radar 標 `flying*`，worktree 不在了才算 lost）；收尾由主控 `release --id <航班 id>`（id 看 takeoff 輸出或 radar），忘了釋放就會一直算活的。
 - 輸出 JSON：`id`、`overlaps`（與他班的重疊）、`warnings`（如 feature.md 標 🚧 卻沒有活航班；`.plugharbor/lifecycle.yml` 有 `ticket.planning` 時不檢查 feature.md）。
 
