@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.13.2] - 2026-12-18
+
+- fix：起因是 Formwright 12/18 的排程日報沒產出：ticket-report 用 Skill 工具叫用 ticket-ops，查完票就當成整件結束、沒寫報表。明訂「經 ticket-ops」是讀它的說明照做，不用 Skill 工具叫用。
+
 ## [1.13.1] - 2026-12-16
 
 - fix：起因是批次 QA 工作區命名含糊，且缺少 spec-check 時仍提示執行。明訂檔名去除副檔名，缺少驗證工具時標記待驗證。

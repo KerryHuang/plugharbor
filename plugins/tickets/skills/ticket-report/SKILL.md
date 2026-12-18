@@ -38,7 +38,7 @@ context: fork
 
 ### 2. 不抽樣，拉全量
 
-查詢經 `tickets:ticket-ops` 的 `query`，要求它分頁拉完；結果大時它會落檔並回傳路徑，改用 jq／python 讀，落檔與衍生檔一律放專案根 `.tmp/{daily,weekly}-report/`。**本 skill 不直接呼叫任何票務工具。** 只取第一頁會讓數字系統性偏低。
+查詢經 `tickets:ticket-ops` 的 `query`，要求它分頁拉完；結果大時它會落檔並回傳路徑，改用 jq／python 讀，落檔與衍生檔一律放專案根 `.tmp/{daily,weekly}-report/`。**本 skill 不直接呼叫任何票務工具。** 「經 ticket-ops」指讀它的 `SKILL.md` 與後端 reference、照那裡的指令查，**不用 Skill 工具叫用**：叫用會把它的指示疊進本 fork，查完就當成整件結束，報表不產出。只取第一頁會讓數字系統性偏低。
 
 ### 3. 完成時間只認 `completedAt`
 
