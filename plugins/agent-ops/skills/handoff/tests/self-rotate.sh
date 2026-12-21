@@ -39,7 +39,10 @@ deliver() {
   fi
   if [ "$M" = blank ]; then [ "$1" = /clear ] && { touch "$S/blank"; rm -f "$SIDFILE"; }; return 0; fi
   if [ "$1" = /clear ]; then
-    echo s1 > "$SIDFILE"; : > "$S/screen"
+    : > "$S/screen"
+    # slowid：/clear 已生效，但 SessionStart hook 晚 1 秒才記下新 id（issue 145 的誤報情境）
+    if [ "$M" = slowid ]; then ( sleep 1; echo s1 > "$SIDFILE" ) >/dev/null 2>&1 &
+    else echo s1 > "$SIDFILE"; fi
     [ "$M" = swallow ] && touch "$S/swallow"
     return 0
   fi
@@ -150,7 +153,7 @@ rot() {
   esac
   env -u HERDR_ENV -u HERDR_PANE_ID -u HC_TERMINAL_ID -u ORCA_TERMINAL_HANDLE -u MSYS_NO_PATHCONV \
     PATH="$BASEPATH" STUB_DIR="$TMP" STUB_MODE="$mode" STUB_PY="$PY" SIDFILE="$SIDFILE" XDG_STATE_HOME="$TMP/state" "${vars[@]}" \
-    ROTATE_DELAY=0 ROTATE_IDLE_TIMEOUT=2 ROTATE_CHECK=1 ROTATE_SETTLE=0 sh "$SCRIPT" "$@"
+    ROTATE_DELAY=0 ROTATE_IDLE_TIMEOUT=2 ROTATE_CHECK=1 ROTATE_SETTLE=0 ROTATE_SID_WAIT="${SIDWAIT:-0}" sh "$SCRIPT" "$@"
 }
 reset_sid() {
   case "$1" in
@@ -193,6 +196,12 @@ for B in $BACKENDS; do
   reset_sid $B; rot $B blank x "$TMP/log" || true
   check "$B sid 讀空不算 /clear 成功" "$(! grep -q reload "$TMP/sent"; echo $?)"
   check "$B sid 讀空時 log 記失敗" "$(grep -q '失敗：/clear' "$TMP/log"; echo $?)"
+
+  # 情境 3b2（issue 145）：/clear 已生效但新 session id 晚幾秒才記下 → 要等 id，不誤報失敗、/clear 只送一次
+  reset_sid $B; SIDWAIT=5 rot $B slowid 繼續自動駕駛 "$TMP/log" || true
+  check "$B id 晚到不誤報 /clear 失敗" "$([ "$(tail -1 "$TMP/log")" = 完成 ] && ! grep -q '失敗：/clear' "$TMP/log"; echo $?)"
+  check "$B id 晚到時 /clear 只送一次" "$([ "$(grep -cx /clear "$TMP/sent")" -eq 1 ]; echo $?)"
+  check "$B id 晚到不發失敗通知" "$([ ! -e "$TMP/notified" ]; echo $?)"
 
   # 情境 3c：背景 shell 還在跑，後端一直回 working，但畫面停在輸入框 → 照樣換新
   reset_sid $B; rot $B bgshell 繼續自動駕駛 "$TMP/log" || true

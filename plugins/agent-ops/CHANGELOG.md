@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.69.4] - 2026-12-21
+
+- fix：handoff 的 self-rotate 誤報「失敗：/clear」（issue 145）。起因：formwright 12-10～12-11 連續 3 次 /clear 已生效仍通知失敗；SessionStart hook 記下新 session id 比 /clear 晚幾秒，腳本只等 D 秒就重送 /clear，打進新 session 後 3 次都沒看到 id 換掉而判失敗。改成每次重送前先多等 `ROTATE_SID_WAIT`（預設 15 秒）看 session id 換了沒；仍以 session id 判斷、不看畫面。新增 `slowid` 測試情境。
+
 ## [0.69.3] - 2026-12-21
 
 - fix：tower `test_board` 的 `test_bad_entry_records_error_and_others_still_fetched` 偶發「等不到」。起因：2026-12-21 跑 `run-tests.sh` 失敗一次；home-pc 記下錯誤後，0.01 秒後的下一輪重抓成功就把 `error` 清掉，機器忙時測試來不及看到。改成讓這次重抓卡到測試結束；board.py 本身沒問題。
