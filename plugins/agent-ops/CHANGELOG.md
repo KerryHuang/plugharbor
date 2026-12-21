@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.66.2] - 2026-12-21
+
+- docs：起因是 2026-12-21 三方（Gemini／Claude／Codex）一致性盤點發現三處規則與範本落差。
+  - `unattended` 停下條件補「或審查必修修兩次仍未關閉」，與 `autopilot.md` 對齊。
+  - `handoff` 範本補「驗收狀態」一節並於「下一步」加註待使用者決定項，與 `handoff-protocol.md` 對齊。
+  - `agent-dispatch` 明定 `ask.mjs --reviewer` exit 0 不代表「跨家族條件達成」或「內容可合併」，並將「結果檔存在」收斂為「交件訊號」（完成仍看內容與驗收證據）。
+
 ## [0.66.1] - 2026-12-18
 
 - 起因：12/11 的 session 結束後沒釋放航班，同一個 worktree 的其他 session 每次工具呼叫都替它續心跳，殭屍航班在看板上 flying／lost 來回跳了 6 天。修正：塔台心跳與改動追蹤只認登記航班的 session（代管航班除外）；takeoff 遇到別的 session 的航班時提示 release 後重新登記。

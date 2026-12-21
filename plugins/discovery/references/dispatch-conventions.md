@@ -1,7 +1,7 @@
 # 派工慣例（全 plugin 共用）
 
-主 session 的職責是**統整、派工、思考、決策**；執行一律派 agent。
-本檔是全 plugin 的唯一權威，各 skill 引用不複製；skill 明寫由主 session 做的步驟（如 spec 的蒐證判斷、qa-verify 的規格轉檔）以 skill 為準。
+主 session 的職責是**統整、派工、思考、決策**；大量讀寫與多步驟執行派 agent。
+本檔規範本類流程的派工做法（不覆蓋 user 層 `dispatch.md`「小且需要目前 context 的任務自己做」的判準）；skill 明寫由主 session 做的步驟（如 spec 的蒐證判斷、qa-verify 的規格轉檔）以 skill 為準。
 
 | 主 session 該做 | 派 agent 做 |
 |---|---|
@@ -17,6 +17,8 @@ context 被產出內容佔滿，就失去統整與決策的餘裕。
 ---
 
 ## 一、主 session 的硬規則
+
+以下適用於量大、會塞滿主 session context 的工作（小量精準查詢或已有 skill 指派時依 user 層 `dispatch.md`）：
 
 <law>
 **不讀正文。** 需要文件內容時派工取摘要。

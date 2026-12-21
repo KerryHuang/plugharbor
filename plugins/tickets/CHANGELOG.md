@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.13.3] - 2026-12-21
+
+- docs：起因是 2026-12-21 三方一致性盤點發現 `dispatch-conventions.md`「執行一律派 agent」與 user 層 `dispatch.md`「小且需要目前 context 的任務自己做」衝突。調整為大量讀寫與多步驟執行派 agent，並標明不覆蓋 user 層判準（四份副本同步）。
+
 ## [1.13.2] - 2026-12-18
 
 - fix：起因是 Formwright 12/18 的排程日報沒產出：ticket-report 用 Skill 工具叫用 ticket-ops，查完票就當成整件結束、沒寫報表。明訂「經 ticket-ops」是讀它的說明照做，不用 Skill 工具叫用。

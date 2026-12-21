@@ -69,7 +69,7 @@ Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Pyt
 - 下列情況要**跨家族審查**（同家換型號不算獨立）：改動碰到安全、資料、DB 結構、公開介面（路徑樣式在 `routing.json` 的 `crossReview`），或變更超過 300 行。
 - 其他小改只做同家審查。
 - 以實際寫程式的模型家族認定作者：claude、claude-api 與 pi 是 Anthropic，codex 是 OpenAI，agy 路由的 Gemini 是 Google。手動用 Agy 跑 Claude 時，作者填 `claude`。
-- 最終審查、有 `crossReview` 路徑或超過 `maxLines` 時，用 `node "${CLAUDE_SKILL_DIR}/scripts/ask.mjs" --reviewer <作者 CLI> <prompt 檔>`。多人實作時用逗號列出所有作者 CLI。腳本先試跨家族的 top 候選，再試同家 top 候選。指定模型被拒就略過該候選，不改用預設模型也不封鎖整家。結果會標明跨家族或退回同家。exit 75 表示未完成合格審查，不能當成通過。
+- 最終審查、有 `crossReview` 路徑或超過 `maxLines` 時，用 `node "${CLAUDE_SKILL_DIR}/scripts/ask.mjs" --reviewer <作者 CLI> <prompt 檔>`。多人實作時用逗號列出所有作者 CLI。腳本先試跨家族的 top 候選，再試同家 top 候選。指定模型被拒就略過該候選，不改用預設模型也不封鎖整家。結果會標明跨家族或退回同家。exit 0 只代表拿到非空回覆，不代表「跨家族條件達成」或「內容可合併」；回報須分開寫這三項。exit 75 表示未完成合格審查，不能當成通過。
 - 一般複審先跑 `route.mjs reviewer <作者 CLI>`，照回傳的 `cli`／`model`／`effort` 用 `ask.mjs --to` 派。退回同家時用 standard／high，回報照實寫。查表報錯、印出用法或輸出不是 JSON 時，先用 Base directory 的腳本重試一次，仍失敗就以「工具故障」回報。
 - diff 先落檔；prompt 依 `references/review-prompt.md` 設範圍、時限，排除過大檔案。一般複審逾時時，先縮範圍或降 effort 再試一次，仍逾時才退回同家。
 - 封鎖到期後同一家又因沒額度失敗：用 `route.mjs block <cli> <到期時間>` 手動延長封鎖，並在回報裡寫明。
@@ -115,7 +115,7 @@ Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Pyt
 - 授權範圍：寫明可以改哪個 repo、哪些路徑，其他 repo 一律不動；prompt 沒寫明可以 push、發版的，就不 push、不發版。轉交給工作卡、自動喚醒的 worker 授權見 `agent-ops:team`。
 - 並行多個 worker 時，各自的結果檔與工作區分開，並寫明「另一個 worker 正在寫 X，不要碰」。並行上限預設 4（背景 worker 以同一個 `--ws` 上層目錄計），遇到額度錯誤或逾時就降。
 - **不輪詢**。Orca worker 由 Orca 叫醒（`worker_done`），派完就結束這一輪；pane／分割的 Claude worker 用 SendMessage 回報；其他 CLI 用阻塞等待（`mux.py send --wait`）。背景 worker 不分平台：呼叫者是 agent 時，`start` 後**立刻**用背景執行掛 `bg.mjs wait --ws <工作目錄> --timeout <start 的 timeout＋300>`（`start` 最後一行印出完整指令；沒有背景執行的主控如 pi 改前景跑、工具逾時設得更長）；桌面通知只給人看，叫不醒主控。
-- **完成的唯一證據是結果檔存在**。
+- **交件的唯一證據是結果檔存在**；是否算完成仍須讀內容、核對改動與驗收證據（寫著待決或未完成的不算完成）。
 
 ## 6. herdr／Herdr.app 步驟
 
