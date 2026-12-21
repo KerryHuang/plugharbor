@@ -239,7 +239,9 @@ export function installSupport({ home = homedir(), repo = resolve(here, '../..')
   const base = readFileSync(join(here, 'claude-coop.config.toml'), 'utf8')
   const currentProfile = read(profile)
   const stateAt = currentProfile.indexOf('\n[hooks.state]')
-  if (stateAt >= 0 && currentProfile.slice(0, stateAt).trimEnd() === base.trimEnd()) {
+  // Windows 的 autocrlf 會讓範本與 Codex 寫回的 profile 換行不同，比對前統一成 LF。
+  const lf = text => text.replace(/\r\n/g, '\n').trimEnd()
+  if (stateAt >= 0 && lf(currentProfile.slice(0, stateAt)) === lf(base)) {
     owned.state.files[manifestKey(relative(home, profile))] = digest(currentProfile)
     owned.put(profile, currentProfile)
   } else owned.put(profile, base)
