@@ -533,15 +533,15 @@ if grep -qE 'plugin (install|update|uninstall|add|remove)' "$STUB_LOG"; then fai
 for pair in $B3_PAIRS; do
   old="${pair%%:*}"; new="${pair#*:}"
   for x in claude codex agy pi; do
-    echo "$OUT" | grep -q "^RENAME: $x $old → ${new}（舊名，install 會卸載；新名照常安裝）" || fail "(28) --check 應報 RENAME: $x $old → $new：$OUT"
+    echo "$OUT" | grep -q "^RENAME: $x $old → ${new}（舊名，install 會卸載；新名照常安裝）" || fail "(28) --check 應報 RENAME: $x $old → ${new}：$OUT"
   done
-  echo "$OUT" | grep -q "^MISSING: claude $new\$" || fail "(28) --check 應報缺 $new：$OUT"
+  echo "$OUT" | grep -q "^MISSING: claude $new\$" || fail "(28) --check 應報缺 ${new}：$OUT"
 done
 : > "$STUB_LOG"
 OUT="$(PLUGINS="" run "$H")" || fail "(28) 實跑 exit 非 0：$OUT"
 for pair in $B3_PAIRS; do
   old="${pair%%:*}"; new="${pair#*:}"
-  grep -qx "claude plugin uninstall $old@plugharbor --scope user" "$STUB_LOG" || fail "(28) claude 應卸 $old：$(cat "$STUB_LOG")"
+  grep -qx "claude plugin uninstall $old@plugharbor --scope user" "$STUB_LOG" || fail "(28) claude 應卸 ${old}：$(cat "$STUB_LOG")"
   grep -qx "claude plugin install $new@plugharbor --scope user" "$STUB_LOG" || fail "(28) claude 應裝 $new"
   grep -qx "codex plugin remove $old@plugharbor" "$STUB_LOG" || fail "(28) codex 應卸 $old"
   grep -qx "codex plugin add $new@plugharbor" "$STUB_LOG" || fail "(28) codex 應裝 $new"
@@ -549,7 +549,7 @@ for pair in $B3_PAIRS; do
   grep -qx "agy plugin install $REPO_DIR/plugins/$new" "$STUB_LOG" || fail "(28) agy 應裝 $new"
   if grep -qE " (install|add) $old(@| |\$)" "$STUB_LOG"; then fail "(28) 不該安裝舊名 $old"; fi
   if grep -q "plugins/$old\"" "$H/.pi/agent/settings.json"; then fail "(28) pi 應移除 $old"; fi
-  grep -q "plugins/$new\"" "$H/.pi/agent/settings.json" || fail "(28) pi 應加入 $new：$(cat "$H/.pi/agent/settings.json")"
+  grep -q "plugins/$new\"" "$H/.pi/agent/settings.json" || fail "(28) pi 應加入 ${new}：$(cat "$H/.pi/agent/settings.json")"
 done
 grep -q 'npm:keep-me' "$H/.pi/agent/settings.json" || fail "(28) pi 其他項目被動到"
 # 範本補上新名的 skillOverrides 鍵；舊鍵不替使用者刪（遷移說明在 setup/README.md）

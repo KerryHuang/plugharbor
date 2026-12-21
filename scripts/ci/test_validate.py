@@ -656,6 +656,7 @@ class HealthContracts(unittest.TestCase):
                 doctor["check_skill_dir"](folder, "mkt/demo", plugharbor=True)
                 self.assertEqual(len(issues), count, issues)
 
+
 class ManualSkillFromHook(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -688,6 +689,25 @@ class ManualSkillFromHook(unittest.TestCase):
         self.skill(True)
         self.write("plugins/style/hooks/rot.py", 'MSG = "叫用 ops:handoff-lite。"\n')
         self.assertEqual(validate.manual_skill_errors(self.root), [])
+
+
+class ShVarNonAscii(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def errs(self, text):
+        (self.root / "a.sh").write_text(text, encoding="utf-8")
+        return validate.sh_var_errors(self.root)
+
+    def test_bare_var_before_fullwidth_reported(self):
+        out = self.errs('echo "已複製到 $DST（保留）"\n')
+        self.assertEqual(len(out), 1)
+        self.assertIn("a.sh:1", out[0])
+
+    def test_braced_and_comment_pass(self):
+        self.assertEqual(self.errs('echo "${DST}（保留）"\n# 輸出到 $LOG，回傳\nrun() { # 輸出到 $LOG，回傳\necho "$X ok"\n'), [])
 
 
 if __name__ == "__main__":
