@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.68.0] - 2026-12-21
+
+- feat：Herdr.app（hc 後端）spawn／close 後自動重排版面並命名 pane。起因是 2026-12-21 關掉 worker 後剩下的格子吃掉空位，主 pane 只剩 1/4；且 2026-11 搬到 Herdr.app 時漏了 TUI 的「★」主標題規範。
+  - `app_layout.py` 新增 `relayout`（主 pane 不在 `ls` 第一格就 `pane.swap`；三格以上 close 後 `pane.resize` 拉寬 320px；兩格各半不 resize）與 `name`（主「★ <tab 名>」、worker「↳ <主名稱> › <worker 名>」）；swap 後 tab 名稱被換掉會 `tab.rename` 改回。
+  - `mux.py` hc 後端 spawn 後 relayout（不拉寬）＋命名、close 後 relayout（等格子從 `ls` 消失，遠端視窗走 `HERDR_APP_ON`）；TUI 後端 close 後重跑 `herdr_layout.py`，worker 標題同格式（`herdr_layout.py` 重排時補上 ↳）。
+  - 限制：app 讀不到 pane 標題與尺寸，命名每次覆寫成同一個值、拉寬採固定步距。
+
 ## [0.67.0] - 2026-12-21
 
 - feat：新增派工者端 Stop hook `dispatcher-stop-guard.py`。起因是 2026-12-21 派工者開的 pane worker 做完後停下發問，派工者照「不擅自關 worker」沒關、只寫進交接檔，`/clear` 後無人追蹤。

@@ -4,7 +4,19 @@
 用法：
   app_layout.py place --main <主 pane> --terminal <hc 位址>
     → {"pane":str,"visible":true[,"tab":str]}；失敗 {"error":"layout_failed","hint":…} exit 1。
-  app 的格子在 hc kill 後自動消失，不需重排，所以沒有 relayout。
+  app_layout.py relayout --main <主 pane> [--gone <hc 位址>] [--no-widen]
+    → {"swapped":bool,"widened":bool,"panes":n}；失敗同上。spawn、close 之後呼叫，修正「主 pane 不在左邊或不是最大」。
+  app 的格子在 hc kill 後自動消失但不重排：剩下的格子會吃掉空位（實例：關掉 t123 後 t128 占右半整個高度，主 pane 只剩 1/4）。
+  app_layout.py name --main <主 pane> [--pane <worker pane> --label <worker 名稱>]
+    → {"main":"★ …","worker":"↳ … › …"|null}：主 pane 標「★ <主名稱>」、worker 標「↳ <主名稱> › <worker 名稱>」。
+  主名稱 = 主 pane 所在 tab 的名稱（沒有就用主終端位址）。app 讀不到 pane 標題，所以不判斷「已經是 ★」，
+  每次都改成同一個值（冪等）；worker 只在 spawn 時（--pane）命名，relayout 不碰（ls 的 name 被截成 32 字，會蓋掉全名）。
+  relayout 與 name 都核對 tab 名稱：pane.swap 之後 app 會把 tab 名稱換成別格的名稱，名稱變了就 tab.rename 改回來。
+
+relayout 規則（使用者 2026-12-21）：主 pane 固定在左邊或左上；兩格各半（不 resize）；三格以上主 pane 要是最大的一格。
+app 不給 pane 尺寸，所以採固定步驟、不量測：`ls` 依畫面位置列，第一格就是最左上；主 pane 不是第一格就 `pane.swap --target <第一格>`；
+三格以上再 `pane.resize --direction right --px 320` 把主 pane 拉寬。拉寬不冪等，所以只在 close 後做（spawn 走 place 的版型，本來就主 pane 最大；用 --no-widen）。
+--gone：kill 剛送出時格子可能還在 ls 裡，等它消失（最多 3 秒）再排。
 
 版型（Ruling F，spike 筆記第 6 項：app 沒有指定比例的指令，只能對半切）：
   照 PLAN 對半切，主 pane 最小留整個畫面的 1/4、且始終 ≥ 任一 worker：
@@ -39,6 +51,7 @@ for _stream in (sys.stdout, sys.stderr):
 MAX_WORKERS = 6  # 同 herdr_layout.py
 # 第 n+1 個 worker 切哪格（None＝主 pane，數字＝第幾個 worker，0 起算）、往哪切
 PLAN = [(None, "right"), (0, "down"), (None, "down"), (0, "right"), (1, "right"), (2, "right")]
+WIDEN_PX = 320  # 三格以上 close 後把主 pane 往右拉寬的固定步距（實測修好 t123 事故的值）
 KEEP_RETRIES = 10  # 實機：spawn 後立刻 keep 會回 no running terminal
 
 
@@ -173,15 +186,101 @@ def place(main, terminal):
     return result
 
 
+def tab_of_pane(ls, main_pane):
+    """主 pane 所在的 tab（含 id、name、terminals）；找不到回 None。"""
+    stack = [ls]
+    while stack:
+        cur = stack.pop(0)
+        if isinstance(cur, dict):
+            terms = cur.get("terminals")
+            if isinstance(terms, list) and any(isinstance(t, dict) and t.get("pane") == main_pane for t in terms):
+                return cur
+            stack.extend(cur.values())
+        elif isinstance(cur, list):
+            stack.extend(cur)
+    return None
+
+
+def main_name(tab, main):
+    name = (tab.get("name") or "").strip()
+    if name:
+        return name
+    return next((t.get("terminal") for t in tab.get("terminals", []) if t.get("pane") == main), main)
+
+
+def restore_tab_name(main, tab_id, name):
+    """pane.swap 之後 tab 名稱會變成別格的名稱：核對，變了就改回來。"""
+    now = tab_of_pane(app("ls"), main)
+    if now and now.get("id") == tab_id and (now.get("name") or "") != name:
+        app("do", "tab.rename", "--id", tab_id, "--name", name)
+        return True
+    return False
+
+
+def name_panes(main, pane=None, label=None):
+    tab = tab_of_pane(app("ls"), main)
+    if tab is None:
+        raise LayoutError(f"ls 找不到主 pane {main}")
+    base = main_name(tab, main)
+    title = f"★ {base}"
+    app("do", "pane.rename", "--pane", main, "--name", title)
+    worker = None
+    if pane and label:
+        worker = f"↳ {base} › {label}"
+        app("do", "pane.rename", "--pane", pane, "--name", worker)
+    restore_tab_name(main, tab.get("id"), tab.get("name") or "")
+    return {"main": title, "worker": worker}
+
+
+def relayout(main, gone=None, widen=True):
+    """把主 pane 換到最左上；三格以上且 widen 時拉寬。回 {"swapped","widened","panes"}。"""
+    deadline = time.time() + 3
+    with locked():
+        while True:
+            tab = tab_of_pane(app("ls"), main)
+            if tab is None:
+                raise LayoutError(f"ls 找不到主 pane {main}")
+            terms = tab["terminals"]
+            if not gone or not any(t.get("terminal") == gone for t in terms) or time.time() >= deadline:
+                break
+            time.sleep(0.3)
+        panes = [t.get("pane") for t in terms if t.get("terminal") != gone]
+        swapped = widened = False
+        if len(panes) >= 2:
+            if panes[0] != main:
+                app("do", "pane.swap", "--pane", main, "--target", panes[0])
+                swapped = True
+            if widen and len(panes) >= 3:
+                app("do", "pane.resize", "--pane", main, "--direction", "right", "--px", str(WIDEN_PX))
+                widened = True
+        tab_name = tab.get("name") or ""
+        app("do", "pane.rename", "--pane", main, "--name", f"★ {main_name(tab, main)}")
+        restore_tab_name(main, tab.get("id"), tab_name)
+    return {"swapped": swapped, "widened": widened, "panes": len(panes)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("relayout")
+    r.add_argument("--main", required=True)
+    r.add_argument("--gone")
+    r.add_argument("--no-widen", action="store_true")
+    n = sub.add_parser("name")
+    n.add_argument("--main", required=True)
+    n.add_argument("--pane")
+    n.add_argument("--label")
     p = sub.add_parser("place")
     p.add_argument("--main", required=True)
     p.add_argument("--terminal", required=True)
     a = ap.parse_args()
     try:
-        result = place(a.main, a.terminal)
+        if a.cmd == "relayout":
+            result = relayout(a.main, a.gone, not a.no_widen)
+        elif a.cmd == "name":
+            result = name_panes(a.main, a.pane, a.label)
+        else:
+            result = place(a.main, a.terminal)
     except LayoutError as e:
         print(json.dumps({"error": "layout_failed", "hint": str(e)}, ensure_ascii=False))
         return 1
