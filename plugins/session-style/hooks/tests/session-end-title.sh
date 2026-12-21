@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# session-end-title hook：結束時依最後一回合加減「（已完成）」「（已交接）」後綴（設計文件 AC-01～AC-07）。
+# session-end-title hook：結束時依最後一回合加減「（已完成）」「（已交接）」後綴（設計文件 AC-01～AC-07、AC-09～AC-12）。
 # 只寫暫存目錄的合成 transcript。
 #
 # AC-08（Claude Code 讀得到補寫的名稱）要真的跑模型，不在 CI；升級 Claude Code 後手動驗：
@@ -20,7 +20,7 @@ HOOK="$PLUGIN_DIR/hooks/session-end-title.py"
 T="$TMP/t.jsonl"
 
 # 依序寫入 transcript：u=使用者 prompt、s=系統訊息（promptSource=system）、r=tool_result、a=assistant 文字、
-# ai=ai-title、ct=custom-title
+# ai=ai-title、ct=custom-title（使用者或 Claude Code 寫的）、hk=本 hook 寫的 custom-title
 transcript() {
   "$PY" - "$T" "$@" <<'PYEOF'
 import json, sys
@@ -32,6 +32,8 @@ with open(out, "w", encoding="utf-8") as fh:
             rec = {"type": "ai-title", "aiTitle": text, "sessionId": "s1"}
         elif kind == "ct":
             rec = {"type": "custom-title", "customTitle": text, "sessionId": "s1"}
+        elif kind == "hk":
+            rec = {"type": "custom-title", "customTitle": text, "sessionId": "s1", "source": "session-end-title"}
         elif kind == "u":
             rec = {"type": "user", "message": {"content": text}}
         elif kind == "s":
@@ -75,12 +77,12 @@ run
 [ "$(last_title)" = "" ] || fail "句中的已交接被誤判"
 
 # AC-03 接回後沒收工就結束 → 拿掉後綴
-transcript "ai:看板說明與外觀" "ct:看板說明與外觀（已完成）" "u:再改顏色" "a:改好了，要再看一次嗎？"
+transcript "ai:看板說明與外觀" "hk:看板說明與外觀（已完成）" "u:再改顏色" "a:改好了，要再看一次嗎？"
 run
 [ "$(last_title)" = "看板說明與外觀" ] || fail "AC-03 未拿掉後綴"
 
-# AC-04 custom-title 優先、半形後綴也去掉
-transcript "ai:自動標題" "ct:手取名稱(已完成)" "u:繼續" "a:$DONE"
+# AC-04 custom-title 優先於較新的 ai-title
+transcript "ai:自動標題" "ct:手取名稱" "ai:較新的自動標題" "u:繼續" "a:$DONE"
 run
 [ "$(last_title)" = "手取名稱（已完成）" ] || fail "AC-04 未以 custom-title 為本體"
 
@@ -103,6 +105,47 @@ run
 transcript "ai:看板" "u:做完它" "a:$DONE" "u:等等還有一件事"
 run
 [ "$(last_title)" = "" ] || fail "新 prompt 後沒回覆仍標已完成"
+
+# AC-09 使用者自己取的名稱帶後綴字樣，不剝（全形、半形都一樣）
+for name in "資料移轉（已完成）" "資料移轉(已完成)"; do
+  transcript "ct:$name" "u:問一下歷史" "a:那是 11 月的事。"
+  before="$(lines)"; run
+  [ "$(lines)" = "$before" ] || fail "AC-09 剝掉了使用者名稱的後綴：$name"
+done
+transcript "ct:資料移轉(已完成)" "u:收尾" "a:$DONE"
+before="$(lines)"; run
+[ "$(lines)" = "$before" ] || fail "AC-09 使用者已帶同義後綴仍重複加"
+
+# AC-10 引用、否定、問句、程式碼區塊不算
+for reply in "目前還不能說『可以收工』，仍在等 CI。" "還沒驗完，不能說可以收工。" "這樣可以收工嗎？" \
+             "規則寫明說「可以收工」。" "> 已交接：/tmp/example/handoff.md" '範例：
+```
+已交接：/tmp/x.md
+✅ 可以收工
+```'; do
+  transcript "ai:看板" "u:討論" "a:$reply"
+  before="$(lines)"; run
+  [ "$(lines)" = "$before" ] || fail "AC-10 誤判：$reply"
+done
+
+# AC-11 以最後一則回覆為準：較早的收工句被後面的等待蓋過
+transcript "ai:看板" "u:部署" "a:這部分可以收工了。" "r:deploy failed" "a:⏳ 等外部：部署失敗，等你處理權限。"
+before="$(lines)"; run
+[ "$(lines)" = "$before" ] || fail "AC-11 較早的收工句蓋過最後狀態"
+transcript "hk:看板（已完成）" "u:再部署" "a:這部分可以收工了。" "r:deploy failed" "a:⏳ 等外部：部署失敗。"
+run
+[ "$(last_title)" = "看板" ] || fail "AC-11 未拿掉過時的已完成"
+
+# AC-12 檔尾不完整（沒換行）就不寫
+transcript "ai:看板" "u:做完它" "a:$DONE"
+printf '{"type":"assistant","message"' >> "$T"
+size="$(wc -c < "$T")"; run
+[ "$(wc -c < "$T")" = "$size" ] || fail "AC-12 檔尾不完整仍寫入"
+
+# 寫入的紀錄帶 source，下次才認得歸屬
+transcript "ai:看板" "u:做完它" "a:$DONE"
+run
+"$PY" -c 'import json,sys; r=json.loads(open(sys.argv[1],encoding="utf-8").read().splitlines()[-1]); sys.exit(0 if r.get("source")=="session-end-title" else 1)' "$T" || fail "寫入紀錄缺 source"
 
 # 壞輸入安靜結束
 echo 'not json' | "$PY" "$HOOK" || fail "壞輸入 exit 非 0"

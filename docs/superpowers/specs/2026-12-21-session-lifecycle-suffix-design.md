@@ -1,5 +1,5 @@
 # Session 生命週期與狀態後綴
-> 實作前檢查：✅ 2026-12-21（內容 b2cccf15）
+> 實作前檢查：✅ 2026-12-21（內容 83ae823f）
 
 ## 意圖
 
@@ -34,19 +34,19 @@
 
 新 hook `plugins/session-style/hooks/session-end-title.py`，掛 SessionEnd：
 
-1. 讀 transcript：本體名稱＝最後一筆 `custom-title`，沒有就取最後一筆 `ai-title`；都沒有就結束。去掉既有後綴（`（已完成）`、`（已交接）`，含半形括號）。
-2. 找最後一回合：最後一則真正的使用者 prompt（排除 tool_result 與 `promptSource=system`）之後的 assistant 文字。
-3. 判斷：
-   - 含「可以收工」→ `（已完成）`（對應回合結尾規則「✅ 完工…明說『可以收工』」）
-   - 有行首「已交接：」→ `（已交接）`（handoff 的回報句）
+1. 讀 transcript：本體名稱＝最後一筆 `custom-title`，沒有就取最後一筆 `ai-title`；都沒有就結束。只有本 hook 寫的名稱（紀錄帶 `"source":"session-end-title"`）才去掉既有後綴；使用者自己取的名稱帶後綴字樣也原樣保留。
+2. 找最後一則回覆：最後一則真正的使用者 prompt（排除 tool_result）之後，最後一段 assistant 文字訊息。之後若有 `promptSource=system` 的系統訊息觸發、而那段的最後回覆沒有標記，沿用前一段的判斷。
+3. 判斷（寧可漏標也不錯標，引言行與程式碼區塊先去掉）：
+   - 含「可以收工」，且前面不是否定或引號（不、沒、未、能否、「、『…）、後面不是問句或收引號 → `（已完成）`（對應回合結尾規則「✅ 完工…明說『可以收工』」）
+   - 有行首「已交接：」（可帶清單編號）→ `（已交接）`（handoff 的回報句）
    - 都沒有 → 無後綴
-4. 新名稱跟目前名稱相同就不寫；不同才追加一筆 custom-title。任何錯誤一律安靜結束（exit 0）。
+4. 使用者名稱已帶同義後綴（含半形）就不重複加。新名稱跟目前名稱相同就不寫；檔尾沒有換行（不完整）也不寫；不同才追加一筆帶 `source` 的 custom-title。任何錯誤一律安靜結束（exit 0）。
 
 handoff skill：「都不在」路徑的回報第 1 行改成「已交接：<交接檔絕對路徑>」，讓手動 `/rename <slug>` → `/clear` 的路徑也有標記；自動路徑本來就回報「已交接：…」。
 
 ## 驗收
 
-以下 AC-01～AC-07 由 `hooks/tests/` 的單元測試以合成 transcript 執行（hook 讀 stdin 的 `transcript_path`、`session_id`），觀察 transcript 最後一行。
+以下 AC-01～AC-07、AC-09～AC-12 由 `hooks/tests/` 的單元測試以合成 transcript 執行（hook 讀 stdin 的 `transcript_path`、`session_id`），觀察 transcript 最後一行。
 
 ### AC-01 收工後結束加已完成 [unit]
 #### 步驟
@@ -64,14 +64,14 @@ handoff skill：「都不在」路徑的回報第 1 行改成「已交接：<交
 
 ### AC-03 接回後沒收工就結束拿掉後綴 [unit]
 #### 步驟
-1. transcript 最後一筆 custom-title 為「看板說明與外觀（已完成）」；之後有新的使用者 prompt，最後一回合 assistant 文字不含「可以收工」也沒有「已交接：」行
+1. transcript 最後一筆 custom-title 為本 hook 寫的「看板說明與外觀（已完成）」；之後有新的使用者 prompt，最後一回合 assistant 文字不含「可以收工」也沒有「已交接：」行
 2. 執行 hook
 #### 預期
 - 最後一行 `customTitle` 為「看板說明與外觀」
 
-### AC-04 custom-title 優先於 ai-title，半形後綴也去掉 [unit]
+### AC-04 custom-title 優先於較新的 ai-title [unit]
 #### 步驟
-1. transcript 先有 ai-title「自動標題」，後有 custom-title「手取名稱(已完成)」；最後一回合含「可以收工」
+1. transcript 依序有 ai-title「自動標題」、custom-title「手取名稱」、ai-title「較新的自動標題」；最後一回合含「可以收工」
 2. 執行 hook
 #### 預期
 - 最後一行 `customTitle` 為「手取名稱（已完成）」
@@ -96,6 +96,34 @@ handoff skill：「都不在」路徑的回報第 1 行改成「已交接：<交
 2. 執行 hook
 #### 預期
 - 最後一行 `customTitle` 帶「（已完成）」
+
+### AC-09 使用者名稱的後綴字樣不動 [unit]
+#### 步驟
+1. 使用者取的 custom-title「資料移轉（已完成）」與「資料移轉(已完成)」各一份，最後回覆不含標記，各執行 hook
+2. custom-title「資料移轉(已完成)」、最後回覆含「可以收工」，執行 hook
+#### 預期
+- 三次 transcript 行數都不變
+
+### AC-10 引用、否定、問句、程式碼區塊不算 [unit]
+#### 步驟
+1. 最後回覆分別是「目前還不能說『可以收工』，仍在等 CI。」「還沒驗完，不能說可以收工。」「這樣可以收工嗎？」「規則寫明說「可以收工」。」「> 已交接：/tmp/example/handoff.md」，以及程式碼區塊裡的「已交接：」「✅ 可以收工」
+2. 各執行 hook
+#### 預期
+- transcript 行數都不變
+
+### AC-11 以最後一則回覆為準 [unit]
+#### 步驟
+1. 同一回合先回「這部分可以收工了。」，tool_result 之後最後回覆「⏳ 等外部：部署失敗，等你處理權限。」
+2. 執行 hook；再以本 hook 寫的「看板（已完成）」為名稱重跑同樣內容
+#### 預期
+- 第一次 transcript 行數不變；第二次最後一行 `customTitle` 為「看板」
+
+### AC-12 檔尾不完整不寫 [unit]
+#### 步驟
+1. transcript 最後一行是沒有換行的半筆 JSON，前一回合含「可以收工」
+2. 執行 hook
+#### 預期
+- transcript 位元組數不變
 
 ### AC-08 Claude Code 讀得到補寫的名稱 [e2e]
 #### 步驟

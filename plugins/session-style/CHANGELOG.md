@@ -5,7 +5,7 @@
 ## [0.3.0] - 2026-12-21
 
 - 起因：翻 `/resume` 清單分不出哪些 session 收掉了；收工改名靠「下次送出時套用」，時機錯（接著做事時才標上、`/clear` 或關掉就標不到）。設計見 `docs/superpowers/specs/2026-12-21-session-lifecycle-suffix-design.md`。
-- feat：新 SessionEnd hook `session-end-title.py`：最後一回合含「可以收工」加「（已完成）」、行首「已交接：」加「（已交接）」，都沒有就拿掉舊後綴；往 transcript 追加 custom-title（Stop hook 的 sessionTitle 經實測被忽略）。
+- feat：新 SessionEnd hook `session-end-title.py`：最後一則回覆宣告「可以收工」加「（已完成）」、行首「已交接：」加「（已交接）」，都沒有就拿掉本 hook 先前加的後綴（引用、否定、問句、程式碼區塊不算；使用者自取名稱的後綴字樣不動）；往 transcript 追加 custom-title（Stop hook 的 sessionTitle 經實測被忽略）。
 
 ## [0.2.0] - 2026-12-17
 
