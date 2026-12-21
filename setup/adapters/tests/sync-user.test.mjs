@@ -263,6 +263,19 @@ test('installation preserves runtime hook trust appended to the cooperation prof
   } finally { done(home, repo) }
 })
 
+test('installation keeps runtime hook trust when the profile and template differ only in line endings', () => {
+  const { home, repo } = fixture()
+  try {
+    installSupport({ home, repo })
+    const path = join(home, '.codex/claude-coop.config.toml')
+    // Windows 的 autocrlf 讓範本是 CRLF、Codex 寫回的 profile 是 LF（反之亦然）
+    const body = readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n') + '\n[hooks.state]\ntrusted = "fixture"\n'
+    writeFileSync(path, body)
+    installSupport({ home, repo })
+    assert.equal(readFileSync(path, 'utf8'), body)
+  } finally { done(home, repo) }
+})
+
 const scopedSamples = [
   ['block.md', 'paths:\n  # not a pattern\n  - "**/*.cs" # code\n  - \'**/*.csproj\'', '**/*.cs,**/*.csproj'],
   ['inline.md', 'paths: ["**/*.md", \'**/*.mdx\'] # docs', '**/*.md,**/*.mdx'],
