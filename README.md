@@ -40,7 +40,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 6. **herdr 設定**：`setup/herdr/config.toml` 不會自動覆蓋，對照後手動改 `~/.config/herdr/config.toml`（`new_cwd` 等各機器不同）。有用 pi 的話，把 `setup/herdr/pi/herdr-tree.ts` 加進 `~/.pi/agent/settings.json` 的 `extensions`。
 7. **pi 的 user 層規則**（有用 pi 才需要）：adapter 只產生 `APPEND_SYSTEM.md`，`~/.claude/rules` 要靠外部的 pi-code 套件（其 `claude-rules.ts`）載入。依該套件文件，把 pi-code 加進 `~/.pi/agent/settings.json` 的 `packages`，否則 pi 讀不到 rules。整包裝 pi-code 後重跑 install.sh，`APPEND_SYSTEM.md` 會移除（pi-code 已載入同一份 CLAUDE.md）。
 8. **Codex**：第一次跑完 install 後，在 Codex 執行 `/hooks` 信任新註冊的 hook，否則不會執行。
-9. **開發機**（要改 plugin 才需要）：`git config core.hooksPath scripts/hooks`；外洩黑名單從自己的備份放到 `~/.config/plugharbor/leak-denylist`（換機器、重新 clone 都不用再放；repo 根目錄的 `.leak-denylist` 仍可用），否則 pre-commit 的外洩掃描少一層。
+9. **開發機**（要改 plugin 才需要）：`git config core.hooksPath scripts/hooks`（pre-commit 驗證；post-merge 在 pull 後跑 `setup/install.sh --check`，落後只提醒）；外洩黑名單從自己的備份放到 `~/.config/plugharbor/leak-denylist`（換機器、重新 clone 都不用再放；repo 根目錄的 `.leak-denylist` 仍可用），否則 pre-commit 的外洩掃描少一層。
 
 之後升級：`bash ~/plugharbor/setup/bootstrap.sh`（pull 後重跑 install；版號變了才重裝）。
 
