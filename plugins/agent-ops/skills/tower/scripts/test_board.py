@@ -221,6 +221,23 @@ class CollectLocal(unittest.TestCase):
         self.assertEqual(flights["A"]["collisions"], ["src/a.py"])
         self.assertEqual(flights["B"]["collisions"], ["src/a.py"])
         self.assertEqual((flights["C"]["state"], flights["C"]["collisions"]), ("landed", []))
+        self.assertEqual(flights["A"]["collision_with"],
+                         [{"flight": "B", "goal": "", "files": ["src/a.py"]}])
+        self.assertEqual(flights["B"]["collision_with"],
+                         [{"flight": "A", "goal": "", "files": ["src/a.py"]}])
+        self.assertEqual(flights["C"]["collision_with"], [])
+
+    def test_landed_at_falls_back_to_mtime(self):
+        landed = self.tmp / "landed"
+        landed.mkdir()
+        self.flight("C", landed, "landed")
+        self.flight("D", landed, "landed", landed_at="2026-01-01T00:00:00+00:00")
+        path = self.tower / "flights" / "C.json"
+        os.utime(path, (1_700_000_000, 1_700_000_000))
+        flights = self.flights(self.collect(self.repo))
+        self.assertEqual(flights["C"]["landed_at"],
+                         datetime.fromtimestamp(1_700_000_000, timezone.utc).isoformat())
+        self.assertEqual(flights["D"]["landed_at"], "2026-01-01T00:00:00+00:00")
 
     def test_paths_linked_worktree_and_non_repo(self):
         linked = self.tmp / "harbor-api-x"
@@ -443,8 +460,33 @@ class Merge(unittest.TestCase):
         first, second = self.rows(machine)
         self.assertIsNone(first["flight"])
         self.assertEqual(second["flight"], {"id": "A", "goal": "目標 A", "touched_n": 2,
-                                            "state": "flying", "collision": False})
+                                            "state": "flying", "collision": False,
+                                            "with": [], "landed_age_s": None, "repo": ROOT})
         self.assertEqual(self.only(machine)["orphans"], [])
+
+    def test_flight_info_carries_partners_and_landed_age(self):
+        landed_at = (NOW - timedelta(seconds=300)).isoformat()
+        machine = self.build([term("t1")], snap(flights=[
+            flight("A", worktree="/w/y", collisions=["src/a.py"],
+                   collision_with=[{"flight": "B", "goal": "g", "files": ["src/a.py"]}]),
+            flight("L", worktree="/w/x", state="landed", landed_at=landed_at)]),)
+        info = {r["flight"]["id"]: r["flight"] for r in self.only(machine)["orphans"]}
+        self.assertEqual(info["L"]["landed_age_s"], 300)
+        self.assertEqual(info["A"]["with"], [{"flight": "B", "goal": "g", "files": ["src/a.py"]}])
+        self.assertIsNone(info["A"]["landed_age_s"])
+
+    def test_flight_repo_is_source_not_terminal_cwd(self):
+        other = "/w/other"
+        repos = {f"{ROOT}/.git/tower": {"root": ROOT, "name": "harbor-api",
+                                        "flights": [flight("A", session="s1")]},
+                 f"{other}/.git/tower": {"root": other, "name": "other", "flights": []}}
+        paths = {ROOT: {"repo": f"{ROOT}/.git/tower", "worktree": ROOT, "branch": "main"},
+                 other: {"repo": f"{other}/.git/tower", "worktree": other, "branch": "main"}}
+        machine = self.build([term("t1", cwd=other)],
+                             snap(repos=repos, paths=paths, sessions={"t1": "s1"}))
+        flights = [r["flight"] for p in machine["projects"] for w in p["worktrees"]
+                   for r in w["rows"] if r["flight"]]
+        self.assertEqual([f["repo"] for f in flights], [ROOT])
 
     def test_single_candidate_matches_by_cwd(self):
         machine = self.build([term("t1", cwd=ROOT + "/src")],

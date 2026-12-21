@@ -49,10 +49,12 @@ def _terminal_state(terminal: dict) -> str:
     return status if status in KPI_STATES else "idle"
 
 
-def _flight_info(flight: dict) -> dict:
+def _flight_info(flight: dict, now: datetime, repo: str) -> dict:
     return {"id": flight["id"], "goal": flight.get("goal") or "",
             "touched_n": len(flight.get("touched") or []), "state": flight["state"],
-            "collision": bool(flight.get("collisions"))}
+            "collision": bool(flight.get("collisions")),
+            "with": flight.get("collision_with") or [],
+            "landed_age_s": _age(_stamp(flight.get("landed_at")), now), "repo": repo}
 
 
 class _Machine:
@@ -125,16 +127,16 @@ def _attach_flights(machine: _Machine, records: list[dict], sessions: dict, now:
     flights.sort(key=lambda item: FLIGHT_ORDER.get(item[1]["state"], len(FLIGHT_ORDER)))
     attached, rest = [], []
 
-    def pin(record, flight):
+    def pin(record, flight, key):
         # 進度只掛在有航班的列：同 checkout 的其他 session 不是照計畫跑的那個
-        record["row"]["flight"] = _flight_info(flight)
+        record["row"]["flight"] = _flight_info(flight, now, machine.repos[key]["root"])
         record["row"]["progress"] = machine.progress.get(_norm(flight.get("worktree") or record["path"]))
 
     for key, flight in flights:
         record = next((r for r in records if flight.get("session") and not r["row"]["flight"]
                        and sessions.get(_bare(r["t"]["terminal"])) == flight["session"]), None)
         if record:
-            pin(record, flight)
+            pin(record, flight, key)
             attached.append((flight, record["row"], key))
         else:
             rest.append((key, flight))
@@ -158,12 +160,13 @@ def _attach_flights(machine: _Machine, records: list[dict], sessions: dict, now:
     for key, flight in rest:
         record = matched.get(id(flight))
         if record:
-            pin(record, flight)
+            pin(record, flight, key)
             row = record["row"]
         else:
             state = "working" if flight["state"] == "flying" else flight["state"]
             row = _row("flight", "flight", flight.get("goal") or flight["id"], state,
-                       age_s=_age(_stamp(flight.get("beat")), now), flight=_flight_info(flight),
+                       age_s=_age(_stamp(flight.get("beat")), now),
+                       flight=_flight_info(flight, now, machine.repos[key]["root"]),
                        worktree=flight.get("worktree"),
                        progress=machine.progress.get(_norm(flight.get("worktree"))))
             machine.projects[key]["orphans"].append(row)
