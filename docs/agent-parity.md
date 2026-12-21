@@ -32,6 +32,7 @@ loop-guard 不受影響：Codex 0.166 解析 plugin `hooks.json` 時忽略不認
 | `agent-model-guard.py` | agent-ops | ✅ PreToolUse `Agent` | 無：Codex 的 subagent 沿用 runtime 預設模型，沒有 `sonnet`／`opus` 參數可檢查 | 無：未接 agy 的 hook（adapter 只註冊 Stop） | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
 | `ask-question-guard.py` | session-style | ✅ PreToolUse `AskUserQuestion` | 無：Codex 沒有 `AskUserQuestion`，提問規則改寫在 `AGENTS.md` | 無：同左，規則靠 `plugharbor-root.md` | 無：規則靠 `APPEND_SYSTEM.md`（裝 pi-code 時改由它載入的 CLAUDE.md） |
 | `auto-session-title.py` | session-style | ✅ UserPromptSubmit | 無：Codex 用自己的 session 標題，可 `/rename`；不為產標題背景啟動 Claude，也不寫 Codex 內部 session DB | 無：未接 agy 的 hook（adapter 只註冊 Stop） | 無：沒有 hook；`setup/herdr/pi/session-title-prompt.md` 只是命名用提示詞，不是 hook。各 CLI 的 terminal title 在 herdr 內會由 sidebar plugin 同步到預設名稱的 tab |
+| `session-end-title.py` | session-style | ✅ SessionEnd（往 transcript 追加 custom-title，依賴內部格式） | 無（未驗證：Codex 有 SessionEnd，但 transcript 沒有 ai-title／custom-title，腳本不寫入） | 無 | 無：沒有 hook |
 | `feedback-capture.py` | governance | ✅ UserPromptSubmit | 無：回饋佇列只在 Claude 收集；未接 Codex 的 UserPromptSubmit | 無 | 無 |
 | `feedback-reminder.py` | governance | ✅ SessionStart `startup` | 無：同上，佇列只有 Claude 端會寫入 | 無 | 無 |
 | `herdr-env-context.py` | agent-ops | ✅ SessionStart | 無：adapter 未移植；照 dispatch 規則自行查 `HERDR_ENV` | 無 | 無：pi 沒有原生 hook（裝 pi-code 見表下） |

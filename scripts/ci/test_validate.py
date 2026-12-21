@@ -656,6 +656,39 @@ class HealthContracts(unittest.TestCase):
                 doctor["check_skill_dir"](folder, "mkt/demo", plugharbor=True)
                 self.assertEqual(len(issues), count, issues)
 
+class ManualSkillFromHook(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def skill(self, manual):
+        flag = "disable-model-invocation: true\n" if manual else ""
+        self.write("plugins/ops/skills/handoff/SKILL.md", f"---\nname: handoff\ndescription: x\n{flag}---\n")
+
+    def test_hook_naming_manual_skill_reported(self):
+        self.skill(True)
+        self.write("plugins/style/hooks/rot.py", 'MSG = "已同意才執行 ops:handoff。"\n')
+        out = validate.manual_skill_errors(self.root)
+        self.assertEqual(len(out), 1)
+        self.assertIn("plugins/style/hooks/rot.py", out[0])
+        self.assertIn("ops:handoff", out[0])
+
+    def test_invocable_skill_passes(self):
+        self.skill(False)
+        self.write("plugins/style/hooks/rot.py", 'MSG = "已同意才執行 ops:handoff。"\n')
+        self.assertEqual(validate.manual_skill_errors(self.root), [])
+
+    def test_longer_name_not_confused(self):
+        self.skill(True)
+        self.write("plugins/style/hooks/rot.py", 'MSG = "叫用 ops:handoff-lite。"\n')
+        self.assertEqual(validate.manual_skill_errors(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()
