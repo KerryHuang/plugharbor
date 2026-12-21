@@ -241,6 +241,7 @@ def _attach_cards(machine: _Machine, cards: list[dict], records: list[dict], fli
         if row is not None:
             row["card"] = info
             if card["state"] == "blocked":
+                row["base_state"] = row["state"]  # 工作卡卡住不改變終端自己的運行狀態
                 row["state"] = "blocked"
             continue
         repo = card.get("repo") or ""
@@ -335,19 +336,142 @@ def card_board(sources: list[tuple[str | None, list[dict], dict[str, str]]], now
     return sorted(cards, key=_card_order)
 
 
-def kpi(machines: list[dict]) -> dict:
-    counts = dict.fromkeys(("working", "waiting", "idle", "done", "collision", "blocked"), 0)
+EMPTY_VIEW = {"multi": False, "machines": 0, "attention": [],
+              "columns": {"working": [], "idle": [], "done": []}, "done_older": []}
+_EVENT_ORDER = {"collision": 0, "waiting": 1, "blocked": 2, "lost": 3}
+DONE_WINDOW_S = 86400
+
+
+def _walk_terminal(rows: list[dict], inherited: str | None = None):
+    """走訪整棵列樹，附上列自己的終端或最近祖先列的終端。"""
+    for row in rows:
+        terminal = row.get("terminal") or inherited
+        yield row, terminal
+        yield from _walk_terminal(row.get("subs") or [], terminal)
+
+
+def _top_rows(project: dict) -> list[dict]:
+    return [r for w in project["worktrees"] for r in w["rows"]] + list(project["orphans"])
+
+
+def _basename(path: str | None) -> str:
+    return _norm(path).rsplit("/", 1)[-1]
+
+
+def _age_key(age: int | None) -> tuple:
+    return (age is None, -(age or 0))
+
+
+def _view_card(row: dict, project: str, machine: str | None, done_age: int | None = None) -> dict:
+    flight = row.get("flight") or {}
+    state = row.get("base_state") or row["state"]
+    return {"title": row["title"], "project": project, "machine": machine, "app": row.get("app") or "",
+            "age_s": row.get("age_s") if done_age is None else done_age,
+            "terminal": row.get("terminal"), "state": state, "turn_done": state == "done",
+            "collision": bool(flight.get("collision")), "flight": flight.get("id"),
+            "card": (row.get("card") or {}).get("id"), "progress": row.get("progress"),
+            "subs": [_view_card(sub, project, machine) for sub in row.get("subs") or []]}
+
+
+def tower_view(machines: list[dict], cards: list[dict], now: datetime) -> dict:
+    """塔台分頁的版面：要你處理清單＋運行／閒置／完成三欄（歸屬規則見實作計畫 Task 3）。"""
+    label = lambda machine: None if machine.get("local") else machine["name"]  # noqa: E731
+    index: dict = {}  # (機器, repo, 航班 id) → 終端；所有列都收，含 waiting、子列、孤兒列
     for machine in machines:
         for project in machine["projects"]:
-            for row in _project_rows(project):
-                if row["kind"] == "terminal" and row["terminal"] is None:
-                    continue  # 佔位子列的狀態是沿用父列的，不重複計數
-                landed = row["flight"] and row["flight"]["state"] == "landed"
-                done = landed or row["state"] in ("done", "landed")
-                counts["done"] += bool(done)  # 每列最多計一次
-                # 完成的閒置列只算完成；working／waiting／blocked 掛 landed 航班時兩格都計
-                if row["state"] in KPI_STATES and row["state"] != "done" and not (done and row["state"] == "idle"):
-                    counts[row["state"]] += 1
-                if row["flight"] and row["flight"]["collision"]:
-                    counts["collision"] += 1
-    return counts
+            for row, terminal in _walk_terminal(_top_rows(project)):
+                flight = row.get("flight")
+                if flight:
+                    index[(label(machine), flight.get("repo") or "", flight["id"])] = terminal
+
+    events, lost_groups = [], {}
+    columns = {"working": [], "idle": [], "done": []}
+    done_older = []
+    card_project = {}  # (機器, 卡 id) → 專案名稱
+    for machine in machines:
+        who = label(machine)
+        names = {_norm(p["root"]): p["name"] for p in machine["projects"] if p["root"]}
+        for project in machine["projects"]:
+            top = _top_rows(project)
+            for row, terminal in _walk_terminal(top):
+                if row.get("card"):
+                    card_project[(who, row["card"]["id"])] = project["name"]
+                flight = row.get("flight")
+                if not flight:
+                    continue
+                repo = flight.get("repo") or ""
+                if flight.get("collision"):
+                    partners = [{"flight": p.get("flight"), "goal": p.get("goal") or "",
+                                 "files": p.get("files") or [], "machine": who,
+                                 "terminal": index.get((who, repo, p.get("flight")))}
+                                for p in flight.get("with") or []]
+                    events.append({
+                        "key": f"collision:{who or ''}:{repo}:{flight['id']}", "kind": "collision",
+                        "title": flight.get("goal") or flight["id"], "project": project["name"],
+                        "machine": who, "age_s": row.get("age_s"), "terminal": terminal,
+                        "flight": flight["id"], "with": partners, "card": None, "reason": "",
+                        "repo": repo or None, "lost": []})
+                if flight.get("state") == "lost":
+                    lost_groups.setdefault((who, repo), []).append(
+                        (flight, row, names.get(_norm(repo)) or _basename(repo) or project["name"]))
+            for row in top:
+                _place(row, project["name"], who, events, columns, done_older)
+
+    for (who, repo), group in lost_groups.items():
+        ordered = [group] if len(group) > 2 else [[g] for g in group]
+        for part in ordered:
+            ids = [f["id"] for f, _, _ in part]
+            ages = [r.get("age_s") for _, r, _ in part if r.get("age_s") is not None]
+            single = len(part) == 1
+            events.append({
+                "key": f"lost:{who or ''}:{repo}:{','.join(sorted(ids))}", "kind": "lost",
+                "title": (part[0][0].get("goal") or ids[0]) if single else f"{len(part)} 個航班失聯",
+                "project": part[0][2], "machine": who, "age_s": max(ages) if ages else None,
+                "terminal": part[0][1].get("terminal") if single else None,
+                "flight": ids[0] if single else None, "with": [], "card": None, "reason": "",
+                "repo": repo or None,
+                "lost": [{"id": f["id"], "goal": f.get("goal") or ""} for f, _, _ in part]})
+
+    for card in cards:
+        if card.get("state") != "blocked":
+            continue
+        who = card.get("machine")
+        events.append({
+            "key": f"blocked:{who or ''}:{card['id']}", "kind": "blocked", "title": card.get("title") or card["id"],
+            "project": card_project.get((who, card["id"])) or _basename(card.get("repo")),
+            "machine": who, "age_s": card.get("age_s"), "terminal": card.get("terminal_row"),
+            "flight": None, "with": [], "card": card["id"], "reason": card.get("blocked_reason") or "",
+            "repo": None, "lost": []})
+
+    events.sort(key=lambda e: (_EVENT_ORDER[e["kind"]], *_age_key(e["age_s"])))
+    order = lambda c: (c["project"], *_age_key(c["age_s"]))  # noqa: E731
+    return {"multi": len(machines) > 1, "machines": len(machines), "attention": events,
+            "columns": {k: sorted(v, key=order) for k, v in columns.items()},
+            "done_older": sorted(done_older, key=order)}
+
+
+def _place(row: dict, project: str, who: str | None, events: list, columns: dict, done_older: list) -> None:
+    """最上層列只決定一次：進欄、或只產生事件。"""
+    if row["kind"] == "terminal":
+        if not row.get("app"):
+            return  # 一般 shell 不列
+        state = row.get("base_state") or row["state"]
+        if state == "waiting":
+            flight = row.get("flight") or {}
+            events.append({
+                "key": f"waiting:{row['terminal']}", "kind": "waiting", "title": row["title"],
+                "project": project, "machine": who, "age_s": row.get("age_s"),
+                "terminal": row["terminal"], "flight": flight.get("id"), "with": [],
+                "card": (row.get("card") or {}).get("id"), "reason": "", "repo": None, "lost": []})
+        else:
+            columns["working" if state == "working" else "idle"].append(_view_card(row, project, who))
+    elif row["kind"] == "flight":
+        flight = row.get("flight") or {}
+        state = flight.get("state") or row["state"]
+        if state == "flying":
+            columns["working"].append(_view_card(row, project, who))
+        elif state == "landed":
+            age = flight.get("landed_age_s")
+            age = row.get("age_s") if age is None else age
+            card = _view_card(row, project, who, age)
+            (columns["done"] if age is None or age < DONE_WINDOW_S else done_older).append(card)

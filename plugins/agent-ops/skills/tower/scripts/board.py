@@ -225,10 +225,11 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict, orca_store: 
             waits.extend(dict(j, machine=name) for j in (snap or {}).get("waits", []) if isinstance(j, dict))
             card_sources.append((name, (snap or {}).get("cards") or [], machines[-1]["card_terminals"]))
 
+        cards = _guard(errors, "工作卡整理", [], m.card_board, card_sources, now)
         return {"schema": 1, "generated_at": now.isoformat(timespec="seconds"), "herdr": herdr,
                 "errors": errors, "machines": machines, "waits": waits,
-                "cards": _guard(errors, "工作卡整理", [], m.card_board, card_sources, now),
-                "kpi": _guard(errors, "總覽計算", {}, m.kpi, machines),
+                "cards": cards, "view": _guard(errors, "看板整理", m.EMPTY_VIEW, m.tower_view,
+                                               machines, cards, now),
                 "schedules": _guard(errors, "排程讀取", EMPTY_SCHEDULES, schedules, run, now, orca_store)}
 
 
@@ -276,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
             body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
                                "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
-                               "machines": [], "cards": [], "kpi": {}, "schedules": EMPTY_SCHEDULES})
+                               "machines": [], "cards": [], "view": m.EMPTY_VIEW, "schedules": EMPTY_SCHEDULES})
         self.reply("application/json", body.encode("ascii"))
 
     def log_message(self, *args) -> None:
