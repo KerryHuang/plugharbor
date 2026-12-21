@@ -15,6 +15,10 @@
 - 改版控檔前先 `git fetch` ＋ `git status -sb`，落後就先 pull；診斷「某某壞了」前先看該檔的 `git log --oneline -3 -- <檔>`，可能別的 session 已經修好。
 - 記得有未推 commit、`origin/<分支>..HEAD` 卻是空的：先查 `git reflog`，多半是被別人 `pull --rebase` 換了 hash 一起推上去了。驗內容（`git show origin/<分支>:<路徑>`）不驗 hash，不要重做或 revert。commit 後儘快 push 以縮短這個視窗。
 
+## 合併
+
+- 自己開的 PR，必要檢查（CI）全綠就 squash 合併，不再問（使用者 2026-12-21）；分支保護要求 review、專案規則要人工審，或 PR 不是自己開的，照舊等人。
+
 ## 破壞性操作
 
 - force push 任何遠端分支前，先列出確切指令與目標分支，取得使用者明確同意才執行（guard `git-destructive` 會跳確認）。

@@ -22,4 +22,4 @@ python3 <plugin 根>/skills/qa-verify/scripts/spec_to_cases.py <設計文件> .t
 - 有 `ticket.tool` → 照同檔「同步票」叫 `tickets:ticket-ops`；沒裝 tickets → 只勾清單，回報一行。沒設 → 回報「未設 ticket.tool，略過同步票」。
 - 逐檔 `git add`（不用 `-A`／`.`）、commit；`.tmp/` 不進 git。
 
-回報：驗收對照、清單、同步票分開宣稱；沒跑到的標「未驗證」。push、PR 交給收尾，不自動 merge。
+回報：驗收對照、清單、同步票分開宣稱；沒跑到的標「未驗證」。push、PR 交給收尾；合併照使用者規則，沒規定就不自動 merge。
