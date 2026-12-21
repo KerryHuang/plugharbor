@@ -4,6 +4,7 @@
 
 ## [0.66.3] - 2026-12-21
 
+- fix：`handoff` 拿掉 `disable-model-invocation`，agent 才能自己叫用來自我輪替。起因：2026-12-21 輪替提醒（session-style `rotation.py`，#151 起）要 agent「執行 agent-ops:handoff」，Skill 工具卻回「只能由使用者叫用、不得以其他方式模仿」，自我輪替整個失效。這個旗標是 2026-10-30 搬進 toolkit 時帶來的（當時 handoff 只印接續句），2026-11-14 加入 self-rotate 時沒拿掉；當時壓縮提醒給的是 SKILL.md 路徑、agent 讀檔照做，碰巧繞過，#151 改成用 skill 名稱叫用後才露出來。常駐 context：description 從此進 skill 清單（62 字），換法是把 description 從 66 字縮到 62 字；有事故佐證。
 - docs：起因同 session-style 0.3.0（session 名稱狀態後綴）。`handoff` 手動接回路徑的回報第 1 行改成「已交接：<交接檔絕對路徑>」，讓 session 結束時名稱加「（已交接）」；自動路徑本來就回報這句。
 
 ## [0.66.2] - 2026-12-21

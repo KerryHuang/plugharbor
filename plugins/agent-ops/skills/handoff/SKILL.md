@@ -1,7 +1,6 @@
 ---
 name: handoff
-description: 任務未完但 context 太大時，寫成交接檔；在 herdr／Orca 內自己清空接回，否則印接續句讓使用者 /clear 接手。
-disable-model-invocation: true
+description: 任務未完、context 太大或輪替提醒時寫交接檔；herdr／Orca 內自己清空接回，否則請使用者 /clear 接手。
 argument-hint: "[slug，例如 pr-123-triage]"
 ---
 

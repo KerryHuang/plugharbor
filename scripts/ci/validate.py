@@ -688,6 +688,27 @@ def check_deps(pdir: Path) -> None:
         errors.extend(skill_dep_errors(pdir, skill_dir))
 
 
+def manual_skill_errors(root: Path) -> list[str]:
+    """hook 的文字是寫給 agent 的：叫 agent 用名稱叫用「只能手動叫用」的 skill，Skill 工具會拒絕。
+
+    起因：2026-12-21 rotation.py 要 agent「執行 agent-ops:handoff」，handoff 卻帶 disable-model-invocation，
+    自我輪替整個失效（agent-ops 0.68.1）。
+    """
+    manual = set()
+    for f in sorted(root.glob("plugins/*/skills/*/SKILL.md")):
+        fm = frontmatter(f) or {}
+        if fm.get("disable-model-invocation", "").lower() == "true":
+            manual.add(f"{f.parts[-4]}:{f.parts[-2]}")
+    out = []
+    for f in sorted(root.glob("plugins/*/hooks/*.py")):
+        text = f.read_text(encoding="utf-8")
+        for ref in sorted(manual):
+            if re.search(rf"(?<![\w:-]){re.escape(ref)}(?![\w-])", text):
+                out.append(f"{f.relative_to(root)}: hook 叫 agent 用 {ref}，但它設了 disable-model-invocation"
+                           "（只能使用者手動叫用）：拿掉該旗標，或改寫成請使用者打 /指令")
+    return out
+
+
 def main() -> int:
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -708,6 +729,7 @@ def main() -> int:
     check_leaks()
     check_shared_copies()
     errors.extend(config_key_errors(ROOT))
+    errors.extend(manual_skill_errors(ROOT))
 
     if errors:
         uniq = list(dict.fromkeys(errors))
