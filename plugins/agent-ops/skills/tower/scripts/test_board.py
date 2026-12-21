@@ -1198,7 +1198,14 @@ class Poller(unittest.TestCase):
 
     def test_bad_entry_records_error_and_others_still_fetched(self):
         remotes = {"home-pc": {**entry(), "job": object()}, "work-pc": entry()}
-        poller = self.start(lambda argv: (0, json.dumps({"schema": 1}), ""), remotes)
+        # home-pc 記下錯誤後的下一輪重抓卡住，否則抓成功會把 error 清掉，機器忙時測試就看不到
+        release = threading.Event()
+        def run(argv):
+            if argv[3] == "home-pc":
+                release.wait(10)
+            return 0, json.dumps({"schema": 1}), ""
+        poller = self.start(run, remotes)
+        self.addCleanup(release.set)
         self.wait(lambda: remotes["work-pc"]["snap"])
         self.wait(lambda: remotes["home-pc"]["error"])
         self.assertIn("home-pc 的快照抓取失敗", remotes["home-pc"]["error"])
