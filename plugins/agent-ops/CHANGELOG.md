@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.69.3] - 2026-12-21
+
+- fix：tower `test_board` 的 `test_bad_entry_records_error_and_others_still_fetched` 偶發「等不到」。起因：2026-12-21 跑 `run-tests.sh` 失敗一次；home-pc 記下錯誤後，0.01 秒後的下一輪重抓成功就把 `error` 清掉，機器忙時測試來不及看到。改成讓這次重抓卡到測試結束；board.py 本身沒問題。
+
 ## [0.69.2] - 2026-12-21
 
 - 修正等待登記逾時後仍可能釋放工作卡。起因是慢速喚醒讓同輪後續工作沿用舊時間，現在每件工作都重新取時，登記端也會鎖定確認或取消接管。
