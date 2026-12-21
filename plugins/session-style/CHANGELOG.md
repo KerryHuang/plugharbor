@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.3.1] - 2026-12-21
+
+- fix：`test_compact_context` 的 subprocess 改傳 `stdin=DEVNULL`。起因：stdin 沒關時（例如在互動式終端用 unittest 直接跑）`compact-context.py` 會等 stdin 而卡到 10 秒逾時，3 個 case 失敗；`run-tests.sh` 以 `< /dev/null` 繞過，直接跑仍會誤報。
+
 ## [0.3.0] - 2026-12-21
 
 - 起因：翻 `/resume` 清單分不出哪些 session 收掉了；收工改名靠「下次送出時套用」，時機錯（接著做事時才標上、`/clear` 或關掉就標不到）。設計見 `docs/superpowers/specs/2026-12-21-session-lifecycle-suffix-design.md`。
