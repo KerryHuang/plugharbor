@@ -65,6 +65,15 @@ def result_text(block):
 
 
 def _segments(command):
+    return _scan(command)[0]
+
+
+def partly_unread(command):
+    """指令有沒看完的部分（heredoc 之後、引號沒收尾）：裡面可能藏著測試，成功時當作可能已修。"""
+    return _scan(command)[1]
+
+
+def _scan(command):
     """只對引號外的真正運算子（&& || | ; & 與換行）切段，每段回傳 token 清單。
 
     heredoc（<<）只看指令那一行，之後的內容全部略過（多個 heredoc、分隔字判斷都不必做，寧可漏擋）；
@@ -74,6 +83,7 @@ def _segments(command):
     quote = None
     i, n = 0, len(command)
     heredoc = False  # 本行有 heredoc：本行結束後其餘內容全部略過
+    truncated = False
     while i < n:
         ch = command[i]
         if quote:
@@ -109,12 +119,14 @@ def _segments(command):
             buf = []
             if ch == "\n" and heredoc:
                 buf = None
+                if i + 1 < n:
+                    truncated = True
                 break
         else:
             buf.append(ch)
         i += 1
     if quote:
-        return []
+        return [], True
     if buf is not None:
         segs.append("".join(buf))
     out = []
@@ -125,7 +137,7 @@ def _segments(command):
             continue
         if toks:
             out.append(toks)
-    return out
+    return out, truncated
 
 
 def _head(seg):
@@ -216,8 +228,12 @@ def analyze(rows, payload):
                 text = (q.get("question") or "") if isinstance(q, dict) else ""
                 kind, reason = ledger.parse_marker(text)
                 asks.append({"kind": kind, "reason": reason, "question": "".join(text.split())[:80]})
-        elif u.get("name") in ("Bash", "PowerShell") and is_test_cmd((u.get("input") or {}).get("command")):
-            last_test_error = err
+        elif u.get("name") in ("Bash", "PowerShell"):
+            cmd = (u.get("input") or {}).get("command")
+            if is_test_cmd(cmd):
+                last_test_error = err
+            elif not err and partly_unread(cmd or ""):
+                last_test_error = False  # 沒看完的成功指令可能含測試：寧可漏擋
     last = payload.get("last_assistant_message") or (texts[-1] if texts else "")
     found = [(last.find(s), s) for s in STATUS if s in last]
     status = min(found)[1] if found else ""
