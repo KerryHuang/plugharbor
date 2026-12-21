@@ -24,6 +24,7 @@ claude plugin install session-style@plugharbor
 | Stop | `text-question-guard.py` | 回合以文字問句結尾、這回合又沒呼叫 AskUserQuestion 時擋下一次，要求改用 AskUserQuestion |
 | Stop | `stop-ledger.py` | 本回合最後一次測試或 build 指令失敗就收手時擋一次，要求修到綠燈或寫明失敗原因；每次 Stop 另寫一筆 `turn` 量測事件到 `feedback-loop/stops.jsonl`（超過 5 MB 輪替一代） |
 | UserPromptSubmit | `auto-session-title.py` | 套用上一回合建議的 session 標題，不覆寫手動命名；訊息提到標題時注入目前標題與各來源 |
+| SessionEnd | `session-end-title.py` | 結束時依最後一則回覆在名稱加「（已完成）」（宣告「可以收工」）或「（已交接）」（行首「已交接：」），都沒有就拿掉本 hook 加的後綴 |
 | SessionStart `compact` | `compact-context.py` | context 壓縮後提醒沿用使用者指示的語言與格式；載入版落後已安裝版時提醒；有找到 agent-ops 的 handoff skill 才指路 |
 
 狀態寫在 `~/.claude/`（如 `context-reminder/`），不寫進 plugin 目錄。

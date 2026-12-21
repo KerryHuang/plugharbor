@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.10.3] - 2026-12-21
+
+- chore：同步 agent-ops 0.68.0 的 `mux.py`／`app_layout.py`／`herdr_layout.py` 共用副本（Herdr.app spawn／close 後自動重排版面、pane 命名）。
+
 ## [1.10.2] - 2026-12-21
 
 - docs：起因是 2026-12-21 三方一致性盤點發現 `dispatch-conventions.md`「執行一律派 agent」與 user 層 `dispatch.md`「小且需要目前 context 的任務自己做」衝突。調整為大量讀寫與多步驟執行派 agent，並標明不覆蓋 user 層判準（四份副本同步）。

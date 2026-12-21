@@ -269,6 +269,14 @@ for k, gone in RETIRED.items():
     lst = cur.get("permissions", {}).get(k)
     if isinstance(lst, list):
         cur["permissions"][k] = [x for x in lst if x not in gone]
+# 範本拿掉的 skillOverrides：值仍是範本當年寫的 off 才刪，使用者改成別的值不動
+# （2026-12-21：handoff 是 agent 自我輪替用的，off 讓 Skill 工具拒絕叫用）
+RETIRED_OVERRIDES = {"handoff": "off", "agent-ops:handoff": "off", "toolkit:handoff": "off"}
+so = cur.get("skillOverrides")
+if isinstance(so, dict):
+    for k, v in RETIRED_OVERRIDES.items():
+        if so.get(k) == v:
+            del so[k]
 
 if "statusLine" in tpl and ("statusLine" not in cur or force):
     cur["statusLine"] = tpl["statusLine"]
