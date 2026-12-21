@@ -16,12 +16,13 @@ claude plugin install session-style@plugharbor
 
 | 事件 | Hook | 作用 |
 |------|------|------|
-| PreToolUse `AskUserQuestion` | `ask-question-guard.py` | 題目太短、選項沒說明、沒標（推薦）就退回 |
+| PreToolUse `AskUserQuestion` | `ask-question-guard.py` | 題目太短、選項沒說明、沒標（推薦）、沒有「要你決定：」或「只有你知道：」標記就退回（非決策題自己決定），缺標記另寫 `ask-denied` 事件 |
 | Stop | `context-size-reminder.py` | Claude Code 250K，Codex 取視窗 80% 與 250K 較低者，無視窗資訊時用 250K |
 | UserPromptSubmit、PostToolUse（等待結束） | `rotation.py` | 有交接技能時按 session 記住用量或壓縮提醒，待背景工作結束重新確認。完成或拒絕時依提醒清除待辦 |
 | Stop | `reply-language-guard.py` | 使用者用中日韓文提問、這回合卻有整段英文回覆時擋下一次，要求用使用者的語言重述 |
 | PreToolUse `Bash\|PowerShell` | `reply-language-guard.py` | 同一套判斷套在工具呼叫的 description，英文就退回改寫 |
 | Stop | `text-question-guard.py` | 回合以文字問句結尾、這回合又沒呼叫 AskUserQuestion 時擋下一次，要求改用 AskUserQuestion |
+| Stop | `stop-ledger.py` | 本回合最後一次測試或 build 指令失敗就收手時擋一次，要求修到綠燈或寫明失敗原因；每次 Stop 另寫一筆 `turn` 量測事件到 `feedback-loop/stops.jsonl`（超過 5 MB 輪替一代） |
 | UserPromptSubmit | `auto-session-title.py` | 套用上一回合建議的 session 標題，不覆寫手動命名；訊息提到標題時注入目前標題與各來源 |
 | SessionEnd | `session-end-title.py` | 結束時依最後一則回覆在名稱加「（已完成）」（宣告「可以收工」）或「（已交接）」（行首「已交接：」），都沒有就拿掉本 hook 加的後綴 |
 | SessionStart `compact` | `compact-context.py` | context 壓縮後提醒沿用使用者指示的語言與格式；載入版落後已安裝版時提醒；有找到 agent-ops 的 handoff skill 才指路 |

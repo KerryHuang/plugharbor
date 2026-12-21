@@ -254,3 +254,39 @@ metrics:
     status: retired
     note: 使用者 2026-12-17 裁決改用票務看板，清單與 CI 票號檢查一併移除，本指標沒有對象
     checks: []
+  - id: M-20261221-01
+    source: docs/superpowers/specs/2026-12-21-agent-self-unblock-design.md
+    layer: session-style
+    metric: 非決策題擋下後改為自己決定
+    criterion: stops.jsonl 中 ask-denied 事件之後，同一 session 下一筆 turn 沒有再送出同題（以題目前 80 字比對）的比例 ≥ 70%；另抽查 10 題成功送出的標記理由，硬湊（其實是技術題或查得到的資訊）的不超過 2 題
+    due: {date: "2027-01-04"}
+    if_not: 看被擋題目的類型；硬湊多就收緊 deny 訊息或標記定義，改自己決定的比例低就查 agent 是否照訊息做
+    status: open
+    checks: []
+  - id: M-20261221-02
+    source: docs/superpowers/specs/2026-12-21-agent-self-unblock-design.md
+    layer: session-style
+    metric: 失敗收手被擋後收得好
+    criterion: stops.jsonl 中 fail_stop=blocked 的下一筆 turn（stop_hook_active=true）裡，fail_stop 不再是失敗，或最後回覆寫明失敗原因（含「已排除」或「卡在」）的比例 ≥ 80%
+    due: {date: "2027-01-04"}
+    if_not: 查被擋後 agent 是否仍原樣收手；誤擋多（TDD 紅燈、非相關失敗）就調整指令清單
+    status: open
+    checks: []
+  - id: M-20261221-03
+    source: docs/superpowers/specs/2026-12-21-agent-self-unblock-design.md
+    layer: session-style
+    metric: 被擋後就結束回合（卡點第 2 類）
+    criterion: 統計 stops.jsonl 中 pretooluse_blocks>0 且本回合沒有再成功執行同類動作就結束的回合數，決定要不要上機制；本指標只量測，不設通過門檻
+    due: {date: "2027-01-04"}
+    if_not: 數據不足就再延兩週
+    status: open
+    checks: []
+  - id: M-20261221-04
+    source: docs/superpowers/specs/2026-12-21-agent-self-unblock-design.md
+    layer: session-style
+    metric: 以 ⏳ 結束的回合與等待對象（卡點第 4 類）
+    criterion: 統計 stops.jsonl 中 status=⏳ 的回合數與等待對象分布，決定要不要上機制；本指標只量測，不設通過門檻
+    due: {date: "2027-01-04"}
+    if_not: 數據不足就再延兩週
+    status: open
+    checks: []

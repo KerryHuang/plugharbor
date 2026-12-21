@@ -5,15 +5,30 @@
 答不出來只能回頭問（見 shared/communication.md「提問」）。本 hook 擋三件事：
 question 太短、選項 description 太短、沒有任何選項標「（推薦）」（預設值類標「（預設）」也算，
 同 lifecycle／sdlc preludes）。門檻只是最低線，寫夠長不代表自明。解析不到 stdin 時 fail-open。
+
+另要求每題 question 帶「要你決定：」（使用者看得到或感覺得到的取捨、需授權的操作）或「只有你知道：」
+（只有使用者能提供的資訊）標記，否則擋下並寫一筆 ask-denied 到量測檔：非決策題自己決定、查得到的自己查
+（使用者 2026-12-21：非決策問題不該阻擋開發）。無人值守 worker 先判，不被要求補標記。
 """
 import json
 import os
 import sys
 
+import ledger
+
 MIN_QUESTION = 40
 MIN_DESCRIPTION = 15
 MARK = "（推薦）"
 MARKS = (MARK, "（預設）")
+NO_MARK = ("沒有「要你決定：」或「只有你知道：」標記：技術題（介面、測試、派工、效能內部做法、版號、要不要繼續做）"
+           "自己決定，把選擇與理由寫進回報；查得到的（檔案、設定、log）自己查；"
+           "真是決策題或資訊題，就在 question 補上標記再問（標記要在引號外、後面接理由）——「要你決定：」後接使用者看得到或感覺得到的取捨或需授權的操作，"
+           "「只有你知道：」後接只有使用者能提供的資訊")
+
+
+def unmarked(questions) -> list:
+    return [(i, q) for i, q in enumerate(questions, 1)
+            if isinstance(q, dict) and ledger.parse_marker(q.get("question") or "")[0] == "none"]
 
 
 def problems(questions) -> list:
@@ -67,6 +82,12 @@ def main() -> int:
             return 0
         questions = payload["tool_input"]["questions"]
         found = problems(questions) if isinstance(questions, list) else []
+        missing = unmarked(questions) if isinstance(questions, list) else []
+        for i, q in missing:
+            found.append("第 %d 題%s" % (i, NO_MARK))
+            ledger.append({"event": "ask-denied", "cwd": payload.get("cwd") or os.getcwd(),
+                           "session_id": payload.get("session_id"),
+                           "question": "".join((q.get("question") or "").split())[:80]})
     except Exception:
         return 0
     if found:
