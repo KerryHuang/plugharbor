@@ -217,6 +217,20 @@ ev UserPromptSubmit g1 '"prompt":"暫停"' >/dev/null
 passes "暫停後不擋"
 ev Stop g2 '"background_tasks":[{"type":"subagent","status":"running"}]' >/dev/null && ok "一般 session 不擋" || no "一般 session 不擋"
 
+# 接回帶帳本路徑：多份未結案帳本時，沒指定就擋下
+rm -rf "$T/proj/.tmp"; rm -f "$T/state/"*.json; mkdir -p "$T/proj/.tmp/x" "$T/proj/.tmp/y"
+printf '模式＝自動駕駛\n- a\n' > "$T/proj/.tmp/x/plan.md"; printf '模式＝自動駕駛\n- b\n' > "$T/proj/.tmp/y/plan.md"
+ev UserPromptSubmit r1 '"prompt":"繼續自動駕駛"' >/dev/null 2>"$T/err"; RC=$?
+[ $RC = 2 ] && has "兩份未結案帳本、接回沒帶路徑：擋下" "$(cat "$T/err")" '沒指定' || no "兩份未結案帳本、接回沒帶路徑：擋下：rc=$RC"
+[ ! -e "$T/state/r1.json" ] && ok "被擋的接回不啟用" || no "被擋的接回不啟用"
+ev UserPromptSubmit r1 '"prompt":"繼續自動駕駛 .tmp/x/plan.md"' >/dev/null 2>"$T/err"; RC=$?
+[ $RC = 0 ] && grep -Eq '"ledger": "[^"]*x(/|\\\\)plan\.md"' "$T/state/r1.json" && ok "帶了路徑：放行並記住帳本" || no "帶了路徑：放行：rc=$RC $(cat "$T/err")"
+ev UserPromptSubmit r2 '"prompt":"繼續自動駕駛 .tmp/none/plan.md"' >/dev/null 2>"$T/err"; RC=$?
+[ $RC = 2 ] && ok "路徑不是帳本：擋下" || no "路徑不是帳本：擋下：rc=$RC"
+printf '模式＝自動駕駛\n模式結束\n' > "$T/proj/.tmp/y/plan.md"
+ev UserPromptSubmit r3 '"prompt":"繼續自動駕駛"' >/dev/null 2>"$T/err"; RC=$?
+[ $RC = 0 ] && ok "只剩一份未結案：不帶路徑放行" || no "只剩一份未結案：放行：rc=$RC $(cat "$T/err")"
+
 # Orca：mux.py 認不出終端時用 orca terminal 叫醒本分頁
 cat > "$T/orca.py" <<'P'
 import json, os, sys

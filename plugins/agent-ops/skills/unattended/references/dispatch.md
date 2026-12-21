@@ -11,10 +11,11 @@ SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 
 
 路由表決定第一家（standard 是 claude 訂閱、claude-api 只當溢流；cheap 可能是 agy）；額度用完或 key 失效時腳本封鎖那一家、在同一個 worktree 改派下一個候選，主控不用自己重派。
 
-下列情況不走背景 worker，改用 Agent subagent（現行做法），帳本與回報寫 `退回訂閱：<原因>`：
+沒設 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD` **不是**退回的理由：路由表只是不列 `claude-api`，照樣派 `claude` 訂閱的背景 worker（狀態落檔，換新後可接回）。起因：退到 Agent subagent 會讓「還有 subagent 在跑」擋住換新（issue 143）。
+
+下列情況不走背景 worker，改用 Agent subagent，帳本與回報寫 `退回訂閱：<原因>`：
 
 - 沒裝 `agent-ops`（叫用不到 `agent-ops:agent-dispatch`）→「沒裝 agent-ops」。
-- 環境沒有 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD` →「沒設 API key 來源」。
 - `start` exit 75（候選全被濾掉）→「候選全被濾掉」。
 - 工作要用 MCP（瀏覽器、DB）、要再開 subagent、要中途問人或 `git fetch` →「需要 <哪一項>」。背景 worker 只放行 Bash 與編輯，git 遠端傳輸被關掉。
 

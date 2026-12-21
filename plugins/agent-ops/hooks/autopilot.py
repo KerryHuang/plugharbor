@@ -28,7 +28,7 @@ WAKE_TAG = "[autopilot 看門狗"
 SCRIPT_TAGS = (WAKE_TAG, "[self-rotate")
 # 背景回報與別的 session 傳來的訊息（開頭字樣取自 Claude Code 2.1.337 實際的 UserPromptSubmit 輸入）：同樣不是使用者
 REPORT_TAGS = ("<task-notification>", "<cross-session-message")
-START_RE = re.compile(r"^(繼續|開始|啟動)?自動駕駛[。！!]?$|^照 ?roadmap ?跑[。！!]?$")
+START_RE = re.compile(r"^(?:(?:繼續|開始|啟動)?自動駕駛(?:\s+(?P<ledger>\S.*?))?[。！!]?|照 ?roadmap ?跑[。！!]?)$")
 PAUSE_RE = re.compile(r"停止自動駕駛|^暫停(自動駕駛)?[。！!]?$")
 # git 的全域選項（-C 路徑、-c k=v、--git-dir 路徑）可夾在 git 與子命令之間；比對前引號內容先換成 Q
 QUOTED_RE = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'")
@@ -259,6 +259,29 @@ def find_ledger(st, cwd):
     return None
 
 
+def open_ledgers(cwd):
+    """cwd 往上的 .tmp/*/plan.md 中，是帳本且最後一行不是「模式結束」的（接回候選）。"""
+    for d in [Path(cwd), *Path(cwd).parents] if cwd else []:
+        found = [p for p in d.glob(".tmp/*/plan.md") if is_ledger(p) and not mode_ended(p)]
+        if found:
+            return sorted(found, key=lambda p: -p.stat().st_mtime)
+    return []
+
+
+def resume_check(prompt_ledger, cwd):
+    """接回訊息的帳本：回 (路徑或 None, 擋下訊息或 None)。有多份未結案帳本卻沒指定、或指定的不是帳本就擋。"""
+    if prompt_ledger:
+        p = Path(cwd or ".") / native(prompt_ledger.strip("`\"'"))
+        if is_ledger(p):
+            return str(p), None
+        return None, f"[autopilot hook] 接回訊息指定的帳本不存在或第一行不是「{LEDGER_LINE}」：{prompt_ledger}。請用「繼續自動駕駛 <帳本路徑>」指定正確的帳本。"
+    found = open_ledgers(cwd)
+    if len(found) > 1:
+        names = "、".join(str(p) for p in found)
+        return None, f"[autopilot hook] 有 {len(found)} 份未結案的自動駕駛帳本（{names}），接回訊息沒指定是哪一份。請列給使用者問，或改送「繼續自動駕駛 <帳本路徑>」。"
+    return None, None
+
+
 def mode_ended(ledger):
     """帳本最後一行寫了「模式結束」：沒有事可接著做。"""
     if not ledger:
@@ -417,7 +440,18 @@ def on_prompt(data, path):
             pause(path)
         return
     else:
-        st = bind(path) if START_RE.match(prompt) else active(path)
+        m = START_RE.match(prompt)
+        ledger = None
+        if m and "自動駕駛" in prompt:
+            ledger, why = resume_check(m.groupdict().get("ledger"), data.get("cwd"))
+            if why:  # 擋下這則接回訊息，不啟用；系統通知讓離開的使用者看得到
+                log(why)
+                notify(why[:120])
+                print(why, file=sys.stderr)
+                sys.exit(2)
+        st = bind(path) if m else active(path)
+        if st is not None and ledger:
+            st["ledger"] = ledger
     if st:
         st["token"] = None  # 有動靜就解除看門狗，回合結束（Stop）再上
         st["turn_at"] = time.time()  # 背景工作回報也會觸發本事件，一樣算新回合
