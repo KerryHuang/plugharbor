@@ -32,6 +32,15 @@ with open(out, "w", encoding="utf-8") as fh:
         elif k == "b":
             i, _, cmd = rest.partition(":")
             rec = asst({"type": "tool_use", "name": "Bash", "id": i, "input": {"command": cmd}})
+        elif k == "ps":
+            i, _, cmd = rest.partition(":")
+            rec = asst({"type": "tool_use", "name": "PowerShell", "id": i, "input": {"command": cmd}})
+        elif k == "sys": rec = {"type": "user", "promptSource": "system", "message": {"content": rest}}
+        elif k == "side":  # sidechain 的 Bash 呼叫與失敗結果（subagent 內部）
+            i, _, cmd = rest.partition(":")
+            rec = asst({"type": "tool_use", "name": "Bash", "id": i, "input": {"command": cmd}}); rec["isSidechain"] = True
+        elif k == "sideerr":
+            rec = res(rest, True, "Exit code 1"); rec["isSidechain"] = True
         elif k == "q":
             i, _, q = rest.partition(":")
             rec = asst({"type": "tool_use", "name": "AskUserQuestion", "id": i, "input": {"questions": [{"question": q}]}})
@@ -68,6 +77,39 @@ OUT="$(run false)"; [ -z "$OUT" ] || fail "AC-07 非測試指令不該擋：$OUT
 # AC-13 指令比對不誤中
 transcript "u:x" "b:t1:grep pytest notes.md" "err:t1" 'b:t2:git commit -m "fix pytest"' "err:t2" 'b:t3:git commit -m "a && pytest"' "err:t3" "a:done"
 OUT="$(run false)"; [ -z "$OUT" ] || fail "AC-13 誤中：$OUT"
+# 必修 1：引號內的運算子不切段；heredoc 內容不是指令
+transcript "u:x" "b:t1:grep '&&' pytest" "err:t1" "a:done"
+OUT="$(run false)"; [ -z "$OUT" ] || fail "引號內 && 不該切段：$OUT"
+transcript "u:x" 'b:t1:grep "a; pytest" f.txt' "err:t1" "a:done"
+OUT="$(run false)"; [ -z "$OUT" ] || fail "引號內 ; 不該切段：$OUT"
+transcript "u:x" "$(printf 'b:t1:cat <<EOF > notes.md\npytest\nEOF\nfalse')" "err:t1" "a:done"
+OUT="$(run false)"; [ -z "$OUT" ] || fail "heredoc 內容不該當指令：$OUT"
+transcript "u:x" "b:t1:grep 'unterminated && pytest" "err:t1" "a:done"
+OUT="$(run false)"; [ -z "$OUT" ] || fail "解析不了的指令應放行：$OUT"
+transcript "u:x" 'b:t1:echo "a" && pytest -q' "err:t1" "a:done"
+OUT="$(run false)"; blocked "$OUT" || fail "引號外 && 後的 pytest 應擋"
+transcript "u:x" "$(printf 'b:t1:pytest -q <<EOF\nx\nEOF')" "err:t1" "a:done"
+OUT="$(run false)"; blocked "$OUT" || fail "heredoc 指令本身是 pytest 應擋"
+# 必修 2：node --test 只認 node 自己的選項位置
+transcript "u:x" "b:t1:node cli.js --test" "err:t1" "a:done"
+OUT="$(run false)"; [ -z "$OUT" ] || fail "script 的 --test 參數不該算：$OUT"
+transcript "u:x" "b:t1:node --test tests/" "err:t1" "a:done"
+OUT="$(run false)"; blocked "$OUT" || fail "node --test 應擋"
+transcript "u:x" "b:t1:node --no-warnings --test tests/" "err:t1" "a:done"
+OUT="$(run false)"; blocked "$OUT" || fail "node 其他選項後的 --test 應擋"
+# 建議項：PowerShell 工具、promptSource=system、sidechain
+transcript "u:x" "ps:t1:dotnet test" "err:t1" "a:done"
+OUT="$(run false)"; blocked "$OUT" || fail "PowerShell 工具的測試失敗應擋"
+transcript "u:x" "b:t1:pytest" "err:t1" "sys:系統提示" "a:done"
+OUT="$(run false)"; blocked "$OUT" || fail "promptSource=system 不該切斷回合"
+transcript "u:x" "side:t1:pytest" "sideerr:t1" "a:done"
+OUT="$(run false)"; [ -z "$OUT" ] || fail "sidechain 的失敗不該算：$OUT"
+# 量測路徑不可寫（父層是一般檔案）：照常擋、照常放行
+: > "$TMP/notdir"
+transcript "u:x" "b:t1:pytest" "err:t1" "a:done"
+OUT="$(CLAUDE_CONFIG_DIR="$TMP/notdir" run false)"; blocked "$OUT" || fail "路徑不可寫時應照常擋"
+transcript "u:x" "a:done"
+OUT="$(CLAUDE_CONFIG_DIR="$TMP/notdir" run false)"; [ -z "$OUT" ] || fail "路徑不可寫時應照常放行"
 # 其他清單指令與切段：cd && 前綴、env 前綴、tests 底下的 .sh、validate.py、管線吞碼不擋
 for CMD in "cd /a && pytest -q" "CI=1 npm run build" "bash plugins/x/hooks/tests/foo.sh" "python3 tools/validate.py" "node --test" "go test ./..." "cargo build" "python3 -m unittest discover"; do
   transcript "u:x" "b:t1:$CMD" "err:t1" "a:done"
@@ -119,6 +161,21 @@ transcript "u:x" "a:done"
 run false >/dev/null
 [ -f "$(dirname "$LEDGER")/stops.1.jsonl" ] || fail "AC-14 沒有 stops.1.jsonl"
 [ "$(( $(wc -l < "$LEDGER") ))" = 1 ] || fail "AC-14 新檔不是只有一筆"
+# 必修 3：輪替後舊代內容完整；鎖被佔用時照常放行、不寫入
+[ "$(head -c 3 "$(dirname "$LEDGER")/stops.1.jsonl")" = "xxx" ] || fail "舊代內容不完整"
+[ "$(wc -c < "$(dirname "$LEDGER")/stops.1.jsonl" | tr -d ' ')" = "$((5*1024*1024+10))" ] || fail "舊代大小不對"
+if "$PY" -c "import fcntl" 2>/dev/null; then
+  rm -rf "$HOME/.claude"; mkdir -p "$(dirname "$LEDGER")"
+  "$PY" -c '
+import fcntl, sys, time
+f = open(sys.argv[1], "a+b"); fcntl.flock(f, fcntl.LOCK_EX); print("locked", flush=True); time.sleep(4)' "$(dirname "$LEDGER")/stops.lock" > "$TMP/locked" &
+  HOLDER=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -s "$TMP/locked" ] && break; sleep 0.1; done
+  transcript "u:x" "b:t1:pytest" "err:t1" "a:done"
+  OUT="$(run false)"; blocked "$OUT" || fail "鎖被佔用時仍應照常擋"
+  [ ! -s "$LEDGER" ] || fail "鎖被佔用時不該寫入"
+  wait "$HOLDER" || true
+fi
 # 壞輸入 fail-open
 OUT="$(echo 'not json' | "$PY" "$HOOK" 2>/dev/null)"; [ -z "$OUT" ] || fail "壞 stdin 不該輸出"
 # CLAUDE_CONFIG_DIR 優先

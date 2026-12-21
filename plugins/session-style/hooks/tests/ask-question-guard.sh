@@ -55,7 +55,7 @@ OUT="$(payload "$GOOD_Q" "自動轉換舊檔（預設）" "$GOOD_D" | "$PY" "$GU
 # 6) 其他工具、壞 stdin：fail-open
 OUT="$(echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | "$PY" "$GUARD")"
 [ -z "$OUT" ] || fail "非 AskUserQuestion 不該輸出"
-for BAD in '[]' '{"tool_name":"AskUserQuestion","tool_input":{"questions":"x"}}' '{"tool_name":"AskUserQuestion","tool_input":{"questions":["x",{"question":"這一題的題目寫得夠長，發現了什麼、要決定的事情，以及選錯之後會造成的後果，全部都有交代清楚了。要你決定：測試用","options":["a"]}]}}'; do
+for BAD in '[]' '{"tool_name":"AskUserQuestion","tool_input":{"questions":"x"}}' '{"tool_name":"AskUserQuestion","tool_input":{"questions":["x",{"question":"這一題的題目寫得夠長，發現了什麼、要決定的事情，以及選錯之後會造成的後果，全部都有交代清楚了。要你決定：測試用理由","options":["a"]}]}}'; do
   OUT="$(echo "$BAD" | "$PY" "$GUARD" 2>&1)" || fail "怪結構應 fail-open（exit 0）：$BAD"
   [ -z "$OUT" ] || fail "怪結構不該輸出：$BAD → $OUT"
 done
@@ -95,6 +95,19 @@ OUT="$(payload "這台 Windows 要用哪個帳號登入才能裝設定，設定�
 OUT="$(payload "要選 A 還是 B？" "自動轉換舊檔（推薦）" "$GOOD_D" | "$PY" "$GUARD")"
 echo "$OUT" | grep -q "question 只有" || fail "AC-03 沒列出格式問題"
 echo "$OUT" | grep -q "要你決定：" || fail "AC-03 沒同時列出缺標記"
+# 必修 4：空理由、引號內字面引用被擋；理由正常放行
+for BADQ in "${PLAIN_Q}要你決定：" "${PLAIN_Q}要你決定：。 " "${PLAIN_Q}題目引用「要你決定：」這段規則" "${PLAIN_Q}說明 \`只有你知道：\` 是標記字面"; do
+  OUT="$(payload "$BADQ" "自動轉換舊檔（推薦）" "$GOOD_D" | "$PY" "$GUARD")"
+  denied "$OUT" || fail "空理由或引號內字面引用沒被擋：$BADQ"
+done
+OUT="$(payload "${PLAIN_Q}要你決定:版面變小" "自動轉換舊檔（推薦）" "$GOOD_D" | "$PY" "$GUARD")"
+[ -z "$OUT" ] || fail "半形冒號加正常理由不該被擋：$OUT"
+# 量測路徑不可寫：照常 deny／放行
+: > "$TMP/notdir"
+OUT="$(payload "$PLAIN_Q" "自動轉換舊檔（推薦）" "$GOOD_D" | CLAUDE_CONFIG_DIR="$TMP/notdir" "$PY" "$GUARD")"
+denied "$OUT" || fail "路徑不可寫時缺標記仍應 deny"
+OUT="$(payload "$GOOD_Q" "自動轉換舊檔（推薦）" "$GOOD_D" | CLAUDE_CONFIG_DIR="$TMP/notdir" "$PY" "$GUARD")"
+[ -z "$OUT" ] || fail "路徑不可寫時合格題目仍應放行：$OUT"
 # AC-12 無人值守：缺標記也只給既有訊息，不叫它補標記
 BEFORE="$(wc -l < "$LEDGER")"
 OUT="$(payload "$PLAIN_Q" "自動轉換舊檔（推薦）" "$GOOD_D" | AGENT_DISPATCH_UNATTENDED=1 "$PY" "$GUARD")"

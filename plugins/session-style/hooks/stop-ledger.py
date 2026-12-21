@@ -65,24 +65,69 @@ def result_text(block):
 
 
 def _segments(command):
-    """指令切成段（依 && ; | || 與換行），每段回傳 token 清單；解析失敗的行略過。"""
-    for line in command.splitlines():
+    """只對引號外的真正運算子（&& || | ; & 與換行）切段，每段回傳 token 清單。
+
+    heredoc（<<）只看指令那一行，內容整段略過；引號沒收尾、解析不了就當不是測試指令（放行）。
+    """
+    segs, buf = [], []
+    quote = None
+    i, n = 0, len(command)
+    heredoc = None  # (分隔字, 是否 <<-)，等本行結束後略過內容
+    while i < n:
+        ch = command[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                buf.append(command[i + 1])
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch == "\\" and i + 1 < n:
+            buf.append(ch + command[i + 1])
+            i += 1
+        elif ch in "'\"":
+            quote = ch
+            buf.append(ch)
+        elif command.startswith("<<<", i):
+            buf.append("<<<")
+            i += 2
+        elif command.startswith("<<", i):
+            m = re.match(r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|(\S+))", command[i:])
+            if not m:
+                return []
+            heredoc = (m.group(2) or m.group(3) or m.group(4), bool(m.group(1)))
+            i += m.end() - 1
+        elif ch in ";&|\n":
+            if i + 1 < n and ch in "&|" and command[i + 1] == ch:
+                i += 1
+            segs.append("".join(buf))
+            buf = []
+            if ch == "\n" and heredoc:
+                word, strip = heredoc
+                heredoc = None
+                i += 1
+                while i < n:
+                    j = command.find("\n", i)
+                    line = command[i:n if j < 0 else j]
+                    i = n if j < 0 else j + 1
+                    if (line.lstrip("\t") if strip else line) == word:
+                        break
+                continue
+        else:
+            buf.append(ch)
+        i += 1
+    if quote:
+        return []
+    segs.append("".join(buf))
+    out = []
+    for text in segs:
         try:
-            lex = shlex.shlex(line, posix=True, punctuation_chars=True)
-            lex.whitespace_split = True
-            toks = list(lex)
+            toks = shlex.split(text)
         except ValueError:
             continue
-        seg = []
-        for t in toks:
-            if t in OPS:
-                if seg:
-                    yield seg
-                seg = []
-            else:
-                seg.append(t)
-        if seg:
-            yield seg
+        if toks:
+            out.append(toks)
+    return out
 
 
 def _head(seg):
@@ -112,8 +157,13 @@ def is_test_cmd(command):
             if rest and os.path.basename(rest[0]) == "validate.py":
                 return True
             continue
-        if cmd == "node" and "--test" in h[1:3]:
-            return True
+        if cmd == "node":
+            for t in h[1:]:
+                if t == "--test":
+                    return True
+                if not t.startswith("-"):
+                    break  # script 路徑之後的參數是 script 自己的
+            continue
         if cmd == "validate.py":
             return True
         for name, subs in SUBCMDS:
@@ -166,12 +216,7 @@ def analyze(rows, payload):
         if u.get("name") == "AskUserQuestion" and res and not err:
             for q in (u.get("input") or {}).get("questions") or []:
                 text = (q.get("question") or "") if isinstance(q, dict) else ""
-                kind, reason = "none", ""
-                for label, key in (("要你決定", "decide"), ("只有你知道", "know")):
-                    m = re.search(label + r"[：:]\s*(.*)", text, re.S)
-                    if m:
-                        kind, reason = key, m.group(1).strip()[:200]
-                        break
+                kind, reason = ledger.parse_marker(text)
                 asks.append({"kind": kind, "reason": reason, "question": "".join(text.split())[:80]})
         elif u.get("name") in ("Bash", "PowerShell") and is_test_cmd((u.get("input") or {}).get("command")):
             last_test_error = err

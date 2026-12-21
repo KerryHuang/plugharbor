@@ -20,16 +20,15 @@ MIN_QUESTION = 40
 MIN_DESCRIPTION = 15
 MARK = "（推薦）"
 MARKS = (MARK, "（預設）")
-REASON_MARKS = ("要你決定：", "只有你知道：", "要你決定:", "只有你知道:")
 NO_MARK = ("沒有「要你決定：」或「只有你知道：」標記：技術題（介面、測試、派工、效能內部做法、版號、要不要繼續做）"
            "自己決定，把選擇與理由寫進回報；查得到的（檔案、設定、log）自己查；"
-           "真是決策題或資訊題，就在 question 補上標記再問——「要你決定：」後接使用者看得到或感覺得到的取捨或需授權的操作，"
+           "真是決策題或資訊題，就在 question 補上標記再問（標記要在引號外、後面接理由）——「要你決定：」後接使用者看得到或感覺得到的取捨或需授權的操作，"
            "「只有你知道：」後接只有使用者能提供的資訊")
 
 
 def unmarked(questions) -> list:
     return [(i, q) for i, q in enumerate(questions, 1)
-            if isinstance(q, dict) and not any(m in (q.get("question") or "") for m in REASON_MARKS)]
+            if isinstance(q, dict) and ledger.parse_marker(q.get("question") or "")[0] == "none"]
 
 
 def problems(questions) -> list:
