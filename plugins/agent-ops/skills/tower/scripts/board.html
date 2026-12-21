@@ -545,7 +545,8 @@ function schedRow(item, now) {
     h('td', '', item.name), h('td', '', item.rule),
     h('td', '', when(item.next_run, now)), h('td', '', item.last_run ? when(item.last_run, now) : '—'),
     tone(h('td', 'st', result), color), h('td', 'sub', item.repo ? baseName(item.repo) : '—'));
-  tr.onclick = () => copy(item.copy);
+  if (item.copy) tr.onclick = () => copy(item.copy);
+  else tr.style.cursor = 'default';
   return tr;
 }
 

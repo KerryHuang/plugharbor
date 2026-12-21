@@ -591,8 +591,36 @@ class Hc(unittest.TestCase):
                 self.assertEqual(counter["m/t1"], 2)
                 self.assertNotIn("m/t1", cache)
 
+    def test_registry_excludes_one_shots_and_other_machines(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "services.json"
+            services = [{"name": "watch", "enabled": True}, {"name": "off", "enabled": False},
+                        {"name": "absent", "enabled": True}]
+            path.write_text(json.dumps(services), encoding="utf-8")
+            terms = [hc_term("t1", name="watch"), hc_term("a/t2", name="watch"),
+                     hc_term("t3", name="off"), hc_term("t4", name="once"),
+                     hc_term("t5", name="task", state="finished")]
+            with patch.dict(os.environ, TOWER_HC_SERVICES=str(path)):
+                counter = {}
+                result = sc.hc_fetch(hc_run(terms, counter=counter))
+                self.assertEqual(result["status"], "ok")
+                self.assertEqual([(i["name"], i["state"]) for i in result["items"]],
+                                 [("watch", "running"), ("absent", "stopped")])
+                self.assertFalse(counter)
+                stopped = sc.hc_fetch(hc_run([hc_term("t6", name="watch", state="finished", exit_code=0)],
+                                             {"t6": hc_ms(1)}))
+                self.assertEqual(stopped["items"][0]["state"], "stopped")
+                for bad in ("null", "[{}]", "[]", "broken"):
+                    path.write_text(bad, encoding="utf-8")
+                    result = sc.hc_fetch(hc_run(terms))
+                    self.assertEqual((result["items"], result["status"]), ([], "unavailable"))
+
     def test_fetch_wraps_items(self):
-        result = sc.hc_fetch(hc_run([hc_term("ms-1822/t10d", name="pr-watch")]))
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "services.json"
+            path.write_text(json.dumps([dict(machine="ms-1822", name="pr-watch", enabled=True)]), encoding="utf-8")
+            with patch.dict(os.environ, TOWER_HC_SERVICES=str(path)):
+                result = sc.hc_fetch(hc_run([hc_term("ms-1822/t10d", name="pr-watch")]))
         self.assertEqual((result["source"], result["status"]), ("hc", "ok"))
         self.assertEqual([i["name"] for i in result["items"]], ["pr-watch"])
         self.assertIsNotNone(result["fetched_at"])

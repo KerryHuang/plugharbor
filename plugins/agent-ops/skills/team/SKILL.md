@@ -138,6 +138,8 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 
 ## 被喚醒的 worker
 
+Herdr 終端名稱由工作卡代號前綴加本次喚醒代號組成。舊終端可保留，查派工時用帳本的 wid 與 pane 對照。
+
 wake 開的是新的 claude session（cwd＝卡的 repo，模型照 agent-dispatch `routing.json` 的 implement 等級），不 `--resume` 舊 session。它收到的 prompt 要它：
 
 1. `card claim`（失敗就停）、`/rename <卡標題>`，從收件匣第一個未勾的做起，做完勾掉、更新進度與下一步。

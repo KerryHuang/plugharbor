@@ -297,7 +297,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-open", action="store_true", help="不要自動開瀏覽器")
     parser.add_argument("--snapshot", action="store_true", help="印本機快照 JSON 後結束（遠端呼叫用）")
     parser.add_argument("--repos", nargs="*", default=[], help="快照要讀的目錄")
+    parser.add_argument("--hc-services", type=Path, help="Herdr 服務清單 services.json")
     args = parser.parse_args(argv)
+    if args.hc_services:
+        os.environ["TOWER_HC_SERVICES"] = str(args.hc_services)
 
     if args.snapshot:
         # ensure_ascii（預設）：Windows 遠端的 stdout 是 cp950

@@ -643,7 +643,8 @@ def _spawn_mux(state, card, wid, depth, done, model, effort, prompt):
             "AGENT_DISPATCH_UNATTENDED=1", f"AGENT_TEAM_DEPTH={depth}"]
     if os.environ.get("AGENT_TEAM_DIR"):  # pane 的環境來自 core，不繼承呼叫端
         envs.append(f"AGENT_TEAM_DIR={os.environ['AGENT_TEAM_DIR']}")
-    name = re.sub(r"[^a-z0-9_-]", "-", cid)[:32].strip("-_")
+    # 已完成的終端可能仍開著。保留這次的喚醒代號，避免與舊終端撞名。
+    name = re.sub(r"[^a-z0-9_-]", "-", cid)[:23].strip("-_") + "-" + wid
     args = ["spawn", "--name", name, "--kind", "claude", "--cwd", card["repo"]]
     for e in envs:
         args += ["--env", e]

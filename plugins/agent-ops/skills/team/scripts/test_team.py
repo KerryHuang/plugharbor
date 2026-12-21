@@ -696,6 +696,8 @@ elif cmd == "alive":
 elif cmd == "session":
     print(json.dumps({"session": os.environ.get("FAKE_SESSION", "W") or None}))
 elif cmd == "spawn":
+    if os.environ.get("TAKEN_NAME") == args[args.index("--name")+1]:
+        print(json.dumps({"error": "name_taken"})); sys.exit(1)
     if os.environ.get("FAKE_SPAWN_FAIL"):
         print(json.dumps({"error": "spawn_failed", "hint": "cwd 不存在"})); sys.exit(1)
     print(json.dumps({"id": "t9", "visible": True}))
@@ -1169,6 +1171,16 @@ class DeliverWakeTest(TeamM2Base):
         self.assertTrue(r["message"].startswith("收件匣有待處理事項，詳見卡 "))
         self.assertIn("web--leave", r["notify"])
         self.assertEqual(self.ledger()[-1]["action"], "send")
+
+    def test_finished_pane_does_not_block_next_wake(self):
+        self.vacant()
+        self.trust(self.repo)
+        result = self.j("B", "wake", "web--leave", TAKEN_NAME="web--leave")
+        self.assertTrue(result["prompt_sent"])
+        spawn, = self.mux_calls("spawn")
+        self.assertEqual(spawn[spawn.index("--name") + 1], "web--leave-" + self.ledger()[0]["wid"])
+        self.assertEqual(len(self.mux_calls("send")), 1)
+        self.assertFalse(self.mux_calls("close"))
 
     def test_wake_long_id_pane_name(self):
         self.vacant(slug="a-very-long-slug-name-for-pane-test")

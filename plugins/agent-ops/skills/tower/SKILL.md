@@ -82,7 +82,7 @@ shared:
 
 ## 看板
 
-想一眼看全局（離開回來、多個 session 並行）時開本機網頁看板：各機器、各專案的終端、航班、工作卡與計畫進度，每 3 秒更新；內含唯讀「工作卡」分頁（Kanban 四欄、點卡看全文、跨機器、跳到終端）與「排程」分頁（本機 launchd、Orca 的排程，各機器 hc 常駐服務，標出失敗／逾期）。
+想一眼看全局（離開回來、多個 session 並行）時開本機網頁看板：各機器、各專案的終端、航班、工作卡與計畫進度，每 3 秒更新；內含唯讀「工作卡」分頁（Kanban 四欄、點卡看全文、跨機器、跳到終端）與「排程」分頁（本機 launchd、Orca 的排程，已登記的 hc 常駐服務，標出失敗／逾期）。
 
 ```
 "$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/tower/scripts/board.py [--port N] [--no-open]
@@ -93,6 +93,8 @@ shared:
 - 沒有 Herdr 時降級：只有工作卡所在 repo 與啟動目錄的航班、工作卡，畫面頂部會標示。
 - Herdr 連著的遠端機器也顯示航班與卡，該機的 agent-ops 要有 `board.py`（沒有就只顯示終端並列錯誤），且 `python` 或 `python3` 可執行。
 - 進度只顯示在掛了航班的列，取該 worktree `docs/superpowers/plans/` 裡 12 小時內改過、最新一份計畫的勾選框。
+
+用 `--hc-services <services.json>` 或環境變數 `TOWER_HC_SERVICES` 指定 Herdr 啟動清單。hc 只列清單中啟用的服務，按機器和名稱比對，每輪重讀。清單為 JSON 陣列，每筆需有 `name` 與布林值 `enabled`，`machine` 省略時代表本機。缺清單或讀取失敗會顯示原因，未執行的已登記服務顯示已停止。
 
 ## 等外部
 
