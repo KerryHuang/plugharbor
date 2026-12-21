@@ -266,9 +266,14 @@ class BadRequest(Exception):
     pass
 
 
+def _terminal_ok(addr: str) -> bool:
+    """regex 之外，整串（含 `機器/` 前綴）不得以 `-` 開頭，免得被 hc 當成選項。"""
+    return bool(TERMINAL_RE.fullmatch(addr)) and not addr.startswith("-")
+
+
 def _terminal(body: dict) -> str:
     addr = body.get("terminal")
-    if not isinstance(addr, str) or not TERMINAL_RE.fullmatch(addr):
+    if not isinstance(addr, str) or not _terminal_ok(addr):
         raise BadRequest("終端位址格式不符")
     return addr
 
@@ -340,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply("application/json", body.encode("ascii"))
 
     def screen(self, addr: str) -> None:
-        if not TERMINAL_RE.fullmatch(addr):
+        if not _terminal_ok(addr):
             self.reply_json(400, {"error": "終端位址格式不符"})
             return
         try:
@@ -364,12 +369,10 @@ class Handler(BaseHTTPRequestHandler):
         return hmac.compare_digest(sent, self.server.token.encode("utf-8"))
 
     def read_json(self) -> dict:
-        try:
-            length = int(self.headers.get("Content-Length") or "")
-        except ValueError:
-            raise BadRequest("缺 Content-Length") from None
-        if length < 0:
-            raise BadRequest("Content-Length 不合法")
+        length_s = self.headers.get("Content-Length") or ""
+        if not (length_s.isascii() and length_s.isdigit()):  # int() 會放行 "5_0"、"+5"，不用
+            raise BadRequest("Content-Length 缺少或不合法")
+        length = int(length_s)
         if length > MAX_BODY:
             self.close_connection = True  # 超長的不收，回完就斷線
             raise BadRequest("body 過大")
@@ -421,7 +424,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def act_release(self, body: dict) -> tuple[int, dict]:
         machine, repo, ids = body.get("machine"), body.get("repo"), body.get("ids")
-        if machine is not None and not (isinstance(machine, str) and MACHINE_RE.fullmatch(machine)):
+        if machine is not None and not (isinstance(machine, str) and MACHINE_RE.fullmatch(machine)
+                                        and not machine.startswith("-")):
             raise BadRequest("機器名稱格式不符")
         if (not isinstance(repo, str) or not repo or len(repo) > 4096 or "\x00" in repo
                 or repo.startswith("-")):

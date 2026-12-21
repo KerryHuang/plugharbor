@@ -1,5 +1,6 @@
 """塔台看板資料來源測試。"""
 import contextlib
+import http.client
 from datetime import datetime, timedelta, timezone
 import io
 import json
@@ -1390,7 +1391,7 @@ class Board(unittest.TestCase):
     def test_bad_terminal_address(self):
         run, calls = self.recorder((0, json.dumps({"text": "x"}), ""))
         server = self.serve(run=run)
-        bads = ["t1;rm", "../t1", "./t1", "a/b/t1", "t1\n", "", "T1", "x/", "t" + "1" * 9]
+        bads = ["t1;rm", "../t1", "./t1", "a/b/t1", "t1\n", "", "T1", "x/", "t" + "1" * 9, "-x/t1", "--json/t1"]
         for addr in bads:
             self.assertEqual(self.post(server, "/api/send", {"terminal": addr, "text": "x"})[0], 400, addr)
             self.assertEqual(self.post(server, "/api/keys", {"terminal": addr, "keys": ["1"]})[0], 400, addr)
@@ -1411,6 +1412,23 @@ class Board(unittest.TestCase):
         big = json.dumps({"terminal": "t1", "text": "x" * 70000}).encode("utf-8")
         self.assertEqual(self.post(server, "/api/send", None, raw=big)[0], 400)
         self.assertEqual(self.post(server, "/api/nope", {})[0], 404)
+        self.assertEqual(calls, [])
+
+    def test_bad_content_length(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        port = server.server_address[1]
+        for length in ["5_0", "+5", "-5", "", "0x5"]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.putrequest("POST", "/api/send")
+            conn.putheader("X-Tower-Token", server.token)
+            conn.putheader("Origin", f"http://127.0.0.1:{port}")
+            conn.putheader("Content-Length", length)
+            conn.endheaders()
+            conn.send(b'{"terminal":"t1","text":"x"}')
+            response = conn.getresponse()
+            self.assertEqual(response.status, 400, length)
+            conn.close()
         self.assertEqual(calls, [])
 
     def test_screen_packs_blank_lines(self):
@@ -1495,7 +1513,7 @@ class Board(unittest.TestCase):
         many = ["20261221-0930-ab12"] * 201
         for ids in [["../x"], many, [], "x", [self.ID1, "bad"], [5], [self.ID1 + "\n"]]:
             self.assertEqual(self.release(server, ids=ids)[0], 400, ids)
-        for fields in [dict(machine="../x"), dict(machine=".."), dict(machine="a b"), dict(machine=5),
+        for fields in [dict(machine="../x"), dict(machine=".."), dict(machine="a b"), dict(machine="-x"), dict(machine=5),
                        dict(repo=""), dict(repo=5), dict(repo="-x"), dict(repo="a\x00b")]:
             self.assertEqual(self.release(server, **fields)[0], 400, fields)
         self.assertEqual(calls, [])
