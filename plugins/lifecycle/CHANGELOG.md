@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.3.3] - 2026-12-21
+
+- docs：`implement` 收尾的「不自動 merge」改成「合併照使用者規則，沒規定才不自動 merge」。起因：使用者 2026-12-21 裁決自己開的 PR CI 綠燈就合併、不再問（user 層 `git-safety.md` 新增「合併」段），原句與之衝突、每次都會停下來問。
+
 ## [6.3.2] - 2026-12-21
 
 - chore：同步 agent-ops 0.68.0 的 `mux.py`／`app_layout.py`／`herdr_layout.py` 共用副本（Herdr.app spawn／close 後自動重排版面、pane 命名）。
