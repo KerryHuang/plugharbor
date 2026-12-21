@@ -5,6 +5,8 @@ description: 跨 repo 工作卡：認領、轉交負責的卡、自動喚醒。U
 
 # team：工作卡、名冊與轉交
 
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" team`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 使用者同時開很多 session、散在不同 repo，誰負責什麼只存在各 session 的 context 裡，session 一離線就斷了。
 這個 skill 把擁有權綁在**工作卡**（檔案）上：session 靠**租約**持有卡，心跳斷了卡回到空缺，下一個 session 讀卡接手。
 卡本身就是常駐的交接檔。
@@ -78,6 +80,10 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 
 `card new`／`card claim` 在卡所屬的 repo 裡執行時，會順便把卡 id 掛上這個 worktree 的塔台航班：已有航班就 `amend --card`，沒有就照卡的 `--paths` 起飛。
 `card release --done` 會收掉掛這張卡的航班。撞檔提醒會帶出對方的卡 id。塔台管檔案層撞車，卡管誰負責什麼，兩者不合併。
+
+## 等外部
+
+遇到 CI、排程或外部驗證，先依 [塔台等外部](../tower/SKILL.md#等外部) 登記。確認接管才離開，失敗保留卡。收到 `[wait-task:代號]` 時，先認領、核對證據；有權限的技術問題自行處理。必須先回報 resolve 或 decide，不能只勾收件匣。待裁決時保留卡並標 blocked，回到對話逐題詢問。
 
 ## 收工
 

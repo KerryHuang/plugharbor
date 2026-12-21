@@ -199,6 +199,7 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict, orca_store: 
         # 工作卡合併的來源：（機器名（本機 None）, 快照 cards, 該欄的 card_terminals）
         card_sources = [(None, (snap or {}).get("cards") or [], machines[0]["card_terminals"])]
 
+        waits = [dict(j, machine="本機") for j in (snap or {}).get("waits", [])]
         if terminals is not None:  # Herdr 暫時讀不到時保留遠端資料
             with _REMOTES_LOCK:
                 for gone in set(remotes) - set(groups):
@@ -221,10 +222,11 @@ def state(run: s.Runner, now: datetime, cache: dict, remotes: dict, orca_store: 
                              lambda: [f"{name}：{e}" for e in (snap or {}).get("errors") or []])
             machines.append(_column(name, False, rows, snap, seen.get("fetched_at"), seen.get("error"),
                                     now, errors))
+            waits.extend(dict(j, machine=name) for j in (snap or {}).get("waits", []) if isinstance(j, dict))
             card_sources.append((name, (snap or {}).get("cards") or [], machines[-1]["card_terminals"]))
 
         return {"schema": 1, "generated_at": now.isoformat(timespec="seconds"), "herdr": herdr,
-                "errors": errors, "machines": machines,
+                "errors": errors, "machines": machines, "waits": waits,
                 "cards": _guard(errors, "工作卡整理", [], m.card_board, card_sources, now),
                 "kpi": _guard(errors, "總覽計算", {}, m.kpi, machines),
                 "schedules": _guard(errors, "排程讀取", EMPTY_SCHEDULES, schedules, run, now, orca_store)}

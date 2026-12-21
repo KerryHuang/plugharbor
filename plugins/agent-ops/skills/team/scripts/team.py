@@ -560,12 +560,19 @@ def _my_name(state, src, who):
     return h.get("name") or "" if h.get("sid") == who["sid"] else ""
 
 
-def do_wake(state, cid, who, now, src, text):
+def do_wake(state, cid, who, now, src, text, wait_key=None, attempt=None):
     """鎖內重判並預約（帳本 wake），鎖外 spawn＋送 prompt；
     重判不是 wake：limit／untrusted 記 queued、send 照一般 send、self 原樣回。"""
     with T.Lock(state):
         T.ensure_limits_file(state)
         card = T.load_card(state, cid)
+        if wait_key:
+            import waits
+            job = waits.load(state)["jobs"].get(wait_key)
+            if (not job or job["card"] != cid or job["phase"] != "dispatch" or card["holder"]
+                    or not attempt or job.get("attempt") != attempt
+                    or any(r.get("attempt") == attempt for r in T.ledger_read(state, T.parse_time(job["created"])))):
+                raise T.TeamError("held", "等待狀態已變更")
         d = decide(state, card, who, now)
         if d["action"] != "wake":
             if d["action"] in ("limit", "untrusted"):
@@ -576,7 +583,8 @@ def do_wake(state, cid, who, now, src, text):
         depth = T.own_depth() + 1
         model, effort = T.wake_model(ROUTING)
         wid = secrets.token_hex(4)
-        T.ledger_append(state, {"action": "wake", "wid": wid, "from": src, "to": cid, "text": text[:80],
+        reservation = {"wait_key": wait_key, "attempt": attempt} if wait_key else {}
+        T.ledger_append(state, {"action": "wake", "wid": wid, "from": src, **reservation, "to": cid, "text": text[:80],
                                 "depth": depth, "model": f"{model}/{effort}"}, now=now)
         card["depth"] = depth
         if src:
@@ -689,7 +697,7 @@ def cmd_deliver(a, state, now):
 def cmd_wake(a, state, now):
     who = caller(a)
     decide(state, T.load_card(state, a.id), who, now)  # 先在鎖外暖好 mux／存活快取，鎖內重判才快
-    emit(do_wake(state, a.id, who, now, _from_card(a, state, who), ""))
+    emit(do_wake(state, a.id, who, now, _from_card(a, state, who), "", a.wait_key, a.attempt))
 
 
 # ---- roster ----
@@ -732,7 +740,13 @@ def archive_idle(state, now):
         T.effective_state(c, now, mux_alive)  # 先在鎖外查存活
     out = []
     with T.Lock(state):
+        waiting = set()
+        if (Path(state) / "waits.json").exists():
+            import waits
+            waiting = {j["card"] for j in waits.load(state)["jobs"].values() if j["phase"] not in waits.FINAL}
         for c in T.load_all(state):
+            if c["id"] in waiting:
+                continue
             st = T.effective_state(c, now, mux_alive)
             if st not in ("vacant", "done"):
                 continue
@@ -858,6 +872,8 @@ def build_parser():
     p.add_argument("--from", dest="from_")
     p.add_argument("--no-wake", action="store_true")
     p = common(sub.add_parser("wake"))
+    p.add_argument("--wait-key", help=argparse.SUPPRESS)
+    p.add_argument("--attempt", help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_wake)
     p.add_argument("id")
     p.add_argument("--from", dest="from_")

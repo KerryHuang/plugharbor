@@ -254,5 +254,12 @@ def collect_local(repo_paths: list[str], now: datetime, team_state: Path | None 
     except OSError as exc:
         errors.append(f"session 對照讀取失敗：{exc}")
         sessions = {}
-    return {"schema": 1, "repos": repos, "paths": paths, "cards": cards,
+    waiting = []
+    if teamlib is not None:
+        try:
+            import waits
+            waiting = waits.snapshot(team_state if team_state is not None else teamlib.state_dir(), now, errors)
+        except (OSError, ValueError, TypeError, KeyError, ImportError) as exc:
+            errors.append(f"等外部讀取失敗：{exc}")
+    return {"schema": 1, "waits": waiting, "repos": repos, "paths": paths, "cards": cards,
             "sessions": sessions, "progress": progress, "errors": errors}

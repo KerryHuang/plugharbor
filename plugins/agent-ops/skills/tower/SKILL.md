@@ -5,6 +5,8 @@ description: 多 session 塔台：開工登記範圍、看誰在改什麼、落�
 
 # tower：多 session 塔台
 
+先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" tower`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
+
 同一 repo 的 session 與 worktree 互相看不到，容易重工、合併衝突。塔台提供一份共用登記表（航班）：動工前登記、看到重疊就提醒使用者、落地前核對實際改動、收工釋放。
 
 登記表在 git common dir 的 `tower/`，同 repo 所有 worktree 共用，不進版控。以下 `tower.py` 一律指：
@@ -91,6 +93,26 @@ shared:
 - 沒有 Herdr 時降級：只有工作卡所在 repo 與啟動目錄的航班、工作卡，畫面頂部會標示。
 - Herdr 連著的遠端機器也顯示航班與卡，該機的 agent-ops 要有 `board.py`（沒有就只顯示終端並列錯誤），且 `python` 或 `python3` 可執行。
 - 進度只顯示在掛了航班的列，取該 worktree `docs/superpowers/plans/` 裡 12 小時內改過、最新一份計畫的勾選框。
+
+## 等外部
+
+看板的「等你」仍代表終端在等人。「等外部」列出本機與遠端快照的等待件數、異常、接管者和檢查時間。通過或處理完的結果保留一天。看板只讀，另在本機常駐終端執行 `python waits.py serve`（以下指本技能 scripts 目錄，與 team.py 使用相同狀態目錄）。每 15 秒檢查，重啟即補查，重複啟動會被鎖擋下。
+
+1. 先確認 CI 或監看程式能寫下列證據。持卡者以與 claim 相同的 sid 登記，一張卡同時一件，代號永不重用。依預期工時、緩衝與後續期限決定 deadline，時間必須含時區。
+2. 服務確認保存後會釋放卡。指令成功才可關原對話。45 秒未接管會保留卡，查 `python waits.py list`，修復後以新代號登記。
+3. 監看程式須核對來源、排程批次與實際報告，把下列 UTF-8 JSON 送入 `python waits.py publish` 的 stdin。指令核對項目後原子寫入 team 狀態目錄的 `evidence/<代號>.json`。run 是非空字串，started 是預定時段內的實際開始時間。所有指定項目均為 true 才通過，任一 false 立即交辦，缺項或無效證據等到 deadline 再交辦。單純通過會記入彙整，不開新 Agent。
+4. 失敗或逾時只留一則收件匣任務。服務透過 team wake 接手，保留信任、額度與冷卻限制。原終端仍在或不明時每兩分鐘複查。缺派工紀錄、卡仍有人持有或無法證明舊終端已退出時，不重派；由原持卡者核對並回報。
+5. 持卡者修復並驗證後執行 `python waits.py resolve nightly-01 --result "處理證據"`，再勾收件匣、釋放卡。要人裁決則用 `decide` 取代 `resolve`，標 blocked、保留卡並逐題詢問。僅當必須由人介入且等到下次彙整會誤期或擴大損失，才加 `--urgent`。不可把逾時本身視為緊急。
+
+```sh
+python waits.py register nightly-01 --card demo--ci --start 2030-01-02T02:30:00+08:00 --deadline 2030-01-02T04:00:00+08:00 --checks full reports --action "核對報告並排查失敗原因"
+```
+
+```json
+{"key":"nightly-01","run":"123","started":"2030-01-02T02:31:00+08:00","checks":{"full":true,"reports":true}}
+```
+
+台灣時間每天 09:00 有更新才寄信，急件另即時寄信及推播。僅在常駐服務的環境設定核准的管道，勿將秘密放進卡片或 repo。SMTP over TLS 用 `TOWER_SMTP_HOST`、`TOWER_SMTP_PORT`（預設 465）、`TOWER_MAIL_FROM`、`TOWER_MAIL_TO`，需登入時加 `TOWER_SMTP_USER`、`TOWER_SMTP_PASSWORD`。推播使用 `TOWER_PUSH_URL` 接收 HTTPS POST JSON（title、message），選填 `TOWER_PUSH_TOKEN` 作 Bearer 認證。缺設定或傳送失敗，保留在本機佇列並於五分鐘後重試。內容含工作卡代號與回報文字，勿寫入敏感資料。
 
 ## 子指令速查
 

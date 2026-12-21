@@ -134,7 +134,15 @@ body.cards #kpis,body.cards #board,body.cards header .card-err,body:not(.cards) 
 #cardsView{padding:18px 22px}
 /* 排程分頁 */
 body.schedules #kpis,body.schedules #board,body.schedules header .card-err,body:not(.schedules) #schedulesView{display:none}
-#schedulesView{padding:18px 22px}
+#schedulesView,#waitsView{padding:18px 22px;overflow-x:auto}
+body.waits #kpis,body.waits #board,body:not(.waits) #waitsView{display:none}
+#waitsView .sched tbody tr{cursor:default}
+#waitsView td{overflow-wrap:anywhere;min-width:105px}
+#waitsView .meta{margin-top:4px}
+#waitsView .flag{background:color-mix(in srgb,var(--bad) 7%,transparent)}
+#waitBadge{background:var(--work)}
+#waitBadge.warn{background:var(--bad)}
+header,.tabs{flex-wrap:wrap}
 .badge{margin-left:6px;padding:0 6px;border-radius:8px;background:var(--bad);color:#fff;font-size:11px}.badge:empty{display:none}
 #schedSources{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .src{font:12px var(--mono);color:var(--dim);border:1px solid var(--line2);padding:4px 10px;border-radius:4px}
@@ -172,7 +180,7 @@ button.lh{cursor:pointer}
 </style></head><body>
 <header>
  <div class="logo">TOWER<small>// 塔台看板</small></div>
- <nav class="tabs" id="tabs"><button data-tab="">塔台</button><button data-tab="#cards">工作卡</button><button data-tab="#schedules">排程<span class="badge" id="schedBadge"></span></button></nav>
+ <nav class="tabs" id="tabs"><button data-tab="">塔台</button><button data-tab="#cards">工作卡</button><button data-tab="#waits">等外部<span class="badge" id="waitBadge"></span></button><button data-tab="#schedules">排程<span class="badge" id="schedBadge"></span></button></nav>
  <span class="stat"><span class="led pulse" id="led" style="--c:var(--idle)"></span><span id="live">連線中</span></span>
  <span class="stat" id="herdr"></span>
  <span class="stat" id="mc"></span>
@@ -181,6 +189,7 @@ button.lh{cursor:pointer}
 </header>
 <section class="kpis" id="kpis"></section>
 <main id="board"></main>
+<section id="waitsView" aria-label="等外部"></section>
 <section id="schedulesView"><div id="schedSources"></div><div id="schedTable"></div></section>
 <section id="cardsView"><div id="cardErrors"></div><div class="kanban" id="kanban"></div></section>
 <div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
@@ -489,8 +498,9 @@ function renderModal() {
 }
 
 function showTab() {
-  const tab = ['#cards', '#schedules'].includes(location.hash) ? location.hash : '';
+  const tab = ['#cards', '#waits', '#schedules'].includes(location.hash) ? location.hash : '';
   document.body.classList.toggle('cards', tab === '#cards');
+  document.body.classList.toggle('waits', tab === '#waits');
   document.body.classList.toggle('schedules', tab === '#schedules');
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if (tab !== '#cards') closeModal(false);  // 離開分頁（含跳到終端）不把焦點搶回卡片
@@ -539,6 +549,24 @@ function schedRow(item, now) {
   return tr;
 }
 
+function renderWaits(rows) {
+  const badge = $('waitBadge');
+  badge.textContent = String(rows.filter(j => j.active).length);
+  badge.classList.toggle('warn', rows.some(j => j.alert));
+  const view = $('waitsView');
+  if (!rows.length) return view.replaceChildren(h('div', 'empty', '目前沒有等待事項'));
+  const stamp = t => t ? new Date(t).toLocaleString('zh-TW', {hour12:false}) : '—';
+  const head = ['狀態', '機器與工作卡', '等待條件', '接管者', '下次檢查', '最晚接手', '異常時的動作'];
+  const order = j => j.alert ? 0 : j.active ? 1 : 2;
+  const sorted = [...rows].sort((a,b) => order(a)-order(b) || Date.parse(a.deadline)-Date.parse(b.deadline));
+  const body = sorted.map(j => h('tr', j.alert ? 'flag' : '',
+    h('td', '', tone(h('span','st',j.status), j.alert ? 'var(--bad)' : j.active ? 'var(--work)' : 'var(--done)'),
+      h('div','meta',j.detail), j.reason && j.reason !== j.detail ? h('div','meta',j.reason) : null),
+    h('td','',j.card,h('div','meta',j.machine)), h('td','',j.key,h('div','meta',j.checks)),
+    ...[j.owner, stamp(j.next), stamp(j.deadline), j.action].map(t => h('td','',t))));
+  view.replaceChildren(h('table','sched',h('thead','',h('tr','',...head.map(t=>h('th','',t)))),h('tbody','',...body)));
+}
+
 function renderSchedules(sched, now) {
   const items = sched.items || [];
   $('schedBadge').textContent = sched.alert ? String(sched.alert) : '';
@@ -578,6 +606,7 @@ function render(state) {
   $('cardErrors').replaceChildren(...cardErrors.map(text => h('span', 'alertbar', '⚠ ' + text)));
   if (!opened) renderCards();
   renderModal();
+  renderWaits(state.waits || []);
   renderSchedules(state.schedules || {}, now);
 }
 
