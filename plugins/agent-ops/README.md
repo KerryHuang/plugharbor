@@ -19,6 +19,7 @@ claude plugin install agent-ops@plugharbor
 | PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 plugin 自己的 guard 規則檔攔截（deny／ask）；有 `guards/.plugin-only`，不讀 user 層與專案層 |
 | PreToolUse `.*`、PostToolUse `Edit\|Write\|MultiEdit`、UserPromptSubmit、Stop | `tower-track.py` | 塔台心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的租約續約與被接手提示 |
 | PreToolUse `Bash` | `tower-landing.py` | commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問 |
+| Stop | `dispatcher-stop-guard.py` | 派工者端：自己開的 worker pane（`hc ls` 的 parent 是本終端）已 done／idle、沒關、本回合最後一則回覆也沒提到它的 address 或 name 時擋一次，要求關掉或用 AskUserQuestion 交給使用者；`hc` 失敗一律放行 |
 | Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次（在等背景 subagent 等會叫醒它的工作時放行）；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
 | Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
 | SessionStart | `herdr-env-context.py` | 在 herdr 或 Herdr.app 內時注入一行狀態，agent 不必再檢查能否開 worker；Herdr.app 與 Orca 內另記錄 session id（供 `mux.py session` 與換新腳本取用） |

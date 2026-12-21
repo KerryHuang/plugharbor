@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.67.0] - 2026-12-21
+
+- feat：新增派工者端 Stop hook `dispatcher-stop-guard.py`。起因是 2026-12-21 派工者開的 pane worker 做完後停下發問，派工者照「不擅自關 worker」沒關、只寫進交接檔，`/clear` 後無人追蹤。
+  - `HC_TERMINAL_ID` 有設時，`hc ls --json` 列出 parent 是自己、live、status 為 done／idle 的 worker；最後一則回覆沒提到其 address 或 name 就擋一次，要求關掉或用 AskUserQuestion 交給使用者。
+  - `stop_hook_active` 放行；`hc` 不存在、逾時、解析失敗一律放行。
+
 ## [0.66.3] - 2026-12-21
 
 - agent-dispatch：盤點派工時發現 Codex 三級都指定上一代的 GPT-6.1 Sol。規劃、架構與關鍵審查（top）改用 GPT-6.3 Astra，standard 與 cheap 的 Codex 候選改用 GPT-6.2 Sol。候選順序與推理等級維持不變。
