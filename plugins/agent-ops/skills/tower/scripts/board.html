@@ -196,6 +196,7 @@ button.lh{cursor:pointer}
 <div class="copied" id="cp"></div>
 <script>
 'use strict';
+const TOKEN = '__TOWER_TOKEN__';
 const POLL_MS = 3000, FETCH_TIMEOUT_MS = 120000;
 const KPIS = [['運行','w','working'],['等你','k','waiting'],['閒置','i','idle'],['完成','d','done'],['撞檔','x','collision'],['卡住','k','blocked']];
 const ROLES = {main:['⌘','主控'], worker:['⚙','WORKER'], sub:['↳','SUB'], flight:['✈','航班'], card:['卡','卡']};
