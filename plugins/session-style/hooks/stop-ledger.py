@@ -67,12 +67,13 @@ def result_text(block):
 def _segments(command):
     """只對引號外的真正運算子（&& || | ; & 與換行）切段，每段回傳 token 清單。
 
-    heredoc（<<）只看指令那一行，內容整段略過；引號沒收尾、解析不了就當不是測試指令（放行）。
+    heredoc（<<）只看指令那一行，之後的內容全部略過（多個 heredoc、分隔字判斷都不必做，寧可漏擋）；
+    引號外以 # 起頭的 token 到行尾是註解；引號沒收尾、解析不了就當不是測試指令（放行）。
     """
     segs, buf = [], []
     quote = None
     i, n = 0, len(command)
-    heredoc = None  # (分隔字, 是否 <<-)，等本行結束後略過內容
+    heredoc = False  # 本行有 heredoc：本行結束後其餘內容全部略過
     while i < n:
         ch = command[i]
         if quote:
@@ -92,33 +93,30 @@ def _segments(command):
             buf.append("<<<")
             i += 2
         elif command.startswith("<<", i):
-            m = re.match(r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|(\S+))", command[i:])
-            if not m:
-                return []
-            heredoc = (m.group(2) or m.group(3) or m.group(4), bool(m.group(1)))
-            i += m.end() - 1
+            heredoc = True
+            m = re.match(r"<<-?\s*(?:'[^']*'|\"[^\"]*\"|\S+)", command[i:])
+            i += (m.end() if m else 2) - 1
+        elif ch == "#" and (not buf or buf[-1] in " \t"):
+            j = command.find("\n", i)  # 註解到行尾
+            if j < 0:
+                break
+            i = j
+            continue
         elif ch in ";&|\n":
             if i + 1 < n and ch in "&|" and command[i + 1] == ch:
                 i += 1
             segs.append("".join(buf))
             buf = []
             if ch == "\n" and heredoc:
-                word, strip = heredoc
-                heredoc = None
-                i += 1
-                while i < n:
-                    j = command.find("\n", i)
-                    line = command[i:n if j < 0 else j]
-                    i = n if j < 0 else j + 1
-                    if (line.lstrip("\t") if strip else line) == word:
-                        break
-                continue
+                buf = None
+                break
         else:
             buf.append(ch)
         i += 1
     if quote:
         return []
-    segs.append("".join(buf))
+    if buf is not None:
+        segs.append("".join(buf))
     out = []
     for text in segs:
         try:
@@ -161,8 +159,8 @@ def is_test_cmd(command):
             for t in h[1:]:
                 if t == "--test":
                     return True
-                if not t.startswith("-"):
-                    break  # script 路徑之後的參數是 script 自己的
+                if t == "--" or not t.startswith("-"):
+                    break  # 選項終止符或 script 路徑之後的參數都不是 node 自己的
             continue
         if cmd == "validate.py":
             return True
