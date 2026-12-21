@@ -73,6 +73,8 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local
 
 `cleanup-audit` 已搬到 workspace（`workspace:cleanup-audit`，user 層）。
 
+QA 自動登入須先設定 [Playwright MCP 秘密代號](skills/qa-verify/references/environments.md#取帳密)。回放限於已授權的單一 project，沒有逐字斷言的案例只保留操作步驟。
+
 批次驗收（原 `qa-verify` 的 `--sweep`）已搬到 `tickets:qa-sweep`。
 
 ## 維護

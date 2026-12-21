@@ -21,7 +21,7 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 規格模式與案例檔模式先做 Step 1 的轉檔與 validate（純文字，不需環境與瀏覽器），不過就停在那裡；過了再回來做本步。
 
 1. `bash <plugin>/skills/qa-verify/scripts/preflight.sh <ws>`；exit ≠ 0 → 照它印的補，補不了就停。
-   缺 `qa.environments` 或 `.plugharbor/qa.local.md` → 依 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md` 的提問方式問使用者（環境名／網址／可否寫入／帳號／密碼），經同意後代寫（格式見 `${CLAUDE_PLUGIN_ROOT}/references/config.md`「qa.environments」；密碼只寫進 `qa.local.md`，不回顯）。**寫入前**跑 `git check-ignore -q .plugharbor/qa.local.md`：未被忽略 → 先把該路徑追加到 `git rev-parse --git-path info/exclude` 印出的檔（本機不入版控，worktree 也適用；專案已有慣例要寫 `.gitignore` 則依專案），並告知使用者；非 git repo 則略過。
+   缺 `qa.environments` 只問環境名、網址與可寫性，經同意後代寫。缺 `.plugharbor/qa.local.md` 先用 `git check-ignore -q .plugharbor/qa.local.md` 確認排除版控，再請使用者於本機設定（見 `references/environments.md`）。禁止詢問、代填或讀出帳密。
 2. 決定 `browser`（本輪三個 agent 同一值）：`ToolSearch("select:mcp__playwright__browser_navigate")` 有 → `browser: playwright`；沒有而 `ToolSearch("select:mcp__chrome-devtools__navigate_page")` 有 → `browser: chrome-devtools`，告知使用者「退路：不產 spec」；都沒有 → 停，指向 `references/browser-modes.md`。唯讀 DB 查詢工具（專案有提供才有）選配：不可用 → 標記「DB 不可查」（fixtures 省略 `查證`，`依據` 仍必填），plan 有資料斷言時該槽會判「無法比對」。
 3. 輸入是票號才需要票務工具：經 `tickets:ticket-ops` 的 `get`（讀票）與 `comment`（回票），不直接呼叫任何票務 MCP 或 CLI。ticket-ops 不可用（缺 `ticket.tool` 設定、工具未接）→ 票面模式無法開始，直接停；案例檔模式降級為「只落報告不回票」，明說。帶 `--no-comment` → 不回票，Step 6 改把 `--comment` 輸出寫到 `<工作區>/ticket-comment.md`，由呼叫端統一貼。
 4. 有票號才做**環境版本閘**：讀該票完工留言取交付 commit／版本，比對目標環境是否已部署（做法見 `references/environments.md`「版本比對」；有部署狀態工具就用它）。
@@ -61,7 +61,7 @@ Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 i
 **帳密落檔檢查**（runner 每次回報後、任何步驟讀 `run-ui.yml` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
 
 ```bash
-(ok=1; for K in username password; do
+(set +x; ok=1; for K in username password; do
   V="$(sed -n "s/^<環境名>-$K: *//p" <ws>/.plugharbor/qa.local.md | tr -d '\r' | sed "s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//")"
   if [ -z "$V" ]; then echo "MISSING $K"; ok=0; continue; fi
   if [ "$(printf '%s\n' "$V" | wc -l)" -gt 1 ]; then echo "ERROR $K（設定檔有多行同鍵）"; ok=0; continue; fi
@@ -109,12 +109,12 @@ judge 拋錯（TC 集合不一致、欄位缺）→ 那是 runner 的產出壞�
 
 ## Step 5b：產 spec（只在 `browser: playwright`）
 
-Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 報告寫「退路：不產 spec」。**`validate.py run-ui` 通過才跑**（轉檔腳本假設輸入已驗過）：逐行跑，第一行沒過就不跑後兩行。
+Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 報告寫「退路：不產 spec」。**`validate.py run-ui` 通過才跑**（轉檔腳本假設輸入已驗過）：逐行跑，第一行沒過就不跑後兩行。只有本輪已授權、可寫、可信任的測試環境才加 `--replay`（覆寫亦同）。先核對 config、逐案 codegen 與授權一致，登入與動作都在原 origin，每案至多一個已核准的送出，無額外程式或跨站跳轉。config 的 baseURL 必須未設或只讀 `process.env.BASE_URL`。不確定就省略此旗標，只交付 spec。禁止另跑裸 Playwright 指令。
 
 ```bash
 <PY> -B <plugin>/skills/qa-verify/scripts/validate.py run-ui <工作區>/run-ui.yml
 <PY> -B <plugin>/skills/qa-verify/scripts/qa_spec_input.py <工作區>/plan.yml <工作區>/run-ui.yml <工作區>/verdict.json <工作區>/spec-input.json
-<PY> -B <plugin>/skills/qa-verify/scripts/emit_spec.py <工作區>/spec-input.json --pii <工作區>/pii-values.local.txt --secrets <ws>/.plugharbor/qa.local.md --prefix <環境名> --base-url <url> --project <ws> --fallback-dir <工作區>/spec
+<PY> -B <plugin>/skills/qa-verify/scripts/emit_spec.py <工作區>/spec-input.json --pii <工作區>/pii-values.local.txt --secrets <ws>/.plugharbor/qa.local.md --prefix <環境名> --base-url <url> --project <ws> --fallback-dir <工作區>/spec [--replay]
 ```
 
 - `qa_spec_input.py` exit 2（`NO_PASS`，沒有 PASS 且有 codegen 的案例）→ 跳過。`寫入: 刪除` 的案例不收（stdout 印 `SKIP_DELETE <id>`），報告註明「刪除類不收 spec」；`寫入 ≠ 無` 的案例印 `WRITES <id> <寫入>`。
@@ -122,14 +122,10 @@ Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 
 - `emit_spec.py` exit 1（含「沒有可用的 codegen」、偵測到帳密或主機名稱）或轉檔其他失敗 → 跳過，報告寫明腳本印的原因；不手改輸入硬產，qa-verify 照常往下。
 - exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑，不同意就保留舊檔、跳過。
 - 印 `NO_PLAYWRIGHT`（spec 落在 `<工作區>/spec`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。
-- 其餘情況重跑前先讀 `<config>` 的 `baseURL`（不算註解；含 `projects` 內的）：完全沒有，或每一處都讀 `process.env.BASE_URL` → 可重跑；否則（寫死、讀別的變數、判不出）→ **不重跑**，報告寫「專案 config 自訂 baseURL，未重跑」——spec 會打到 config 指的環境，不一定是本次驗收的。
-- 可重跑就跑一次（`<spec>` 取 `WROTE` 那行，`<config>` 是 `<ws>/playwright.config.{ts,js,mjs,cjs}`；`<ENV>`＝環境名轉大寫、非英數換 `_`；帳密只經命令替換帶入，不回顯）：
+- 腳本限本機單一 project、單一檔案、單一 worker，停用重試、重複和錄製。有相依、啟停腳本或無法判定時 `SKIP_REPLAY`，只交付 spec。
+- `ACTION_ONLY <id>` 是缺少逐字斷言的「僅驗操作」，保留步驟但靜態跳過，不計入業務通過。依 `REPLAY <id> <狀態>` 分列通過、失敗與未執行。exit 5 已產檔但回放失敗或無法核對，`REPLAY_UNKNOWN` 可能已寫入。不可自動再跑，不從測試次數推算新增筆數。
 
-```bash
-<ENV>_USERNAME="$(sed -n 's/^<環境名>-username: *//p' <ws>/.plugharbor/qa.local.md | tr -d '\r')" <ENV>_PASSWORD="$(sed -n 's/^<環境名>-password: *//p' <ws>/.plugharbor/qa.local.md | tr -d '\r')" BASE_URL=<url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <工作區>/pw-results
-```
-
-結果寫進 `qa-report.md` 新增的「產出的 spec」節：檔案相對路徑、通過／失敗數、失敗的案例；不貼含輸入值的 call log。紅燈不改 spec，由使用者決定。同節新增「重跑會建立／修改的資料」清單（case id、寫入類型、標題；取自 `WRITES` 行），註明「本輪重跑已執行一次、需要時請自行清理」，不另提問。個資只靠 `--pii` 清單檢查，同節註明「清單只涵蓋 agent 認出的個資」。跳過時同一節寫原因。之後若重跑 `report.py`，這一節要補回。spec 不自行 commit。
+在 `qa-report.md`「產出的 spec」節記檔案相對路徑、各狀態數量、失敗案例和略過原因。依 `WRITES` 列 id、寫入類型、標題、回放狀態及可能需清理的資料。個資清單只涵蓋 agent 認出的個資。不貼含輸入值的 call log，不自行修 spec 或 commit。重跑 `report.py` 後補回此節。
 
 ## Step 6：落檔與回票
 

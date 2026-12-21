@@ -207,6 +207,31 @@ OUT="$(PLUGHARBOR_LINK_MODE=copy run --check "$P9f" lifecycle)" || [ $? -eq 3 ] 
 echo "$OUT" | grep -q '^BROKEN: .*\.agents/skills/gone' || fail "(g) 失效複本應報 BROKEN：$OUT"
 PLUGHARBOR_LINK_MODE=copy run "$P9f" lifecycle >/dev/null || fail "(g) 實跑 exit 非 0"
 [ ! -e "$P9f/.agents/skills/gone" ] || fail "(g) 失效複本應移除"
+# (g2) 既有 symlink 切換到 agy 預設複製。檢查只報差異，轉換後必須一致。
+if [ "$CAN_LINK" = 1 ]; then
+  P9g="$(newproj p9g)"
+  run --no-claude "$P9g" lifecycle >/dev/null || fail "(g2) 初次安裝失敗"
+  run_with_agy() { HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_LINK_MODE= bash "$SCRIPT" --no-claude "$@"; }
+  rc=0; run_with_agy --check "$P9g" lifecycle >/dev/null || rc=$?
+  [ "$rc" = 3 ] && [ -L "$P9g/.agents/skills/release" ] || fail "(g2) 模式不同應回 3，不改 symlink"
+  run_with_agy "$P9g" lifecycle >/dev/null || fail "(g2) 切換失敗"
+  [ ! -L "$P9g/.agents/skills/release" ] && [ -f "$P9g/.agents/skills/release/.plugharbor-root" ] || fail "(g2) 應轉為複本"
+  run_with_agy --check "$P9g" lifecycle >/dev/null || fail "(g2) 複本應一致"
+fi
+# (g3) 同名資料夾和外來連結都不能覆寫或當成一致。
+P9g3="$(newproj p9g3)"
+mkdir -p "$P9g3/.agents/skills"
+mkdir "$P9g3/.agents/skills/release" || fail "(g3) 夾具須為全新目錄"
+echo mine > "$P9g3/.agents/skills/release/SKILL.md"
+if [ "$CAN_LINK" = 1 ]; then ln -s "$TMP/lt" "$P9g3/.agents/skills/qa-verify"; fi
+run --no-claude "$P9g3" lifecycle >/dev/null || fail "(g3) 安裝失敗"
+rc=0; OUT="$(run --no-claude --check "$P9g3" lifecycle)" || rc=$?
+[ "$rc" = 3 ] && [[ "$OUT" == *"CONFLICT: "*"release"* ]] || fail "(g3) 應報同名衝突並回 3：$OUT"
+[ "$(cat "$P9g3/.agents/skills/release/SKILL.md")" = mine ] || fail "(g3) 自訂 skill 被修改"
+if [ "$CAN_LINK" = 1 ]; then
+  [ "$(readlink "$P9g3/.agents/skills/qa-verify")" = "$TMP/lt" ] && [[ "$OUT" == *"CONFLICT: "*"qa-verify"* ]] || fail "(g3) 外來 link 應保留並報衝突"
+fi
+
 # (h) 沒指定連結模式：PATH 有 agy（只載入實體檔，不跟隨 symlink）→ 預設複製並說明原因；沒有 agy → 維持 symlink
 P9h="$(newproj p9h)"
 OUT="$(HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" bash "$SCRIPT" "$P9h" lifecycle)" || fail "(h) exit 非 0：$OUT"

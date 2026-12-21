@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.4.3] - 2026-12-21
+
+- 起因為健檢發現線上會議錄音與逐字稿入口重疊。以整理會議摘要、決議和待辦為 meeting-minutes 的觸發條件。
+
 ## [2.4.2] - 2026-12-21
 
 - chore：同步 agent-ops 0.68.0 的 `mux.py`／`app_layout.py`／`herdr_layout.py` 共用副本（Herdr.app spawn／close 後自動重排版面、pane 命名）。

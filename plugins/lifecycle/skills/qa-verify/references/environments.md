@@ -15,15 +15,9 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get qa.environments   # 缺：�
 
 ## 取帳密
 
-帳密放專案根 `.plugharbor/qa.local.md`（本機檔、須 gitignore），一個環境兩行 `<環境名>-username`、`<環境名>-password`。**逐鍵取值，不印整檔、不印值**：
+使用者在本機設定 `.plugharbor/qa.local.md`（須 gitignore、限本人讀寫），每個環境一組 `<環境名>-username: 值` 和 `<環境名>-password: 值`，冒號後一個空格，每鍵一行。Agent 不讀檔、不要求貼出原值。只有檢查及產檔腳本在本機讀取。
 
-```bash
-F='<ws>/.plugharbor/qa.local.md'; E='<環境名>'
-U=$(sed -n "s/^${E}-username: *//p" "$F"); P=$(sed -n "s/^${E}-password: *//p" "$F")
-[ -n "$U" ] && [ -n "$P" ] && echo "有帳密" || echo "無帳密"
-```
-
-值只在填登入表單的那一次呼叫出現。取不到 → 回報「無法進入畫面：<環境名> 無帳密」，不換帳號、不猜。
+需要自動登入時，使用者在專案專用的 Playwright MCP 參數加 `"--secrets", "<私有檔絕對路徑>"` 後重啟。只放該站測試帳密。MCP 0.0.88 的 dotenv 解析器支援上述格式，單一環境且值無 dotenv 特殊字元可沿用 qa.local.md。否則另用同鍵同值的專用 dotenv，依格式引用特殊字元。停用錄製與 trace。只在可信的同源登入頁以 `browser_type` 傳鍵名，每欄核對 codegen 的 `process.env['對應鍵名']`，無法確認不送出。無安全通道、登入失敗或 chrome-devtools 需要登入，回報「無法進入畫面：<環境名> 無安全登入」，不換帳號、不猜。
 
 ## 版本比對（前端）
 

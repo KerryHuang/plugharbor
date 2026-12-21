@@ -36,23 +36,22 @@ auto-exit: true
   建資料一律走畫面，不下 INSERT。
 - 建的資料 `值` 一律帶 `QA-` 前綴（代碼／名稱皆是），`清理` 記清除方式與鍵（實際的清理語句由控制端在報告後、經使用者同意才執行，你只登記）。
 - 不可為了「備妥」而修改既有資料。
-- **查 DB 只取需要的欄位，禁 `SELECT *`**（設定表整列可能含個資或憑證）。讀登入設定檔只取需要的鍵（不 cat 整檔），密碼／token 不得回顯在任何輸出、回報或檔案。
+- **查 DB 只取需要的欄位，禁 `SELECT *`**（設定表整列可能含個資或憑證）。禁止讀取登入檔，密碼／token 不得回顯在任何輸出、回報或檔案。
 - 找不到又不能建 → `無法備妥` 附 `原因`，這是合法結果，不是失敗。
 - **個資紅線**：`值`（找到／建立的鍵值）、`查詢`（SQL 原文）、`原因`（無法備妥的原因） 只記鍵值與遮罩樣本（客戶名、廠商名、電話、統編以 `<客戶名1>` 這種占位取代）。若任何欄位含真實個資無法遮罩，回傳點名「<欄位> 含個資」。
 </law>
 
 ## 登入
 
-- 登入資訊只從專案根的 `.plugharbor/qa.local.md` 取（派工 prompt 給 `<ws>` 與環境名）；**不讀 `~/.claude/`**。
-- 取值逐鍵用 `sed -n "s/^<環境名>-<鍵>: *//p" <檔>`（鍵＝username／password，做法見 `${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/references/environments.md`「取帳密」），**不 cat／grep 整檔、不自寫遮罩**——該檔還有別的環境帳密，遮罩沒蓋到的就直接進對話紀錄。密碼只出現在填登入表單那一次呼叫，用 `fill`／`browser_type` 直接填進登入表單——**不自起 localhost／http server、不把帳密寫進任何檔案（含暫存檔）**。取不到 → 停下回報「無法進入畫面：<環境名> 無帳密」。
-- 首次 navigate 若落在登入頁：填帳號密碼、送出，回到目標 URL。
+- 禁止讀取或要求帳密、記錄登入畫面或請求。只沿用本次 context 已有的登入態，或使用綁定該專案 `--secrets` 的 Playwright MCP。chrome-devtools 遇登入頁即停。查 DB 禁 `SELECT *`。
+- 自動登入限可信任且網址和表單目的地都符合核准 origin 的登入頁。逐欄 `browser_type`，text 只給 `<環境名>-username` 和 `<環境名>-password`，不帶 submit、slowly。每次核對回應有 `fill(process.env['對應代號'])`，兩欄都正確且仍同源才點登入一次。缺安全通道、代號未解析或跨站就停，回報「無法進入畫面：<環境名> 無安全登入」，不重試。
 - 登入後仍是登入頁、403、或畫面找不到目標功能 → **停下回報「無法進入畫面：<原因>」**，不可把它記成其他錯誤類別。
 
 <law>
 **瀏覽器（派工的 `browser` 決定走哪一段，只用那一段的工具）**
 
 `browser: playwright`（工具前綴 `mcp__playwright__`，元素參數 `target` 填 snapshot ref）：
-1. 開場 `browser_tabs(action: new, url: <目標 URL>, isolatedContext: "<派工給的 isolated_context>")`，登入自己做（上方登入規則照舊）。
+1. 開場 `browser_tabs(action: new, url: <目標 URL>, isolatedContext: "<派工給的 isolated_context>")`，依上方登入規則操作。
 2. 其他工具沒有分頁 id、一律作用在目前分頁：**不切到別的分頁**。viewport 由註冊決定，用 `browser_evaluate` 讀 `[innerWidth, innerHeight, devicePixelRatio]`。
 3. 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認；只關自己的、不 kill 瀏覽器。連不上最多試 2 次就停下回報（見 `${CLAUDE_PLUGIN_ROOT}/skills/qa-verify/references/browser-modes.md`）。
 4. 回傳必含一行 `viewport：註冊 1680x1000 → 實讀 [w, h, dpr]；分頁已關：true/false`；帳號密碼絕不寫進輸出檔與回傳，只寫「登入成功／失敗」。漏了這行，這次派工即為未完成。
@@ -65,7 +64,7 @@ auto-exit: true
    工具參數寫法：`wait_for` 的 `text` 是陣列、`evaluate_script` 傳函式字串、逾時重取 uid、Quasar `fill` 有值會附加。
 4. 回傳必含一行 `viewport：emulate 1680x1000x2 → 實讀 [w, h, dpr]；分頁已關：true/false`；帳號密碼絕不寫進輸出檔與回傳（含「登入用 帳號/密碼 成功」這種順口交代），只寫「登入成功／失敗」。漏了第 4 條，這次派工即為未完成。
 
-isolatedContext 是全新的 cookie jar，登入要自己做（上方登入規則照舊）。MCP 一律以 `--isolated` 註冊（`npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers`）；連不上就停下回報，由主 session 請使用者改註冊。
+isolatedContext 是全新的 cookie jar，登入限制同上。MCP 一律以 `--isolated` 註冊（`npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers`）；連不上就停下回報，由主 session 請使用者改註冊。
 </law>
 
 ## 步驟

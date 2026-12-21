@@ -36,7 +36,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/browser-doctor.py
 
 ## 登入設定
 
-`live-drive` 讀 workspace 的 `.claude/live-drive.local.md`（或 `CLAUDE.local.md`）取得 `live-drive-url`、`live-drive-username`、`live-drive-password`（一行一鍵，`鍵: 值`，值不加引號）。此檔勿提交，憑證不會寫進任何產出。
+`live-drive` 讀 workspace 的 `.claude/live-drive.local.md`（或專案指定的私有檔）取得 `live-drive-url`、`live-drive-username`、`live-drive-password`（一行一鍵，`鍵: 值`，值不加引號）。此檔勿提交，只供本機腳本讀取。避免把帳密放在 [Claude Code 會自動載入的指示檔](https://code.claude.com/docs/en/memory)，包括 `CLAUDE.local.md`。自動登入需設定 [Playwright MCP 秘密代號](references/browser-setup.md#本機秘密代號)，無安全通道時遇登入頁即停。
 
 ## 其他 CLI
 

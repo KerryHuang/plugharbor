@@ -1,6 +1,6 @@
 ---
 name: ticket-create
-description: "依自然語言描述開票：預設開一張票，使用者要拆或已有父票時才建子票。所有票務動作經 ticket-ops，不綁特定票務工具。Use when 「開票」「建票」「我要開一張票」「create ticket」「ticket-create」。"
+description: "自然語言開票、建票、擬票草稿或 create ticket 時使用。先查重、出草稿，確認後才經 ticket-ops 建票。預設一張，有父票或要求拆分才建子票。"
 argument-hint: "{自然語言描述}"
 model: sonnet
 ---
@@ -8,6 +8,8 @@ model: sonnet
 # 開票
 
 > 非 Claude Code（如 Pi）執行時，先讀 `../../references/harness-terms.md`（相對本檔實體路徑：symlink 先 `realpath`，同目錄有 `.plugharbor-root` 就以其內容為 plugin 根；Claude Code 為 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`，照字面執行可略過），把 Claude 專屬工具與路徑換成對應項。
+
+**只擬草稿或禁止送出**（含批次、無人值守）時，只做唯讀查重和草稿。查重第一步必須叫用 `Skill(skill="tickets:ticket-ops", args="query <關鍵字>")`，即使現成的查詢工具可用也不得直接呼叫。無查詢工具就標「查重未驗證」。出草稿後結束，不建票、改票、寫相依或變更設定。
 
 把自然語言描述變成票：判類型（Feature／Bug）、盤點既有票、出草稿讓使用者確認，再經 `tickets:ticket-ops` 建票。票面只放「要交付什麼、對齊哪條需求、去哪查明細」，規格明細用路徑指路，不抄進票。
 互動詢問依 `${CLAUDE_PLUGIN_ROOT}/references/shared-preludes.md` §互動詢問規範（推薦置首、一次一題）。

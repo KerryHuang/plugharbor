@@ -14,7 +14,7 @@ qa-verify 的三個 agent（`qa-planner`／`qa-fixture`／`qa-runner-ui`）同�
 
 ## Playwright MCP
 
-- **隔離**：`browser_tabs(action: new, isolatedContext: <名>)` 開出的分頁有獨立的 cookie／localStorage，各 agent 自己登入。
+- **隔離**：`browser_tabs(action: new, isolatedContext: <名>)` 開出的分頁有獨立的 cookie／localStorage，登入限已登入狀態或本機秘密代號（見 environments.md），無安全通道即停。
 - **沒有分頁 id**：其他工具一律作用在「目前分頁」。所以同一 session 的 Playwright agent **依序派、不並行**。
 - viewport 由註冊的 `--viewport-size` 決定；agent 回報實讀值。
 - 沒有 header 遮罩旗標：網路請求只記方法、URL、狀態碼。

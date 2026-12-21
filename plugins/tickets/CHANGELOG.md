@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.13.5] - 2026-12-21
+
+- 起因為健檢發現建票入口與工具層同時宣告「開票」，可能略過草稿確認。模型實測另發現草稿查重會直接呼叫票務工具。統一由 ticket-create 接手，查重經 ticket-ops，只擬稿時禁止寫入。同步 QA 安全登入與待人工判定。
+
 ## [1.13.4] - 2026-12-21
 
 - chore：同步 agent-ops 0.68.0 的 `mux.py`／`app_layout.py`／`herdr_layout.py` 共用副本（Herdr.app spawn／close 後自動重排版面、pane 命名）。

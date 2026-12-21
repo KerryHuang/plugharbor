@@ -188,12 +188,12 @@ class Render(unittest.TestCase):
         login = emit.scrub(LOGIN, CREDS, "UAT", BASE)
         out = emit.render(inp(case(messages=['已送出 "假單"']), case("TC-02", "查詢"), login=login), None, "UAT", True)
         self.assertTrue(out.startswith("// 由 qa-verify 產生，重跑前先備妥下列前置資料（不在本檔建立）\n"))
-        self.assertIn("// 重跑：BASE_URL=… UAT_USERNAME=… UAT_PASSWORD=… npx playwright test <本檔>\n", out)
+        self.assertNotIn("npx playwright test", out)
         self.assertIn("import { test, expect } from '@playwright/test';", out)
         before = out.split("test.beforeEach(async ({ page }) => {")[1].split("\n});")[0]
         self.assertIn("fill(process.env.UAT_PASSWORD)", before)
         self.assertIn('test("TC-01 送出請假單", async ({ page }) => {', out)
-        self.assertIn('test("TC-02 查詢", async ({ page }) => {', out)
+        self.assertIn('test.skip("TC-02 查詢", async ({ page }) => {', out)
         self.assertIn('  await expect(page.getByText("已送出 \\"假單\\"", { exact: true })).toBeVisible();', out)
         self.assertEqual(out.count("toBeVisible"), 1)
         self.assertNotIn("test.use", out)
@@ -321,6 +321,47 @@ class Cli(Workspace):
         self.pii.write_text("\n \nx\n", encoding="utf-8")  # 空行與長度 < 2 的值略過
         code, _, _ = self.run_cli(inp(case()))
         self.assertEqual(code, 0)
+
+    def test_secret_aliases_are_bound_to_the_selected_environment(self):
+        self.playwright_project()
+        login = ("await page.locator('#user').fill(process.env['uat-username']);\n"
+                 "await page.locator('#pass').fill(process.env['uat-password']);")
+        code, _, _ = self.run_cli(inp(case(), login=login))
+        self.assertEqual(code, 0)
+        text = self.target.read_text(encoding="utf-8")
+        for key in ("USERNAME", "PASSWORD"):
+            self.assertIn(f"fill(process.env.UAT_{key})", text)
+        for wrong in ("prod-password", "missing-password"):
+            code, _, _ = self.run_cli(inp(case(), login=login.replace("uat-password", wrong)), "--force")
+            self.assertEqual(code, 1)
+        code, _, _ = self.run_cli(inp(case(), login="await page.fill('#pass', 'uat-password');"), "--force")
+        self.assertEqual(code, 1)
+
+    def test_duplicate_secret_rejected(self):
+        for extra in ("something", ""):
+            self.secrets.write_text(SECRETS_MD + f"uat-password: {extra}\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                emit.load_creds(str(self.secrets), "uat")
+
+    def test_action_only_never_replays(self):
+        self.playwright_project()
+        code, out, _ = self.run_cli(inp(case(messages=[" ", ""])), "--replay")
+        self.assertEqual(code, 0)
+        self.assertIn("ACTION_ONLY TC-01", out.splitlines())
+        self.assertIn("test.skip(", self.target.read_text(encoding="utf-8"))
+        self.assertNotIn("toBeVisible", self.target.read_text(encoding="utf-8"))
+
+    def test_repeated_id_rejected(self):
+        code, _, _ = self.run_cli(inp(case(), case(title="同一案再送一次")))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.written(), [])
+
+    def test_unavailable_runner_only_delivers_spec(self):
+        self.playwright_project()
+        code, out, _ = self.run_cli(inp(case(messages=["已送出"])), "--replay")
+        self.assertEqual(code, 0)
+        self.assertIn("SKIP_REPLAY", out)
+        self.assertTrue(self.target.is_file())
 
     def test_writes_into_test_dir(self):
         self.playwright_project()
@@ -642,7 +683,7 @@ class Cli(Workspace):
         code, out, _ = self.run_cli(inp(case()))
         self.assertEqual(code, 3)
         self.assertIn("-// 舊內容", out)
-        self.assertIn('+test("TC-01 送出請假單"', out)
+        self.assertIn('+test.skip("TC-01 送出請假單"', out)
         self.assertNotIn("boss", out)  # 舊檔裡的秘密也不能印出來
         self.assertNotIn("WROTE", out)
         self.assertEqual(self.target.read_text(encoding="utf-8"), "// 舊內容\n// boss\n")
