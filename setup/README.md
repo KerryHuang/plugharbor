@@ -60,7 +60,7 @@ install.sh 不替你搬 plugin 名寫在設定檔鍵裡的偏好，自己加過�
 
 | 設定 | 位置 | 怎麼改 |
 |---|---|---|
-| `skillOverrides` | `~/.claude/settings.json`、各專案 `.claude/settings*.json` | 鍵裡冒號前的 plugin 名換成新名（skill 名不變），舊鍵可刪。範本只會補上 `agent-ops:handoff: off`；原本把舊名的 handoff 開著的，要把新鍵改回 `on` |
+| `skillOverrides` | `~/.claude/settings.json`、各專案 `.claude/settings*.json` | 鍵裡冒號前的 plugin 名換成新名（skill 名不變），舊鍵可刪。handoff 的 `off` 由 install.sh 移除（見下方 skillOverrides 段） |
 | `enabledPlugins` | 同上 | `toolkit@plugharbor` 改成 `agent-ops@plugharbor`、`browser-docs@plugharbor` 改成 `browser@plugharbor`。原本停用（`false`）的要在新鍵再寫一次，否則新名是啟用的 |
 | 權限規則、自己的 hook 或腳本 | 提到舊 plugin 名的地方（skill／agent 全名、MCP 工具白名單、`plugins/<舊名>/` 路徑） | 換成新名 |
 
@@ -119,7 +119,7 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 
 ## skillOverrides（未驗證）
 
-範本把 handoff、ai-radar 關掉（它們只該手動叫用）。key 的寫法 2026-10-30 實測**沒有任何一種能讓 plugin 的 skill 消失**：
+範本把 ai-radar 關掉（只該手動叫用）。handoff 不關：agent 要自己叫用它來換新 session；舊範本寫進去的 `handoff`、`agent-ops:handoff`、`toolkit:handoff` 為 `off` 時，install.sh 會移除（2026-12-21 起，改成其他值的不動）。key 的寫法 2026-10-30 實測**沒有任何一種能讓 plugin 的 skill 消失**：
 
 - 用 `claude -p --plugin-dir <agent-ops> --plugin-dir <research> --settings '{"skillOverrides":…}' --output-format stream-json --verbose`，
   看 init 事件的 `slash_commands`。
@@ -130,7 +130,7 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 - 限制：測試用 `--plugin-dir`（source 為 `agent-ops@inline`），不是 marketplace 安裝的 plugin，且不能裝進使用者設定，
   所以無法排除「inline plugin 不吃 skillOverrides」。
 
-因此範本同時寫 `handoff`／`agent-ops:handoff`／`ai-radar`／`research:ai-radar` 四個 key，等 marketplace 安裝後再複測、留下有效的那組。
+因此範本同時寫 `ai-radar`／`research:ai-radar` 兩個 key，等 marketplace 安裝後再複測、留下有效的那組。
 附帶效果：裸名稱 key 會關掉 user 層舊的 `~/.claude/skills/handoff`、`ai-radar`。
 
 ## herdr

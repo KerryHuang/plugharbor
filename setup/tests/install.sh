@@ -517,7 +517,7 @@ export STUB_STATE="$TMP/state-b3"; mkdir -p "$STUB_STATE"
 echo '[{"name": "plugharbor", "source": "git"}]' > "$STUB_STATE/claude-mkt"
 B3_PAIRS="toolkit:agent-ops browser-docs:browser"
 H="$TMP/h28"; mkdir -p "$H/.pi/agent" "$H/.claude"
-printf '{"enabledPlugins":{"toolkit@plugharbor":true},"skillOverrides":{"toolkit:handoff":"off"}}\n' > "$H/.claude/settings.json"
+printf '{"enabledPlugins":{"toolkit@plugharbor":true},"skillOverrides":{"toolkit:handoff":"off","handoff":"off","agent-ops:handoff":"off"}}\n' > "$H/.claude/settings.json"
 { printf '['; sep=""; for pair in $B3_PAIRS; do printf '%s{"id": "%s@plugharbor", "version": "0.1.0", "scope": "user"}' "$sep" "${pair%%:*}"; sep=","; done; printf ']\n'; } > "$STUB_STATE/claude-list"
 { echo 'Marketplace `plugharbor`'; for pair in $B3_PAIRS; do echo "${pair%%:*}@plugharbor  installed, enabled  0.1.0    $REPO_DIR/plugins/${pair%%:*}"; done; } > "$STUB_STATE/codex-list"
 { echo 'Installed plugins:'; for pair in $B3_PAIRS; do echo "- ${pair%%:*} (enabled, 0.1.0)"; done; } > "$STUB_STATE/agy-list"
@@ -552,9 +552,9 @@ for pair in $B3_PAIRS; do
   grep -q "plugins/$new\"" "$H/.pi/agent/settings.json" || fail "(28) pi 應加入 $new：$(cat "$H/.pi/agent/settings.json")"
 done
 grep -q 'npm:keep-me' "$H/.pi/agent/settings.json" || fail "(28) pi 其他項目被動到"
-# 範本補上新名的 skillOverrides 鍵；舊鍵不替使用者刪（遷移說明在 setup/README.md）
-grep -q '"agent-ops:handoff": "off"' "$H/.claude/settings.json" || fail "(28) settings 應補上 agent-ops:handoff"
-grep -q '"toolkit:handoff": "off"' "$H/.claude/settings.json" || fail "(28) 舊鍵不該被刪"
+# handoff 是 agent 自我輪替用的：範本不再關它，舊範本寫進去的 off 會被移除（其他 skillOverrides 不動）
+if grep -q 'handoff' "$H/.claude/settings.json"; then fail "(28) handoff 的 off 應被移除：$(cat "$H/.claude/settings.json")"; fi
+grep -q '"research:ai-radar": "off"' "$H/.claude/settings.json" || fail "(28) 範本其他 skillOverrides 應補上"
 # PLUGHARBOR_PLUGINS 還寫舊名：改裝新名
 OUT="$(PLUGINS="toolkit" run "$TMP/h28" --check || true)"
 echo "$OUT" | grep -q "^NOTE: PLUGHARBOR_PLUGINS 的 toolkit 已改名為 agent-ops" || fail "(28) 舊名應提示改用新名：$OUT"
