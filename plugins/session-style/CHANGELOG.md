@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.3.0] - 2026-12-21
+
+起因：使用者 2026-12-21 指示非決策問題不該阻擋開發；四類卡點（問了不該問的事、被擋下就停住、測試或 CI 失敗不修、等人或等外部時空轉）都常碰到。設計見 `docs/superpowers/specs/2026-12-21-agent-self-unblock-design.md`。
+- feat：`ask-question-guard` 要求每題帶「要你決定：」或「只有你知道：」標記，缺就退回並寫 `ask-denied` 事件；無人值守 worker 照舊整題擋下，不被要求補標記。
+- feat：新增 Stop hook `stop-ledger.py`：最後一次測試或 build 指令失敗就收手時擋一次；每回合寫 `turn` 量測事件（第 2、4 類先只量測）。
+- feat：新增 `ledger.py`（量測檔共用寫入，超過 5 MB 輪替一代）。
+
 ## [0.2.0] - 2026-12-17
 
 - 起因：Codex 用量紀錄未被讀取，壓縮後遇到背景工作也會漏掉交接。依單次用量提醒並保留待輪替狀態，等待後重新檢查。
