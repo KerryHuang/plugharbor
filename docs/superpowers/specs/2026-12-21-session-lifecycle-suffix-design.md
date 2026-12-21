@@ -1,4 +1,5 @@
 # Session 生命週期與狀態後綴
+> 實作前檢查：✅ 2026-12-21（內容 b2cccf15）
 
 ## 意圖
 
@@ -45,9 +46,65 @@ handoff skill：「都不在」路徑的回報第 1 行改成「已交接：<交
 
 ## 驗收
 
-- 單元測試（`hooks/tests/`）：用合成 transcript 測已完成、已交接、接回後拿掉後綴、本體取 custom-title 優先、無標題不寫、名稱相同不寫、排隊的系統訊息不算 prompt。
-- 格式監看：在 `--plugin-dir` 實測腳本裡重跑「SessionEnd 追加 → `--resume` 讀 `session_title`」，Claude Code 升級後失效時看得出來。
-- ⚠️ 未驗證，交使用者實機確認：互動模式 `/clear`、關閉視窗時 SessionEnd 有沒有觸發；`/resume` 清單畫面是否顯示新名稱。
+以下 AC-01～AC-07 由 `hooks/tests/` 的單元測試以合成 transcript 執行（hook 讀 stdin 的 `transcript_path`、`session_id`），觀察 transcript 最後一行。
+
+### AC-01 收工後結束加已完成 [unit]
+#### 步驟
+1. transcript 有 ai-title「看板說明與外觀」；最後一則使用者 prompt 之後的 assistant 文字含「✅ 完工……可以收工」
+2. 以 SessionEnd payload 執行 hook
+#### 預期
+- transcript 最後一行是 custom-title，`customTitle` 為「看板說明與外觀（已完成）」
+
+### AC-02 交接後結束加已交接 [unit]
+#### 步驟
+1. transcript 有 custom-title「hc-tower」；最後一回合 assistant 文字有一行以「已交接：」開頭
+2. 執行 hook
+#### 預期
+- 最後一行 `customTitle` 為「hc-tower（已交接）」
+
+### AC-03 接回後沒收工就結束拿掉後綴 [unit]
+#### 步驟
+1. transcript 最後一筆 custom-title 為「看板說明與外觀（已完成）」；之後有新的使用者 prompt，最後一回合 assistant 文字不含「可以收工」也沒有「已交接：」行
+2. 執行 hook
+#### 預期
+- 最後一行 `customTitle` 為「看板說明與外觀」
+
+### AC-04 custom-title 優先於 ai-title，半形後綴也去掉 [unit]
+#### 步驟
+1. transcript 先有 ai-title「自動標題」，後有 custom-title「手取名稱(已完成)」；最後一回合含「可以收工」
+2. 執行 hook
+#### 預期
+- 最後一行 `customTitle` 為「手取名稱（已完成）」
+
+### AC-05 名稱不變就不寫 [unit]
+#### 步驟
+1. transcript 最後一筆 custom-title 為「看板說明與外觀（已完成）」，最後一回合含「可以收工」
+2. 執行 hook
+#### 預期
+- transcript 行數不變
+
+### AC-06 沒有任何標題就不寫 [unit]
+#### 步驟
+1. transcript 沒有 ai-title 也沒有 custom-title；最後一回合含「可以收工」
+2. 執行 hook
+#### 預期
+- transcript 行數不變，exit code 0
+
+### AC-07 系統訊息不算回合邊界 [unit]
+#### 步驟
+1. 最後一則真正的使用者 prompt 之後，assistant 文字含「可以收工」；其後還有一筆 `promptSource=system` 的 user 紀錄（task-notification）與一則不含標記的 assistant 文字
+2. 執行 hook
+#### 預期
+- 最後一行 `customTitle` 帶「（已完成）」
+
+### AC-08 Claude Code 讀得到補寫的名稱 [e2e]
+#### 步驟
+1. `claude -p --settings <只掛本 hook 的 SessionEnd>` 跑一回合，回覆含「可以收工」
+2. 以 `--resume <該 session>` 再跑一回合，另掛 UserPromptSubmit hook 記下 stdin
+#### 預期
+- 記下的 `session_title` 結尾為「（已完成）」
+
+⚠️ 未驗證，交使用者實機確認：互動模式 `/clear`、關閉視窗時 SessionEnd 有沒有觸發；`/resume` 清單畫面是否顯示新名稱。
 
 ## 交給實作者決定
 

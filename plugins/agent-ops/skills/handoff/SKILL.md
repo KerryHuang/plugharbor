@@ -65,7 +65,7 @@ Start-Process -WindowStyle Hidden -FilePath 'C:\Program Files\Git\bin\bash.exe' 
 
 **都不在**（`backend` 是 `none` 且沒有 `ORCA_TERMINAL_HANDLE`，或 `core_not_running`）：回報三行，最後一行用程式碼區塊包起來方便複製：
 
-1. 交接檔絕對路徑。
+1. 已交接：<交接檔絕對路徑>（session 結束時 session-style 據此在名稱加「（已交接）」）。
 2. 建議動作：`/rename <slug>` → `/clear`。
 3. 新 session 要貼的第一句：
 

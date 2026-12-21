@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.66.3] - 2026-12-21
+
+- docs：起因同 session-style 0.3.0（session 名稱狀態後綴）。`handoff` 手動接回路徑的回報第 1 行改成「已交接：<交接檔絕對路徑>」，讓 session 結束時名稱加「（已交接）」；自動路徑本來就回報這句。
+
 ## [0.66.2] - 2026-12-21
 
 - docs：起因是 2026-12-21 三方（Gemini／Claude／Codex）一致性盤點發現三處規則與範本落差。

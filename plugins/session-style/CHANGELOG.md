@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.3.0] - 2026-12-21
+
+- 起因：翻 `/resume` 清單分不出哪些 session 收掉了；收工改名靠「下次送出時套用」，時機錯（接著做事時才標上、`/clear` 或關掉就標不到）。設計見 `docs/superpowers/specs/2026-12-21-session-lifecycle-suffix-design.md`。
+- feat：新 SessionEnd hook `session-end-title.py`：最後一回合含「可以收工」加「（已完成）」、行首「已交接：」加「（已交接）」，都沒有就拿掉舊後綴；往 transcript 追加 custom-title（Stop hook 的 sessionTitle 經實測被忽略）。
+
 ## [0.2.0] - 2026-12-17
 
 - 起因：Codex 用量紀錄未被讀取，壓縮後遇到背景工作也會漏掉交接。依單次用量提醒並保留待輪替狀態，等待後重新檢查。
