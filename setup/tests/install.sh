@@ -593,5 +593,16 @@ for mode in failed empty; do
   [ "$rc" -eq 1 ] && [[ "$OUT" == *"codex plugin list"* ]] || fail "(30) ${mode}：$OUT"
   if grep -E '^codex plugin (marketplace|add|remove)' "$STUB_LOG"; then fail "(30) 不應變更 Codex"; fi
 done
-echo "PASS: install.sh（30 組）"
+
+# 31) Windows（有 cygpath）：statusLine 用 Git Bash 絕對路徑，--check 認得同一個值
+WIN="$TMP/win-bin"; mkdir -p "$WIN"
+printf '#!/bin/sh\n[ "$2" = / ] && echo "C:/Program Files/Git/" || echo "$2"\n' > "$WIN/cygpath"; chmod +x "$WIN/cygpath"
+H="$TMP/h31"; mkdir -p "$H"
+export STUB_STATE="$TMP/state31"; mkdir -p "$STUB_STATE"
+OUT="$(RUN_PATH="$WIN:$BASE_PATH" run "$H" 2>&1)" || fail "(31) 安裝 exit 非 0：$OUT"
+grep -qF "\"\\\"C:/Program Files/Git/bin/bash.exe\\\" $H/.claude/statusline.sh\"" "$H/.claude/settings.json" || fail "(31) statusLine 應為 Git Bash 絕對路徑：$(grep statusline "$H/.claude/settings.json")"
+grep -qF 'bash ~/.claude/' "$H/.claude/settings.json" && fail "(31) 不應留下裸 bash：$(grep statusline "$H/.claude/settings.json")"
+OUT="$(RUN_PATH="$WIN:$BASE_PATH" run "$H" --check 2>&1)" || true
+echo "$OUT" | grep -q 'settings.json statusLine' && fail "(31) 同一台 --check 不應報 statusLine 差異：$OUT"
+echo "PASS: install.sh（31 組）"
 

@@ -169,6 +169,12 @@ def owned(group, keys):
 mode, tpl_path, path, force, backup = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", sys.argv[5]
 ok_plugins = set(sys.argv[6].split()) if len(sys.argv) > 6 else set()
 tpl = json.load(open(tpl_path, encoding="utf-8"))
+# Windows：裸 bash 可能叫到 WSL，範本的 "bash ~/…" 改用 Git Bash 絕對路徑（PH_GIT_BASH 由 settings_py 傳入）
+if os.environ.get("PH_GIT_BASH"):
+    for k in ("statusLine", "subagentStatusLine"):
+        c = tpl.get(k, {}).get("command", "")
+        if c.startswith("bash ~/"):
+            tpl[k]["command"] = '"%s" %s/%s' % (os.environ["PH_GIT_BASH"], HOME.replace("\\", "/"), c[len("bash ~/"):])
 try:
     cur = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
 except ValueError as e:
@@ -301,7 +307,9 @@ settings_py() {  # $1=模式；輸出照印，check 模式計入差異數
   local out rc
   [ -n "$PY" ] || return 0
   set +e
-  out="$(PYTHONUTF8=1 "$PY" -c "$SETTINGS_PY" "$1" "$REPO_DIR/setup/config/claude-settings.template.json" "$TARGET/settings.json" "$FORCE" "$BACKUP" "$OK_PLUGINS")"
+  local git_bash=""
+  if command -v cygpath >/dev/null 2>&1; then git_bash="$(cygpath -m /)"; git_bash="${git_bash%/}/bin/bash.exe"; fi
+  out="$(PH_GIT_BASH="$git_bash" PYTHONUTF8=1 "$PY" -c "$SETTINGS_PY" "$1" "$REPO_DIR/setup/config/claude-settings.template.json" "$TARGET/settings.json" "$FORCE" "$BACKUP" "$OK_PLUGINS")"
   rc=$?
   set -e
   if [ -n "$out" ]; then
