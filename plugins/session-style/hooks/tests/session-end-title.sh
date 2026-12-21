@@ -40,6 +40,8 @@ with open(out, "w", encoding="utf-8") as fh:
             rec = {"type": "user", "promptSource": "system", "message": {"content": text}}
         elif kind == "r":
             rec = {"type": "user", "message": {"content": [{"type": "tool_result", "content": text}]}}
+        elif kind.startswith("m"):  # m<id>=帶 message.id 的 assistant 文字（同 id 是同一則訊息拆成多筆）
+            rec = {"type": "assistant", "message": {"id": kind[1:], "content": [{"type": "text", "text": text}]}}
         else:
             rec = {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -118,7 +120,7 @@ before="$(lines)"; run
 
 # AC-10 引用、否定、問句、程式碼區塊不算
 for reply in "目前還不能說『可以收工』，仍在等 CI。" "還沒驗完，不能說可以收工。" "這樣可以收工嗎？" \
-             "規則寫明說「可以收工」。" "> 已交接：/tmp/example/handoff.md" '範例：
+             "規則寫明說「可以收工」。" "目前無法確認可以收工，仍在等 CI。" "✅ 測試過了，但還不能說可以收工。" "> 已交接：/tmp/example/handoff.md" '範例：
 ```
 已交接：/tmp/x.md
 ✅ 可以收工
@@ -135,6 +137,48 @@ before="$(lines)"; run
 transcript "hk:看板（已完成）" "u:再部署" "a:這部分可以收工了。" "r:deploy failed" "a:⏳ 等外部：部署失敗。"
 run
 [ "$(last_title)" = "看板" ] || fail "AC-11 未拿掉過時的已完成"
+
+# AC-11 系統通知後的回覆帶狀態標記就以它為準；沒有標記才沿用前一段
+transcript "hk:看板（已完成）" "u:部署" "a:$DONE" "s:<task-notification>deploy failed</task-notification>" "a:⏳ 等外部：部署失敗，等待處理權限。"
+run
+[ "$(last_title)" = "看板" ] || fail "AC-11 系統通知後的等待狀態被舊收工蓋過"
+
+# 收工宣告的其他寫法：整行只有「可以收工」、markdown 粗體的 ✅ 行
+for reply in "全部改完、測試通過。
+可以收工。" "**✅ 完工**：三項驗收都過，可以收工。"; do
+  transcript "ai:看板" "u:做完它" "a:$reply"
+  run
+  [ "$(last_title)" = "看板（已完成）" ] || fail "收工宣告未認：$reply"
+done
+
+# 同一則訊息拆成多筆紀錄：合併判斷；不同訊息以最後一則為準
+transcript "ai:看板" "u:做完它" "m1:驗收結果如下。" "m1:✅ 完工，可以收工。"
+run
+[ "$(last_title)" = "看板（已完成）" ] || fail "同一則訊息拆多筆未合併"
+transcript "ai:看板" "u:做完它" "m1:✅ 完工，可以收工。" "m2:另外還有一件事要你決定。"
+before="$(lines)"; run
+[ "$(lines)" = "$before" ] || fail "不同訊息仍沿用較早的收工"
+
+# AC-09 歸屬：Claude Code 接回時原樣重寫同名（沒有 source）仍算本 hook 的，接回沒收工要拿掉
+transcript "ai:看板" "hk:看板（已完成）" "ct:看板（已完成）" "u:再改" "a:改好了。"
+run
+[ "$(last_title)" = "看板" ] || fail "Claude Code 重寫同名後失去歸屬"
+
+# AC-09 歸屬：使用者名稱帶後綴字樣 → 交接加後綴 → 接回沒標記還原 → 再一輪也不吃掉使用者的字
+transcript "ct:資料移轉（已完成）" "u:/handoff" "a:已交接：/tmp/x.md"
+run
+[ "$(last_title)" = "資料移轉（已完成）（已交接）" ] || fail "使用者名稱加交接後綴失敗"
+"$PY" - "$T" <<'PYEOF'
+import json, sys
+with open(sys.argv[1], "a", encoding="utf-8") as fh:
+    for rec in ({"type": "user", "message": {"content": "繼續"}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "好。"}]}}):
+        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+PYEOF
+run
+[ "$(last_title)" = "資料移轉（已完成）" ] || fail "接回後未還原使用者名稱"
+before="$(lines)"; run
+[ "$(lines)" = "$before" ] || fail "還原後再一輪吃掉使用者的後綴"
 
 # AC-12 檔尾不完整（沒換行）就不寫
 transcript "ai:看板" "u:做完它" "a:$DONE"
