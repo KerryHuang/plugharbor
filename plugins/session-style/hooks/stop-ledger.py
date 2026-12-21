@@ -192,7 +192,7 @@ def is_test_cmd(command):
 def analyze(rows, payload):
     starts = [j for j, r in enumerate(rows)
               if r.get("type") == "user" and not r.get("isSidechain") and not is_tool_result(r)
-              and r.get("promptSource") != "system"]
+              and r.get("promptSource") != "system" and not r.get("isMeta")]  # isMeta：Stop hook 回饋等系統注入
     turn = [r for r in (rows[starts[-1] + 1:] if starts else rows) if not r.get("isSidechain")]
     uses, results, order = {}, {}, []
     guards, stop_blocks, texts = [], 0, []

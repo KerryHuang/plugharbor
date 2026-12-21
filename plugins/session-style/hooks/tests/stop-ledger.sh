@@ -36,6 +36,7 @@ with open(out, "w", encoding="utf-8") as fh:
             i, _, cmd = rest.partition(":")
             rec = asst({"type": "tool_use", "name": "PowerShell", "id": i, "input": {"command": cmd}})
         elif k == "sys": rec = {"type": "user", "promptSource": "system", "message": {"content": rest}}
+        elif k == "meta": rec = {"type": "user", "isMeta": True, "message": {"content": rest}}
         elif k == "side":  # sidechain 的 Bash 呼叫與失敗結果（subagent 內部）
             i, _, cmd = rest.partition(":")
             rec = asst({"type": "tool_use", "name": "Bash", "id": i, "input": {"command": cmd}}); rec["isSidechain"] = True
@@ -152,6 +153,17 @@ rm -rf "$HOME/.claude"
 transcript "u:x" "b:t1:pytest" "err:t1" "a:壞了"
 run false >/dev/null; run true >/dev/null
 "$PY" - "$LEDGER" <<'PYEOF' || fail "fail_stop 紀錄不對"
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
+assert [r["fail_stop"] for r in rows] == ["blocked", "released"], rows
+PYEOF
+# 真實順序：擋下後 Claude Code 寫入 isMeta 的 Stop hook 回饋，它不切斷回合，再收一次仍記 released
+rm -rf "$HOME/.claude"
+transcript "u:x" "b:t1:pytest" "err:t1" "a:壞了"
+run false >/dev/null
+transcript "u:x" "b:t1:pytest" "err:t1" "a:壞了" "meta:Stop hook feedback: 先修到綠燈" "a:❌ 失敗：沒裝 pytest，卡在環境。"
+OUT="$(run true)"; [ -z "$OUT" ] || fail "已擋過一次仍擋：$OUT"
+"$PY" - "$LEDGER" <<'PYEOF' || fail "isMeta 回饋切斷回合，未記 released"
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
 assert [r["fail_stop"] for r in rows] == ["blocked", "released"], rows
