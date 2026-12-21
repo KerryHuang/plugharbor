@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.68.2] - 2026-12-21
+
+- fix：`handoff` 的 `move-session.sh` 在 macOS 會中止：`"$DST（…"` 在 bash 3.2（sh）下把全形括號的位元組當成變數名，`set -u` 報 unbound variable，複製完對話檔後就停，不送接回指令。改成 `${DST}`。起因：2026-12-21 本機跑測試時 4 個案例失敗；Linux CI 測不到。validate 另加檢查，擋下 shell 腳本中 `$VAR` 緊接非 ASCII 字元的寫法。
+
 ## [0.68.1] - 2026-12-21
 
 - fix：`handoff` 拿掉 `disable-model-invocation`，agent 才能自己叫用來自我輪替。起因：2026-12-21 輪替提醒（session-style `rotation.py`，#151 起）要 agent「執行 agent-ops:handoff」，Skill 工具卻回「只能由使用者叫用、不得以其他方式模仿」，自我輪替整個失效。這個旗標是 2026-10-30 搬進 toolkit 時帶來的（當時 handoff 只印接續句），2026-11-14 加入 self-rotate 時沒拿掉；當時壓縮提醒給的是 SKILL.md 路徑、agent 讀檔照做，碰巧繞過，#151 改成用 skill 名稱叫用後才露出來。常駐 context：description 從此進 skill 清單（62 字），換法是把 description 從 66 字縮到 62 字；有事故佐證。

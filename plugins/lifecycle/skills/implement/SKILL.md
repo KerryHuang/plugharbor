@@ -68,7 +68,7 @@ git branch --show-current && git status --short
 `<plugin 根>` 即 `${CLAUDE_PLUGIN_ROOT}`，寫進指令時換成實際絕對路徑（計畫檔不展開變數）。計畫審查（`plan-review.md`）排在使用者核准與開工之前。之後：
 
 - **執行**交給 superpowers（`superpowers:subagent-driven-development` 或 `superpowers:executing-plans`，照 writing-plans 結尾的選擇）。
-- **收尾**交給 `superpowers:finishing-a-development-branch` 的選單；要 draft PR 就選 push＋開 PR，開成 draft。**不自動 merge**。
+- **收尾**交給 `superpowers:finishing-a-development-branch` 的選單；要 draft PR 就選 push＋開 PR，開成 draft。合併照使用者規則，沒規定就**不自動 merge**。
 
 沒有 `superpowers:writing-plans` → 建議使用者安裝 superpowers（`claude plugin install superpowers@claude-plugins-official`），這次照 `${CLAUDE_PLUGIN_ROOT}/skills/implement/references/fallback.md`（計畫格式相同）做。回報寫一行「未安裝 superpowers，已改用退路」。
 
