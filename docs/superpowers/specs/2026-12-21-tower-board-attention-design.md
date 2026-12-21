@@ -1,4 +1,5 @@
 # 塔台看板「塔台」分頁改版：要你處理優先＋看板內直接處理
+> 實作前檢查：✅ 2026-12-21（內容 1bbdf624）
 
 日期：2026-12-21　plugin：agent-ops（`skills/tower/scripts/board*.py`、`board.html`）
 
@@ -166,10 +167,68 @@ mockup（spike，不進版控）以本文件為準。
 
 ## 驗收
 
-1. 單機資料：畫面無任何機器字樣；多機資料：卡片有機器標籤。
-2. 等你回覆、撞檔、卡住、失聯各至少一筆的假資料：全部出現在「要你處理」、順序正確、且不重複出現在三欄。
-3. 收合狀態重新整理後保留；子航班預設收合，收合列顯示撞檔數。
-4. 對 demo 終端（hc 起的 shell 與 Claude 選單）實測：打字送出、數字鍵選中選單、↑↓Enter 可用。
-5. 無 token、錯 token、錯 Origin 的 POST 皆 403；非白名單按鍵、非 lost 航班的收掉請求皆拒絕。
-6. 收掉失聯航班後，下一輪 `/api/state` 不再出現該航班。
-7. `python3 scripts/ci/validate.py` 與 `scripts/ci/run-tests.sh` 通過；agent-ops 版號 minor bump，CHANGELOG 寫明起因。
+### AC-01 單機不顯示機器、多機顯示機器標籤
+#### 步驟
+1. 以只有本機一台的 machines 資料產生 `/api/state` 並開塔台分頁
+2. 再以本機加遠端 `ms-1822` 兩台的資料產生 `/api/state` 並開塔台分頁
+#### 預期
+- 單機時頁面沒有機器標籤，頁首沒有「N 機」字樣（`view.multi` 為 false）
+- 兩台時遠端終端的卡片有「ms-1822」標籤，頁首顯示「2 機」（`view.multi` 為 true）
+
+### AC-02 四類事件都進要你處理、順序正確、不重複進三欄
+#### 步驟
+1. 造假資料：一個 waiting 終端、一個 working 終端掛撞檔航班、一張 blocked 工作卡（卡主 working）、同專案 3 個 lost 航班與另一專案 1 個 lost 航班
+2. 呼叫 `tower_view`
+#### 預期
+- `attention` 依序為 collision、waiting、blocked、lost、lost（同專案 3 筆合併成「3 個航班失聯」一列，另一專案 1 筆單列）
+- waiting 終端不在任何欄位
+- 掛撞檔航班的 working 終端仍在 working 欄且 `collision` 為 true；blocked 卡的卡主仍在 working 欄
+- 反例：同專案只有 2 個 lost 航班時是 2 列，不合併
+
+### AC-03 收合狀態保留、子航班預設收合
+#### 步驟
+1. 開塔台分頁，點「運行」欄標題
+2. 重新整理頁面
+3. 看一張有 2 個子航班（其中 1 個撞檔）的父卡
+#### 預期
+- 重新整理後「運行」欄仍只顯示標題與件數
+- 父卡下方顯示「▸ 2 個子航班 · 含 1 撞檔」，子航班卡片未展開
+
+### AC-04 看板內回覆可送字、可選中 Claude 選單 [ui]
+#### 步驟
+1. 開一個 hc shell demo 終端（迴圈問「1 或 2」）與一個 Claude demo session（用 AskUserQuestion 問三選一）
+2. 在看板展開 shell demo，輸入「2」按 Enter
+3. 展開 Claude demo，按數字按鈕「2」
+4. 對 Claude demo 再問一題，改用 ↓ 與 Enter 按鈕作答
+#### 預期
+- shell demo 的畫面出現「→ 收到：2」
+- Claude demo 的回答紀錄為第 2 個選項
+- ↓＋Enter 選中第 2 個選項
+- 看板顯示「✓ 已送出」訊息
+
+### AC-05 POST 防護擋下不合法請求
+#### 步驟
+1. 對 `/api/send` 送不帶 token、帶錯 token、帶錯 Origin 的 POST
+2. 對 `/api/keys` 送 keys 為 `["ctrl+c"]` 與 11 個鍵的 POST（token 正確）
+3. 對 `/api/release` 送一個仍有心跳的 flying 航班 id（token 正確）
+#### 預期
+- 步驟 1 三種請求都回 403，且沒有呼叫 hc
+- 步驟 2 都回 400
+- 步驟 3 回 200，該 id 出現在 `refused`，航班檔仍在
+
+### AC-06 收掉失聯航班後下一輪不再出現
+#### 步驟
+1. 造一個心跳超過時限的 flying 航班
+2. 在看板按「收掉」並確認
+3. 等下一輪 `/api/state`
+#### 預期
+- 回應的 `released` 含該航班 id
+- 下一輪 `view.attention` 沒有該航班
+
+### AC-07 驗證與版號
+#### 步驟
+1. 跑 `python3 scripts/ci/validate.py`
+2. 跑 `scripts/ci/run-tests.sh`
+#### 預期
+- 兩者 exit 0
+- agent-ops 版號為 minor bump，CHANGELOG 最上方一節寫明起因
