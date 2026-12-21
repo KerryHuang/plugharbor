@@ -1321,9 +1321,20 @@ class Board(unittest.TestCase):
             status, kind, body = response.status, response.headers["Content-Type"], response.read()
         self.assertEqual((status, kind), (200, "text/html; charset=utf-8"))
         text = body.decode("utf-8")
-        self.assertIn('id="board"', text)
+        self.assertIn('id="attn"', text)
+        self.assertIn('id="cols"', text)
+        self.assertNotIn('id="kpis"', text)
         self.assertIn("tower-theme", text)
         self.assertIn('<link rel="icon" href="data:,">', text)
+
+    def test_fixtures_match_view_schema(self):
+        for name in ("view-multi", "view-single"):
+            path = Path(__file__).parent / "fixtures" / f"{name}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(set(data["view"]), set(m.EMPTY_VIEW), name)
+            self.assertEqual(set(data["view"]["columns"]), set(m.EMPTY_VIEW["columns"]), name)
+            self.assertNotIn("kpi", data)
+            self.assertEqual(data["view"]["multi"], name == "view-multi")
 
     ID1, ID2 = "20261221-0930-ab12", "20261221-0931-cd34"
 
