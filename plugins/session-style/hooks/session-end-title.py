@@ -23,7 +23,7 @@ SUFFIX_RE = re.compile(r"(（(已完成|已交接)）|\((已完成|已交接)\))
 MD = r"[ \t*_\-]*"  # 行首的 markdown 粗體、清單符號
 # 明確宣告才算：整行只有「可以收工」，或 ✅ 開頭的行以「可以收工」作結；整行不得有否定、問句、引號
 DONE_LINE_RE = re.compile(rf"^{MD}可以收工[。.!！]?{MD}$|^{MD}✅[^\n]*可以收工[。.!！]?{MD}$", re.M)
-DONE_BAD_RE = re.compile(r"不|沒|未|無|別|尚|否|嗎|[？?「」『』“”\"`]")
+DONE_BAD_RE = re.compile(r"不|沒|未|無|別|尚|否|勿|莫|非|免|嗎|[？?「」『』“”\"`]")
 STATUS_LINE_RE = re.compile(rf"^{MD}[✅⏳❓💬]", re.M)  # 回合結尾規則的四種狀態
 HANDOFF_RE = re.compile(r"^[ \t]*(\d+\.[ \t]*)?已交接：", re.M)
 
