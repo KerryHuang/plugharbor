@@ -1,6 +1,6 @@
 # agent-ops 在 Orca 與 Herdr.app 的測試矩陣
 
-測試日期 2026-12-15，Windows 11、Orca 1.4.310、Claude Code 2.1.347。實機欄的 agent-ops 版本是 0.58.1～0.59.4（每項寫在證據裡）。
+測試日期 2026-12-15～12-17，Windows 11、Orca 1.4.310、Claude Code 2.1.347。實機欄證據版本多為 agent-ops `0.58.1`～`0.61.4`（目前最新版 `0.66.2`；各列標明最後實測版本或日期，未重測路徑不代表現版已完整覆蓋，後續僅針對受改動影響的路徑補測）。
 
 標記：✅ 實機通過、🧪 只有單元／腳本測試、⏳ 未測、➖ 不適用。
 
@@ -10,7 +10,8 @@
 | SessionStart hooks：tower、team 開場 | ✅ | 自動駕駛 session 開場有塔台航班；喚醒的分頁認領工作卡成功 | ✅ | 自動駕駛 session 開場有塔台航班 |
 | agent-dispatch 短問答 | ✅ | `ask.mjs` 跨家族審查回傳結果（0.58.1） | ✅ | `ask.mjs --to claude --model haiku`，exit 0，輸出 `ok`（2026-12-17） |
 | agent-dispatch 背景 worker（`bg.mjs`） | ✅ | claude haiku，`state=done`、`code=0`，worktree 有 commit（0.59.2） | ✅ | `state=done`、`code=0`，worktree 有 commit，結果檔在（2026-12-17） |
-| agent-dispatch 長任務 | ✅ | `orchestration worker-start` → `worker_done`，結果檔存在（claude haiku 不帶 `--effort`） | ✅ | `mux.py spawn`→`send`→`read`→`close`（claude sonnet，從 Orca 終端以 `MUX_BACKEND=hc` 驅動；沒跑 `send --wait`） |
+| agent-dispatch 長任務（啟動／送出／讀取／關閉） | ✅ | `orchestration worker-start` → `worker_done`，結果檔存在（claude haiku 不帶 `--effort`，2026-12-15） | ✅ | `mux.py spawn`→`send`→`read`→`close`（claude sonnet，從 Orca 終端以 `MUX_BACKEND=hc` 驅動，2026-12-15） |
+| agent-dispatch 長任務（阻塞等待） | ➖ | 不適用（改用 `worker_done` 叫醒，不用輪詢或阻塞等待） | ⏳ | 未測（上述 Herdr.app 實測未跑 `send --wait`） |
 | handoff self-rotate | ✅ | 沒有 state 檔的 session：`/reload-plugins` → `/clear`，exit 0（0.58.1）；自動駕駛段尾換新後接續（0.59.1） | ✅ | 段尾 `/clear`、`/reload-plugins`、接回訊息，log 結尾 `完成`（0.59.1） |
 | unattended 全程 | ✅ | 兩段 roadmap：s1 → 換新 → 只做 s2 → 累積報告後停；`check.sh` exit 0、單元 worktree 已清（0.59.1） | ✅ | 兩段 roadmap 同 Orca 欄；auto mode 下沒卡權限（0.59.1→0.59.3） |
 | unattended 看門狗喚醒 | 🧪 | `hooks/tests/autopilot.sh` Orca 案；實機那輪沒閒置，沒觸發 | ✅ | 實機閒置 3 分鐘後喚醒一次；當時帳本已收尾，0.59.4 改為收尾後不喚醒 |

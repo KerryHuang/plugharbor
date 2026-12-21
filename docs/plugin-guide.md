@@ -10,6 +10,18 @@
 - **收到異常回報**：用 [tickets](#tickets) 分流、[browser](#browser) 重現操作、[frontend](#frontend) 查執行期錯誤。
 - **多人同時改程式**：用 [agent-ops](#agent-ops) 確認分工，再用 [workspace](#workspace) 隔離分支與驗證改動。
 
+### 多 Agent 協作模式速查
+
+先看任務特性決定模式（簡單、單一 context 能完成的任務交給一個 agent 就夠）：
+
+| 協作模式 | 何時用 | 對應入口 |
+|---|---|---|
+| **並行開發** | 任務可獨立拆分、整合成本可控（先約定共同介面契約） | [worktree](#worktree) 隔離分支＋[tower](#tower) 避撞檔；連續推進交 [unattended](#unattended) |
+| **接手開發** | 額度用盡、對話過長、換 CLI 接續 | [handoff](#handoff)（五節交接檔＋自動輪替）或 `agent-dispatch` 停寫握手 |
+| **審查與迭代** | 改動需獨立把關、退回修正與複測 | [agent-dispatch](#agent-dispatch) `ask.mjs --reviewer`（高風險／大改動走跨家族審查） |
+| **委派協作** | 主 session 保留設計權，交出唯讀調查取摘要 | 原生 subagent 或 [agent-dispatch](#agent-dispatch) 短問答（唯讀） |
+| **競合與決策** | 架構選型或高代價分岔，需多家獨立提案比較 | [agent-dispatch](#agent-dispatch) `ensemble.mjs`（匿名評比，人拍板） |
+
 ## 目錄
 
 - [discovery](#discovery)　需求訪談與原型
