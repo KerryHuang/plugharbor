@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.68.3] - 2026-12-21
+
+- 修正 Codex 恢復 session 後沿用失效的終端 ID，導致 Herdr.app 只在背景啟動 worker。找不到原主 pane 時，改用 Codex thread ID 比對本機視窗，只有唯一符合時才放置或重排 pane。
+
 ## [0.68.2] - 2026-12-21
 
 - fix：`handoff` 的 `move-session.sh` 在 macOS 會中止：`"$DST（…"` 在 bash 3.2（sh）下把全形括號的位元組當成變數名，`set -u` 報 unbound variable，複製完對話檔後就停，不送接回指令。改成 `${DST}`。起因：2026-12-21 本機跑測試時 4 個案例失敗；Linux CI 測不到。validate 另加檢查，擋下 shell 腳本中 `$VAR` 緊接非 ASCII 字元的寫法。

@@ -698,6 +698,27 @@ class TestHerdr(MuxCase):
 
 # ---------- Windows（Python 沒有 AF_UNIX、PATH 沒有 env／ps）：同程序內以 sys.platform 與假 socket 模擬 ----------
 
+class TestMainPane(unittest.TestCase):
+    def test_codex_terminal_after_resume(self):
+        panes = [{"terminal": t, "pane": "p" + t} for t in ("t1", "t2", "remote/t3")]
+        for me, thread, expected in [
+            ("old", "current", "pt2"), ("t1", "current", "pt1"),
+            ("old", "", None), ("old", "unknown", None),
+        ]:
+            backend = mux.HcBackend({"HC_TERMINAL_ID": me, "CODEX_THREAD_ID": thread})
+            with self.subTest(me=me, thread=thread), mock.patch.object(
+                mux, "run", return_value=(0, json.dumps(panes), "")
+            ), mock.patch.object(backend, "session", side_effect={"t1": "other", "t2": "current", "remote/t3": "current"}.get):
+                self.assertEqual(backend._main_pane(), expected)
+
+    def test_ambiguous_codex_session_stays_hidden(self):
+        backend = mux.HcBackend({"HC_TERMINAL_ID": "old", "CODEX_THREAD_ID": "same"})
+        panes = [{"terminal": "t1", "pane": "p1"}, {"terminal": "t2", "pane": "p2"}]
+        with mock.patch.object(mux, "run", return_value=(0, json.dumps(panes), "")), \
+                mock.patch.object(backend, "session", return_value="same"):
+            self.assertIsNone(backend._main_pane())
+
+
 class _NoUnixSocket:
     SOCK_STREAM = socket.SOCK_STREAM
 

@@ -287,7 +287,20 @@ class HcBackend:
         me = self.env.get("HC_TERMINAL_ID")
         code, out, err = run(["herdr-app", "ls"], env=self.env)
         data = parse_json(out) if code == 0 else None
-        return next((t["pane"] for t in self._terminals(data) if me and t["terminal"] == me), None)
+        terminals = list(self._terminals(data))
+        for t in terminals:
+            if me and t["terminal"] == me:
+                return t["pane"]
+
+        # Codex 恢復 session 後可能沿用已關閉的終端 ID。只接受唯一符合的本機 pane。
+        thread = self.env.get("CODEX_THREAD_ID")
+        if not thread:
+            return None
+        matches = {
+            t["pane"] for t in terminals
+            if re.fullmatch(r"t[0-9a-z]+", t["terminal"]) and self.session(t["terminal"]) == thread
+        }
+        return next(iter(matches)) if len(matches) == 1 else None
 
     def remote_main(self):
         """本機沒開視窗時，到 hc 已連線的機器找顯示主 session 的 Herdr.app（例：Mac 視窗遠端看 Windows core，
