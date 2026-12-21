@@ -3,12 +3,24 @@
     "id": "cli-upgraded:claude",
     "kind": "cli-upgraded",
     "first_seen": "2026-12-17",
-    "detail": "claude: 2.1.347 (Claude Code) -> 2.1.351 (Claude Code)"
+    "detail": "claude: 2.1.351 (Claude Code) -> 2.1.353 (Claude Code)"
   },
   {
     "id": "cli-upgraded:agy",
     "kind": "cli-upgraded",
     "first_seen": "2026-12-17",
-    "detail": "agy: 1.5.30 -> 1.5.32"
+    "detail": "agy: 1.5.32 -> 1.6.0"
+  },
+  {
+    "id": "cli-upgraded:codex",
+    "kind": "cli-upgraded",
+    "first_seen": "2026-12-21",
+    "detail": "codex: codex-cli 0.177.4 -> codex-cli 0.179.0"
+  },
+  {
+    "id": "cli-upgraded:orca",
+    "kind": "cli-upgraded",
+    "first_seen": "2026-12-21",
+    "detail": "orca: 1.4.310 -> 1.4.312"
   }
 ]
