@@ -13,7 +13,7 @@
   },
   "tiers": {
     "top": [
-      { "cli": "codex", "model": "gpt-6.1-sol", "effort": "high" },
+      { "cli": "codex", "model": "gpt-6.3-astra", "effort": "high" },
       { "cli": "claude", "model": "opus", "effort": "high" },
       { "cli": "agy", "model": "gemini-4-hydrogen-high", "effort": "high" },
       { "cli": "pi", "model": "claude-bridge/claude-opus-5-5", "effort": "high" }
@@ -21,7 +21,7 @@
     "standard": [
       { "cli": "claude", "model": "sonnet", "effort": "medium" },
       { "cli": "claude-api", "model": "sonnet", "effort": "medium" },
-      { "cli": "codex", "model": "gpt-6.1-sol", "effort": "medium" },
+      { "cli": "codex", "model": "gpt-6.2-sol", "effort": "medium" },
       { "cli": "agy", "model": "gemini-4-hydrogen-medium", "effort": "medium" },
       { "cli": "pi", "model": "claude-bridge/claude-sonnet-5-5", "effort": "medium" }
     ],
@@ -29,7 +29,7 @@
       { "cli": "agy", "model": "gemini-4-hydrogen-low", "effort": "low" },
       { "cli": "claude-api", "model": "haiku", "effort": "low" },
       { "cli": "claude", "model": "haiku", "effort": "low" },
-      { "cli": "codex", "model": "gpt-6.1-sol", "effort": "low" },
+      { "cli": "codex", "model": "gpt-6.2-sol", "effort": "low" },
       { "cli": "pi", "model": "claude-bridge/claude-haiku-5-5", "effort": "low" }
     ]
   },
