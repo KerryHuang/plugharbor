@@ -82,6 +82,12 @@ def main():
     for idx, target, direction, ratio in PLANS[len(workers)]:
         tgt = a.main if target == "M" else workers[target]
         place(workers[idx], tab, tgt, direction, ratio)
+    # worker 外框標「↳ <主名稱> › <worker 名>」；已是 ↳ 開頭的不動（冪等）
+    base = (herdr("pane", "get", a.main)["pane"].get("label") or "").removeprefix("★").strip()
+    for w in workers:
+        cur = herdr("pane", "get", w)["pane"].get("label") or ""
+        if base and not cur.startswith("↳"):
+            herdr("pane", "rename", w, f"↳ {base} › {cur}" if cur else f"↳ {base}")
     lay = herdr("pane", "layout", "--pane", a.main)["layout"]
     print(f"focused\t{lay['focused_pane_id']}")
     for p in lay["panes"]:

@@ -2,10 +2,27 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [0.66.3] - 2026-12-21
+## [0.68.1] - 2026-12-21
 
 - fix：`handoff` 拿掉 `disable-model-invocation`，agent 才能自己叫用來自我輪替。起因：2026-12-21 輪替提醒（session-style `rotation.py`，#151 起）要 agent「執行 agent-ops:handoff」，Skill 工具卻回「只能由使用者叫用、不得以其他方式模仿」，自我輪替整個失效。這個旗標是 2026-10-30 搬進 toolkit 時帶來的（當時 handoff 只印接續句），2026-11-14 加入 self-rotate 時沒拿掉；當時壓縮提醒給的是 SKILL.md 路徑、agent 讀檔照做，碰巧繞過，#151 改成用 skill 名稱叫用後才露出來。常駐 context：description 從此進 skill 清單（62 字），換法是把 description 從 66 字縮到 62 字；有事故佐證。
 - docs：起因同 session-style 0.3.0（session 名稱狀態後綴）。`handoff` 手動接回路徑的回報第 1 行改成「已交接：<交接檔絕對路徑>」，讓 session 結束時名稱加「（已交接）」；自動路徑本來就回報這句。
+
+## [0.68.0] - 2026-12-21
+
+- feat：Herdr.app（hc 後端）spawn／close 後自動重排版面並命名 pane。起因是 2026-12-21 關掉 worker 後剩下的格子吃掉空位，主 pane 只剩 1/4；且 2026-11 搬到 Herdr.app 時漏了 TUI 的「★」主標題規範。
+  - `app_layout.py` 新增 `relayout`（主 pane 不在 `ls` 第一格就 `pane.swap`；三格以上 close 後 `pane.resize` 拉寬 320px；兩格各半不 resize）與 `name`（主「★ <tab 名>」、worker「↳ <主名稱> › <worker 名>」）；swap 後 tab 名稱被換掉會 `tab.rename` 改回。
+  - `mux.py` hc 後端 spawn 後 relayout（不拉寬）＋命名、close 後 relayout（等格子從 `ls` 消失，遠端視窗走 `HERDR_APP_ON`）；TUI 後端 close 後重跑 `herdr_layout.py`，worker 標題同格式（`herdr_layout.py` 重排時補上 ↳）。
+  - 限制：app 讀不到 pane 標題與尺寸，命名每次覆寫成同一個值、拉寬採固定步距。
+
+## [0.67.0] - 2026-12-21
+
+- feat：新增派工者端 Stop hook `dispatcher-stop-guard.py`。起因是 2026-12-21 派工者開的 pane worker 做完後停下發問，派工者照「不擅自關 worker」沒關、只寫進交接檔，`/clear` 後無人追蹤。
+  - `HC_TERMINAL_ID` 有設時，`hc ls --json` 列出 parent 是自己、live、status 為 done／idle 的 worker；最後一則回覆沒提到其 address 或 name 就擋一次，要求關掉或用 AskUserQuestion 交給使用者。
+  - `stop_hook_active` 放行；`hc` 不存在、逾時、解析失敗一律放行。
+
+## [0.66.3] - 2026-12-21
+
+- agent-dispatch：盤點派工時發現 Codex 三級都指定上一代的 GPT-6.1 Sol。規劃、架構與關鍵審查（top）改用 GPT-6.3 Astra，standard 與 cheap 的 Codex 候選改用 GPT-6.2 Sol。候選順序與推理等級維持不變。
 
 ## [0.66.2] - 2026-12-21
 

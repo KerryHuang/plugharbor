@@ -246,6 +246,39 @@ class TestHc(MuxCase):
         self.assertEqual(json.loads(out), {"id": "t7", "visible": False})
         self.assertIn("版面", err)
 
+    def test_spawn_relayouts_without_widen(self):
+        self.resp("hc", "run", '{"address":"t7"}')
+        self.resp("herdr-app", "ls", self.LS)
+        self.resp("app_layout.py", "place", '{"pane":"p7","visible":true}')
+        self.ok(self.spawn_args(), self.layout_env())
+        self.assertIn("app_layout.py relayout --main p1 --no-widen", self.calls())
+
+    def test_spawn_names_worker_pane_via_app_layout(self):
+        self.resp("hc", "run", '{"address":"t7"}')
+        self.resp("herdr-app", "ls", self.LS)
+        self.resp("app_layout.py", "place", '{"pane":"p7","visible":true}')
+        self.ok(self.spawn_args(), self.layout_env())
+        self.assertIn("app_layout.py name --main p1 --pane p7 --label w1", self.calls())
+
+    def test_close_relayouts_main_pane_and_waits_for_gone(self):
+        self.resp("herdr-app", "ls", self.LS)
+        self.assertEqual(self.ok(["close", "t5"], self.layout_env()), {"closed": True})
+        calls = self.calls()
+        self.assertEqual(calls[:2], ["hc kill t5", "hc rm t5"])
+        self.assertIn("app_layout.py relayout --main p1 --gone t5", calls)
+
+    def test_close_without_window_skips_relayout(self):
+        self.resp("herdr-app", "status", "", rc=2, err="no Herdr window")
+        self.ok(["close", "t5"], self.layout_env())
+        self.assertFalse([c for c in self.calls() if c.startswith("app_layout.py")])
+
+    def test_close_relayout_failure_still_closes(self):
+        self.resp("herdr-app", "ls", self.LS)
+        self.resp("app_layout.py", "relayout", "", rc=1, err="boom")
+        code, out, err = self.mux(["close", "t5"], self.layout_env())
+        self.assertEqual((code, json.loads(out)), (0, {"closed": True}))
+        self.assertIn("版面重排失敗", err)
+
     REMOTE_LS = json.dumps({"spaces": [{"machine": "msi", "tabs": [{"terminals": [
         {"terminal": "msi/t1", "pane": "msi/p1"}]}]}]})
 
@@ -514,7 +547,8 @@ class TestHc(MuxCase):
 
         n = len(self.calls())
         self.assertEqual(self.ok(["close", "t1"], HC_ENV), {"closed": True})
-        self.assertEqual(self.calls()[n:], ["hc kill t1", "hc rm t1"])
+        # kill 之後找主 pane 排版面：stub 的 ls 是空的，找不到主 pane 就不呼叫 app_layout.py
+        self.assertEqual(self.calls()[n:], ["hc kill t1", "hc rm t1", "herdr-app status", "herdr-app ls"])
 
     def test_session_hc_reads_file(self):
         state = self.dir / "state"
@@ -547,6 +581,7 @@ class TestHerdr(MuxCase):
     def test_spawn_herdr_sequence(self):
         self.resp("herdr", "pane.layout", self.layout_json(5))
         self.resp("herdr", "pane.split", '{"result":{"pane":{"pane_id":"p9"}}}')
+        self.resp("herdr", "pane.get", '{"result":{"pane":{"label":"★ 主題"}}}')
         r = self.ok(["spawn", "--name", "w1", "--kind", "claude", "--cwd", "/tmp", "--env", "A=1",
                      "--", "--model", "m"], {**HERDR_ENV, **self.layout})
         self.assertEqual(r, {"id": "p9", "visible": True})
@@ -554,8 +589,15 @@ class TestHerdr(MuxCase):
                 "herdr pane split --current --direction right --cwd /tmp --no-focus --env A=1",
                 "herdr_layout.py --main main1",
                 "herdr agent start w1 --kind claude --pane p9 -- --model m",
-                "herdr pane rename p9 w1"]
+                "herdr pane get main1",
+                "herdr pane rename p9 ↳ 主題 › w1"]
         self.assertEqual(self.calls(), want)
+
+    def test_spawn_herdr_unlabelled_main_keeps_plain_worker_name(self):
+        self.resp("herdr", "pane.layout", self.layout_json(0))
+        self.resp("herdr", "pane.split", '{"result":{"pane":{"pane_id":"p9"}}}')
+        self.ok(["spawn", "--name", "w1", "--kind", "claude", "--cwd", "/tmp"], {**HERDR_ENV, **self.layout})
+        self.assertIn("herdr pane rename p9 w1", self.calls())
 
     def test_spawn_herdr_claude_api_starts_claude(self):
         self.resp("herdr", "pane.layout", self.layout_json(5))
@@ -641,8 +683,9 @@ class TestHerdr(MuxCase):
         self.assertEqual(self.ok(["session", "p1"], HERDR_ENV), {"session": None})
 
         n = len(self.calls())
-        self.assertEqual(self.ok(["close", "p1"], HERDR_ENV), {"closed": True})
-        self.assertEqual(self.calls()[n:], ["herdr pane close p1"])
+        self.assertEqual(self.ok(["close", "p1"], {**HERDR_ENV, "MUX_LAYOUT_CMD": str(self.dir / "herdr_layout.py")}),
+                         {"closed": True})
+        self.assertEqual(self.calls()[n:], ["herdr pane close p1", "herdr_layout.py --main main1"])
 
     def test_herdr_never_touches_hc(self):
         self.resp("herdr", "agent.wait", '{"result":{"agent_status":"idle"}}')

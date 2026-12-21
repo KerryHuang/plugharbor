@@ -255,10 +255,17 @@ class HcBackend:
         if code != 0 or not ident:
             fail_from("hc run", code, out, err)
         if window:
-            pane = self._place(ident, self._main_pane())
+            main = self._main_pane()
+            pane = self._place(ident, main)
+            if pane:
+                self._relayout(main, widen=False)
+                self._name_panes(main, pane, name)
         elif remote:
             machine, prefix, main = remote
             pane = self._place(prefix + ident, main, {"HERDR_APP_ON": machine})
+            if pane:
+                self._relayout(main, {"HERDR_APP_ON": machine}, widen=False)
+                self._name_panes(main, pane, name, {"HERDR_APP_ON": machine})
         else:
             pane = None
         return {"id": ident, "visible": True, "pane": pane} if pane else {"id": ident, "visible": False}
@@ -314,6 +321,30 @@ class HcBackend:
             print(f"mux: 版面放置失敗（worker 仍在背景執行）：{(err or out).strip()[:200]}", file=sys.stderr)
             return None
         return data["pane"]
+
+    def _name_panes(self, main, pane, label, extra_env=None):
+        """主 pane 標「★ <主名稱>」、worker 標「↳ <主名稱> › <worker 名>」；盡力而為，失敗只印警告。"""
+        cmd = os.environ.get("MUX_APP_LAYOUT_CMD")
+        argv = shlex.split(cmd) if cmd else [sys.executable, str(Path(__file__).with_name("app_layout.py"))]
+        if not (main and (cmd or Path(argv[1]).exists())):
+            return
+        code, out, err = run([*argv, "name", "--main", main, "--pane", pane, "--label", label],
+                             env={**self.env, **(extra_env or {})})
+        if code != 0:
+            print(f"mux: pane 命名失敗（不影響 worker）：{(err or out).strip()[:200]}", file=sys.stderr)
+
+    def _relayout(self, main, extra_env=None, gone=None, widen=True):
+        """spawn／close 之後把主 pane 排回最左上（三格以上 close 後再拉寬）；盡力而為，失敗只印警告。"""
+        if not main:
+            return
+        cmd = os.environ.get("MUX_APP_LAYOUT_CMD")
+        argv = shlex.split(cmd) if cmd else [sys.executable, str(Path(__file__).with_name("app_layout.py"))]
+        if not (cmd or Path(argv[1]).exists()):
+            return
+        opts = (["--gone", gone] if gone else []) + ([] if widen else ["--no-widen"])
+        code, out, err = run([*argv, "relayout", "--main", main, *opts], env={**self.env, **(extra_env or {})})
+        if code != 0:
+            print(f"mux: 版面重排失敗（不影響 worker）：{(err or out).strip()[:200]}", file=sys.stderr)
 
     def _status(self, code, out, err, what):
         data = parse_json(out)
@@ -416,7 +447,21 @@ class HcBackend:
         if code != 0:
             fail_from("hc kill", code, out, err)
         self.hc("rm", ident)  # 只移除紀錄，視窗格 kill 後就消失；rm 失敗不影響收工
+        self._relayout_after_close(ident)
         return True
+
+    def _relayout_after_close(self, ident):
+        """格子消失後剩下的格子不會重排：把主 pane 排回最左上、三格以上拉寬。視窗不在或找不到主 pane 就略過。"""
+        try:
+            if window_open(self.env):
+                self._relayout(self._main_pane(), gone=ident)
+            else:
+                remote = self.remote_main()
+                if remote:
+                    machine, prefix, main = remote
+                    self._relayout(main, {"HERDR_APP_ON": machine}, gone=prefix + ident)
+        except MuxError:
+            pass
 
     def attach_hint(self, ident):
         return f"hc attach {ident}（或在 Herdr.app 內點該格）"
@@ -467,8 +512,16 @@ class HerdrBackend:
             screen = self.herdr("pane", "read", pane)[1].strip()[-300:]
             self.herdr("pane", "close", pane)
             raise MuxError("spawn_failed", f"herdr agent start 失敗：{(err or out).strip()[:200]}；畫面：{screen}")
-        self.herdr("pane", "rename", pane, name)
+        self.herdr("pane", "rename", pane, self._worker_title(name))
         return {"id": pane, "visible": True}
+
+    def _worker_title(self, name):
+        """worker 外框標「↳ <主名稱> › <worker 名>」；主 session 的 ★ 名稱讀不到（或在新 tab 裡）就用原名。"""
+        main = self.env.get("HERDR_PANE_ID")
+        code, out, _ = self.herdr("pane", "get", main) if main else (1, "", "")
+        label = find_key(parse_json(out), "label") if code == 0 and parse_json(out) is not None else None
+        base = label.removeprefix("★").strip() if isinstance(label, str) else ""
+        return f"↳ {base} › {name}" if base else name
 
     def _layout(self):
         cmd = os.environ.get("MUX_LAYOUT_CMD")
@@ -538,6 +591,7 @@ class HerdrBackend:
         code, out, err = self.herdr("pane", "close", ident)
         if code != 0:
             fail_from("herdr pane close", code, out, err)
+        self._layout()  # 關掉後剩下的格子不會自己重排：重跑版型，主 session 維持最左且最大
         return True
 
     def attach_hint(self, ident):
