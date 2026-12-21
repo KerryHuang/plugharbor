@@ -719,8 +719,11 @@ class Board(unittest.TestCase):
         self.tmp = Path(os.path.realpath(temp.name))
         self.repo = self.tmp / "harbor-api"
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True, capture_output=True)
+        services = self.tmp / "services.json"
+        services.write_text(json.dumps([dict(machine="ms-1822", name="pr-watch", enabled=True)]), encoding="utf-8")
         # 隔離本機真實的工作卡、session 對照與目前目錄
         for patcher in (patch.dict(os.environ, {"AGENT_TEAM_DIR": str(self.tmp / "team"),
+                                                "TOWER_HC_SERVICES": str(services),
                                                 "XDG_STATE_HOME": str(self.tmp / "state")}),
                         patch.object(b.os, "getcwd", return_value=str(self.repo)),
                         # 不讀本機真實的 LaunchAgents

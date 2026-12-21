@@ -1,0 +1,12 @@
+{
+  "deps": [
+    {
+      "name": "hc",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "hc --version",
+      "fallback": "無法查證原終端已退出時，等外部保留待確認，不重派。"
+    }
+  ]
+}

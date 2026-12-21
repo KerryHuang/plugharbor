@@ -359,7 +359,8 @@ def _hc_state(term: dict) -> str:
     return "ok" if term.get("exit_code") == 0 else "failed"
 
 
-def hc_items(run: Runner, now: datetime, finished_cache: dict | None = None) -> tuple[dict, list[dict]]:
+def hc_items(run: Runner, now: datetime, finished_cache: dict | None = None,
+             *, registered: set[tuple[str, str]] | None = None) -> tuple[dict, list[dict]]:
     """本機 hc 看得到的所有機器上，有名字、非 agent 的終端；結束超過 24 小時的不列，同機器同名只留最新。"""
     cache = _HC_FINISHED if finished_cache is None else finished_cache
     code, out, err = run(HC_LS)
@@ -379,6 +380,8 @@ def hc_items(run: Runner, now: datetime, finished_cache: dict | None = None) -> 
         if not name or _agent_name(term.get("agent")) in HC_AGENTS:
             continue
         machine = address.split("/", 1)[0] if "/" in address else "本機"
+        if registered is not None and (machine, name) not in registered:
+            continue
         live = term.get("state") == "live"
         finished = None if live else _finished_ms(run, address, cache)
         last = datetime.fromtimestamp(finished / 1000, now.tzinfo) if finished is not None else None
@@ -400,7 +403,34 @@ def hc_items(run: Runner, now: datetime, finished_cache: dict | None = None) -> 
 
 def hc_fetch(run: Runner) -> dict:
     now = datetime.now().astimezone()
-    source, items = hc_items(run, now)
+    path = os.environ.get("TOWER_HC_SERVICES")
+    try:
+        if not path:
+            raise ValueError("未指定 --hc-services")
+        entries = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("服務清單格式錯誤或空白")
+        services = {}
+        for row in entries:
+            machine, name = row.get("machine", "本機"), row["name"]
+            if (not all(isinstance(v, str) and v.strip() for v in (machine, name))
+                    or not isinstance(row["enabled"], bool) or (machine, name) in services):
+                raise ValueError("服務名稱重複或欄位無效")
+            services[machine, name] = row["enabled"]
+    except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
+        return {"source": "hc", "status": "unavailable", "message": f"hc 服務清單讀不到（{exc}）",
+                "fetched_at": now.isoformat(timespec="seconds"), "items": []}
+    enabled = {key for key, active in services.items() if active}
+    source, items = hc_items(run, now, registered=enabled)
+    if source["status"] == "ok":
+        found = {(i["machine"], i["name"]) for i in items}
+        for item in items:
+            if item["state"] == "ok":  # 常駐服務即使正常退出也不在執行
+                item["state"] = "stopped"
+        for machine, name in sorted(enabled - found):
+            items.append({"source": "hc", "id": f"{machine}/{name}", "name": name, "machine": machine,
+                          "rule": "常駐", "state": "stopped", "next_run": None, "last_run": None,
+                          "exit_code": None, "repo": None, "copy": None})
     return {**source, "fetched_at": now.astimezone(timezone.utc).isoformat(timespec="seconds"), "items": items}
 
 
