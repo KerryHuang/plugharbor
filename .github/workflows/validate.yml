@@ -40,6 +40,17 @@ jobs:
           # 缺依賴時要失敗，不能跳過後仍顯示成功
           DEMO_VIDEO_E2E_REQUIRED=1 node --test "$GITHUB_WORKSPACE/plugins/delivery/skills/demo-video/scripts/e2e.test.mjs"
 
+      - name: 瀏覽器限次回放與登入代號（本機假站）
+        env:
+          PW_VERSION: "1.65.2"
+          MCP_VERSION: "0.0.88"
+        run: |
+          pw="$RUNNER_TEMP/qa-browser"
+          mkdir -p "$pw"
+          npm install --prefix "$pw" --no-save --ignore-scripts "@playwright/test@$PW_VERSION" "@playwright/mcp@$MCP_VERSION"
+          python3 scripts/ci/check-replay.py "$pw" "$(command -v google-chrome)"
+          python3 scripts/ci/check-mcp-login.py "$pw/node_modules/@playwright/mcp/cli.js"
+
       - name: Hook 測試（pytest 與 shell）
         run: scripts/ci/run-tests.sh hooks
 

@@ -1,6 +1,6 @@
 ---
 name: meeting-minutes
-description: "記錄客戶／內部／研討會會議：即時記錄、會後整理，或把錄音檔／現場麥克風／線上會議在本機轉逐字稿後（需 transcribe）整理成結構化會議記錄（摘要、結論、待辦），可選第二意見審閱，依 publish-target 設定存本機或發布到自架 HedgeDoc。觸發：「記錄會議」「會議記錄」「meeting minutes」「錄音轉會議記錄」「錄線上會議」。"
+description: "使用者要會議記錄、會議紀要、meeting minutes，或要求從文字、錄音、線上會議整理摘要、決議與待辦時使用。可呼叫 transcribe 取得錄音文字，依設定存本機或發布至 HedgeDoc。"
 argument-hint: "[即時|整理|錄音] [會議主題或素材／音檔路徑]"
 model: sonnet
 ---

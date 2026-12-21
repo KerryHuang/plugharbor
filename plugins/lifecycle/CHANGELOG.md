@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.3.4] - 2026-12-21
+
+- 起因為健檢發現QA 回放可能重複寫入或在沒有斷言時通過，登入工具會回顯密碼。改用本機代號，核對單一 project 並限制回放，分列僅驗操作與實際結果。
+
 ## [6.3.3] - 2026-12-21
 
 - docs：`implement` 收尾的「不自動 merge」改成「合併照使用者規則，沒規定才不自動 merge」。起因：使用者 2026-12-21 裁決自己開的 PR CI 綠燈就合併、不再問（user 層 `git-safety.md` 新增「合併」段），原句與之衝突、每次都會停下來問。

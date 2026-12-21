@@ -1,6 +1,6 @@
 ---
 name: transcribe
-description: 本機錄音（麥克風，或線上會議含對方聲音）並可邊錄邊轉錄，或把音檔轉成帶時間戳的逐字稿 Markdown（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」。Use when 使用者說「轉逐字稿」「錄音轉文字」「開始錄音」「錄線上會議」「開小小」，或給音檔／影片要文字。
+description: "只需錄音或逐字稿時使用，包含「錄線上會議」「開始錄音」「音檔轉文字」「轉逐字稿」「開小小」。本機 whisper 轉錄麥克風、系統聲音、音檔與影片，產出帶時間戳的 Markdown。"
 argument-hint: "<音檔路徑>|record [--out <md>] [--prompt-file <術語檔>]"
 ---
 

@@ -14,4 +14,7 @@ printf '%s\n' 'live-drive-username: u' 'live-drive-password: p' 'live-drive-pass
 if load_login "$tmp/cfg"; then exit 1; fi
 : > "$tmp/cfg"
 if load_login "$tmp/cfg"; then exit 1; fi
-[[ $(grep -c 'load_login' "$dir/../SKILL.md") == 2 ]]
+# 掃漏仍走 load_login，回放由產生器在本機注入環境，不再另跑裸指令。
+[[ $(grep -c '^load_login ' "$dir/../SKILL.md") == 1 ]]
+grep -q 'emit_spec.py .*--secrets .*--replay' "$dir/../SKILL.md"
+if grep -Eq 'exec -- playwright test|npx playwright test|CLAUDE[.]local[.]md' "$dir/../SKILL.md"; then exit 1; fi

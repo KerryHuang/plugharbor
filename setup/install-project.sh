@@ -222,6 +222,10 @@ ours_link() {  # $1=link 路徑；指向 plugharbor 的才算
   local t; t="$(readlink "$1")" || return 1
   case "$t" in ../plugharbor/*|"$REPO_DIR"/plugins/*) return 0 ;; *) return 1 ;; esac
 }
+link_conflict() {
+  if [ "$CHECK" -eq 1 ]; then note_diff "CONFLICT: $1 已存在且不是 plugharbor 的 link"
+  else echo "SKIP: $1 已存在且不是 plugharbor 的 link"; fi
+}
 try_link() {  # $1=目標 $2=link；成功建出 symlink 才 return 0
   [ "$LINK_MODE" = symlink ] || return 1
   MSYS=winsymlinks:nativestrict ln -s "$1" "$2" 2>/dev/null && [ -L "$2" ] && return 0
@@ -295,12 +299,16 @@ else
   for p in $PLUGINS; do
     [ -d "$REPO_DIR/plugins/$p/skills" ] || continue
     pl="$AG/plugharbor/$p"; copy=0
-    if [ -L "$pl" ] && [ "$(readlink "$pl")" = "$REPO_DIR/plugins/$p" ]; then
-      :
+    if [ -L "$pl" ] && ! ours_link "$pl"; then
+      link_conflict "$pl"; continue
     elif [ -e "$pl" ] && [ ! -L "$pl" ]; then
-      echo "SKIP: ${pl} 已存在且不是 plugharbor 的 link"; continue
+      link_conflict "$pl"; continue
+    elif [ "$LINK_MODE" = copy ]; then
+      copy=1
+    elif [ -L "$pl" ] && [ "$(readlink "$pl")" = "$REPO_DIR/plugins/$p" ]; then
+      :
     elif [ "$CHECK" -eq 1 ]; then
-      [ "$LINK_MODE" = symlink ] || copy=1
+      [ ! -L "$pl" ] || note_diff "DIFF: plugin link $pl"
     else
       mkdir -p "$AG/plugharbor"; rm -f "$pl"
       try_link "$REPO_DIR/plugins/$p" "$pl" || { copy=1; rmdir "$AG/plugharbor" 2>/dev/null || true; }
@@ -310,19 +318,21 @@ else
       [ -d "$sd" ] || continue
       s="$(basename "$sd")"; l="$AG/skills/$s"; want="../plugharbor/$p/skills/$s"
       if [ -L "$l" ] && ! ours_link "$l"; then
-        echo "SKIP: ${l} 已存在且不是 plugharbor 的 link"; continue
+        link_conflict "$l"; continue
       elif [ -d "$l" ] && [ ! -L "$l" ] && [ ! -f "$l/.plugharbor-root" ]; then
-        echo "SKIP: ${l} 已存在且不是 plugharbor 的 link"; continue
+        link_conflict "$l"; continue
       elif [ -e "$l" ] && [ ! -L "$l" ] && [ ! -d "$l" ]; then
-        echo "SKIP: ${l} 已存在且不是 plugharbor 的 link"; continue
+        link_conflict "$l"; continue
       fi
       EXCLUDES="$EXCLUDES .agents/skills/$s"
-      if [ -L "$l" ] && [ "$(readlink "$l")" = "$want" ] && [ -e "$l" ]; then
+      if [ "$copy" -eq 0 ] && [ -L "$l" ] && [ "$(readlink "$l")" = "$want" ] && [ -e "$l" ]; then
         echo "UP-TO-DATE: link $s"
       elif [ -d "$l" ] && [ ! -L "$l" ] && same_copy "$l" "$sd" "$p"; then
         echo "UP-TO-DATE: link $s"
       elif [ "$CHECK" -eq 1 ]; then
-        if [ -d "$l" ] && [ ! -L "$l" ]; then note_diff "DIFF: 複本 ${l} 與 plugharbor 不同"; else note_diff "MISSING: codex/agy link $s"; fi
+        if [ -L "$l" ] && [ "$copy" -eq 1 ]; then note_diff "DIFF: ${l} 需改為複本"
+        elif [ -d "$l" ] && [ ! -L "$l" ]; then note_diff "DIFF: 複本 ${l} 與 plugharbor 不同"
+        else note_diff "MISSING: codex/agy link $s"; fi
       else
         mkdir -p "$AG/skills"; rm -rf "$l"
         if [ "$copy" -eq 0 ] && try_link "$want" "$l"; then echo "OK:   codex/agy link $s"

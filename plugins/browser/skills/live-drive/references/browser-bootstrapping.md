@@ -14,10 +14,7 @@ MCP 註冊（`chrome-devtools`、e2e 用的 `playwright`）一律帶 `--isolated
 
 ## 登入
 
-每個 session 的 Chrome 是全新的、每個 `isolatedContext` 是全新的 cookie jar，**一定要自己登入**。
-憑證讀 workspace 的 `.claude/live-drive.local.md`（`live-drive-url`、`live-drive-username`、`live-drive-password`，一行一鍵 `鍵: 值`，值不加引號）；
-登入頁(SSO／表單皆同)：`take_snapshot` 取 uid → `fill` 帳密 → `click` → 驗證回到目標 URL。
-憑證不寫進任何產物。
+每個 isolatedContext 有獨立 cookie jar。登入只用本次 context 已有的登入態，或依 `${CLAUDE_PLUGIN_ROOT}/references/browser-setup.md` 設定的 Playwright MCP 秘密代號。chrome-devtools 遇登入頁即停。禁止讀取、詢問或轉交原值。
 
 ## 截圖落地
 

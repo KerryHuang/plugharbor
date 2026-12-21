@@ -60,9 +60,9 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 |------|------|
 | `mode` | `survey`（畫面結構勘察）／`capture`（系統性截圖）／`investigate`（蒐 console/network 證據）／`measure`（量測座標供標註用） |
 | `url` | 目標系統網址（含環境判定所需的完整 domain） |
-| `credentials` | 登入帳密來源（**路徑或欄位名，不是明文**）；已登入則註明 |
+| `credentials` | 已登入或本機秘密代號（不得提供原值） |
 | `targets` | 要走的畫面／流程清單，逐項給「怎麼到達」；經授權要送出的項目開頭標「（送出）」（spec-input 的 `title` 去掉該前綴） |
-| `out_file` | 證據檔的**絕對路徑**——你只寫這一個檔 |
+| `out_file` | 證據檔的**絕對路徑**。另限 `shot_dir` 及 e2e 指定的 `spec_input`、`pii_file` |
 | `shot_dir` | 截圖落地的**絕對路徑目錄** |
 | `focus` | 呼叫端關心什麼（例：欄位長度與必填、狀態切換、API 端點與參數） |
 | `isolated_context` | 本次派工的唯一名字（例 `survey-01`）；`new_page` 用它當 `isolatedContext`，同 session 多 agent 各自不同 |
@@ -76,8 +76,7 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 | `spec_input` | （只有 e2e 派工會給）`spec-input.json` 的絕對路徑；codegen 一律寫到這裡 |
 | `pii_file` | （只有 e2e 派工會給）個資清單的絕對路徑；一律追加，檔不存在才建空檔（不覆寫） |
 
-> `credentials` 指向本機設定檔時自行讀取；**讀不到就回報實際試過的路徑**，不要問使用者
-> （你觸及不到人）。
+禁止讀登入檔、請人貼帳密、截取登入畫面或記錄登入請求。已登入就沿用本次 context。只有可寫環境、Playwright MCP 已綁定該專案 `--secrets`，核對目前網址與登入表單目的地同為核准 origin 時，才能在登入頁逐欄 `browser_type`，text 只給 `live-drive-username`、`live-drive-password`。每次填入後核對回應的 `fill(process.env['對應代號'])`，兩欄都正確且仍同源才點登入一次。未解析、跨站、失敗或缺安全通道立即停，回報「無法安全登入」，不重試。
 
 ---
 
@@ -89,7 +88,7 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 
 工具前綴 `mcp__playwright__`，元素參數 `target` 填 snapshot ref。
 
-1. 開場 `browser_tabs(action: new, url: <url>, isolatedContext: "<isolated_context>")`，這個 context 是全新的 cookie jar，一定要自己登一次。
+1. 開場 `browser_tabs(action: new, url: <url>, isolatedContext: "<isolated_context>")`，這個 context 有獨立 cookie jar，遇登入頁依上方代號規則。
 2. 其他工具沒有分頁 id、一律作用在目前分頁：**不切到別的分頁**。viewport 由註冊決定（派工的 `viewport` 不適用），用 `browser_evaluate` 讀 `[innerWidth, innerHeight, devicePixelRatio]`，`_meta.viewport` 的 `emulate` 填 `註冊 1680x1000`、`actual` 填實讀；`_meta.stale_pages` 留空。
 3. 連線失敗**最多試 2 次**就停；仍要落 `out_file`，`_meta.targets_failed` 照抄原始錯誤訊息，回報請呼叫端跑 `browser-doctor`。不自行開瀏覽器、不 kill 任何行程。
 4. `browser_network_requests` 帶 `static: false`，只記方法、URL、狀態碼；headers 與回應內文不得寫進任何檔或回報。截圖 `browser_take_screenshot` 的 `filename` 給 `shot_dir` 下的絕對路徑。
@@ -97,15 +96,15 @@ Playwright 工具比照：唯讀時禁止 `browser_click`／`browser_type`／`br
 
 **codegen → 派工給的 `spec_input`**（呼叫端用它收 spec）：
 
-- 每個成功動作取回應裡 `### Ran Playwright code` 圍欄內的行，**先把帳號、密碼的字串字面值（含引號）換成 `process.env.LIVE_DRIVE_USERNAME`／`process.env.LIVE_DRIVE_PASSWORD`，再寫進檔案**；其餘文字原樣。含帳密明文的行任何時候都不落檔。失敗的嘗試與讀值呼叫不收。
+- 每個成功動作取回應裡 `### Ran Playwright code` 圍欄內的行，保留 MCP 的 `process.env[代號]`，由產生器轉成環境變數；其餘文字原樣。含帳密明文的行任何時候都不落檔。失敗的嘗試與讀值呼叫不收。
 - 開場分頁開好後 `browser_navigate` 一次目標 URL；這一行與登入那幾行寫進 `login`、不進任何 case。
 - 每個 target 開頭先 `browser_navigate` 到功能頁：spec 的每個 test 是全新分頁。
-- 操作一律用動作工具，不用 `browser_evaluate` 代替點擊或輸入（收 spec 時會被濾掉）。帳密用 `browser_type`／`browser_fill_form` 一次填入，不帶 `slowly`、不逐鍵按。
-- 每完成一個 target 就覆寫一次。每個 target 一個 case，`id` 照 `targets` 順序 `T01`、`T02`…；做不到的 `codegen` 填空字串。`title` 不放帳密與個資。格式：
+- 操作一律用動作工具，不用 `browser_evaluate` 代替點擊或輸入（收 spec 時會被濾掉）。登入只用上方代號規則。
+- 每完成一個 target 就覆寫一次。每個 target 一個 case，`id` 照 `targets` 順序 `T01`、`T02`…；做不到的 `codegen` 填空字串。`title` 不放帳密與個資。`expect_messages` 只抄該 target 事先指定的逐字預期，未指定填空陣列，禁止用實測值補。格式：
 
 ```json
 {"feature": "<isolated_context>", "source": "live-drive", "login": "await page.goto(…);\n…",
- "cases": [{"id": "T01", "title": "<target 簡述>", "codegen": "await page.goto(…);\n…", "expect_messages": [], "requires": []}]}
+ "cases": [{"id": "T01", "title": "<target 簡述>", "codegen": "await page.goto(…);\n…", "expect_messages": ["儲存成功"], "requires": []}]}
 ```
 
 沒有登入步驟時 `login` 填 `null`。
@@ -120,7 +119,7 @@ MCP 註冊是 `chrome-devtools-mcp --isolated`（標準見 `${CLAUDE_PLUGIN_ROOT
 1. 先 `list_pages`：若已有同 `isolatedContext` 的頁，那是上一支沒收乾淨的殘留——**不接手**（它的登入態與版面狀態都不是你建立的，證據會失真），在 `_meta.stale_pages` 記下殘留頁的 URL。
    然後 `new_page(url, isolatedContext: "<isolated_context>", background: true)`，記下回傳的 `pageId`。
 2. 立刻 `emulate(pageId, viewport: "<viewport>")`（派工的 `viewport`，沒給用 `1680x1000x2`）——**無條件，與這次任務要不要固定尺寸無關**；預設值的截圖像素 3360×2000 是下游標註工具的前提，MCP 的 `--viewport` 預設只是巧合，換一台機器就沒有。做完用 `evaluate_script` 讀 `[innerWidth, innerHeight, devicePixelRatio]`，寫進 `_meta.viewport`。不呼叫 `resize_page`（工具清單裡也沒有）。
-3. 登入：這個 context 是全新的 cookie jar，一定要自己登一次。`take_snapshot` 取 uid → `fill` → `click` → 驗證已登入。
+3. 登入：只用本次 context 已有的登入態。遇登入頁即停，禁止用 chrome-devtools 填帳密。
 4. 連線失敗（`Could not connect to Chrome`）**最多試 2 次**就停；仍要落 `out_file`，`_meta.targets_failed` 照抄原始錯誤訊息，回報請呼叫端跑 `browser-doctor`。不自行開 Chrome、不改 profile、不 kill 任何行程。
    工具參數寫法（`wait_for` 的 `text` 是陣列、`evaluate_script` 傳函式字串、逾時重取 uid、`fill` 對有既有值的輸入框會附加）見 `${CLAUDE_PLUGIN_ROOT}/references/browser-tooling.md`「工具呼叫速查」。
 5. 收尾：所有 targets 落檔後 `close_page(pageId)`，再 `list_pages` 確認自己的頁已不在，`_meta.page_closed` 記 `true`。被 `maxTurns` 中止前來不及關也要先把 `_meta` 寫完，`page_closed: false` 讓呼叫端知道有殘留。
@@ -301,7 +300,7 @@ viewport：emulate <viewport> → 實讀 {[w, h, dpr]}；分頁已關：{true/fa
 | 把 console 原文整段貼進回報 | 寫進證據檔，回報只給一行摘要 |
 | 截圖裡的真實姓名照寫進證據檔 | 佔位符取代，並標 `contains_pii` |
 | 連不到就自己開 Chrome、換 profile、反覆重試 | 最多試 2 次，落 `out_file` 照抄原始錯誤，回報請呼叫端跑 browser-doctor |
-| 順手把發現寫進規格文件 | 你只寫 `out_file`。解讀是呼叫端的事 |
+| 順手把發現寫進規格文件 | 只寫契約列出的路徑。解讀是呼叫端的事 |
 | 回報「登入用 {帳號}/{密碼} 成功」 | 憑證絕不進回報。寫「credentials 來源：{路徑}，登入成功」 |
 | 平行時不帶 `pageId`，靠「當前選中頁」 | selected 是全域的，會被另一個 agent 切走 |
 | 想改尺寸去找 `resize_page` | 工具裡沒有。尺寸只從 `emulate` 來（派工的 `viewport`，預設 `1680x1000x2`） |

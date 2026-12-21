@@ -20,7 +20,7 @@
 
 ## Playwright MCP 隔離
 
-- `browser_tabs(action: new, url, isolatedContext: "<名>")` 開出獨立 context：實測另一個 context 讀不到它的 cookie／localStorage，所以各 agent 自己登入。
+- `browser_tabs(action: new, url, isolatedContext: "<名>")` 開出獨立 context：實測另一個 context 讀不到它的 cookie／localStorage，各 agent 只用本次 context 的登入態或本機秘密代號。
 - 其他工具**沒有分頁 id**，一律作用在「目前分頁」：同一 session 的 Playwright agent **依序派、不並行**，agent 不切到別的分頁。
 - 收尾 `browser_tabs(action: close)` 關自己那頁，再 `browser_tabs(action: list)` 確認。
 - 註冊要帶 `--output-dir <絕對暫存路徑>`，否則快照寫進工作目錄的 `.playwright-mcp/`。

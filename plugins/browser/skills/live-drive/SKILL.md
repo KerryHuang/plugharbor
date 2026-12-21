@@ -21,18 +21,16 @@ $ARGUMENTS → <mode> [目標/URL]
 | 參數 | 必填 | 說明 |
 |------|------|------|
 | `mode` | 否 | `investigate` / `e2e` / `explore`;未給時先 `AskUserQuestion` 問模式——依任務脈絡把最合適的模式放第一位標「(推薦)」,一行理由寫進 description |
-| `目標/URL` | 否 | 目標系統 URL、票號、模組或流程名;URL 未給時先讀**登入設定檔**的 `live-drive-url`,仍無才詢問使用者 |
+| `目標/URL` | 否 | 目標系統 URL、票號、模組或流程名;URL 未給時只由本機腳本取 `live-drive-url`,仍無才詢問使用者 |
 
 互動詢問用 `AskUserQuestion`,建議選項置首並標「(推薦)」;路徑/憑證等自由文字輸入除外。
 
 ## Task 0: 前置(每次必做)
 
 0. **相依檢查**：先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" live-drive`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
-1. **定位登入設定檔**(**派工前必做**):依序試——① workspace `CLAUDE.md` 明文指定的路徑
-   (如「先讀 `.claude/live-drive.local.md`」) → ② repo 根的 `CLAUDE.local.md`。
-   **兩者都要實際 `ls` 驗存在**,不要憑慣例假設檔名。
+1. **定位登入設定檔**。先看 workspace 指定的私有檔路徑，未指定用 `.claude/live-drive.local.md`。只查存在性與是否已排除版控。不得使用會自動載入的指示檔保存帳密，也不把憑證檔匯入指示檔。登入前依 `references/browser-bootstrapping.md` 確認安全通道。
 2. **確認模式與目標**:模式缺 → `AskUserQuestion`(附推薦,見輸入參數表);目標/URL 缺 →
-   讀 Task 0 第 1 項定位到的設定檔,仍無以文字詢問(自由文字輸入)。
+   只用本機腳本取設定檔的 `live-drive-url`（不得含帳密、token 或查詢參數），仍無才詢問。禁止 Read 登入檔或輸出帳密。
 3. 若 TodoWrite 可用,建任務清單:1. 安全判定 2. 派工 3. 判讀與交棒。
 
 > **主 session 不載入瀏覽器工具、不開瀏覽器。** 連線、登入、操作、截圖全部由
@@ -58,8 +56,7 @@ $ARGUMENTS → <mode> [目標/URL]
 - 命中 **production / 正式站網域** 或**判不準** → **降唯讀**(只導頁＋截圖)
 
 <law>
-**正式環境唯讀**:命中 production 或無法確認環境時,一律降為唯讀,禁止任何變更動作,
-除非使用者於該次顯式授權。
+**正式環境唯讀**:命中 production 或無法確認環境時,一律降為唯讀,禁止任何變更動作。`allow_submit` 不適用。
 **破壞性操作確認**:刪除/批次/不可逆送出,即使在 test/staging 也先 `AskUserQuestion` 確認（e2e 的 `allow_submit` 授權題視同確認，範圍見 Step 2）。
 **判定結果必須明寫進派工 prompt**——agent 拿不到本檔的 `<law>`,它會自己再判一次,
 但主 session 的判定是第一道閘,不可省略。
@@ -86,9 +83,9 @@ prompt: |
   url: {目標 URL}
   env_class: {Step 1 的判定結果}
   readonly: {true/false —— Step 1 判定,判不準一律 true}
-  credentials: {Task 0 定位到的登入設定檔絕對路徑}
+  credentials: {已登入或本機秘密代號 live-drive-username、live-drive-password，詳見 references/browser-bootstrapping.md}
   targets:
-    - {逐項:怎麼到達、要看什麼}
+    - {逐項給到達步驟、要看什麼及驗收條件明定的逐字訊息 expect_messages，沒有則留空}
   out_file: {workspace 根}/.tmp/live-drive/{session}/evidence.yml
   shot_dir: {workspace 根}/.tmp/live-drive/{session}/shots
   focus: {本次關心什麼}
@@ -102,13 +99,13 @@ prompt: |
 
 **e2e 的 `{session}`** 用流程名的 ASCII slug：它也是產出 spec 的檔名。
 
-**`allow_submit`** 預設 `false`。只有 e2e、Step 1 判定環境可寫、且主 session 先用 `AskUserQuestion` 列出會送出／儲存資料的 targets（含過帳、結案、拋轉這類不可逆送出；註明重跑 spec 會再寫一次）並經同意，才給 `true`。沒有要送出的 target 就不問。刪除、批次、寄信、付款不在授權範圍。
+**`allow_submit`** 預設 `false`。只有 e2e、Step 1 判定環境可寫、且主 session 先用 `AskUserQuestion` 列出會送出／儲存資料的 targets（含過帳、結案、拋轉這類不可逆送出；註明限次回放每項最多再送出一次）並經同意，才給 `true`。沒有要送出的 target 就不問。刪除、批次、寄信、付款不在授權範圍。
 
 **授權逐 target**：`targets` 裡經同意要送出的項目開頭標「（送出）」，與 `AskUserQuestion` 列的一致；沒標的 target surveyor 遇送出就停。每輪第一次派工前先 `rm -f <spec_input> <pii_file>`，避免讀到上一輪的舊檔；拆批再派不清。
 
 **`isolated_context` 是預設帶的,不是選用。** 以下是 chrome-devtools 的情形（Playwright 見 browser-tooling.md「Playwright MCP 隔離」，`viewport` 由註冊決定）：同 session 派多個 agent 時它們共用同一個 Chrome,
 `new_page` 帶 `isolatedContext: "<名字>"` 才各有自己的 cookie jar(同帳號也互不踢)。
-⚠ 代價是**不沿用既有登入,要自己登一次**;它不擋分頁互見,每次呼叫帶自己的 `pageId` 那條照舊,
+⚠ 代價是**不沿用既有登入，遇登入頁且無安全通道就停**;它不擋分頁互見,每次呼叫帶自己的 `pageId` 那條照舊,
 開頁後第一件事 `emulate`（尺寸見派工的 `viewport`，預設 `1680x1000x2`）。細節見 `${CLAUDE_PLUGIN_ROOT}/references/browser-tooling.md`。
 
 **截圖落地**:`chrome-devtools` 截圖只能寫 workspace roots 內 → 一律先落
@@ -125,7 +122,7 @@ prompt: |
 | 模式 | 主 session 做什麼 | 產出 | 交棒 |
 |------|------|------|------|
 | `investigate` | 從證據推根因 | bug 重現報告 | → 貼進票務系統或回覆票(使用者決定) |
-| `e2e` | **逐項判 pass/fail** → `--pass` 只收通過的 target 跑 `emit_spec` → 跑一次 spec → 報告（見下） | 執行報告＋spec | → spec 已寫進專案（或 `.tmp`），是否 commit 由使用者決定 |
+| `e2e` | **逐項判 pass/fail** → `--pass` 只收通過的 target 跑 `emit_spec` → 依授權限次回放 → 報告（見下） | 執行報告＋spec | → spec 已寫進專案（或 `.tmp`），是否 commit 由使用者決定 |
 | `explore` | 歸納邊界與隱含規則 | 現況行為分析 md | → 交給使用者作為需求探索或現況文件的輸入 |
 
 #### e2e：產 spec
@@ -150,10 +147,10 @@ done; [ "$ok" = 1 ])
 
 exit 0（兩行都是 `CLEAN`）才往下。帳號只比對帶引號的字面值，密碼比對原文與 JS 跳脫寫法，兩者都再加 JSON 跳脫版。`ERROR`（缺值、重複或讀不到檔）＝沒檢查到，停下補齊再跑。`LEAK` → 停：只把命中的寫法換成 `process.env.LIVE_DRIVE_USERNAME`／`_PASSWORD`（用腳本、值經環境變數帶入，不 Read 該檔以免回顯；或重派 surveyor），重跑本檢查。
 
-**2. 收 spec**（沒有任何通過的 target → 跳過）：
+**2. 收 spec**（沒有任何通過的 target → 跳過）。核對逐字訊息與原 target 相符，不能把畫面實際訊息當期望。只有本輪已授權、可寫、可信任的測試環境才加 `--replay`（覆寫亦同）。先核對 config、逐案 codegen 與授權一致，登入與動作都在原 origin，每案至多一個已核准的送出，無額外程式或跨站跳轉。config 的 baseURL 必須未設或只讀 `process.env.BASE_URL`。不確定就省略此旗標，只交付 spec。禁止另跑裸 Playwright 指令。
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/live-drive/scripts/emit_spec.py <spec_input> --pii <pii_file> --pass <通過的 id，逗號分隔> --project <ws> --base-url <live-drive-url> --fallback-dir <ws>/.tmp/live-drive/<session>/spec --secrets <設定檔> --prefix live-drive
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/live-drive/scripts/emit_spec.py <spec_input> --pii <pii_file> --pass <通過的 id，逗號分隔> --project <ws> --base-url <live-drive-url> --fallback-dir <ws>/.tmp/live-drive/<session>/spec --secrets <設定檔> --prefix live-drive [--replay]
 ```
 
 - exit 1（沒有可用的 codegen、偵測到帳密或主機名稱等）→ 跳過，報告寫明腳本印的原因；不手改輸入硬產。
@@ -161,15 +158,10 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/live-drive/scripts/emit_spec.py <spec_input
 - exit 3（同名檔內容不同）→ `AskUserQuestion` 附腳本印的 diff 問是否覆寫；同意才加 `--force` 重跑。
 - 印 `NO_PLAYWRIGHT`（spec 落在 `.tmp`）→ 不跑測試，報告問要不要初始化 Playwright；不自行 `npm init playwright`。
 
-**3. 跑一次 spec**：先讀 `<config>`（`<ws>/playwright.config.{ts,js,mjs,cjs}`）的 `baseURL`（不算註解；含 `projects` 內的）：完全沒有，或每一處都讀 `process.env.BASE_URL` → 可重跑；否則（寫死、讀別的變數、判不出）→ **不重跑**，報告寫「專案 config 自訂 baseURL，未重跑」。可重跑時（`<spec>` 取 `WROTE` 那行；用同一個 Bash 函式讀取帳密，不回顯）：
+- 腳本限本機單一 project、單一檔案、單一 worker，停用重試、重複和錄製。有相依、啟停腳本或無法判定時 `SKIP_REPLAY`，只交付 spec。
+- `ACTION_ONLY <id>` 是缺少逐字斷言的「僅驗操作」，保留步驟但靜態跳過，不計入業務通過。依 `REPLAY <id> <狀態>` 分列通過、失敗與未執行。exit 5 已產檔但回放失敗或無法核對，`REPLAY_UNKNOWN` 可能已寫入。不可自動再跑，不從測試次數推算新增筆數。
 
-```bash
-(set +x; source "${CLAUDE_SKILL_DIR}/scripts/login.sh" || exit 1
-load_login "<設定檔>" || { echo "ERROR 帳密缺漏、重複或無法讀取"; exit 1; }
-BASE_URL=<live-drive-url> npm --prefix <ws> exec -- playwright test --config <config> <spec> --reporter=line --trace off --output <ws>/.tmp/live-drive/<session>/pw-results)
-```
-
-**4. 報告**：寫 spec 的相對路徑、通過／失敗數、失敗的 target，跳過時寫原因；不貼含輸入值的 call log。紅燈不改 spec。收進 spec 的「（送出）」target 列為「重跑會建立／修改的資料」清單（id、標題），註明「本輪重跑已執行一次、需要時請自行清理」，不另提問。個資只靠 `--pii` 清單檢查，註明「清單只涵蓋 agent 認出的個資」。spec 不自行 commit。
+**3. 報告**：寫 spec 相對路徑、各狀態數量和失敗的 target，跳過時寫原因。列出「（送出）」target 的 id、標題、回放狀態與可能需清理的資料。個資清單只涵蓋 agent 認出的個資。不貼含輸入值的 call log，不自行修 spec 或 commit。
 
 **收尾條件**(全部成立才算完成):證據檔存在且 `_meta.targets_failed` 已處理、
 產出檔已寫到指定路徑、`.tmp/live-drive/<session>/` 的暫存已依需要複製或清理、

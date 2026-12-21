@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.3.1] - 2026-12-21
+
+- 起因為健檢發現線上會議錄音同時觸發會議記錄。明確接手單純錄音和逐字稿，交由 meeting-minutes 整理決議。
+
 ## [0.3.0] - 2026-12-09
 
 起因：skill 相依檢查第 4 批（spec 2026-12-04-skill-deps-preflight-design）

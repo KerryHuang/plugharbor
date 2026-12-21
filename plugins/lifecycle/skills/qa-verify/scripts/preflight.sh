@@ -19,7 +19,7 @@ elif [ -n "$PY" ] && (cd "$WS" && "$PY" "$CFG" get qa.environments 2>/dev/null |
 else say "qa.environments" "缺：.plugharbor/lifecycle.yml 要有 qa.environments（格式見 references/config.md）——skill 會問你並代寫"; MISSING=1; fi
 
 if [ -f "$WS/.plugharbor/qa.local.md" ]; then say "qa.local.md" "OK"
-else say "qa.local.md" "缺：$WS/.plugharbor/qa.local.md（登入帳密，本機檔、須 gitignore）——skill 會問你並代寫"; MISSING=1; fi
+else say "qa.local.md" "缺：$WS/.plugharbor/qa.local.md（登入帳密，請本人在本機設定，須 gitignore）"; MISSING=1; fi
 
 say "MCP（playwright／chrome-devtools／票務工具）" "由 skill Step 0 以 ToolSearch 與 ticket-ops 檢查"
 exit $MISSING

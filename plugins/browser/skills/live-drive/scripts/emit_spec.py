@@ -2,10 +2,11 @@
 """把驗收通過的 Playwright codegen 收成 spec：清秘密、網址改相對、補訊息斷言。
 
 emit_spec.py <spec-input.json> --secrets <檔> --prefix <名> --base-url <url>
-             --project <專案根> --fallback-dir <目錄> --pii <個資清單> [--pass ID,ID] [--force]
+             --project <專案根> --fallback-dir <目錄> --pii <個資清單> [--pass ID,ID] [--force] [--replay]
 exit 0 寫出（最後一行 `WROTE <路徑>`）、1 輸入錯或秘密外洩（不落檔）、
 3 目標檔已存在且內容不同（印 unified diff，不落檔）、
-4 產出含個資清單的值（只印 `PII <case id> 第 N 行`，不印值、不落檔）。只讀寫檔，不執行測試。
+4 產出含個資清單的值（只印 `PII <case id> 第 N 行`，不印值、不落檔），
+5 已產檔，回放失敗或無法核對（不重試）。預設不執行測試。
 """
 from __future__ import annotations
 
@@ -14,7 +15,9 @@ import difflib
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 from urllib.parse import unquote, unquote_plus, urlsplit
 
 SOURCES = ("qa-verify", "live-drive")
@@ -64,13 +67,21 @@ def _unescape(text: str) -> str:
 def _cred_lines(path: str):
     for line in _read(path).splitlines():
         m = CRED_LINE.fullmatch(line)
-        if m and m.group(3):
+        if m:
             yield m.groups()
 
 
 def load_creds(path: str, prefix: str) -> dict[str, str]:
-    found = {kind.upper(): value for name, kind, value in _cred_lines(path) if name == prefix}
-    missing = [f"{prefix}-{k}" for k in ("username", "password") if k.upper() not in found]
+    found = {}
+    for name, kind, value in _cred_lines(path):
+        if name != prefix:
+            continue
+        if kind.upper() in found:
+            raise ValueError(f"{prefix}-{kind} 重複")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        found[kind.upper()] = value
+    missing = [f"{prefix}-{k}" for k in ("username", "password") if not found.get(k.upper())]
     if missing:
         raise ValueError(f"{path} 缺 {'、'.join(missing)}")
     return found
@@ -79,6 +90,8 @@ def load_creds(path: str, prefix: str) -> dict[str, str]:
 def secret_values(path: str) -> set[str]:
     values = set()
     for _, _, value in _cred_lines(path):
+        if not value:
+            continue
         values.add(value)
         if len(value) > 2 and value[0] == value[-1] and value[0] in "'\"`":
             values.add(value[1:-1])
@@ -289,6 +302,75 @@ def _body(code: str) -> list[str]:
     return [f"  {line.strip()}" for line in code.split("\n") if line.strip()]
 
 
+def _messages(case: dict) -> list[str]:
+    return [m for m in _strings(case, "expect_messages") if m.strip()]
+
+
+def _replay(args, project, path, checked, creds, env):
+    """僅在可信任專案回放。檢查與執行共用同一次 config 載入，避免預檢後又選到別的 project。"""
+    cli = os.path.abspath(os.path.join(args.project, "node_modules", "@playwright", "test", "cli.js"))
+    if not project or not os.path.isfile(cli) or not checked:
+        print("SKIP_REPLAY 缺少本機 Playwright 專案或可驗結果的案例")
+        return 0
+    # 不繼承 reporter、擷取檔案與額外測試。結果只取 ID 及狀態，原始輸出可能含秘密。
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = os.path.join(tmp, "replay.config.ts")
+            marker = os.path.join(tmp, "selected")
+            report = os.path.join(tmp, "status.json")
+            reporter = os.path.join(tmp, "reporter.cjs")
+            _write(reporter, """
+const fs = require('node:fs');
+module.exports = class {
+  onBegin(config, suite) { this.suite = suite; }
+  onEnd(run) {
+    const tests = this.suite.allTests().map(t => [t.title, t.results.map(r => r.status)]);
+    fs.writeFileSync(__dirname + '/status.json', JSON.stringify({status: run.status, tests}));
+  }
+};
+""")
+            _write(config, f"""
+import original from {_js(project['config'])};
+import {{ writeFileSync }} from 'node:fs';
+const projects = original.projects === undefined ? [{{}}] : original.projects;
+if (!Array.isArray(projects) || projects.length !== 1 || original.globalSetup ||
+    original.globalTeardown || original.webServer) throw Error('unsupported setup');
+const p = projects[0];
+const use = {{...original.use, ...p.use}};
+if (p.dependencies?.length || p.teardown ||
+    ('baseURL' in use && use.baseURL !== process.env.BASE_URL)) throw Error('unsafe project');
+export default {{
+  testDir: {_js(os.path.dirname(path))}, testMatch: new RegExp({_js('^' + re.escape(path) + '$')}),
+  expect: p.expect ?? original.expect, timeout: p.timeout ?? original.timeout,
+  use: {{...use, baseURL: process.env.BASE_URL, trace: 'off', video: 'off', screenshot: 'off'}},
+  workers: 1, retries: 0, repeatEach: 1, outputDir: {_js(os.path.join(tmp, 'results'))},
+}};
+writeFileSync({_js(marker)}, '1');
+""")
+            child = os.environ.copy()
+            child.update({f"{env}_{k}": v for k, v in creds.items()}, BASE_URL=args.base_url)
+            run = subprocess.run(["node", cli, "test", "--config", config, "--no-deps", "--reporter", reporter],
+                                 cwd=args.project, env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not os.path.isfile(marker):
+                print("SKIP_REPLAY 無法確認單一 project、啟停設定或 baseURL")
+                return 0
+            summary = json.loads(_read(report))
+            results = {}
+            for title, statuses in summary["tests"]:
+                status, = statuses
+                if title in results:
+                    raise ValueError
+                results[title] = status
+            if {k for k, v in results.items() if v != "skipped"} != set(checked):
+                raise ValueError
+            for title, cid in checked.items():
+                print("REPLAY", cid, results[title])
+            return 5 if run.returncode or summary["status"] != "passed" or any(results[t] != "passed" for t in checked) else 0
+    except (OSError, ValueError, TypeError, KeyError):
+        print("REPLAY_UNKNOWN 無法核對回放結果，可能已寫入，禁止自動重跑")
+        return 5
+
+
 def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -> str:
     cases = inp["cases"]
     if pass_ids is not None:
@@ -299,12 +381,15 @@ def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -
     if not cases:
         raise ValueError("沒有可收的案例，不寫空 spec")
 
+    if len({c["id"] for c in cases}) != len(cases):
+        raise ValueError("案例 id 重複，不能確認回放次數")
+
     out = [f"// 由 {inp['source']} 產生，重跑前先備妥下列前置資料（不在本檔建立）"]
     for c in cases:
         requires = "、".join(_one_line(r) for r in _strings(c, "requires"))
         out.append(f"//   {_one_line(c['id'])}：{requires or '（無）'}")
     out += [f"// 帳密讀環境變數 {env}_USERNAME、{env}_PASSWORD",
-            f"// 重跑：BASE_URL=… {env}_USERNAME=… {env}_PASSWORD=… npx playwright test <本檔>",
+            "// 只在已授權環境用 emit_spec.py --replay 限次回放。test.skip 僅驗操作，缺少結果斷言。",
             IMPORT]
     if not has_base_url:
         out += ["", "test.use({ baseURL: process.env.BASE_URL });"]
@@ -315,9 +400,11 @@ def render(inp: dict, pass_ids: set[str] | None, env: str, has_base_url: bool) -
         steps = _body(c["codegen"] or "")
         if not steps:
             raise ValueError(f"{c['id']} 沒有可用的 codegen，空的 test 會假綠燈")
+        messages = _messages(c)
+        test = "test" if messages else "test.skip"
         steps += [f"  await expect(page.getByText({_js(m)}, {{ exact: true }})).toBeVisible();"
-                  for m in _strings(c, "expect_messages") if m]
-        out += ["", f"test({_js(c['id'] + ' ' + c['title'])}, async ({{ page }}) => {{", *steps, "});"]
+                  for m in messages]
+        out += ["", f"{test}({_js(c['id'] + ' ' + c['title'])}, async ({{ page }}) => {{", *steps, "});"]
     return "\n".join(out) + "\n"
 
 
@@ -329,13 +416,13 @@ def assert_no_pii(text: str, pii_path: str, case_ids: list[str]) -> None:
     owner, owned = "（檔頭或登入）", {}
     for cid in case_ids:  # 檔頭 `//   <id>：…` 與 test("<id> …") 區塊都算該案例
         for i, line in enumerate(lines):
-            if line.startswith(f"//   {_one_line(cid)}：") or re.match(re.escape("test(" + _js(cid)[:-1]) + r"[ ,]", line):
+            if line.startswith(f"//   {_one_line(cid)}：") or re.match(r"test(?:\.skip)?" + re.escape("(" + _js(cid)[:-1]) + r"[ ,]", line):
                 owned.setdefault(cid, []).append(i)
     blocks = {}
     for cid, starts in owned.items():
         for i in starts:
             j = i
-            if lines[i].startswith("test("):
+            if lines[i].startswith("test"):
                 while j < len(lines) and lines[j] != "});":
                     j += 1
             blocks.setdefault(cid, []).append("\n".join(lines[i:j + 1]))
@@ -373,7 +460,18 @@ def _emit(args) -> int:
     secrets = secret_values(args.secrets)
     env = env_name(args.prefix)
     clean = lambda code: scrub(code or "", creds, env, args.base_url)
-    inp["login"] = clean(inp["login"])
+    login = inp["login"] or ""
+    for kind in ("username", "password"):
+        alias = f"{args.prefix}-{kind}"
+        # MCP 解析成功會產生 process.env['代號']。裸字串表示代號被當成一般文字填入。
+        for quote in ("'", '"'):
+            key = quote + alias + quote
+            login = login.replace(f"process.env[{key}]", f"process.env.{env}_{kind.upper()}")
+            if key in login:
+                raise ValueError("登入代號未解析，請確認 Playwright MCP 的 --secrets")
+    if re.search(r"process\.env\s*\[", login):
+        raise ValueError("登入代號與目標環境不符")
+    inp["login"] = clean(login)
     for case in inp["cases"]:
         case["codegen"] = clean(case["codegen"])
 
@@ -408,8 +506,16 @@ def _emit(args) -> int:
     _write(path, text)
     if not project:
         print("NO_PLAYWRIGHT")
+    checked = {}
+    for case in inp["cases"]:
+        if case["id"] in case_ids:
+            if _messages(case):
+                checked[case["id"] + " " + case["title"]] = case["id"]
+            else:
+                print("ACTION_ONLY", case["id"])
+    code = _replay(args, project, path, checked, creds, env) if args.replay else 0
     print(f"WROTE {path}")
-    return 0
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -422,6 +528,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fallback-dir", required=True)
     ap.add_argument("--pii", required=True)
     ap.add_argument("--pass", dest="pass_ids")
+    ap.add_argument("--replay", action="store_true", help="只在已授權的可信專案限次回放")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args(argv)
     try:

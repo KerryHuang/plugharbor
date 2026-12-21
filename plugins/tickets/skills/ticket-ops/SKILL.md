@@ -1,6 +1,6 @@
 ---
 name: ticket-ops
-description: "票務工具層：對 Linear／GitHub／Gitea 操作票與排段，依 ticket.tool 設定載入做法。其他 skill 需要操作票時叫用，不單獨觸發。觸發：「開票」「改票狀態」「在票上留言」「ticket-ops」。"
+description: "票務工具層，依 ticket.tool 操作 Linear／GitHub／Gitea。僅供其他 skill 呼叫或明確指定 ticket-ops 時使用。"
 argument-hint: "<操作名> [參數…]"
 model: sonnet
 ---

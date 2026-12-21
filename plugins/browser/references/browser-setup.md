@@ -57,11 +57,17 @@ Windows Git Bash 的注意事項同 chrome-devtools 的 Codex 段。
 - 要 `--output-dir`：不給的話快照會寫進工作目錄的 `.playwright-mcp/`，污染專案。doctor 缺旗標只警告、不判 FAIL。
 - 不要加 `--codegen none`：產 spec 靠工具回應裡的 Playwright 程式碼（預設就是 `typescript`），doctor 會判 FAIL。
 
+### 本機秘密代號
+
+需要自動登入時，使用者在該專案專用的 Playwright MCP 參數加 `"--secrets", "<私有檔絕對路徑>"`，重啟 MCP。只放該站測試帳密，不共用跨站設定。私有檔排除版控、限本人讀寫。MCP 0.0.88 支援 dotenv 的 `鍵: 值`（冒號後一個空格），每鍵一行，鍵名為 `live-drive-username`、`live-drive-password`，值與 live-drive 本機登入設定相同。專用帳密檔可直接沿用，禁止在自動載入的指示檔存放帳密。值含 dotenv 特殊字元時須依 dotenv 格式引用並核對解析結果。勿啟用錄製、trace 或登入畫面截圖。
+
+`browser_type` 的 text 僅傳鍵名。回應需為 `fill(process.env['live-drive-password'])` 等環境變數引用。若是字串常值，代號未解析，停止且不送出。只對可信同源登入頁操作，網頁仍能看到實際輸入值。
+
 ## 改完之後
 
 - **重啟 session**——MCP 設定在啟動時讀取。
 - 跑 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/browser-doctor.py --host both --need any`，最後一行是 `OK`；要用的工具那一行也要是 `OK`（`--need any` 任一可用就算過）。
-- 每個 session 的 Chrome 是全新的：**agent 要自己登入**（憑證來源見各 skill 的派工契約）。
+- 每個 session 的 Chrome 都是全新的。無安全通道時遇登入頁即停，禁止直接填帳密。
 
 ## 四件不要做的事
 

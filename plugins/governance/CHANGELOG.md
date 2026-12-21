@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.4.1] - 2026-12-21
+
+- 起因為健檢發現糾正語句中的假密碼同時進入回饋摘要與命中欄。敏感摘要整段遮罩，含自由文字的規則只留名稱。
+
 ## [0.4.0] - 2026-12-18
 
 - feat：`context-hygiene` 的搬 session 流程改成有裝 agent-ops 就先走自動化（`handoff/scripts/move-session.sh`），沒裝或不在 herdr／Orca 內才退回手動三步。起因：2026-12-18 使用者要搬一個 session 到另一專案，手動複製檔案與 `cd`＋`--resume` 太繁。

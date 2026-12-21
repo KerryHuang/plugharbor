@@ -188,4 +188,23 @@ MSYSTEM= HOME="$LH" USERPROFILE="$LH" PATH="$FB:/usr/bin:/bin" eval "$CMD" < "$T
 rm "$FB/python"
 MSYSTEM= HOME="$LH" USERPROFILE="$LH" PATH="$FB:/usr/bin:/bin" eval "$CMD" < "$TMP/in.json" || fail "找不到直譯器時啟動殼也應 exit 0"
 
+# 兩個欄位都不可帶進敏感值。普通的自由文字也不得進 matched。
+for key in 'password=' 'API_KEY: ' 'Authorization: Bearer ' '密碼是' 'access_token='; do
+  before="$(lines)"
+  payload "應該${key}fake123才對" | run "$CAPTURE"
+  [ "$(lines)" = "$((before + 1))" ] || fail "有敏感值的糾正應只記一筆"
+  run - "$Q" <<'PYEOF' || fail "敏感糾正內容未遮罩"
+import json, sys
+r = json.loads(open(sys.argv[1], encoding="utf-8").read().splitlines()[-1])
+assert "fake123" not in str(r)
+assert "應該…才對" in r["matched"] and "遮罩" in r["excerpt"]
+PYEOF
+done
+payload "不就照手冊嗎" | run "$CAPTURE"
+run - "$Q" <<'PYEOF' || fail "一般糾正應保留摘要，但 matched 不可收任意文字"
+import json, sys
+r = json.loads(open(sys.argv[1], encoding="utf-8").read().splitlines()[-1])
+assert r["matched"] == ["不就…嗎"] and r["excerpt"] == "不就照手冊嗎"
+PYEOF
+
 echo "PASS: feedback-hooks"
