@@ -59,6 +59,69 @@ class WaitTests(unittest.TestCase):
         w.tick(self.root, NOW + timedelta(minutes=1))
         self.assertEqual(self.row()["phase"], "passed")
 
+    def test_timeout_rejects_even_if_an_old_tick_resumes(self):
+        w.register(self.root, self.plan, NOW)
+        self.assertFalse(w.confirm(self.root, self.plan.key, NOW + w.ACK))
+        w.tick(self.root, NOW)
+        self.assertEqual(self.row()["phase"], "rejected")
+        self.assertEqual(T.load_card(self.root, CID)["holder"]["sid"], "owner")
+
+    def test_timeout_recovers_interrupted_release_only_with_marker(self):
+        w.register(self.root, self.plan, NOW)
+        with patch.object(w, "finish_accept", side_effect=OSError):
+            w.tick(self.root, NOW)
+        self.assertTrue(w.confirm(self.root, self.plan.key, NOW + w.ACK))
+        self.assertEqual(self.row()["phase"], "watching")
+
+    def test_rejection_expires(self):
+        w.register(self.root, self.plan, NOW)
+        w.tick(self.root, NOW + w.ACK)
+        self.assertFalse(w.snapshot(self.root, NOW + timedelta(days=2), []))
+
+    @patch.object(w, "wake")
+    def test_slow_wake_does_not_release_later_registration(self, wake):
+        self.start()
+        self.evidence(checks={"reports": False})
+        other = "demo--other"
+        card = T.blank_card(other, "/test", "Other", NOW)
+        card["holder"] = {"sid": "owner"}
+        T.save_card(self.root, card)
+        self.plan.key, self.plan.card = "other", other
+        w.register(self.root, self.plan, NOW)
+        clock = [NOW]
+
+        def slow(*args):
+            clock[0] += timedelta(seconds=90)
+            rows = w.snapshot(self.root, clock[0], [])
+            self.assertNotEqual(rows[0]["detail"], "服務心跳逾時")
+            return {"action": "limit", "reason": "cooldown"}
+
+        wake.side_effect = slow
+        with patch.object(T, "now_utc", side_effect=lambda: clock[0]):
+            w.tick(self.root)
+        self.assertEqual(w.load(self.root)["jobs"]["other"]["phase"], "rejected")
+        self.assertEqual(T.load_card(self.root, other)["holder"]["sid"], "owner")
+
+    @patch.object(w, "wake", return_value={})
+    def test_only_matching_failed_reservation_can_retry(self, wake):
+        self.start()
+        self.evidence(checks={"reports": False})
+        w.tick(self.root, NOW)
+        attempt = self.row()["attempt"]
+        for wid, key, token in [("1", "other", attempt), ("2", self.plan.key, "old")]:
+            T.ledger_append(self.root, dict(action="wake", to=CID, wid=wid, wait_key=key, attempt=token), now=NOW)
+            T.ledger_append(self.root, dict(action="spawned", wid=wid, pane="t9", mux="hc"), now=NOW)
+        with patch.object(w, "alive", return_value=False):
+            w.tick(self.root, NOW + w.RETRY)
+        self.assertEqual(wake.call_count, 1)
+        T.ledger_append(self.root, dict(action="wake", to=CID, wid="3", wait_key=self.plan.key,
+                                        attempt=attempt), now=NOW)
+        w.tick(self.root, NOW + 2 * w.RETRY)
+        self.assertEqual(wake.call_count, 1)
+        T.ledger_append(self.root, dict(action="wake_failed", wid="3"), now=NOW)
+        w.tick(self.root, NOW + 3 * w.RETRY)
+        self.assertEqual(wake.call_count, 2)
+
     def test_wrong_owner(self):
         self.plan.sid = "someone"
         with self.assertRaises(ValueError):
@@ -101,7 +164,8 @@ class WaitTests(unittest.TestCase):
         self.start()
         self.evidence(checks={"full": False})
         w.tick(self.root, NOW + timedelta(minutes=1))
-        T.ledger_append(self.root, dict(action="wake", to=CID, wid="1"), now=NOW)
+        T.ledger_append(self.root, dict(action="wake", to=CID, wid="1", wait_key=self.plan.key,
+                                       attempt=self.row()["attempt"]), now=NOW)
         T.ledger_append(self.root, dict(action="spawned", wid="1", pane="t9", mux="hc"), now=NOW)
         for minute, status, count in [(5, True, 1), (10, None, 1), (15, False, 2)]:
             alive.return_value = status

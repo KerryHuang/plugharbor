@@ -19,6 +19,7 @@ import wait_notify as notify  # noqa: E402
 POLL = timedelta(seconds=15)
 ACK = timedelta(seconds=45)
 RETRY = timedelta(minutes=2)
+WAKE_TIMEOUT = 240
 FINAL = {"passed", "resolved", "rejected"}
 LABELS = dict(pending="等待接管", rejected="接管失敗", watching="監看中", passed="驗證通過",
               queued="待派工", dispatch="核對派工", agent="Agent 處理中", unknown="接手待確認",
@@ -119,6 +120,24 @@ def finish_accept(root, db, job, now):
     job["next"] = T.iso(max(now, instant(job["start"])))
 
 
+def confirm(root, key, now):
+    """登記端逾時時與服務序列化，避免回報失敗後才放卡。"""
+    with T.Lock(root):
+        db = load(root)
+        job = db["jobs"][key]
+        if job["phase"] == "pending":
+            if released(root, job):
+                finish_accept(root, db, job, now)
+            else:
+                change(db, job, now, "rejected", "登記端逾時，未釋放")
+            save(root, db)
+        return job["phase"] != "rejected"
+
+
+def released(root, job):
+    return job.get("accepted") and f"[wait:{job['key']}]" in T.load_card(root, job["card"])["body"]
+
+
 def validate_evidence(data, job, now):
     if data["key"] != job["key"] or not isinstance(data["run"], str) or not data["run"].strip():
         raise ValueError("批次或 run 不符")
@@ -162,7 +181,7 @@ def check(root, job, now):
 
 def wake(root, job):
     result = subprocess.run([sys.executable, str(TEAM / "team.py"), "wake", job["card"],
-                             "--wait-key", job["key"], "--attempt", job["attempt"]], cwd=root, timeout=240,
+                             "--wait-key", job["key"], "--attempt", job["attempt"]], cwd=root, timeout=WAKE_TIMEOUT,
                             capture_output=True, text=True, encoding="utf-8")
     data = json.loads(result.stdout)
     if result.returncode or not isinstance(data, dict):
@@ -208,19 +227,22 @@ def reconcile(root, db, job, now):
         change(db, job, now, "unknown", "卡片非空缺，待核對")
         return
     rows = T.ledger_read(root, instant(job["created"]))
-    reservations = [r for r in rows if r.get("action") == "wake" and r.get("to") == job["card"]]
+    reservations = [r for r in rows if r.get("action") == "wake" and r.get("to") == job["card"]
+                    and job.get("attempt") and r.get("attempt") == job["attempt"]
+                    and r.get("wait_key") == job["key"]]
     if reservations:
         last = reservations[-1]
         spawn = next((r for r in reversed(rows) if r.get("action") == "spawned"
                       and r.get("wid") == last["wid"]), None)
-        if not spawn:
+        if spawn:
+            job["owner"] = spawn["pane"]
+            running = alive(spawn["pane"], spawn["mux"])
+            if running is not False:
+                change(db, job, now, "agent" if running else "unknown",
+                       "原終端仍在" if running else "無法確認原終端已退出")
+                return
+        elif not any(r.get("action") == "wake_failed" and r.get("wid") == last["wid"] for r in rows):
             change(db, job, now, "unknown", "有派工預約但缺少終端紀錄，暫停重派")
-            return
-        job["owner"] = spawn["pane"]
-        running = alive(spawn["pane"], spawn["mux"])
-        if running is not False:
-            change(db, job, now, "agent" if running else "unknown",
-                   "原終端仍在" if running else "無法確認原終端已退出")
             return
     elif job["phase"] not in ("queued", "dispatch"):
         change(db, job, now, "unknown", "派工結果不明，暫停重派")
@@ -236,11 +258,13 @@ def advance(root, db, job, now):
     if phase in FINAL or phase == "decision":
         return
     if phase == "pending":
-        if job.get("accepted") and f"[wait:{job['key']}]" in T.load_card(root, job["card"])["body"]:
+        if released(root, job):
             finish_accept(root, db, job, now)
         else:
             accept(root, db, job, now)
         phase = job["phase"]
+        if phase == "rejected":
+            return
     if phase == "watching":
         if now < instant(job["start"]):
             return
@@ -292,16 +316,19 @@ def report(root, key, sid, result, now, decision=False, urgent=False):
         save(root, db)
 
 
-def tick(root, now):
+def tick(root, now=None):
+    clock = T.now_utc if now is None else lambda fixed=now: fixed
     with T.Lock(root):
         db = load(root)
-        db["heartbeat"] = T.iso(now)
+        db["heartbeat"] = T.iso(clock())
         keys = [k for k, j in db["jobs"].items() if j["phase"] not in FINAL]
         save(root, db)
     for key in keys:
         with T.Lock(root):
             db = load(root)
             job = db["jobs"][key]
+            now = clock()
+            db["heartbeat"] = T.iso(now)
             try:
                 dispatch = advance(root, db, job, now)
                 job.pop("error", None)
@@ -319,6 +346,8 @@ def tick(root, now):
                 job = db["jobs"][key]
                 if job["phase"] != "dispatch":
                     continue
+                now = clock()
+                db["heartbeat"] = T.iso(now)
                 if response.get("action") in ("limit", "untrusted"):
                     change(db, job, now, "queued", response["reason"])
                 elif response.get("prompt_sent") and response.get("pane"):
@@ -329,6 +358,8 @@ def tick(root, now):
                 save(root, db)
     with T.Lock(root):
         db = load(root)
+        now = clock()
+        db["heartbeat"] = T.iso(now)
         notify.digest(db, now)
         save(root, db)
         pending = list(db["outbox"].items())
@@ -354,11 +385,14 @@ def snapshot(root, now, errors):
     db = load(root)
     if db["outbox"]:
         errors.append(f"等外部：{len(db['outbox'])} 則通知尚未送達")
-    stale = not db["heartbeat"] or now - instant(db["heartbeat"]) > ACK
+    window = ACK
+    if any(j["phase"] == "dispatch" for j in db["jobs"].values()):
+        window += timedelta(seconds=WAKE_TIMEOUT)
+    stale = not db["heartbeat"] or now - instant(db["heartbeat"]) > window
     rows = []
     for j in db["jobs"].values():
         phase = j["phase"]
-        if phase in ("passed", "resolved") and now - instant(j["updated"]) > timedelta(days=1):
+        if phase in FINAL and now - instant(j["updated"]) > timedelta(days=1):
             continue
         fault = j.get("error")
         if phase == "pending" and now >= instant(j["created"]) + ACK:
@@ -397,7 +431,7 @@ def main():
         with T.Lock(root / "wait-service", timeout=0):
             while True:
                 try:
-                    tick(root, T.now_utc())
+                    tick(root)
                 except (T.TeamError, OSError, ValueError, KeyError, TypeError) as exc:
                     print(f"等待服務本輪失敗，稍後重試：{exc}", file=sys.stderr, flush=True)
                 time.sleep(POLL.total_seconds())
@@ -421,7 +455,10 @@ def main():
                 print("已接管並釋放工作卡", args.key)
                 return
             time.sleep(1)
-        raise SystemExit("未確認接管，請保留工作卡並核對 waits.py list")
+        if not confirm(root, args.key, T.now_utc()):
+            raise SystemExit("未確認接管，請保留工作卡並核對 waits.py list")
+        print("已接管並釋放工作卡", args.key)
+        return
     report(root, args.key, sid, args.result, T.now_utc(), args.cmd == "decide", getattr(args, "urgent", False))
 
 
