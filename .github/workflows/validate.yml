@@ -19,21 +19,10 @@ jobs:
           python-version: "3.12"
 
       - name: Marketplace 驗證（版號、frontmatter、交互引用、README 清單、外洩樣式）
-        run: |
-          python scripts/ci/validate.py
-          python scripts/ci/test_validate.py
+        run: scripts/ci/run-tests.sh validate
 
       - name: Plugin 腳本測試
-        run: |
-          pip install pyyaml
-          status=0
-          # pytest 寫的測試（hooks、transcribe）在後面「Hook 測試」步驟用 pytest 跑，這裡排除
-          for t in $(git ls-files 'plugins/**/test_*.py' ':!:plugins/*/hooks/tests/*' ':!:plugins/transcribe/skills/transcribe/tests/*' 'scripts/bot/test_*.py'); do
-            echo "::group::$t"
-            python "$t" || status=1
-            echo "::endgroup::"
-          done
-          exit $status
+        run: scripts/ci/run-tests.sh scripts
 
       - name: Skill 腳本測試（node）
         uses: actions/setup-node@v5
@@ -41,7 +30,7 @@ jobs:
           node-version: "22"
 
       - name: Skill 腳本測試（node --test）
-        run: node --test $(git ls-files 'plugins/**/*.test.mjs') 'setup/adapters/tests/*.test.mjs'
+        run: scripts/ci/run-tests.sh node
 
       - name: demo-video 端到端測試（本機靜態頁＋假 TTS，需 ffmpeg、Chrome、playwright-core）
         run: |
@@ -52,23 +41,7 @@ jobs:
           DEMO_VIDEO_E2E_REQUIRED=1 node --test "$GITHUB_WORKSPACE/plugins/delivery/skills/demo-video/scripts/e2e.test.mjs"
 
       - name: Hook 測試（pytest 與 shell）
-        run: |
-          pip install pytest opencc-python-reimplemented
-          python -m pytest plugins/*/hooks/tests plugins/transcribe/skills/transcribe/tests -v
-          status=0
-          for t in $(git ls-files 'plugins/**/tests/*.sh' ':!:**/tests/lib/*'); do
-            echo "::group::$t"
-            bash "$t" || status=1
-            echo "::endgroup::"
-          done
-          exit $status
+        run: scripts/ci/run-tests.sh hooks
 
       - name: Setup 腳本測試
-        run: |
-          status=0
-          for t in $(git ls-files 'setup/tests/*.sh' ':!:setup/tests/lib/*'); do
-            echo "::group::$t"
-            bash "$t" || status=1
-            echo "::endgroup::"
-          done
-          exit $status
+        run: scripts/ci/run-tests.sh setup

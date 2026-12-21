@@ -38,7 +38,7 @@
 
 commit 前執行 `python3 scripts/ci/validate.py`（版號一致、frontmatter、交互引用、README 清單、外洩樣式）。
 Claude Code 從 GitHub 取 plugin：改完要 push＋bump 才生效，push 前用 `claude --plugin-dir plugins/<name>` 實測。
-CI（`.github/workflows/validate.yml`）另跑 plugin 腳本測試、`node --test`、各 plugin 的 hook 測試（`plugins/*/hooks/tests`，pytest 與 shell）、`setup/tests/*.sh`。
+push 前跑 `scripts/ci/run-tests.sh`：與 CI 同一支，自動建 `.venv` 裝 pytest 等相依；可只跑一步（`hooks`、`node`…）。
 本機啟用 pre-commit：`git config core.hooksPath scripts/hooks`。
 
 ## 外洩規則

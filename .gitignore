@@ -13,6 +13,7 @@ Thumbs.db
 __pycache__/
 *.pyc
 *.pyo
+.venv/
 
 # 本機外洩黑名單（含公司資訊，絕不可提交）
 .leak-denylist

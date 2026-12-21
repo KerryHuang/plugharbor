@@ -152,7 +152,7 @@ mkdir -p "$DST" || { manual; fail "建不了 $DST"; }
 cp -p "$SRC/$SID.jsonl" "$DST/$SID.jsonl" && cmp -s "$SRC/$SID.jsonl" "$DST/$SID.jsonl" \
   && { [ ! -d "$SRC/$SID" ] || cp -rp "$SRC/$SID" "$DST/$SID"; } \
   || { rm -rf "$DST/$SID.jsonl" "$DST/$SID"; manual; fail "複製對話檔失敗"; }
-echo "已複製到 $DST（A 的原檔保留）" >>"$LOG"
+echo "已複製到 ${DST}（A 的原檔保留）" >>"$LOG"
 
 # ---- 同一個 pane 接回 ----
 shell_send "$RESUME" >>"$LOG" 2>&1 || { manual; fail "送不出接回指令（已複製完成）"; }

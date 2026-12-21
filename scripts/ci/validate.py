@@ -709,6 +709,25 @@ def manual_skill_errors(root: Path) -> list[str]:
     return out
 
 
+SH_VAR_NONASCII = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]")
+
+
+def sh_var_errors(root: Path) -> list[str]:
+    """shell 腳本裡 `$VAR` 緊接全形字：macOS 的 bash 3.2 會把多位元組字元當變數名的一部分，set -u 下直接中止。
+
+    起因：2026-12-21 move-session.sh 的 `$DST（` 在 macOS 報 unbound variable，Linux CI 測不到。
+    """
+    out = []
+    for f in sorted(root.glob("**/*.sh")):
+        if {".git", ".venv", ".tmp"} & set(f.parts) or f.relative_to(root).parts[:2] == (".claude", "worktrees"):
+            continue
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            code = re.split(r"(?:^|\s)#", line, maxsplit=1)[0]   # 去掉註解（含行尾註解）
+            if SH_VAR_NONASCII.search(code):
+                out.append(f"{f.relative_to(root)}:{n}: 變數後緊接非 ASCII 字元，改寫成 ${{VAR}}")
+    return out
+
+
 def main() -> int:
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -730,6 +749,7 @@ def main() -> int:
     check_shared_copies()
     errors.extend(config_key_errors(ROOT))
     errors.extend(manual_skill_errors(ROOT))
+    errors.extend(sh_var_errors(ROOT))
 
     if errors:
         uniq = list(dict.fromkeys(errors))
