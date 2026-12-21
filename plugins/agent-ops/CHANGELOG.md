@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.66.3] - 2026-12-21
+
+- agent-dispatch：盤點派工時發現 Codex 三級都指定上一代的 GPT-6.1 Sol。規劃、架構與關鍵審查（top）改用 GPT-6.3 Astra，standard 與 cheap 的 Codex 候選改用 GPT-6.2 Sol。候選順序與推理等級維持不變。
+
 ## [0.66.2] - 2026-12-21
 
 - docs：起因是 2026-12-21 三方（Gemini／Claude／Codex）一致性盤點發現三處規則與範本落差。
