@@ -151,11 +151,12 @@ metrics:
     criterion: R1 上線後，回饋佇列出現 unattended 對功能分支 force push 或「rebase 與不 force push 衝突」的筆數＝0
     due: {date: "2026-12-21"}
     if_not: 升級成 guard：unattended 模式下擋 push --force／--force-with-lease
-    status: open
+    status: passed
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
       - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
+      - {date: "2026-12-21", verdict: pass, evidence: "本機 transcript 11-24 起 git push --force 類指令僅 1 筆（12-18 fix/tower-heartbeat-session），為有人在場的 session 先經 AskUserQuestion 同意後推送，非 unattended；佇列與歸檔（12-02 起）0 筆。11-24～12-01 佇列無歸檔、Mac 端未查。見 20261221-due-metrics-check/"}
   - id: M-20261123-05
     source: 20261123-feedback-plugin-handoff/report.md
     layer: toolkit
@@ -163,11 +164,12 @@ metrics:
     criterion: R2 發版後，回饋佇列出現 mux spawn 的 worker 缺環境變數、MCP ENOENT 的筆數＝0
     due: {date: "2026-12-21"}
     if_not: 改為 spawn 前用使用者 login shell 匯出整份環境（扣除污染變數）
-    status: open
+    status: passed
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
       - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
+      - {date: "2026-12-21", verdict: pass, evidence: "佇列與歸檔（12-02 起）缺環境變數／MCP ENOENT 0 筆；本機 transcript 11-24 起使用者訊息 0 筆（命中者皆為回顧 session 引用帳本）。原事故在 macOS＋hc，Mac 端未查，證據偏弱。見 20261221-due-metrics-check/"}
   - id: M-20261123-06
     source: 20261123-feedback-plugin-handoff/report.md
     layer: workspace
@@ -175,11 +177,12 @@ metrics:
     criterion: 2026-11-24～12-21 回饋佇列出現「派工漏附已確認決定、產出與已確認答案相反」的筆數＝0
     due: {date: "2026-12-21"}
     if_not: 改寫 unattended 第 0 步，派初稿時指名附帳本與 design-questions 的已確認答案
-    status: open
+    status: passed
     checks:
       - {date: "2026-11-26", verdict: not-due, evidence: "due 2026-12-21，未到期"}
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
       - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-21，未到期；本次未另查"}
+      - {date: "2026-12-21", verdict: pass, evidence: "佇列與歸檔（12-02 起）派工漏附已確認決定／產出與答案相反 0 筆；本機 transcript 11-24 起 0 筆。11-24～12-01 佇列無歸檔。見 20261221-due-metrics-check/"}
 
   - id: M-20261126-01
     source: 20261126-session-title-context/report.md
@@ -210,10 +213,11 @@ metrics:
     criterion: toolkit 0.43.5 發版後到 2026-12-19，transcript 中使用者「說中文／講中文」類糾正筆數＝0（佇列 0.43.5 起會收「說中文」，佇列與 transcript 兩邊都查）
     due: {date: "2026-12-19"}
     if_not: 逐例重播當下的 Stop（截在那則英文回覆、last_assistant_message 帶入），看 guard 選到哪一列當提問與回合起點
-    status: open
+    status: failed
     checks:
       - {date: "2026-12-16", verdict: not-due, evidence: "due 2026-12-19，未到期；本次未另查"}
       - {date: "2026-12-17", verdict: not-due, evidence: "due 2026-12-19，未到期；本次未另查"}
+      - {date: "2026-12-21", verdict: fail, evidence: "0.43.5 後到 12-19 仍有 2 筆「說中文」糾正：佇列 20261211104959-cb2a51、20261215121054-754f35（12-02 的 2 筆已判雜訊）。12-16 已由 feedback-review 改用 user 層 Stop hook lang-guard.py 處理，if_not 的重播不再做；後續由 M-20261221-05 追蹤"}
   - id: M-20261208-01
     source: 20261208-home-drift/report.md
     layer: setup
@@ -288,5 +292,14 @@ metrics:
     criterion: 統計 stops.jsonl 中 status=⏳ 的回合數與等待對象分布，決定要不要上機制；本指標只量測，不設通過門檻
     due: {date: "2027-01-04"}
     if_not: 數據不足就再延兩週
+    status: open
+    checks: []
+  - id: M-20261221-05
+    source: 20261221-due-metrics-check/report.md
+    layer: user（~/.claude/hooks/lang-guard.py）
+    metric: 語言漂移改由 Stop hook 強制後是否止住
+    criterion: 2026-12-16（lang-guard.py 上線）到 2027-01-15，Claude session 的佇列與歸檔中「說中文／講中文／用中文」類糾正（扣除判為雜訊者）筆數＝0
+    due: {date: "2027-01-15"}
+    if_not: 查該回合 Stop 是否觸發 lang-guard（exit 2），沒觸發就檢查 200 字元與 15% 門檻、或漂移發生在中途進度訊息而非最後一則
     status: open
     checks: []
