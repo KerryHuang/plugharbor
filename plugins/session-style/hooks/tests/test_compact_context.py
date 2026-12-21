@@ -11,7 +11,7 @@ HOOK = HOOKS / "compact-context.py"
 
 class CompactContext(unittest.TestCase):
     def test_injects_language_reminder(self):
-        p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, timeout=10)
+        p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
         self.assertEqual(p.returncode, 0)
         output = json.loads(p.stdout.decode("utf-8"))["hookSpecificOutput"]
         self.assertEqual(output["hookEventName"], "SessionStart")
@@ -43,7 +43,7 @@ class CompactContext(unittest.TestCase):
             skill.parent.mkdir(parents=True)
             skill.write_text("# handoff", encoding="utf-8")
         env = {**env, "HOME": home, "USERPROFILE": home, "CLAUDE_PLUGIN_ROOT": str(root)}
-        p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, timeout=10, env=env)
+        p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, stdin=subprocess.DEVNULL, timeout=10, env=env)
         self.assertEqual(p.returncode, 0)
         return json.loads(p.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
 
@@ -100,7 +100,7 @@ class CompactContext(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k not in ("HERDR_ENV", "HERDR_PANE_ID", "HC_TERMINAL_ID", "ORCA_TERMINAL_HANDLE")}
         env.update({"HOME": home, "USERPROFILE": home, "CLAUDE_PLUGIN_ROOT": str(root),
                     "HERDR_ENV": "1", "HERDR_PANE_ID": "w:p1"})
-        p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, timeout=10, env=env)
+        p = subprocess.run([sys.executable, str(HOOK)], capture_output=True, stdin=subprocess.DEVNULL, timeout=10, env=env)
         ctx = json.loads(p.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"]
         self.assertIn(str(Path("0.10.0", "skills", "handoff", "SKILL.md")), ctx)
 

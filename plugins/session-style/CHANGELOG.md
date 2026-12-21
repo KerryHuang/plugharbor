@@ -10,6 +10,10 @@
 - feat：新增 `ledger.py`（量測檔共用寫入與標記解析；超過 5 MB 輪替一代，檢查、輪替、追加在同一把鎖內，取鎖最多等 1 秒、取不到就不寫）。
 - 標記後要有至少 4 字的理由，引號內的字面引用不算；`stop-ledger` 指令比對只對引號外的運算子切段、略過 heredoc 內容，`node --test` 只認 node 自己的選項位置（跨家族審查必修）。
 
+## [0.3.1] - 2026-12-21
+
+- fix：`test_compact_context` 的 subprocess 改傳 `stdin=DEVNULL`。起因：stdin 沒關時（例如在互動式終端用 unittest 直接跑）`compact-context.py` 會等 stdin 而卡到 10 秒逾時，3 個 case 失敗；`run-tests.sh` 以 `< /dev/null` 繞過，直接跑仍會誤報。
+
 ## [0.3.0] - 2026-12-21
 
 - 起因：翻 `/resume` 清單分不出哪些 session 收掉了；收工改名靠「下次送出時套用」，時機錯（接著做事時才標上、`/clear` 或關掉就標不到）。設計見 `docs/superpowers/specs/2026-12-21-session-lifecycle-suffix-design.md`。
