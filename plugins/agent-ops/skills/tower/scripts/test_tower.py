@@ -262,6 +262,78 @@ class TowerTest(unittest.TestCase):
         self.assertEqual(f["overrides"][0]["reason"], "why")
         self.assertEqual(f["state"], "landed")
 
+    # ---- landed_at／release-lost ----
+
+    def lost_flight(self):
+        old = (datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat(timespec="seconds")
+        self.fake(self.B, beat=old)
+        return self.B
+
+    def release_lost(self, fid, repo=None):
+        return self.run_cli(self.repo, "release-lost", "--repo", str(repo or self.repo), "--id", fid)
+
+    def events(self, kind):
+        p = self.tdir / "log.jsonl"
+        if not p.exists():
+            return []
+        recs = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+        return [r for r in recs if r["kind"] == kind]
+
+    def test_landed_records_time(self):
+        out = self.takeoff()
+        r = self.run_cli(self.repo, "landed")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        landed_at = self.flight(out["id"])["landed_at"]
+        self.assertIsNotNone(datetime.fromisoformat(landed_at).tzinfo)
+
+    def test_release_lost_removes_lost_flight(self):
+        fid = self.lost_flight()
+        r = self.release_lost(fid)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"released": fid})
+        self.assertFalse((self.tdir / "flights" / f"{fid}.json").exists())
+        self.assertEqual(len(self.events("release")), 1)
+
+    def test_release_lost_refuses_live_flight(self):
+        self.fake(self.B)
+        r = self.release_lost(self.B)
+        self.assertEqual(r.returncode, 3)
+        self.assertTrue((self.tdir / "flights" / f"{self.B}.json").exists())
+
+    def test_release_lost_refuses_landed(self):
+        self.fake(self.B, state="landed")
+        r = self.release_lost(self.B)
+        self.assertEqual(r.returncode, 3)
+        self.assertTrue((self.tdir / "flights" / f"{self.B}.json").exists())
+
+    def test_release_lost_twice(self):
+        fid = self.lost_flight()
+        self.assertEqual(self.release_lost(fid).returncode, 0)
+        self.assertEqual(self.release_lost(fid).returncode, 1)
+        self.assertEqual(len(self.events("release")), 1)
+
+    def test_release_lost_unlink_race(self):
+        import contextlib
+        import io
+        from unittest import mock
+        fid = self.lost_flight()
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(Path, "unlink", side_effect=FileNotFoundError), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = tower.main(["release-lost", "--repo", str(self.repo), "--id", fid])
+        self.assertEqual(code, 1)
+        self.assertNotIn("released", out.getvalue())
+        self.assertEqual(self.events("release"), [])
+
+    def test_release_lost_bad_repo(self):
+        r = self.release_lost(self.B, repo=self.repo.parent / "nope")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("repo", r.stderr)
+
+    def test_release_lost_bad_id(self):
+        r = self.release_lost("../x")
+        self.assertEqual(r.returncode, 2)
+
     # ---- Task 2 ----
 
     def fake(self, fid, **kw):

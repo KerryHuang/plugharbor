@@ -630,6 +630,7 @@ def cmd_landed(args):
     _, tdir, root = _context(args)
     f = _target(args, tdir, root)
     f["state"] = "landed"
+    f["landed_at"] = now_iso()
     save_flight(tdir, f)
     log_event(tdir, "landed", id=f["id"])
     return 0
@@ -651,6 +652,38 @@ def cmd_release(args):
     except FileNotFoundError:
         pass
     log_event(tdir, "release", id=f["id"])
+    return 0
+
+
+def cmd_release_lost(args):
+    """看板用：只收掉確實失聯的航班（不看目前 worktree）。"""
+    tdir = tower_dir(args.repo) if os.path.isdir(args.repo) else None
+    if tdir is None:
+        print(f"tower: repo 不存在或不是 git repo：{args.repo}", file=sys.stderr)
+        return 1
+    if not args.id or not ID_RE.fullmatch(args.id):
+        print(f"tower: --id 格式不符 {args.id!r}", file=sys.stderr)
+        return 2
+    p = _flights_dir(tdir) / f"{args.id}.json"
+    try:
+        f = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(f, dict):
+            raise ValueError
+    except (OSError, ValueError):
+        print(f"tower: 找不到航班 {args.id}", file=sys.stderr)
+        return 1
+    lost = f.get("state") == "lost" or (
+        f.get("state") == "flying" and is_lost(f, datetime.now(timezone.utc)))
+    if not lost:
+        print(f"tower: 航班 {args.id} 不是失聯狀態", file=sys.stderr)
+        return 3
+    try:
+        p.unlink()
+    except FileNotFoundError:
+        print(f"tower: 找不到航班 {args.id}", file=sys.stderr)
+        return 1
+    log_event(tdir, "release", id=args.id)
+    print(json.dumps({"released": args.id}, ensure_ascii=False))
     return 0
 
 
@@ -690,6 +723,8 @@ def build_parser():
     add("landed", cmd_landed)
     add("land-check", cmd_land_check)
     add("release", cmd_release)
+    p = add("release-lost", cmd_release_lost)
+    p.add_argument("--repo", required=True)
     return ap
 
 
