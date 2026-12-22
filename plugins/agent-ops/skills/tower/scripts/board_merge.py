@@ -43,6 +43,8 @@ def _row(kind: str, role: str, title: str, state: str, **extra) -> dict:
 
 def _terminal_state(terminal: dict) -> str:
     status = terminal.get("status")
+    if status == "blocked":  # hc 回報對話框／選單等待中
+        return "waiting"
     if "[ ! ]" in (terminal.get("tab_title") or "") and (
             terminal.get("tab_terminals", 1) == 1 or status != "working"):
         return "waiting"

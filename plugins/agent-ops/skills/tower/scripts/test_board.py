@@ -447,6 +447,11 @@ class Merge(unittest.TestCase):
         self.assertEqual(self.rows(machine)[0]["state"], "waiting")
         self.assertTrue(self.only(machine)["alert"])
 
+    def test_waiting_from_hc_blocked_status(self):
+        machine = self.build([term("t1", status="blocked"), term("t2", status="idle")], snap())
+        self.assertEqual([r["state"] for r in self.rows(machine)], ["waiting", "idle"])
+        self.assertTrue(self.only(machine)["alert"])
+
     def test_waiting_skips_working_terminal_in_split_tab(self):
         tab = {"tab_title": "[ ! ] Action Required", "tab_terminals": 2}
         machine = self.build([term("t1", **tab), term("t2", status="idle", **tab)], snap())
@@ -767,6 +772,16 @@ class TowerView(unittest.TestCase):
         view = self.view((None, [], snap(repos=repos, paths={})))
         self.assertEqual(sorted((e["repo"], len(e["lost"])) for e in view["attention"]),
                          [("/w/x/app", 3), ("/w/y/app", 3)])
+
+    def test_hc_blocked_terminal_is_waiting_event_not_column(self):
+        view = self.view((None, [term("t1", status="blocked")], snap()))
+        self.assertEqual([(e["kind"], e["terminal"]) for e in view["attention"]], [("waiting", "t1")])
+        self.assertEqual([view["columns"][k] for k in ("working", "idle", "done")], [[], [], []])
+
+    def test_work_card_blocked_keeps_terminal_in_working_column(self):
+        view = self.view((None, [term("t1")], snap(cards=[card("x--y", "p-t1", "blocked")])))
+        self.assertEqual(self.kinds(view), ["blocked"])
+        self.assertEqual(self.terminals(view, "working"), ["t1"])
 
     def test_waiting_with_collision_two_events(self):
         clash = flight("A", session="s1", collisions=["x"])
