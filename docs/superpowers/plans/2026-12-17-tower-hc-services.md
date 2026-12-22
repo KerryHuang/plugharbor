@@ -25,7 +25,7 @@
 - `hc get` 失敗或缺 `finished_ms` → 照列、不崩潰，下輪重試（不快取失敗）（Task 1 `test_finished_time_unknown_still_listed`）。
 - `hc ls` 回 JSON 但沒有 `terminals` 陣列（如 `{}`、`[]`、`{"terminals":"x"}`）→ 視為 `unavailable`，不崩潰（Task 1 `test_unexpected_shape`）。
 - 已結束、有 `exit_code` 但沒有 `reason`、exit 0 → 正常；`exit_code` 缺（None）且非 killed → 失敗（Task 1 `test_finished_states`）。
-- 去重跨機器不混：`ms-1822/pr-watch` 與 `msi/pr-watch` 各一列（Task 1 `test_same_name_other_machine_kept`）。
+- 去重跨機器不混：`office-pc/pr-watch` 與 `msi/pr-watch` 各一列（Task 1 `test_same_name_other_machine_kept`）。
 
 ---
 
@@ -42,13 +42,13 @@
 - 常數：`HC_LS = ["hc", "ls", "--all", "--json"]`、`HC_WINDOW = timedelta(hours=24)`、`HC_AGENTS = {...}`。
 
 - [ ] **Step 1: 寫失敗測試**（`now = datetime(2026,12,17,12,0,tzinfo=timezone(timedelta(hours=8)))`，`ms(h)` 為 now 減 h 小時的毫秒）
-  - `test_lists_remote_service`（AC-01）：ls 回 pr-watch live → 一列 `machine=="ms-1822"`、`state=="running"`、`copy=="hc read ms-1822/t10d"`，來源 `status=="ok"`。
+  - `test_lists_remote_service`（AC-01）：ls 回 pr-watch live → 一列 `machine=="office-pc"`、`state=="running"`、`copy=="hc read office-pc/t10d"`，來源 `status=="ok"`。
   - `test_agents_and_unnamed_skipped`（AC-02）：`codex.cmd` 有名字、`zsh` 無名字 → 都不列；`C:\\Program Files\\Git\\bin\\bash.exe` 的 ph-update → 列出。
   - `test_agent_path_variants`：`C:\\x\\Codex.CMD`、`/usr/local/bin/claude`、`claude-code` → 都不列。
   - `test_failed_service`（AC-03）：finished、exit 2、`hc get` 回 `finished_ms=ms(1)` → `state=="failed"`、`exit_code==2`、`last_run` 為該時刻 ISO。
   - `test_window`（AC-04）：exit 0、`ms(23)` → 列出且 `state=="ok"`；`ms(25)` → 不列。
-  - `test_restart_keeps_live`（AC-05）：同機器 t105 finished killed exit 1 ＋ t10d live → 只一列 `id=="ms-1822/t10d"`。
-  - `test_same_name_other_machine_kept`：`ms-1822/t1` 與 `msi/t2` 同名都 live → 兩列。
+  - `test_restart_keeps_live`（AC-05）：同機器 t105 finished killed exit 1 ＋ t10d live → 只一列 `id=="office-pc/t10d"`。
+  - `test_same_name_other_machine_kept`：`office-pc/t1` 與 `msi/t2` 同名都 live → 兩列。
   - `test_killed_is_stopped`（AC-06）：只有 t105 killed exit 1、`ms(0.2)` → `state=="stopped"`。
   - `test_finished_states`：無 reason、exit 0 → ok；無 reason、exit_code 缺 → failed。
   - `test_finished_time_unknown_still_listed`：`hc get` 分三種失敗——exit 1、exit 0 回 `{}`、exit 0 回 `{"finished_ms": null}`——各自照列、`last_run is None`，且快取沒有該 address（用計次的 runner 驗兩輪各打一次 `hc get`）；成功回 `finished_ms` 一次後第二輪不再打。
@@ -95,7 +95,7 @@ Expected: 新測試 FAIL
 Run: `python3 -m unittest test_board test_board_schedules`
 Expected: OK（既知 flaky：`Poller.test_bad_entry_records_error_and_others_still_fetched`，失敗時單獨重跑確認）
 
-- [ ] **Step 5: 實機看一次**：`python3 board.py --port 8799 --no-open` 背景起，Playwright 開 `http://127.0.0.1:8799/?v=3` 點「排程」，應看到 ms-1822 的 pr-watch「執行中」；截圖後關掉自己起的看板行程。
+- [ ] **Step 5: 實機看一次**：`python3 board.py --port 8799 --no-open` 背景起，Playwright 開 `http://127.0.0.1:8799/?v=3` 點「排程」，應看到 office-pc 的 pr-watch「執行中」；截圖後關掉自己起的看板行程。
 
 ### Task 3: 文件、版號、提交
 
@@ -103,7 +103,7 @@ Expected: OK（既知 flaky：`Poller.test_bad_entry_records_error_and_others_st
 - Modify: `plugins/agent-ops/skills/tower/SKILL.md`（排程分頁那句補「hc 常駐服務」）
 - Modify: `plugins/agent-ops/CHANGELOG.md`、`plugins/agent-ops/.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`README.md`
 
-- [ ] **Step 1:** CHANGELOG 新增 `## [0.65.0] - 2026-12-17`，起因：ms-1822 用 hc 終端常駐跑 pr-watch，排程分頁看不到它是否活著。三處版號同步（release-plugin）。
+- [ ] **Step 1:** CHANGELOG 新增 `## [0.65.0] - 2026-12-17`，起因：office-pc 用 hc 終端常駐跑 pr-watch，排程分頁看不到它是否活著。三處版號同步（release-plugin）。
 - [ ] **Step 2:** Run: `python3 scripts/ci/validate.py` → Expected: `✓ … 驗證通過`
 - [ ] **Step 3:** 逐檔 `git add`、`git status` 確認、`git commit`（`feat(agent-ops): 塔台排程分頁加 hc 常駐服務（agent-ops 0.65.0）`）。
 
