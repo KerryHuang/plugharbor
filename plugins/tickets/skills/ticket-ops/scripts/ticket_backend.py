@@ -39,7 +39,7 @@ import writes  # noqa: E402
 from github_planning import (GhError, Incomplete, check_board, check_issues, check_snapshots,  # noqa: E402
                              fetch_board, fetch_issues, fetch_labels, rank_move, read_snapshot)
 from planning import (LIMIT, area_plan, kind_labels, load_planning,  # noqa: E402
-                      next_segments, other_areas, planning_view)
+                      next_segments, other_areas, planning_view, reject_boards)
 
 STAGES = ("backlog", "todo", "in-progress", "in-review", "done", "canceled")
 CLOSING = {"done": "completed", "canceled": "not planned"}
@@ -86,6 +86,7 @@ def project_option(cfg: dict, stage: str):
     name = stage.replace("_", "-")
     if name not in STAGES:
         raise ValueError(f"未知階段 {stage!r}，合法值：{', '.join(STAGES)}")
+    reject_boards(cfg)
     proj = (cfg.get("ticket") or {}).get("project")
     if not proj:
         return None

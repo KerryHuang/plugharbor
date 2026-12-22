@@ -42,7 +42,14 @@ def _mode(section: dict, key: str, valid: tuple[str, ...]):
     return mode
 
 
+def reject_boards(cfg: dict) -> None:
+    ticket = cfg.get("ticket") or {}
+    if ticket.get("tool") != "gitea" and "boards" in (ticket.get("project") or {}):
+        raise ValueError("ticket.project.boards 只支援 gitea")
+
+
 def load_planning(cfg: dict) -> Planning:
+    reject_boards(cfg)
     raw = _mapping(require(cfg, "ticket.planning"), "ticket.planning")
     kinds = _mapping(raw.get("kinds"), "ticket.planning.kinds")
     for k, label in kinds.items():

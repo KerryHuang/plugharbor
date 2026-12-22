@@ -156,46 +156,77 @@ def fetch_labels(cfg: dict, issue_id: int, run) -> set[str]:
     return _raw_labels(data)
 
 
-def _project(cfg: dict) -> tuple[int, dict] | None:
-    """→ (看板號, {階段: 欄位標題})；沒設 ticket.project 回 None。"""
-    if not (cfg.get("ticket") or {}).get("project"):
+def boards_of(cfg: dict) -> list[tuple[str | None, int]] | None:
+    """→ [(領域, 看板號)]，照設定順序；單一看板的領域是 None，沒設 ticket.project 回 None。"""
+    project = (cfg.get("ticket") or {}).get("project")
+    if not project:
         return None
+    if "boards" not in project:
+        return [(None, require(cfg, "ticket.project.number"))]
+    key, boards = "ticket.project.boards", project["boards"]
+    if "number" in project:
+        raise ValueError(f"{key} 與 ticket.project.number 只能設一個")
+    if not isinstance(boards, list) or not boards or not all(
+            isinstance(b, dict) and isinstance(b.get("area"), str) and type(b.get("number")) is int for b in boards):
+        raise ValueError(f"{key} 必須是非空清單，每項有 area（字串）與 number（整數）")
+    pairs = [(b["area"], b["number"]) for b in boards]
+    if any(len(set(column)) != len(pairs) for column in zip(*pairs)):
+        raise ValueError(f"{key} 的 area 與 number 都不能重複")
+    areas = require(cfg, "ticket.planning.areas")
+    if {a for a, _ in pairs} != set(areas):
+        raise ValueError(f"{key} 的領域要和 ticket.planning.areas 相同："
+                         f"{'、'.join(a for a, _ in pairs)} ≠ {'、'.join(areas)}")
+    return pairs
+
+
+def _options(cfg: dict) -> dict:
     options = require(cfg, "ticket.project.options")
     if not isinstance(options, dict):
         raise ValueError("ticket.project.options 不是對照表")
-    return require(cfg, "ticket.project.number"), options
+    return options
+
+
+def _project(cfg: dict) -> tuple[int, dict] | None:
+    """→ (看板號, {階段: 欄位標題})；沒設 ticket.project 回 None。"""
+    boards = boards_of(cfg)
+    return None if boards is None else (boards[0][1], _options(cfg))
 
 
 def fetch_board(cfg: dict, run) -> dict | None:
     """{"columns": [...], "items": [...]}，items 是整體順序；number 只有本 repo 的 issue 才填。"""
-    project = _project(cfg)
-    if project is None:
+    boards = boards_of(cfg)
+    if boards is None:
         return None
-    number, options = project
+    options = _options(cfg)
     repo = require(cfg, "ticket.repo").lower()
-    columns = [{"id": c["id"], "title": c.get("title")} for c in _paged(run, f"projects/{number}/columns")]
-    if not all(isinstance(c["title"], str) for c in columns):
-        raise GhError("看板欄位缺標題")
-    titles = [c["title"] for c in columns]
-    # 對帳與同步都只比標題：設定用到的每個標題要剛好有一欄
-    if bad := sorted({str(t) for t in options.values() if titles.count(t) != 1}):
-        raise ValueError(f"ticket.project.options 的欄位 {'、'.join(bad)} 在看板上要剛好一欄，"
-                         f"實際欄位：{'、'.join(titles) or '（沒有欄位）'}")
+    columns = []
+    for _, number in boards:
+        own = [{"id": c["id"], "title": c.get("title"), "project": number}
+               for c in _paged(run, f"projects/{number}/columns")]
+        if not all(isinstance(c["title"], str) for c in own):
+            raise GhError("看板欄位缺標題")
+        titles = [c["title"] for c in own]
+        # 對帳與同步都只比標題：設定用到的每個標題要剛好有一欄
+        if bad := sorted({str(t) for t in options.values() if titles.count(t) != 1}):
+            raise ValueError(f"ticket.project.options 的欄位 {'、'.join(bad)} 在看板 {number} 上要剛好一欄，"
+                             f"實際欄位：{'、'.join(titles) or '（沒有欄位）'}")
+        columns += own
 
     def order(column):
         return min((i for i, s in enumerate(STAGE_ORDER) if options.get(s) == column["title"]),
                    default=len(STAGE_ORDER))
 
     items = []
-    for column in sorted(columns, key=order):
-        for card in _paged(run, f"projects/{number}/columns/{column['id']}/issues"):
+    for column in sorted(columns, key=order):  # 排序穩定：同階段的欄照看板的設定順序
+        for card in _paged(run, f"projects/{column['project']}/columns/{column['id']}/issues"):
             try:
                 own = not card.get("pull_request") and card["repository"]["full_name"].lower() == repo
                 card_number = card["number"] if own else None
             except (KeyError, TypeError, AttributeError) as e:
                 raise GhError(f"看板卡片資料缺漏或型別不符：{e!r}") from e
             items.append({"number": card_number, "db_id": card["id"],
-                          "column_id": column["id"], "status": column["title"], "area": None})
+                          "column_id": column["id"], "status": column["title"], "area": None,
+                          "project": column["project"]})
     return {"columns": columns, "items": items}
 
 

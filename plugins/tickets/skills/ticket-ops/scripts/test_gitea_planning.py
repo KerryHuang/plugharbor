@@ -30,18 +30,25 @@ CFG = {"ticket": {
     "planning": {"kinds": {"segment": "segment"}, "areas": ["甲", "乙"], "area": {"mode": "label"}},
 }}
 COLUMNS = {1: "待辦", 2: "進行中", 3: "審查中", 4: "完成"}
+TWO_BOARDS = {7: COLUMNS, 8: {c + 10: t for c, t in COLUMNS.items()}}
 
 
 def cfg_with(**ticket):
     return {"ticket": {**CFG["ticket"], **ticket}}
 
 
+MULTI = cfg_with(project={"boards": [{"area": "甲", "number": 7}, {"area": "乙", "number": 8}],
+                          "options": CFG["ticket"]["project"]["options"]})
+
+
 class Fake:
     """記憶體裡的 Gitea：只實作本模組用到的端點。資料庫 id ＝ 票號 + 100。"""
 
-    def __init__(self, page_size=2, deps_disabled=False, ignore_move=False):
+    def __init__(self, page_size=2, deps_disabled=False, ignore_move=False, boards=None):
         self.issues, self.deps, self.calls = {}, {}, []
-        self.columns = {c: [] for c in COLUMNS}  # column id → [db id]
+        self.boards = boards or {7: COLUMNS}
+        self.columns = {c: [] for cols in self.boards.values() for c in cols}  # column id → [db id]
+        self.other_projects = {}  # 票號 → 設定以外的看板
         self.page_size, self.deps_disabled, self.ignore_move = page_size, deps_disabled, ignore_move
         self.sorting = {}
 
@@ -56,6 +63,14 @@ class Fake:
     def by_db(self, db):
         return self.issues[db - 100]
 
+    def shown(self, n):
+        """多看板時票會帶 projects：由卡片位置推出，再加上設定以外的看板。"""
+        if len(self.boards) == 1:
+            return self.issues[n]
+        on = [{"id": b, "is_closed": False} for b, cols in self.boards.items()
+              if any(n + 100 in self.columns[c] for c in cols)]
+        return {**self.issues[n], "projects": on + self.other_projects.get(n, [])}
+
     def page(self, rows, query):
         size = min(int(query.get("limit", ["30"])[0]), self.page_size)
         start = (int(query.get("page", ["1"])[0]) - 1) * size
@@ -66,34 +81,45 @@ class Fake:
         url = urlsplit(path)
         route, query = url.path, parse_qs(url.query)
         if route == "issues":
-            return self.page(list(self.issues.values()), query)
+            return self.page([self.shown(n) for n in self.issues], query)
         if m := re.fullmatch(r"issues/(\d+)", route):
             n = int(m[1])
             if n not in self.issues:
                 raise gt.NotFound("404")
-            return self.issues[n], None
+            return self.shown(n), None
         if m := re.fullmatch(r"issues/(\d+)/dependencies", route):
             if self.deps_disabled:
                 raise gt.NotFound("404")
             return self.page([self.issues[b] for b in self.deps.get(int(m[1]), [])], query)
-        if route == "projects/7/columns":
-            return self.page([{"id": c, "title": t} for c, t in COLUMNS.items()], query)
-        if m := re.fullmatch(r"projects/7/columns/(\d+)/issues", route):
+        if m := re.fullmatch(r"projects/(\d+)/(.+)", route):
+            return self.project(method, self.boards[int(m[1])], m[2], query, body)
+        raise AssertionError(f"沒預期的呼叫 {method} {path}")
+
+    def project(self, method, cols, route, query, body):
+        if route == "columns":
+            return self.page([{"id": c, "title": t} for c, t in cols.items()], query)
+        if m := re.fullmatch(r"columns/(\d+)/issues", route):
+            assert int(m[1]) in cols, "欄位不屬於這個看板"
             return self.page([self.by_db(db) for db in self.columns[int(m[1])]], query)
-        if m := re.fullmatch(r"projects/7/columns/(\d+)/issues/(\d+)", route):
+        if m := re.fullmatch(r"columns/(\d+)/issues/(\d+)", route):
             column, db = int(m[1]), int(m[2])
-            for ids in self.columns.values():
-                if db in ids:
-                    ids.remove(db)
+            assert column in cols, "欄位不屬於這個看板"
+            if method == "DELETE":
+                self.columns[column].remove(db)
+                return None, None
+            for c in cols:
+                if db in self.columns[c]:
+                    self.columns[c].remove(db)
             self.columns[column].append(db)
             return None, None
-        if m := re.fullmatch(r"projects/7/issues/(\d+)/move", route):
+        if m := re.fullmatch(r"issues/(\d+)/move", route):
             db, column = int(m[1]), body["column_id"]
+            assert column in cols, "欄位不屬於這個看板"
             if not self.ignore_move:
                 self.sorting[db] = body["sorting"]
                 self.columns[column].sort(key=lambda i: self.sorting.get(i, 10 ** 6))
             return None, None
-        raise AssertionError(f"沒預期的呼叫 {method} {path}")
+        raise AssertionError(f"沒預期的呼叫 {method} {route}")
 
     def writes(self):
         return [c for c in self.calls if c[0] != "GET"]
@@ -158,6 +184,48 @@ class FetchBoard(unittest.TestCase):
 
     def test_no_project(self):
         self.assertIsNone(gt.fetch_board(cfg_with(project=None), Fake()))
+
+
+class MultiBoardRead(unittest.TestCase):
+    def test_boards_single_number_unchanged(self):
+        self.assertEqual(gt.boards_of(CFG), [(None, 7)])
+        self.assertIsNone(gt.boards_of(cfg_with(project=None)))
+
+    def test_boards_in_configured_order(self):
+        self.assertEqual(gt.boards_of(MULTI), [("甲", 7), ("乙", 8)])
+
+    def test_boards_config_errors(self):
+        a, b = {"area": "甲", "number": 7}, {"area": "乙", "number": 8}
+        for project in ({"number": 7, "boards": [a, b]}, {"boards": []}, {"boards": {"甲": 7}}, {"boards": ["甲"]},
+                        {"boards": [a, {**b, "area": "甲"}]}, {"boards": [a, {**b, "number": 7}]},
+                        {"boards": [a, {**b, "number": "8"}]}, {"boards": [a, {**b, "number": True}]},
+                        {"boards": [a]}, {"boards": [a, b, {"area": "丙", "number": 9}]}):
+            with self.assertRaisesRegex(ValueError, "ticket.project.boards", msg=project):
+                gt.boards_of(cfg_with(project={**project, "options": {}}))
+
+    def test_fetch_board_merges_by_stage_then_board(self):
+        fake = Fake(boards=TWO_BOARDS).add(1, column=1).add(2, column=2).add(3, column=11).add(4, column=12)
+        board = gt.fetch_board(MULTI, fake)
+        self.assertEqual([(x["number"], x["project"]) for x in board["items"]], [(2, 7), (4, 8), (1, 7), (3, 8)])
+
+    def test_fetch_board_empty_board_ok(self):
+        board = gt.fetch_board(MULTI, Fake(boards=TWO_BOARDS).add(1, column=1))
+        self.assertEqual([x["number"] for x in board["items"]], [1])
+
+    def test_fetch_board_one_board_fails(self):
+        fake = Fake(boards=TWO_BOARDS).add(1, column=1)
+
+        def run(method, path, body=None):
+            if path.startswith("projects/8/"):
+                raise GhError("500")
+            return fake(method, path, body)
+        with self.assertRaises(GhError):
+            gt.fetch_board(MULTI, run)
+
+    def test_missing_column_names_board(self):
+        fake = Fake(boards={7: COLUMNS, 8: {11: "待辦", 13: "審查中", 14: "完成"}})
+        with self.assertRaisesRegex(ValueError, "看板 8.*進行中|進行中.*看板 8"):
+            gt.fetch_board(MULTI, fake)
 
 
 class BoardSync(unittest.TestCase):
@@ -443,8 +511,22 @@ class Cli(unittest.TestCase):
         self.assertEqual((code, json.loads(out)["ok"]), (0, True))
         self.assertEqual(fake.numbers(1), [2, 1])
 
-    def reconcile_cli(self, fake):
-        return self.run_cli("--repo", REPO, "--board-only", fake=fake, main=reconcile.main)
+    def reconcile_cli(self, fake, cfg=CFG):
+        return self.run_cli("--repo", REPO, "--board-only", fake=fake, cfg=cfg, main=reconcile.main)
+
+    def test_next_multi_board(self):
+        fake = Fake(boards=TWO_BOARDS).add(1, "segment", "stage:todo", "area:甲", column=1) \
+            .add(2, "segment", "doing", "area:乙", column=12)
+        code, out, _ = self.run_cli("next", fake=fake, cfg=MULTI)
+        self.assertEqual((code, [s["id"] for s in json.loads(out)["segments"]]), (0, [2, 1]))
+
+    def test_github_rejects_boards(self):
+        cfg = {"ticket": {**MULTI["ticket"], "tool": "github"}}
+        for args, main in ((("next",), tb.main), (("project-option", "todo"), tb.main),
+                           (("rank-move", "1"), tb.main), (("--repo", REPO, "--board-only"), reconcile.main)):
+            code, _, err = self.run_cli(*args, cfg=cfg, main=main)
+            self.assertEqual(code, 2, args)
+            self.assertIn("ticket.project.boards", err, args)
 
     def test_reconcile_clean(self):
         code, out, _ = self.reconcile_cli(self.seeded())
