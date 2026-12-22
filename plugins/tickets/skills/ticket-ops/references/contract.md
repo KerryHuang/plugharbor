@@ -32,9 +32,9 @@ Gitea 慣例：階段同樣用 `stage:<名稱>` label；Gitea 沒有關閉理由
 | `get` | `id` | 標題、body、階段、labels、parent、children ids、url、updatedAt、`board_status?`、`board_mismatch?`、`kind?`、`area?`、`rank?`、`blockedBy?` | 讀單張票全文；`parent` 無則 null，`children` 無則空 list |
 | `link_blocked_by` | `id`、`blocker_id` | 是否成功、降級說明 | 見各 backend 的通知語意差異 |
 | `set_area` | `id`、`area` | 新值、`degraded?` | 不在 `ticket.planning.areas` 內的值會 raise 並列出合法值 |
-| `rank_move` | `id`、`after_id`（null＝移到最前） | `ok`、`added`（是否補加進看板） | 只接受 `segment`。順序掛在看板上的平台（GitHub、Gitea），票不在看板就先加入；沒設看板就 raise，不退回隱藏標記。Gitea 只能排在同一欄的段後面 |
+| `rank_move` | `id`、`after_id`（null＝移到最前） | `ok`、`added`（是否補加進看板） | 只接受 `segment`。順序掛在看板上的平台（GitHub、Gitea），票不在看板就先加入；沒設看板就 raise，不退回隱藏標記。Gitea 只能排在同一個看板、同一欄的段後面 |
 | `next` | `n`（預設 3） | `{segments:[{id,title,rank,children:[{id,title,stage}],blockers:[{id,open}]}], complete, notes}` | 只列未完成、沒被擋的段（blocker 還開著才算被擋）。`complete=false`（截斷、查詢失敗、0 筆）時不得當成「沒有下一段」。降級寫在 `notes` |
-| `reconcile` | `board_only?` | 差異清單 | 腳本 `scripts/reconcile.py`。`--board-only` 不讀任何 md，只檢查：階段和看板一致；段已關時子票也全關；open 的 `item` 都在看板上；同一張票掛兩個 area；`segment` 與 `chore` 並存 |
+| `reconcile` | `board_only?` | 差異清單 | 腳本 `scripts/reconcile.py`。`--board-only` 不讀任何 md，只檢查：階段和看板一致；段已關時子票也全關；open 的 `item` 都在看板上；同一張票掛兩個 area；`segment` 與 `chore` 並存。Gitea 設了多個看板時，open 的票不論類別都要在自己領域的看板上，且不能同時在兩個看板 |
 
 `query` 回傳欄位中 `?` 表示後端有才回；`completedAt` 只在階段為 `done` 時非 null；`priority` 一律正規化為 `urgent`／`high`／`medium`／`low`／`none`。`estimate` 不在契約內。`kind`（清單）、`area`、`rank`、`blockedBy`（`[{id,open}]`）只在有設 `ticket.planning` 時回。`board_status`／`board_mismatch` 只在 GitHub 設了 `ticket.project` 時回：看板上的欄位值，與依 label／開關推出的值不同時 `board_mismatch` 為 true。
 

@@ -48,6 +48,37 @@ def reject_boards(cfg: dict) -> None:
         raise ValueError("ticket.project.boards 只支援 gitea")
 
 
+def _area_values(areas) -> list[str]:
+    if areas is None or areas == "":
+        return []
+    if not isinstance(areas, list) or not all(isinstance(a, str) for a in areas):
+        raise ValueError(f"ticket.planning.areas 必須是字串清單，不是 {areas!r}")
+    return areas
+
+
+def boards_of(cfg: dict) -> list[tuple[str | None, int]] | None:
+    """→ [(領域, 看板號)]，照設定順序；單一看板的領域是 None，沒設 ticket.project 回 None。"""
+    project = (cfg.get("ticket") or {}).get("project")
+    if not project:
+        return None
+    if "boards" not in project:
+        return [(None, require(cfg, "ticket.project.number"))]
+    key, boards = "ticket.project.boards", project["boards"]
+    if "number" in project:
+        raise ValueError(f"{key} 與 ticket.project.number 只能設一個")
+    if not isinstance(boards, list) or not boards or not all(
+            isinstance(b, dict) and isinstance(b.get("area"), str) and type(b.get("number")) is int for b in boards):
+        raise ValueError(f"{key} 必須是非空清單，每項有 area（字串）與 number（整數）")
+    pairs = [(b["area"], b["number"]) for b in boards]
+    if any(len(set(column)) != len(pairs) for column in zip(*pairs)):
+        raise ValueError(f"{key} 的 area 與 number 都不能重複")
+    areas = _area_values(require(cfg, "ticket.planning.areas"))
+    if {a for a, _ in pairs} != set(areas):
+        raise ValueError(f"{key} 的領域要和 ticket.planning.areas 相同："
+                         f"{'、'.join(a for a, _ in pairs)} ≠ {'、'.join(areas)}")
+    return pairs
+
+
 def load_planning(cfg: dict) -> Planning:
     reject_boards(cfg)
     raw = _mapping(require(cfg, "ticket.planning"), "ticket.planning")
@@ -57,11 +88,9 @@ def load_planning(cfg: dict) -> Planning:
             raise ValueError(f"ticket.planning.kinds 有未知的 kind {k!r}，合法值：{', '.join(KINDS)}")
         if label is not None and not isinstance(label, str):
             raise ValueError(f"ticket.planning.kinds.{k} 必須是字串，不是 {label!r}")
-    areas = raw.get("areas")
-    if areas is None or areas == "":
-        areas = []
-    if not isinstance(areas, list) or not all(isinstance(a, str) for a in areas):
-        raise ValueError(f"ticket.planning.areas 必須是字串清單，不是 {areas!r}")
+    areas = _area_values(raw.get("areas"))
+    if "boards" in ((cfg["ticket"].get("project")) or {}):
+        boards_of(cfg)  # 領域與看板對不起來時，還沒讀票就要報錯
     area = _mapping(raw.get("area"), "ticket.planning.area")
     rank = _mapping(raw.get("rank"), "ticket.planning.rank")
     area_mode = _mode(area, "ticket.planning.area.mode", AREA_MODES)
@@ -313,7 +342,9 @@ def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, 
         if boards:
             want_board = boards.get(areas[0][len(AREA_PREFIX):]) if len(areas) == 1 else None
             here = on_boards.get(n, {})
-            attached = sorted(x["id"] for x in i["projects"] if not x["closed"])
+            # 票與看板是先後讀的，中間可能有人在搬：兩邊看到的都算
+            closed = {x["id"] for x in i["projects"] if x["closed"]}
+            attached = sorted(({x["id"] for x in i["projects"]} | set(here)) - closed)
             if want_board is None and len(areas) < 2 and i["state"] == "OPEN":
                 diff("area", i, f"area label {areas or '沒掛'} 對不到看板")
             if len(attached) > 1:
@@ -324,7 +355,7 @@ def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, 
                 status[n] = here[want_board]
         if n not in status:
             if i["state"] == "OPEN" and (boards or "item" in kinds):
-                diff("missing_on_board", i, "開著的 item 不在看板上")
+                diff("missing_on_board", i, f"開著的{'票' if boards else ' item '}不在看板上")
         elif options:
             want = options.get(gh_stage(i))
             if i["state"] == "OPEN" and len(stage_labels(i)) > 1:

@@ -327,6 +327,15 @@ class MultiBoardDiffs(unittest.TestCase):
         got = self.diffs((1, ["area:乙", "stage:todo"], [(7, "進行中"), (8, "待辦")], {}))
         self.assertEqual([d[0] for d in got], ["board_duplicate"])
 
+    def test_multi_board_duplicate_seen_only_on_boards(self):
+        extra = {"projects": [{"id": 7, "closed": False}]}  # 讀票之後、讀看板之前才被加到看板 8
+        got = self.diffs((1, ["area:乙", "stage:todo"], [(7, "待辦"), (8, "待辦")], extra))
+        self.assertEqual([d[0] for d in got], ["board_duplicate"])
+
+    def test_multi_board_missing_wording(self):
+        [(_, _, detail)] = self.diffs((1, ["area:甲", "stage:todo", "segment"], [], {}))
+        self.assertIn("開著的票不在看板上", detail)
+
     def test_multi_board_duplicate_with_unconfigured_open_board(self):
         extra = {"projects": [{"id": 1, "closed": False}, {"id": 7, "closed": False}]}
         self.assertEqual([d[0] for d in self.diffs((1, ["area:甲", "stage:todo"], [(7, "待辦")], extra))], ["board_duplicate"])

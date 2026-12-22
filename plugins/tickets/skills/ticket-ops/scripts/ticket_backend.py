@@ -273,6 +273,8 @@ def read_main(command: str, args: list) -> int:
             if len(numbers) != len(set(numbers)) or set(numbers) - {i["number"] for i in issues}:
                 raise Incomplete("看板含重複或未讀到的本 repo 票號")
         if command == "next":
+            if gitea:
+                gitea_planning.check_segments(p, cfg, issues)
             result = next_segments(p, repo, issues, board, a.n)
             code = 0 if result["complete"] else 3
             if code:
@@ -319,6 +321,7 @@ def board_sync_main(args: list) -> int:
         if cfg["ticket"].get("project"):
             if a.id <= 0:
                 raise ValueError("票號必須為正整數")
+            gitea_planning.boards_of(cfg)  # 設定錯就不必要求核准
             writes.authorize(cfg, {"op": "board-sync", "id": a.id,
                                    "project": cfg["ticket"]["project"], "states": cfg["ticket"]["states"]}, a.approval)
             result = gitea_planning.board_sync(cfg, a.id, gitea_planning.connect(cfg))

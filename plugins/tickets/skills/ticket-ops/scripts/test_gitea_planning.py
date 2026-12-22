@@ -410,6 +410,35 @@ class MultiBoardWrite(unittest.TestCase):
         with self.assertRaisesRegex(GhError, "重跑"):
             gt.board_sync(MULTI, 1, run)
 
+    def test_concurrent_syncs_never_both_succeed_with_card_lost(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=2)
+        fake.columns[12].append(101)  # 上次換領域中斷：兩個看板都有卡
+        other = []
+
+        def run(method, path, body=None):
+            if method == "DELETE" and not other:  # A 要移除 7 之前，B 改了領域並完整跑完
+                other.append(1)
+                fake.issues[1]["labels"] = [{"name": "doing"}, {"name": "area:甲"}]
+                self.assertTrue(gt.board_sync(MULTI, 1, fake)["ok"])
+            return fake(method, path, body)
+        with self.assertRaisesRegex(GhError, "重跑 board-sync"):
+            gt.board_sync(MULTI, 1, run)
+
+    def test_area_changed_before_removal_only_run(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=2)
+        fake.columns[12].append(101)
+        reads = []
+
+        def run(method, path, body=None):
+            result = fake(method, path, body)
+            if path == "issues/1" and not reads:
+                reads.append(1)
+                fake.issues[1] = {**fake.issues[1], "labels": [{"name": "doing"}, {"name": "area:甲"}]}
+            return result
+        with self.assertRaisesRegex(GhError, "領域.*重跑"):
+            gt.board_sync(MULTI, 1, run)
+        self.assertEqual(fake.writes(), [])
+
     def ranked(self):
         fake = self.fake()
         for n, area, column in ((1, "甲", 1), (2, "乙", 11), (3, "乙", 11), (4, "乙", 1)):
@@ -431,7 +460,8 @@ class MultiBoardWrite(unittest.TestCase):
         self.assertEqual(fake.numbers(11), [2, 5, 3])
 
     def test_rank_move_rejections(self):
-        for issue_id, after_id, text in ((2, 1, "另一個看板"), (4, None, "board-sync"), (2, 4, "另一個看板")):
+        for issue_id, after_id, text in ((2, 1, "另一個看板"), (4, None, "board-sync"), (2, 4, "另一個看板"),
+                                         (1, 4, "#4 .*board-sync")):
             fake = self.ranked()
             with self.assertRaisesRegex(ValueError, text):
                 self.move(fake, issue_id, after_id)
@@ -497,6 +527,21 @@ class Hardening(unittest.TestCase):
                 with self.assertRaises(GhError) as cm:
                     gt.connect(CFG)("GET", "issues")
         self.assertNotIn("t0ken", str(cm.exception))
+
+    def test_truncated_response_is_gh_error(self):
+        import http.client
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.side_effect = http.client.IncompleteRead(b"x", 9)
+        with mock.patch.dict(os.environ, {"GITEA_TOKEN": "t0ken"}), \
+                mock.patch("urllib.request.build_opener", return_value=mock.Mock(open=mock.Mock(return_value=response))):
+            with self.assertRaisesRegex(GhError, "IncompleteRead"):
+                gt.connect(CFG)("GET", "issues")
+
+    def test_missing_options_is_reported_before_reading(self):
+        fake = Fake().add(1, "stage:todo")
+        with self.assertRaises(ConfigMissing):
+            gt.board_sync(cfg_with(project={"number": 7}), 1, fake)
+        self.assertEqual(fake.calls, [])
 
     def test_missing_configured_column(self):
         def run(method, path, body=None):
@@ -648,6 +693,29 @@ class Cli(unittest.TestCase):
             .add(2, "segment", "doing", "area:乙", column=12)
         code, out, _ = self.run_cli("next", fake=fake, cfg=MULTI)
         self.assertEqual((code, [s["id"] for s in json.loads(out)["segments"]]), (0, [2, 1]))
+
+    def test_area_without_board_fails_before_any_call(self):
+        for areas in (["甲", "乙", "丙"], ["甲", 123]):
+            cfg = {"ticket": {**MULTI["ticket"], "planning": {**CFG["ticket"]["planning"], "areas": areas}}}
+            for args, main in ((("area", "甲", "--id", "1"), tb.main), (("next",), tb.main), (("planning-read",), tb.main),
+                               (("board-sync", "1"), tb.main), (("--repo", REPO, "--board-only"), reconcile.main)):
+                fake = Fake(boards=TWO_BOARDS).add(1, "area:甲", column=1)
+                code, _, err = self.run_cli(*args, cfg=cfg, main=main, fake=fake)
+                self.assertEqual((code, fake.calls), (2, []), (areas, args))
+                self.assertIn("areas", err)
+
+    def test_next_rejects_segment_without_board(self):
+        for labels in ((), ("area:甲", "area:乙"), ("area:丙",)):
+            fake = Fake(boards=TWO_BOARDS).add(1, "segment", "stage:todo", *labels, column=1)
+            code, out, _ = self.run_cli("next", fake=fake, cfg=MULTI)
+            self.assertEqual((code, json.loads(out)["segments"]), (3, []), labels)
+            self.assertIn("#1", json.loads(out)["notes"][0])
+
+    def test_next_ignores_area_of_closed_and_non_segment(self):
+        fake = Fake(boards=TWO_BOARDS).add(1, "segment", "stage:todo", "area:甲", column=1) \
+            .add(2, "segment", state="closed").add(3, "stage:todo")
+        code, out, _ = self.run_cli("next", fake=fake, cfg=MULTI)
+        self.assertEqual((code, [s["id"] for s in json.loads(out)["segments"]]), (0, [1]))
 
     def test_github_rejects_boards(self):
         cfg = {"ticket": {**MULTI["ticket"], "tool": "github"}}

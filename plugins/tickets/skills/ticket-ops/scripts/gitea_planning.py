@@ -5,12 +5,13 @@ move 只改單張的排序值，要排序就得整欄重新編號。
 """
 from __future__ import annotations  # 本機可能是 Python 3.9
 
+import http.client
 import json
 import os
 import urllib.error
 import urllib.request
 
-from planning import AREA_PREFIX, HINT, ConfigMissing, kinds_of, labels_of  # 要最先 import：它把 config 的目錄加進 sys.path
+from planning import AREA_PREFIX, HINT, ConfigMissing, boards_of, kinds_of, labels_of  # 要最先 import：它把 config 的目錄加進 sys.path
 from config import require
 from github_planning import LIMIT, GhError, Incomplete
 from reconcile import gh_stage, stage_labels
@@ -53,7 +54,7 @@ def connect(cfg: dict):
         except urllib.error.HTTPError as e:
             kind = NotFound if e.code == 404 else GhError
             raise kind(f"{what} 回 {e.code}") from e
-        except (OSError, ValueError) as e:  # 連不上、回應不是 JSON
+        except (OSError, ValueError, http.client.HTTPException) as e:  # 連不上、回應不是 JSON、傳到一半斷線
             # 只給例外種類：訊息內容可能帶著 header
             raise GhError(f"{what} 失敗（{type(e).__name__}）") from None
 
@@ -168,29 +169,6 @@ def fetch_labels(cfg: dict, issue_id: int, run) -> set[str]:
     return _raw_labels(data)
 
 
-def boards_of(cfg: dict) -> list[tuple[str | None, int]] | None:
-    """→ [(領域, 看板號)]，照設定順序；單一看板的領域是 None，沒設 ticket.project 回 None。"""
-    project = (cfg.get("ticket") or {}).get("project")
-    if not project:
-        return None
-    if "boards" not in project:
-        return [(None, require(cfg, "ticket.project.number"))]
-    key, boards = "ticket.project.boards", project["boards"]
-    if "number" in project:
-        raise ValueError(f"{key} 與 ticket.project.number 只能設一個")
-    if not isinstance(boards, list) or not boards or not all(
-            isinstance(b, dict) and isinstance(b.get("area"), str) and type(b.get("number")) is int for b in boards):
-        raise ValueError(f"{key} 必須是非空清單，每項有 area（字串）與 number（整數）")
-    pairs = [(b["area"], b["number"]) for b in boards]
-    if any(len(set(column)) != len(pairs) for column in zip(*pairs)):
-        raise ValueError(f"{key} 的 area 與 number 都不能重複")
-    areas = require(cfg, "ticket.planning.areas")
-    if {a for a, _ in pairs} != set(areas):
-        raise ValueError(f"{key} 的領域要和 ticket.planning.areas 相同："
-                         f"{'、'.join(a for a, _ in pairs)} ≠ {'、'.join(areas)}")
-    return pairs
-
-
 def _options(cfg: dict) -> dict:
     options = require(cfg, "ticket.project.options")
     if not isinstance(options, dict):
@@ -257,6 +235,21 @@ def fetch_board(cfg: dict, run) -> dict | None:
     return {"columns": columns, "items": items}
 
 
+def check_segments(p, cfg: dict, issues: list[dict]) -> None:
+    """多看板時，開著的段對不到看板就排不出先後：算不完整。"""
+    if not boards_of(cfg) or not _is_multi(cfg):
+        return
+    problems = []
+    for issue in issues:
+        if issue["state"] == "OPEN" and "segment" in kinds_of(p, labels_of(issue)):
+            try:
+                board_for(cfg, issue)
+            except ValueError as e:
+                problems.append(str(e))
+    if problems:
+        raise Incomplete("；".join(problems))
+
+
 def _target_column(issue: dict, options: dict, columns: list) -> dict:
     n = issue["number"]
     if issue["state"] == "OPEN" and len(stage_labels(issue)) > 1:
@@ -312,6 +305,7 @@ def board_sync(cfg: dict, issue_id: int, run) -> dict | None:
     """把票移到它現在領域的看板、階段對應的欄，讀回確認。沒設看板回 None。"""
     if boards_of(cfg) is None:
         return None
+    _options(cfg)  # 設定錯要在讀取之前就說
     multi = _is_multi(cfg)
     try:  # 同 rank_move：寫入前讀不到算「讀不完整」
         issue = fetch_issue(cfg, issue_id, run)
@@ -320,22 +314,31 @@ def board_sync(cfg: dict, issue_id: int, run) -> dict | None:
         raise Incomplete(str(e)) from e
     number = board_for(cfg, issue)
     column, moved = _place(cfg, issue, board, number, run)
-    if moved:
+    if moved or _elsewhere(board, issue, number):  # 移除舊卡之前也要重新核對，別的 session 可能正在搬同一張
         try:
             cards = _column_cards(number, column["id"], run)
             if multi:
-                board = fetch_board(cfg, run)  # 加進新看板後，舊看板的卡片以現況為準
+                board = fetch_board(cfg, run)  # 舊看板的卡片以現況為準
             now = fetch_issue(cfg, issue_id, run)  # 途中有人改階段的話，剛才可能把卡搬回舊欄
         except (GhError, Incomplete, ValueError) as e:
+            if not moved:
+                raise Incomplete(f"#{issue_id} 移除舊卡前讀取失敗：{e}") from e
             raise GhError(f"#{issue_id} 移動已送出，但讀回失敗：{e}") from e
         if issue["db_id"] not in cards:
-            raise GhError(f"#{issue_id} 移動已送出，但讀回不在 {column['title']!r} 欄")
+            raise GhError(f"#{issue_id} {'移動已送出，但' if moved else ''}讀回不在 {column['title']!r} 欄")
         if gh_stage(now) != gh_stage(issue):
             raise GhError(f"#{issue_id} 的階段在同步途中改了，請重跑 board-sync")
         if multi and _areas(now) != _areas(issue):
             raise GhError(f"#{issue_id} 的領域在同步途中改了，請重跑 board-sync")
     old = _elsewhere(board, issue, number)
     _leave(issue, old, number, run)
+    if old:  # 沒有鎖可用：兩個 session 各刪一邊時，至少要有一邊發現卡片不見了
+        try:
+            kept = issue["db_id"] in _column_cards(number, column["id"], run)
+        except (GhError, Incomplete) as e:
+            raise GhError(f"#{issue_id} 已從舊看板移除，但讀回看板 {number} 失敗，請重跑 board-sync：{e}") from e
+        if not kept:
+            raise GhError(f"#{issue_id} 移除舊卡後已不在看板 {number}（可能同時有別人在搬），請重跑 board-sync")
     result = {"ok": True, "column": column["title"], "moved": moved or bool(old)}
     return {**result, "project": number} if multi else result
 
@@ -360,8 +363,12 @@ def rank_move(p, cfg: dict, issue_id: int, after_id: int | None, run) -> dict:
     number = board_for(cfg, issues[issue_id])
     if old := _elsewhere(board, issues[issue_id], number):
         raise ValueError(f"票 #{issue_id} 應該在看板 {number}，現在在看板 {old[0]['project']}，先跑 board-sync")
-    if after_id is not None and _elsewhere(board, issues[after_id], number):
-        raise ValueError(f"票 #{after_id} 在另一個看板，只能排在看板 {number} 的票後面")
+    if after_id is not None:
+        after_board = board_for(cfg, issues[after_id])
+        if old := _elsewhere(board, issues[after_id], after_board):
+            raise ValueError(f"票 #{after_id} 應該在看板 {after_board}，現在在另一個看板 {old[0]['project']}，先跑 board-sync")
+        if after_board != number:
+            raise ValueError(f"票 #{after_id} 在另一個看板 {after_board}，只能排在看板 {number} 的票後面")
     board = _only(board, number)
     cards = {x["db_id"]: x for x in board["items"]}
     moving = issues[issue_id]["db_id"]
