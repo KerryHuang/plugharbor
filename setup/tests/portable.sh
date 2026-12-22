@@ -4,8 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-export HOME="$TMP/home" PLUGHARBOR_ROOT="$TMP/data" PYTHONDONTWRITEBYTECODE=1
-unset PLUGHARBOR_PLUGINS
+export HOME="$TMP/home" PLUGHARBOR_ROOT="$TMP/data"
+export PYTHONPYCACHEPREFIX="$HOME/python-cache"
+unset PLUGHARBOR_PLUGINS PYTHONDONTWRITEBYTECODE
 project="$TMP/project"; mkdir -p "$HOME/.claude" "$TMP/bin" "$project/.agents/skills"
 printf '%s\n' 'original' > "$HOME/.claude/CLAUDE.md"
 printf '%s\n' 'foreign' > "$project/.agents/skills/note"
@@ -26,11 +27,14 @@ reject bash setup/install.sh tickets no-such-plugin
 test ! -e "$PLUGHARBOR_ROOT"
 bash setup/install.sh tickets
 p="$PLUGHARBOR_ROOT/tickets"
+test ! -e "$PYTHONPYCACHEPREFIX" || { echo '偵測 Python 時在 HOME 留下快取'; exit 1; }
+python3 -B "$p/scripts/ensure-deps.py" ticket-ops --check --json
+test ! -e "$PYTHONPYCACHEPREFIX" || { echo '檢查相依時在 HOME 留下快取'; exit 1; }
 test -f "$p/ph.py"; test ! -e "$p/hooks/hooks.json"
 test ! -e "$PLUGHARBOR_ROOT/lifecycle"
-python3 "$p/ph.py" show ticket-ops > "$TMP/entry"
+python3 -B "$p/ph.py" show ticket-ops > "$TMP/entry"
 grep -q 'ticket_backend.py' "$TMP/entry"
-reject python3 "$p/ph.py" show ../other
+reject python3 -B "$p/ph.py" show ../other
 first="$(snapshot "$p")"
 bash setup/install.sh tickets
 bash setup/install.sh --check tickets

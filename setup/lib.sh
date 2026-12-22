@@ -6,13 +6,13 @@ SIDEBAR_DIR="$REPO_DIR/setup/herdr/plugins/sidebar"
 # 找真的跑得起來的 python 3.6+（Windows 的 python3 可能是 Store 捷徑，command -v 找得到卻不能執行；python 可能是 2.x）
 PY=""
 for c in python3 python; do
-  if "$c" -c 'import sys; sys.exit(sys.version_info < (3, 6))' >/dev/null 2>&1; then PY="$c"; break; fi
+  if "$c" -B -c 'import sys; sys.exit(sys.version_info < (3, 6))' >/dev/null 2>&1; then PY="$c"; break; fi
 done
 
 ph_portable() {
   local py
   for py in python3 python; do
-    if "$py" -c 'import sys; sys.exit(sys.version_info < (3,9))' >/dev/null 2>&1; then
+    if "$py" -B -c 'import sys; sys.exit(sys.version_info < (3,9))' >/dev/null 2>&1; then
       exec "$py" -B "$REPO_DIR/setup/portable.py" "$@"
     fi
   done
