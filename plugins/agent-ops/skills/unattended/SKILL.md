@@ -34,7 +34,7 @@ Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Pyt
 
 ## 2. 一個工作單元的流程
 
-審查、閘門、合併以「一次交付」（整段，或使用者指定的單元）為單位；一次交付裡的子單元只是實作者內部各自 commit 的切分，不各走一套計畫、審查、CI。專案設定的「單元流程」可覆寫本節的預設。速度規則（計畫、審查、測試、修正、插單、CI 證據、量測）見 `references/speed-rules.md`。
+審查、閘門、合併以「一次交付」（整段，或使用者指定的單元）為單位；一次交付裡的子單元只是實作者內部各自 commit 的切分，不各走一套計畫、審查、CI。專案設定的「單元流程」可覆寫本節的預設。速度規則（計畫、審查、測試、插單、CI 證據、量測）見 `references/speed-rules.md`。
 
 0. **設計單元：先分類、再送審。** 初稿裡「代為決定的事」分兩類：
    - **使用者行為類**：答案反過來，使用者的操作步驟、畫面、誰能做什麼會變（上下限、權限、狀態推進、刪除與取消規則、訊息揭露）。
@@ -45,8 +45,13 @@ Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Pyt
    有裝 lifecycle：決定題（本節的行為類、停下條件要列進「待決」的）先交 `lifecycle:domain-advisor` 分流（`mode: triage`），它判 decided 的照做記帳，escalate 的才照本檔處置；沒裝照上述。
 1. 開工登記：有裝 `agent-ops:tower` 就在單元 worktree（沒有先開）裡跑 `tower.py takeoff --mode unattended --goal "<單元目標>" --segment <段號>`（帶預計 `--paths`），航班 ID 記帳本；起飛回 `kind: work` 重疊就跳過此段，`kind: path` 當共用檔照順序；沒裝照舊。
 2. 派實作，prompt 自足並含第 0 節的授權範圍。實作、QA／走查、文件、機械類照 `references/dispatch.md` 經 `agent-ops:agent-dispatch` 的背景 worker 依路由派（訂閱優先，額度用完自動改派、可溢流到 API；沒設 API key 來源照樣派訂閱的背景 worker，不退 subagent）；條件不成立就用 Agent subagent，帳本記 `退回訂閱：<原因>`。派背景 worker 前必讀 `references/dispatch.md`，`start` 後立刻背景掛 `wait`，不靠桌面通知。**設計夠細（介面、權限、錯誤行為、驗收案例都有）就不另寫實作計畫、不審計畫**，整段交一個實作者做到底；缺哪項先補哪項。本機只跑新增或修改的測試類別、直接受影響的既有類別，加前端 typecheck／build；安全網與完整套件交閘門（第 5 步）。
-3. 審查：整段完成後**讀整份 diff 審一次**，新 context；有 `agent-ops:agent-dispatch` 就用 `ask.mjs --reviewer <作者 CLI> <prompt 檔>` 送最終審查，作者取實際寫檔的模型家族（見派工參考，多家以逗號分隔）。修正輪只看修正 diff，依 agent-dispatch 的一般複審流程。審查材料（`git diff BASE..HEAD` 存成檔、上一輪裁決）先寫進單元 worktree 內被 gitignore 的暫存目錄（如 `.tmp/`）再派：審查者可能沒有 Bash（如 `backend:reviewer`）、讀不到 worktree 外的檔。落檔後看每檔 diff 大小（`--stat` 看不出單行大檔）：單檔超過 100 KB 或任一行超過 5,000 bytes，且是機器產生或單行資料（minified、語系檔、lock、快照）的，用 pathspec `':(top,exclude)<路徑>'` 排除，改附指令產生的摘要（如 JSON 鍵差異表），prompt 寫明排除清單、叫審查者不要讀原檔；有 `agent-ops:agent-dispatch` 照它審查範本的「大檔先排除」。依輸出回報跨家族或退回同家。exit 75 記為未完成合格審查，不視為通過。沒裝就用同家新 context 審，回報寫「退回同家審查」。審查者從 diff 出發，可讀必要上下文（呼叫端、權限守衛、既有測試），**不跑測試**。工具故障在回報最前面標 🔴，附錯誤訊息，有推播工具就推播。
-4. 修正：交回**原實作者**（續派沿用 context，附錯誤情境、通過條件、目前 SHA；背景 worker 用 `--continue`），修一輪；同一問題反覆誤解就換人診斷。一次審查加一輪修正是正常路徑的目標，不是上限：安全、權限、資料錯誤、公開契約的問題必修，修完逐項核對原發現；審出 🔴 的安全類修完再審一次。會改變使用者看得到的行為的建議，採用也可以，但記成主控裁決待確認。
+3. 審查：整段完成後**讀整份 diff 審一次**，新 context；有 `agent-ops:agent-dispatch` 就用 `ask.mjs --reviewer <作者 CLI> <prompt 檔>` 送最終審查，作者取實際寫檔的模型家族（見派工參考，多家以逗號分隔）。修正輪照第 4 步核對，複審依 agent-dispatch 的一般複審流程。審查材料（`git diff BASE..HEAD` 存成檔、上一輪裁決）先寫進單元 worktree 內被 gitignore 的暫存目錄（如 `.tmp/`）再派：審查者可能沒有 Bash（如 `backend:reviewer`）、讀不到 worktree 外的檔。落檔後看每檔 diff 大小（`--stat` 看不出單行大檔）：單檔超過 100 KB 或任一行超過 5,000 bytes，且是機器產生或單行資料（minified、語系檔、lock、快照）的，用 pathspec `':(top,exclude)<路徑>'` 排除，改附指令產生的摘要（如 JSON 鍵差異表），prompt 寫明排除清單、叫審查者不要讀原檔；有 `agent-ops:agent-dispatch` 照它審查範本的「大檔先排除」。依輸出回報跨家族或退回同家。exit 75 記為未完成合格審查，不視為通過。沒裝就用同家新 context 審，回報寫「退回同家審查」。審查者從 diff 出發，可讀必要上下文（呼叫端、權限守衛、既有測試），**不跑測試**。工具故障在回報最前面標 🔴，附錯誤訊息，有推播工具就推播。
+4. 修正：交回**原實作者**（續派沿用 context；背景 worker 用 `--continue`），修一輪；同一問題反覆誤解就換人診斷。修正 prompt 附錯誤情境、通過條件、目前 SHA，並要求每條必修**修整類，不只修審查舉的反例**，交回三樣：
+   - **規則**：一句話寫出被違反的不變式，不是重述反例。
+   - **整類測試**：涵蓋那條規則的各種情況，能參數化就用；寫不了測試的（如純文件）寫「不適用＋理由」。
+   - **同類位置清單**：grep 套用同一規則的其他位置，逐一寫「已改」，或「原本就符合／不適用＋理由」。
+
+   修完的核對（主控自己，或複審；複審 prompt 附原必修清單、實作者交回的三樣與本段判準）照原必修清單逐條先看這三樣，缺任何一樣（含整條沒交），該必修就是「未關閉」；再看修正 diff。一次審查加一輪修正是正常路徑的目標，不是上限：安全、權限、資料錯誤、公開契約的問題必修；審出 🔴 的安全類修完再審一次。會改變使用者看得到的行為的建議，採用也可以，但記成主控裁決待確認。
 5. 閘門（專案）：背景跑，等通知，一次交付一次 CI。所有必要 job 通過才往下；首個失敗就通知診斷，不等全跑完。最終版與已驗證版的測試／建置輸入相同（只差文件）可沿用結果，細則見 `references/speed-rules.md`。
 6. 外洩掃描（專案，沒設定就略過）：只看筆數，必須全部是 0。
 7. 合併（專案）：設定檔在、但沒寫合併方式就用 fast-forward 推預設分支；落後就先在本地 rebase 再重跑閘門（重跑與否見 `references/speed-rules.md`「CI 證據」），只 fast-forward 推預設分支；rebase 過的功能分支不推回同名遠端分支（已推過的只能 force push）。不用 merge commit、不 force push。有裝 `agent-ops:tower` 先 `land-check`：10 → `override --kind scope --reason "<理由>"`；11 → 對方是自己帳本裡的航班（換過 session）就 `override --kind collision --reason "<對方航班 id>"` 後重試，後落地的一方 rebase 處理衝突；他人的航班才帳本記 `空檔：等航班 <id> 落地` 並做別的；12 → rebase、重跑閘門後重試；沒裝照舊。
