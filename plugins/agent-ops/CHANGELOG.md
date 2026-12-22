@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.70.2] - 2026-12-22
+
+- fix：agy 派工三個等級由 Gemini 4 Hydrogen 改為 Gemini Helium。起因：2026-12-22 核對各家新模型，`agy models` 已列出 Helium，路由表仍寫舊型號；claude 用別名、codex 已於 0.66.3 更新，不需改。`high` 已實測可呼叫；`medium`、`low` 因 agy 週額度用盡，尚未實測。
+
 ## [0.70.1] - 2026-12-22
 
 - chore：塔台測試與文件裡的真實機器名換成假名 `office-pc`。起因：2026-12-22 塔台改版收尾時發現公開 repo 的測試、設計文件與本檔多處出現使用者的公司機器名；已加入本機外洩黑名單，之後 validate 會擋。
