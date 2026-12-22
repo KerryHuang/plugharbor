@@ -490,8 +490,8 @@ def _is_waiting(row: dict) -> bool:
 
 
 def _place_terminal(row: dict, project: str, who: str | None, events: list, columns: dict) -> None:
-    """父列等你回覆時不進欄，有終端的子列提升為頂層卡；否則整棵進欄，子列等你回覆另出事件。"""
-    if _is_waiting(row):
+    """父列等你回覆時不進欄，子列各自決定（有 AI app 的提升為頂層卡）；否則整棵進欄，子列等你回覆另出事件。"""
+    if _is_waiting(row) or not _can_reply(row):  # 沒 app 的子終端不成卡，底下的子列照樣決定
         if _can_reply(row):
             events.append(_waiting_event(row, project, who))
         for sub in row["subs"]:

@@ -979,9 +979,13 @@ class TowerView(unittest.TestCase):
                                  term("t4"), term("t5", status="blocked")], snap()))
         self.assertEqual(sorted(e["terminal"] for e in view["attention"]), ["t1", "t2", "t5"])
         self.assertEqual(self.terminals(view, "working"), ["t4"])
-        (idle,) = view["columns"]["idle"]
-        self.assertEqual((idle["terminal"], idle["reply"], [s["terminal"] for s in idle["subs"]]),
-                         ("t3", False, ["t5"]))
+        self.assertEqual(view["columns"]["idle"], [])  # t3 沒有 app 不成卡，底下的 t5 照樣出事件
+
+    def test_waiting_parent_skips_shell_sub_but_keeps_its_agent_child(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["t2"]),
+                                 term("t2", app=None, subs=["t3"]), term("t3")], snap()))
+        self.assertEqual(self.terminals(view, "working"), ["t3"])
+        self.assertEqual(view["columns"]["idle"], [])
 
     def test_view_card_carries_worktree(self):
         view = self.view((None, [], snap(flights=[flight("A", "/w/harbor-feat")])))
