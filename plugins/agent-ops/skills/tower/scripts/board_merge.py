@@ -344,6 +344,17 @@ _EVENT_ORDER = {"collision": 0, "waiting": 1, "blocked": 2, "lost": 3}
 DONE_WINDOW_S = 86400
 
 
+def _can_reply(row: dict) -> bool:
+    """可回覆＝有終端且該列有 AI app；一般 shell 只能顯示、不能送字。三欄、事件與回覆目標共用這個判定。"""
+    return bool(row.get("terminal") and row.get("app"))
+
+
+def reply_terminals(machines: list[dict]) -> set[str]:
+    """快照中可回覆的終端位址；回覆端點據此核對。"""
+    return {row["terminal"] for machine in machines for project in machine["projects"]
+            for row in _project_rows(project) if _can_reply(row)}
+
+
 def _walk_terminal(rows: list[dict], inherited: str | None = None):
     """走訪整棵列樹，附上列自己的終端或最近祖先列的終端。"""
     for row in rows:
@@ -369,7 +380,8 @@ def _view_card(row: dict, project: str, machine: str | None, done_age: int | Non
     state = row.get("base_state") or row["state"]
     return {"title": row["title"], "project": project, "machine": machine, "app": row.get("app") or "",
             "age_s": row.get("age_s") if done_age is None else done_age,
-            "terminal": row.get("terminal"), "state": state, "turn_done": state == "done",
+            "terminal": row.get("terminal"), "reply": _can_reply(row), "worktree": row.get("worktree"),
+            "state": state, "turn_done": state == "done",
             "collision": bool(flight.get("collision")), "flight": flight.get("id"),
             "card": (row.get("card") or {}).get("id"), "progress": row.get("progress"),
             "subs": [_view_card(sub, project, machine) for sub in row.get("subs") or []]}
@@ -378,6 +390,7 @@ def _view_card(row: dict, project: str, machine: str | None, done_age: int | Non
 def tower_view(machines: list[dict], cards: list[dict], now: datetime) -> dict:
     """塔台分頁的版面：要你處理清單＋運行／閒置／完成三欄（歸屬規則見實作計畫 Task 3）。"""
     label = lambda machine: None if machine.get("local") else machine["name"]  # noqa: E731
+    targets = reply_terminals(machines)
     index: dict = {}  # (機器, repo, 航班 id) → 終端；所有列都收，含 waiting、子列、孤兒列
     for machine in machines:
         for project in machine["projects"]:
@@ -407,6 +420,8 @@ def tower_view(machines: list[dict], cards: list[dict], now: datetime) -> dict:
                                  "files": p.get("files") or [], "machine": who,
                                  "terminal": index.get((who, repo, p.get("flight")))}
                                 for p in flight.get("with") or []]
+                    for partner in partners:
+                        partner["reply"] = partner["terminal"] in targets
                     events.append({
                         "key": f"collision:{who or ''}:{repo}:{flight['id']}", "kind": "collision",
                         "title": flight.get("goal") or flight["id"], "project": project["name"],
@@ -445,6 +460,9 @@ def tower_view(machines: list[dict], cards: list[dict], now: datetime) -> dict:
             "flight": None, "with": [], "card": card["id"], "reason": card.get("blocked_reason") or "",
             "repo": None, "lost": []})
 
+    for event in events:  # 事件的終端可能繼承自父列，故依位址判定而非來源列
+        event["reply"] = event["terminal"] in targets
+
     events.sort(key=lambda e: (_EVENT_ORDER[e["kind"]], *_age_key(e["age_s"])))
     order = lambda c: (c["project"], *_age_key(c["age_s"]))  # noqa: E731
     return {"multi": len(machines) > 1, "machines": len(machines), "attention": events,
@@ -460,20 +478,31 @@ def _waiting_event(row: dict, project: str, who: str | None) -> dict:
             "card": (row.get("card") or {}).get("id"), "reason": "", "repo": None, "lost": []}
 
 
-def _place(row: dict, project: str, who: str | None, events: list, columns: dict, done_older: list) -> None:
-    """最上層列只決定一次：進欄、或只產生事件。"""
-    if row["kind"] == "terminal":
-        if not row.get("app"):
-            return  # 一般 shell 不列
-        # 有自己終端 id 的子列等你回覆也出事件；子卡仍留在父卡 subs 內（佔位子列沒有終端，不出事件）
-        events += [_waiting_event(sub, project, who) for sub in _walk(row["subs"])
-                   if sub["kind"] == "terminal" and sub.get("terminal") and sub.get("app")
-                   and (sub.get("base_state") or sub["state"]) == "waiting"]
-        state = row.get("base_state") or row["state"]
-        if state == "waiting":
+def _is_waiting(row: dict) -> bool:
+    return (row.get("base_state") or row["state"]) == "waiting"
+
+
+def _place_terminal(row: dict, project: str, who: str | None, events: list, columns: dict) -> None:
+    """父列等你回覆時不進欄，有終端的子列提升為頂層卡；否則整棵進欄，子列等你回覆另出事件。"""
+    if _is_waiting(row):
+        if _can_reply(row):
             events.append(_waiting_event(row, project, who))
-        else:
-            columns["working" if state == "working" else "idle"].append(_view_card(row, project, who))
+        for sub in row["subs"]:
+            if sub.get("terminal"):  # 佔位子列沒有終端
+                _place_terminal(sub, project, who, events, columns)
+        return
+    # 子卡仍留在父卡 subs 內
+    events += [_waiting_event(sub, project, who) for sub in _walk(row["subs"])
+               if _can_reply(sub) and _is_waiting(sub)]
+    state = row.get("base_state") or row["state"]
+    columns["working" if state == "working" else "idle"].append(_view_card(row, project, who))
+
+
+def _place(row: dict, project: str, who: str | None, events: list, columns: dict, done_older: list) -> None:
+    """最上層列只決定一次：進欄、或只產生事件（等你回覆的列，子列另外各自決定）。"""
+    if row["kind"] == "terminal":
+        if _can_reply(row):  # 一般 shell 不列
+            _place_terminal(row, project, who, events, columns)
     elif row["kind"] == "flight":
         flight = row.get("flight") or {}
         state = flight.get("state") or row["state"]

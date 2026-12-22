@@ -35,7 +35,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       },
       {
        "kind": "flight",
@@ -57,7 +58,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       },
       {
        "kind": "flight",
@@ -79,7 +81,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       },
       {
        "kind": "flight",
@@ -101,7 +104,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       },
       {
        "kind": "flight",
@@ -123,7 +127,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       },
       {
        "kind": "flight",
@@ -145,7 +150,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       },
       {
        "kind": "flight",
@@ -167,7 +173,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       },
       {
        "kind": "flight",
@@ -189,7 +196,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/harbor-api"
       }
      ],
      "worktrees": [
@@ -408,7 +416,8 @@
        },
        "card": null,
        "progress": null,
-       "subs": []
+       "subs": [],
+       "worktree": "/w/orchard"
       }
      ],
      "worktrees": [
@@ -491,13 +500,15 @@
        "Routes.cs"
       ],
       "machine": null,
-      "terminal": null
+      "terminal": null,
+      "reply": false
      }
     ],
     "card": null,
     "reason": "",
     "repo": "/w/harbor-api",
-    "lost": []
+    "lost": [],
+    "reply": false
    },
    {
     "key": "collision::/w/harbor-api:C1",
@@ -516,13 +527,15 @@
        "Routes.cs"
       ],
       "machine": null,
-      "terminal": null
+      "terminal": null,
+      "reply": false
      }
     ],
     "card": null,
     "reason": "",
     "repo": "/w/harbor-api",
-    "lost": []
+    "lost": [],
+    "reply": true
    },
    {
     "key": "waiting:t4",
@@ -537,7 +550,8 @@
     "card": null,
     "reason": "",
     "repo": null,
-    "lost": []
+    "lost": [],
+    "reply": true
    },
    {
     "key": "blocked::c1",
@@ -552,7 +566,8 @@
     "card": "c1",
     "reason": "等帳號",
     "repo": null,
-    "lost": []
+    "lost": [],
+    "reply": true
    },
    {
     "key": "lost::/w/orchard:Y1",
@@ -572,7 +587,8 @@
       "id": "Y1",
       "goal": "孤兒航班"
      }
-    ]
+    ],
+    "reply": false
    },
    {
     "key": "lost::/w/harbor-api:X0,X1,X2",
@@ -600,7 +616,8 @@
       "id": "X2",
       "goal": "失聯目標 2"
      }
-    ]
+    ],
+    "reply": false
    }
   ],
   "columns": {
@@ -612,6 +629,8 @@
      "app": "C",
      "age_s": 25000,
      "terminal": "t2",
+     "reply": true,
+     "worktree": null,
      "state": "working",
      "turn_done": false,
      "collision": false,
@@ -631,6 +650,8 @@
        "app": "",
        "age_s": 300,
        "terminal": "t11",
+       "reply": false,
+       "worktree": null,
        "state": "working",
        "turn_done": false,
        "collision": true,
@@ -646,6 +667,8 @@
        "app": "",
        "age_s": 200,
        "terminal": "t12",
+       "reply": false,
+       "worktree": null,
        "state": "working",
        "turn_done": false,
        "collision": false,
@@ -663,6 +686,8 @@
      "app": "C",
      "age_s": 5000,
      "terminal": "t8",
+     "reply": true,
+     "worktree": null,
      "state": "working",
      "turn_done": false,
      "collision": false,
@@ -678,6 +703,8 @@
      "app": "X",
      "age_s": 29,
      "terminal": "t3",
+     "reply": true,
+     "worktree": null,
      "state": "working",
      "turn_done": false,
      "collision": true,
@@ -695,6 +722,8 @@
      "app": "X",
      "age_s": 3600,
      "terminal": "t5",
+     "reply": true,
+     "worktree": null,
      "state": "idle",
      "turn_done": false,
      "collision": false,
@@ -710,6 +739,8 @@
      "app": "C",
      "age_s": 900,
      "terminal": "t6",
+     "reply": true,
+     "worktree": null,
      "state": "done",
      "turn_done": true,
      "collision": false,
@@ -727,6 +758,8 @@
      "app": "",
      "age_s": 14400,
      "terminal": null,
+     "reply": false,
+     "worktree": "/w/harbor-api",
      "state": "landed",
      "turn_done": false,
      "collision": false,
@@ -745,6 +778,8 @@
     "app": "",
     "age_s": 200003,
     "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
     "state": "landed",
     "turn_done": false,
     "collision": false,
@@ -760,6 +795,8 @@
     "app": "",
     "age_s": 200002,
     "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
     "state": "landed",
     "turn_done": false,
     "collision": false,
@@ -775,6 +812,8 @@
     "app": "",
     "age_s": 200001,
     "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
     "state": "landed",
     "turn_done": false,
     "collision": false,
@@ -790,6 +829,8 @@
     "app": "",
     "age_s": 200000,
     "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
     "state": "landed",
     "turn_done": false,
     "collision": false,

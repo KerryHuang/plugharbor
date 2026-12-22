@@ -935,6 +935,59 @@ class TowerView(unittest.TestCase):
         self.assertEqual(view["attention"][0]["with"], [])
         self.assertEqual([c["flight"] for c in view["columns"]["done"]], ["B"])
 
+    def test_reply_only_for_agent_terminals(self):
+        sub = m._row("terminal", "sub", "子", "working", terminal="t2")  # 沒有 app
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t1", subs=[sub])
+        waiting = m._row("terminal", "main", "問", "waiting", app="X", terminal="t3")
+        machines = [manual([parent, waiting])]
+        view = m.tower_view(machines, [], NOW)
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["reply"], card_["subs"][0]["reply"]), (True, False))
+        self.assertEqual([e["reply"] for e in view["attention"]], [True])
+        self.assertEqual(m.reply_terminals(machines), {"t1", "t3"})
+
+    def test_reply_false_when_collision_flight_sits_on_plain_shell(self):
+        a = flight("A", collisions=["x"], collision_with=[{"flight": "B", "goal": "乙", "files": ["x"]}])
+        b_ = flight("B", "/w/harbor-api-b", session="s2", collisions=["x"],
+                    collision_with=[{"flight": "A", "goal": "甲", "files": ["x"]}])
+        view = self.view((None, [term("t1", app=None), term("t2", "/w/harbor-api-b")],
+                          snap(flights=[a, b_], sessions={"t2": "s2"})))
+        events = {e["flight"]: e for e in view["attention"]}
+        self.assertEqual((events["A"]["terminal"], events["A"]["reply"]), ("t1", False))
+        self.assertEqual((events["A"]["with"][0]["terminal"], events["A"]["with"][0]["reply"]), ("t2", True))
+        self.assertEqual((events["B"]["reply"], events["B"]["with"][0]["reply"]), (True, False))
+
+    def test_reply_on_blocked_and_lost_events(self):
+        lost = flight("L", state="lost", session="s1")
+        view = self.view((None, [term("t1", app=None)],
+                          snap(flights=[lost], cards=[card("c1", "p-t1", "blocked")], sessions={"t1": "s1"})))
+        self.assertEqual([(e["kind"], e["terminal"], e["reply"]) for e in view["attention"]],
+                         [("blocked", "t1", False), ("lost", "t1", False)])
+
+    def test_waiting_parent_promotes_working_sub_holding_card(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["t2"]), term("t2")],
+                          snap(cards=[card("c1", "p-t2")])))
+        self.assertEqual([e["terminal"] for e in view["attention"]], ["t1"])
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["terminal"], card_["card"], card_["reply"]), ("t2", "c1", True))
+
+    def test_waiting_parent_promotes_subs_by_own_state_through_levels(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["t2", "t3", "ghost"]),
+                                 term("t2", status="blocked", subs=["t4"]),
+                                 term("t3", status="idle", app=None, subs=["t5"]),
+                                 term("t4"), term("t5", status="blocked")], snap()))
+        self.assertEqual(sorted(e["terminal"] for e in view["attention"]), ["t1", "t2", "t5"])
+        self.assertEqual(self.terminals(view, "working"), ["t4"])
+        (idle,) = view["columns"]["idle"]
+        self.assertEqual((idle["terminal"], idle["reply"], [s["terminal"] for s in idle["subs"]]),
+                         ("t3", False, ["t5"]))
+
+    def test_view_card_carries_worktree(self):
+        view = self.view((None, [], snap(flights=[flight("A", "/w/harbor-feat")])))
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["terminal"], card_["worktree"], card_["reply"]),
+                         (None, "/w/harbor-feat", False))
+
     def test_empty_view_shape(self):
         view = m.tower_view([], [], NOW)
         self.assertEqual(view, m.EMPTY_VIEW)
@@ -1374,6 +1427,9 @@ class Board(unittest.TestCase):
             self.assertEqual(set(data["view"]["columns"]), set(m.EMPTY_VIEW["columns"]), name)
             self.assertNotIn("kpi", data)
             self.assertEqual(data["view"]["multi"], name == "view-multi")
+            view = data["view"]
+            rebuilt = m.tower_view(data["machines"], data["cards"], datetime.fromisoformat(data["generated_at"]))
+            self.assertEqual(view, rebuilt, name)  # 欄位增減時 fixtures 要跟著重產
 
     ID1, ID2 = "20261221-0930-ab12", "20261221-0931-cd34"
 
