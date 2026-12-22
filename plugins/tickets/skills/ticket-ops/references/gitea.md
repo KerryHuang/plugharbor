@@ -2,15 +2,25 @@
 
 送出標題與內文（建票、留言、改標題或描述、附圖說明）前先照 SKILL.md §2 做外洩檢查（找不到 denylist 時，以 `GET U/api/v1/repos/R` 的 `.private` 判斷，false 就停下）。
 
-用 REST API，以 `curl` 呼叫（不用 `tea` CLI；Windows 10 以上內建 `curl.exe`）。本檔指令是 bash 語法（`$GITEA_TOKEN`、`/dev/null`），Windows 在 Git Bash 執行。以下 `U` ＝ `ticket.gitea.url`，`R` ＝ `ticket.repo`（`owner/repo`），`T` ＝ 環境變數 `GITEA_TOKEN`（不寫進設定檔，也不印出）。每次呼叫帶：
+用 REST API，以 `curl` 呼叫（不用 `tea` CLI；Windows 10 以上內建 `curl.exe`）。本檔指令是 bash 語法（`$GITEA_TOKEN`、`/dev/null`），Windows 在 Git Bash 執行。以下 `U` ＝ `ticket.gitea.url`，`R` ＝ `ticket.repo`（`owner/repo`），`T` ＝ 環境變數 `GITEA_TOKEN`（不寫進設定檔，也不印出）。
+
+**token 不放命令列**（同機其他使用者看得到 process list）：寫進權限 600 的暫存檔，curl 用 `-H "@<檔>"` 讀。每次呼叫用這個包法，離開子 shell 即刪檔（`printf` 是 shell 內建，不另起程序）：
 
 ```bash
-curl -sS -w "\n%{http_code}" -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" "U/api/v1/repos/R/…"
+(
+  umask 077
+  H=$(mktemp) || exit 1
+  trap 'rm -f "$H"' EXIT
+  printf 'Authorization: token %s\n' "$GITEA_TOKEN" > "$H"
+  curl -sS -w "\n%{http_code}" -H "@$H" -H "Content-Type: application/json" "U/api/v1/repos/R/…"
+)
 ```
+
+下文的 `curl` 指令都放在這個子 shell 裡執行（取代其中的 `curl` 那行）。
 
 **成敗看狀態碼**：不帶 `-f` 時 4xx／5xx 不會讓 curl 失敗，每次都用 `-w "%{http_code}"` 取狀態碼判斷（最後一行即狀態碼），不是 2xx 就依下文降級或回報，不當成功。
 
-先 `curl -sS -o /dev/null -w "%{http_code}" -H "Authorization: token $GITEA_TOKEN" U/api/v1/repos/R`：非 200（含 `GITEA_TOKEN` 沒設）就停下請使用者設好 token，不猜。token 要 `write:issue` 與 `write:repository`；不查 `/api/v1/user`，那要另外的 `read:user`。JSON body 用 `--data-binary @<檔>`（檔由 python 的 `json.dumps` 寫出，避免 shell 跳脫與中文編碼問題）。本檔以 Gitea 28.4 實測。
+先 `curl -sS -o /dev/null -w "%{http_code}" -H "@$H" U/api/v1/repos/R`：非 200（含 `GITEA_TOKEN` 沒設）就停下請使用者設好 token，不猜。token 要 `write:issue` 與 `write:repository`；不查 `/api/v1/user`，那要另外的 `read:user`。JSON body 用 `--data-binary @<檔>`（檔由 python 的 `json.dumps` 寫出，避免 shell 跳脫與中文編碼問題）。本檔以 Gitea 28.4 實測。
 
 ## 操作對映
 
@@ -72,7 +82,7 @@ issue 建立只收 label **id**；`stage:*`、`canceled`、`parent:#<n>`、`prio
 Gitea 有 issue 附件 API，圖真的上傳，不需 push：
 
 ```bash
-curl -sS -H "Authorization: token $GITEA_TOKEN" -F "attachment=@<圖檔>" "U/api/v1/repos/R/issues/N/assets?name=<檔名>"
+curl -sS -w "\n%{http_code}" -H "@$H" -F "attachment=@<圖檔>" "U/api/v1/repos/R/issues/N/assets?name=<檔名>"
 ```
 
 回 `browser_download_url`；把 `![<caption>](<browser_download_url>)` 貼進描述或留言。連結只有登入且有權限的人看得到圖。上傳回非 201 就回報「圖仍在本機 <path>，未附」，不得回報已附圖。
