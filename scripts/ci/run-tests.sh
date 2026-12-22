@@ -44,7 +44,7 @@ step_scripts() {
 }
 step_node() {
   # shellcheck disable=SC2046
-  run node --test $(git ls-files 'plugins/**/*.test.mjs') 'setup/adapters/tests/*.test.mjs'
+  run node --test $(git ls-files 'plugins/**/*.test.mjs') 'setup/adapters/tests/*.test.mjs' 'setup/tests/*.test.mjs'
 }
 step_hooks() {
   run "$PY" -m pytest plugins/*/hooks/tests plugins/transcribe/skills/transcribe/tests -q

@@ -8,7 +8,7 @@ setup/home/shared|shared|dir
 setup/home/rules|rules|dir'
 PH_HOME_MARKER="$HOME/.config/plugharbor/with-home"
 PH_ENTRIES='setup/config/statusline.sh|statusline.sh|file
-setup/config/subagent-statusline.sh|subagent-statusline.sh|file
+setup/config/subagent-row|skills/subagent-row|dir
 setup/herdr/hooks/herdr-parent-tag.py|hooks/herdr-parent-tag.py|file'
 
 SIDEBAR_DIR="$REPO_DIR/setup/herdr/plugins/sidebar"

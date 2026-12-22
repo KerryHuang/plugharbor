@@ -97,9 +97,9 @@ Claude Code 的 `plugharbor` marketplace 指向 GitHub（`PLUGHARBOR_REPO`，預
 | `home/` | `CLAUDE.md`、`shared/`、`rules/`（工作原則與語言規則範本，`--with-home` 才裝） | `~/.claude/` |
 | `config/claude-settings.template.json` | settings 範本，深度合併進 `~/.claude/settings.json` | `~/.claude/settings.json` |
 | `config/statusline.sh` | 狀態列 | `~/.claude/statusline.sh` |
-| `config/subagent-statusline.sh` | agent 面板每列（類型、模型／effort、進度、token） | `~/.claude/subagent-statusline.sh` |
+| `config/subagent-row/` | Claude Code mod：subagent 列（類型、模型／effort、進度、token），取代已淘汰的 `subagentStatusLine`。不放進 `plugins/`：Codex 也讀 plugin 的 hook 設定，遇到 `modules` 欄位會整份不載入 | `~/.claude/skills/subagent-row/`（自動載入） |
 | `herdr/` | herdr 設定、側欄 plugin、pi 擴充 | herdr／pi 各自的設定目錄 |
-| `tests/` | `statusline.sh`（含 subagent 列），CI 會跑 | |
+| `tests/` | `statusline.sh`、`subagent-row.test.mjs` 等，CI 會跑 | |
 
 ## install.sh 的升級與舊 hook
 
