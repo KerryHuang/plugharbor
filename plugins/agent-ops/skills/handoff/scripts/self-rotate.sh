@@ -165,6 +165,8 @@ send() {
   for _ in 1 2 3; do
     sleep "$D"; tsend "$1" >>"$LOG" 2>&1
     sleep "$D"; eval "$2" && return 0
+    # $3：再多等幾秒才重送。/clear 已生效但 SessionStart hook 還沒記下新 id 時，重送會打進新 session、最後誤報失敗
+    _w=0; while [ "$_w" -lt "${3:-0}" ]; do sleep 1; _w=$((_w + 1)); eval "$2" && return 0; done
   done
   fail "$1"
 }
@@ -210,7 +212,7 @@ if [ "$BACKEND" = orca ] && [ -z "$OLD" ]; then
   wait_idle 60 || :
 fi
 # /clear 會換 session id；畫面上可能還留著上一輪的 /clear，不拿畫面判斷。讀不到（空）不算換了
-send /clear 'S="$(sid)"; [ -n "$S" ] && [ "$S" != "$OLD" ]'
+send /clear 'S="$(sid)"; [ -n "$S" ] && [ "$S" != "$OLD" ]' "${ROTATE_SID_WAIT:-15}"
 send /reload-plugins 'screen | grep -q Reloaded'
 wait_idle 60 || :
 # 長句在畫面上會折行（連第一個字後面都可能折：不可斷的長路徑整段換到下一行），

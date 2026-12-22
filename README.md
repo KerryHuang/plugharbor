@@ -40,7 +40,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 6. **herdr 設定**：`setup/herdr/config.toml` 不會自動覆蓋，對照後手動改 `~/.config/herdr/config.toml`（`new_cwd` 等各機器不同）。有用 pi 的話，把 `setup/herdr/pi/herdr-tree.ts` 加進 `~/.pi/agent/settings.json` 的 `extensions`。
 7. **pi 的 user 層規則**（有用 pi 才需要）：adapter 只產生 `APPEND_SYSTEM.md`，`~/.claude/rules` 要靠外部的 pi-code 套件（其 `claude-rules.ts`）載入。依該套件文件，把 pi-code 加進 `~/.pi/agent/settings.json` 的 `packages`，否則 pi 讀不到 rules。整包裝 pi-code 後重跑 install.sh，`APPEND_SYSTEM.md` 會移除（pi-code 已載入同一份 CLAUDE.md）。
 8. **Codex**：第一次跑完 install 後，在 Codex 執行 `/hooks` 信任新註冊的 hook，否則不會執行。
-9. **開發機**（要改 plugin 才需要）：`git config core.hooksPath scripts/hooks`；外洩黑名單從自己的備份放到 `~/.config/plugharbor/leak-denylist`（換機器、重新 clone 都不用再放；repo 根目錄的 `.leak-denylist` 仍可用），否則 pre-commit 的外洩掃描少一層。
+9. **開發機**（要改 plugin 才需要）：`git config core.hooksPath scripts/hooks`（pre-commit 驗證；post-merge 在 pull 後跑 `setup/install.sh --check`，落後只提醒）；外洩黑名單從自己的備份放到 `~/.config/plugharbor/leak-denylist`（換機器、重新 clone 都不用再放；repo 根目錄的 `.leak-denylist` 仍可用），否則 pre-commit 的外洩掃描少一層。
 
 之後升級：`bash ~/plugharbor/setup/bootstrap.sh`（pull 後重跑 install；版號變了才重裝）。
 
@@ -63,7 +63,7 @@ cd <專案> && claude plugin install lifecycle@plugharbor --scope local   # 專�
 | [guardrails](./plugins/guardrails/README.md) | 0.1.3 | 通用護欄——git 紅線 guard、失敗迴圈提醒、桌面通知 |
 | [governance](./plugins/governance/README.md) | 0.4.1 | agent 設定治理——設定健檢、context 瘦身、長對話衛生、記憶整理、回饋佇列、流程回顧與 5 個設定 reviewer |
 | [session-style](./plugins/session-style/README.md) | 0.4.0 | 對話風格 hooks——回覆語言、AskUserQuestion 格式、文字問句、context 提醒、自動標題、compact 後指路 handoff |
-| [agent-ops](./plugins/agent-ops/README.md) | 0.69.4 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard |
+| [agent-ops](./plugins/agent-ops/README.md) | 0.69.5 | agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard |
 | [transcribe](./plugins/transcribe/README.md) | 0.3.1 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問 |
 | [research](./plugins/research/README.md) | 0.8.1 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.2 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
