@@ -309,6 +309,121 @@ class RankMove(unittest.TestCase):
             self.move(self.fake(ignore_move=True), 1, 3)
 
 
+class MultiBoardWrite(unittest.TestCase):
+    def fake(self, **kw):
+        return Fake(boards=TWO_BOARDS, **kw)
+
+    def test_board_for(self):
+        fake = self.fake().add(1, "area:乙")
+        self.assertEqual(gt.board_for(MULTI, gt.fetch_issue(MULTI, 1, fake)), 8)
+        self.assertEqual(gt.board_for(CFG, gt.fetch_issue(CFG, 1, fake)), 7)
+
+    def test_board_for_area_errors(self):
+        for labels in ((), ("area:甲", "area:乙"), ("area:丙",)):
+            fake = self.fake().add(1, "stage:todo", *labels)
+            with self.assertRaisesRegex(ValueError, "#1 .*area", msg=labels):
+                gt.board_sync(MULTI, 1, fake)
+            self.assertEqual(fake.writes(), [])
+
+    def test_board_sync_adds_to_area_board(self):
+        fake = self.fake().add(1, "doing", "area:乙")
+        self.assertEqual(gt.board_sync(MULTI, 1, fake),
+                         {"ok": True, "column": "進行中", "moved": True, "project": 8})
+        self.assertEqual(fake.writes(), [("POST", "projects/8/columns/12/issues/101", None)])
+
+    def test_board_sync_right_place_is_left_alone(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=12)
+        self.assertFalse(gt.board_sync(MULTI, 1, fake)["moved"])
+        self.assertEqual(fake.writes(), [])
+
+    def test_board_sync_moves_between_boards(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=1)
+        self.assertTrue(gt.board_sync(MULTI, 1, fake)["moved"])
+        self.assertEqual(fake.writes(), [("POST", "projects/8/columns/12/issues/101", None),
+                                         ("DELETE", "projects/7/columns/1/issues/101", None)])
+        between = fake.calls[fake.calls.index(fake.writes()[0]) + 1:fake.calls.index(fake.writes()[1])]
+        self.assertTrue(any(c[1].startswith("projects/8/columns/12/issues") for c in between), "移除前要先讀回")
+        self.assertEqual((fake.numbers(1), fake.numbers(12)), ([], [1]))
+
+    def test_board_sync_server_already_left_old_board(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=1)
+
+        def run(method, path, body=None):
+            result = fake(method, path, body)
+            if method == "POST":
+                fake.columns[1].clear()
+            return result
+        self.assertTrue(gt.board_sync(MULTI, 1, run)["ok"])
+        self.assertEqual([c[0] for c in fake.writes()], ["POST"])
+
+    def test_board_sync_resumes_after_partial_move(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=1)
+
+        def run(method, path, body=None):
+            if method == "DELETE":
+                raise GhError("DELETE 回 500")
+            return fake(method, path, body)
+        with self.assertRaisesRegex(GhError, "重跑 board-sync"):
+            gt.board_sync(MULTI, 1, run)
+        self.assertEqual((fake.numbers(1), fake.numbers(12)), ([1], [1]))
+        fake.calls.clear()
+        self.assertTrue(gt.board_sync(MULTI, 1, fake)["moved"])
+        self.assertEqual([c[0] for c in fake.writes()], ["DELETE"])
+        self.assertEqual((fake.numbers(1), fake.numbers(12)), ([], [1]))
+
+    def test_board_sync_removal_not_effective(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=1)
+
+        def run(method, path, body=None):
+            return (None, None) if method == "DELETE" else fake(method, path, body)
+        with self.assertRaisesRegex(GhError, "看板 7"):
+            gt.board_sync(MULTI, 1, run)
+
+    def test_board_sync_leaves_unconfigured_boards(self):
+        fake = self.fake().add(1, "doing", "area:乙", column=12)
+        fake.other_projects[1] = [{"id": 1, "is_closed": False}]
+        self.assertFalse(gt.board_sync(MULTI, 1, fake)["moved"])
+        self.assertEqual(fake.writes(), [])
+
+    def test_area_changed_during_sync(self):
+        fake = self.fake().add(1, "doing", "area:乙")
+
+        def run(method, path, body=None):
+            result = fake(method, path, body)
+            if method == "POST":
+                fake.issues[1]["labels"] = [{"name": "doing"}, {"name": "area:甲"}]
+            return result
+        with self.assertRaisesRegex(GhError, "重跑"):
+            gt.board_sync(MULTI, 1, run)
+
+    def ranked(self):
+        fake = self.fake()
+        for n, area, column in ((1, "甲", 1), (2, "乙", 11), (3, "乙", 11), (4, "乙", 1)):
+            fake.add(n, "segment", "stage:todo", f"area:{area}", column=column)
+        return fake
+
+    def move(self, fake, issue_id, after_id):
+        return gt.rank_move(load_planning(MULTI), MULTI, issue_id, after_id, fake)
+
+    def test_rank_move_multi_board(self):
+        fake = self.ranked()
+        self.assertEqual(self.move(fake, 3, None), {"ok": True, "added": False})
+        self.assertEqual((fake.numbers(11), fake.numbers(1)), ([3, 2], [1, 4]))
+        self.assertTrue(all(c[1].startswith("projects/8/") and c[2]["column_id"] == 11 for c in fake.writes()))
+
+    def test_rank_move_adds_to_area_board(self):
+        fake = self.ranked().add(5, "segment", "stage:todo", "area:乙")
+        self.assertTrue(self.move(fake, 5, 2)["added"])
+        self.assertEqual(fake.numbers(11), [2, 5, 3])
+
+    def test_rank_move_rejections(self):
+        for issue_id, after_id, text in ((2, 1, "另一個看板"), (4, None, "board-sync"), (2, 4, "另一個看板")):
+            fake = self.ranked()
+            with self.assertRaisesRegex(ValueError, text):
+                self.move(fake, issue_id, after_id)
+            self.assertEqual(fake.writes(), [])
+
+
 class Hardening(unittest.TestCase):
     """跨家族審查找到的 fail-open 與 token 外洩路徑。"""
 
