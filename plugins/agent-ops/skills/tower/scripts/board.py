@@ -352,8 +352,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = state(server.run_command, now, server.cache, server.remotes, server.orca_store)
             body = json.dumps(data)
-            server.snapshot = data  # 整份換掉、不就地改；組裝失敗沿用上一份
+            server.snapshot = data  # 整份換掉、不就地改
         except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
+            server.snapshot = None  # 沒有最新狀態就沒有授權依據，動作端點一律 409
             body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
                                "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
                                "machines": [], "cards": [], "view": m.EMPTY_VIEW, "schedules": EMPTY_SCHEDULES})
@@ -459,6 +460,8 @@ class Handler(BaseHTTPRequestHandler):
         if (not isinstance(ids, list) or not 1 <= len(ids) <= 200
                 or not all(isinstance(i, str) and s.tower.ID_RE.fullmatch(i) for i in ids)):
             raise BadRequest("ids 需 1～200 個航班編號")
+        if self.server.snapshot is None:
+            return 409, {"error": "看板沒有最新狀態，暫時不能收掉"}
         if (machine, repo) not in m.flight_sources(self.snapshot_machines()):
             raise BadRequest("看板上沒有這個機器與 repo 的航班")
         released, refused = [], []

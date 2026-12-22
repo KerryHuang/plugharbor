@@ -1476,6 +1476,16 @@ class Board(unittest.TestCase):
         for needle in ("e.reply", "p.reply", "dispose()", "setEnabled(", "c.worktree", "'hc attach ' + c.terminal"):
             self.assertIn(needle, text)
 
+    def test_html_conflict_panel_follows_latest_view(self):
+        text = (Path(__file__).parent / "board.html").read_text(encoding="utf-8")
+        render = text.split("function renderTower() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("syncConflict()", render)  # 每輪輪詢都重判
+        party = text.split("function partyRow(", 1)[1].split("\nfunction showConflict", 1)[0]
+        self.assertIn("syncConflict()", party)  # 面板剛開時也要判
+        sync = text.split("function syncConflict() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("replyTargets(view)", sync)
+        self.assertIn("panel.setEnabled(targets.has(panel.terminal))", sync)
+
     ID1, ID2 = "20261221-0930-ab12", "20261221-0931-cd34"
 
     def test_html_has_token(self):
@@ -1650,7 +1660,7 @@ class Board(unittest.TestCase):
         for path, payload in [("/api/send", {"terminal": "t1", "text": "x"}),
                               ("/api/keys", {"terminal": "t1", "keys": ["1"]})]:
             self.assertEqual(self.post(server, path, payload)[0], 409, path)
-        self.assertEqual(self.release(server)[0], 400)
+        self.assertEqual(self.release(server)[0], 409)
         self.assertEqual(calls, [])
 
     def test_reply_only_to_agent_terminals_in_snapshot(self):
@@ -1676,10 +1686,6 @@ class Board(unittest.TestCase):
         payload = {"terminal": "t1", "text": "x"}
         self.assertEqual(self.post(server, "/api/send", payload)[0], 200)
         self.assertEqual(len(sent), 1)
-        snapshot = server.snapshot
-        with patch.object(b, "state", side_effect=RuntimeError("壞了")):
-            self.request(server, "/api/state")
-        self.assertIs(server.snapshot, snapshot)  # 組裝失敗沿用上一份
         root = str(self.repo)
         with patch.object(b, "_release_one", return_value=(0, "", "")) as release:
             self.assertEqual(self.release(server, repo=root)[0], 200)
@@ -1687,6 +1693,15 @@ class Board(unittest.TestCase):
                            dict(machine="work-pc", repo=root)]:
                 self.assertEqual(self.release(server, **fields)[0], 400, fields)
             self.assertEqual(release.call_count, 1)
+            # 組裝失敗就沒有授權依據：t1 可能已回到 shell，一律 409、不下任何指令
+            with patch.object(b, "state", side_effect=RuntimeError("壞了")):
+                self.request(server, "/api/state")
+            self.assertIsNone(server.snapshot)
+            self.assertEqual(self.post(server, "/api/send", payload)[0], 409)
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": "t1", "keys": ["1"]})[0], 409)
+            self.assertEqual(self.release(server, repo=root)[0], 409)
+            self.assertEqual(release.call_count, 1)
+        self.assertEqual(len(sent), 1)
 
     def test_screen_packs_blank_lines(self):
         text = "a  \n\n\n\n b\t\n" + "\n".join(f"l{i}" for i in range(40))

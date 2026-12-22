@@ -502,7 +502,7 @@ function makePanel(terminal, onClose) {
     h('div', 'row', ...arrows),
     h('div', 'row', input, sendBtn), h('div', 'row', closeBtn, copyBtn), msg);
   timer = setInterval(() => { if (!document.hidden) refresh(); }, 2000);
-  return {el, input, refresh, setEnabled, dispose};
+  return {terminal, el, input, refresh, setEnabled, dispose};
 }
 
 function openReply(node) {
@@ -518,6 +518,25 @@ function openReply(node) {
 
 // ---- 看衝突 ----
 let conflict = null;
+
+// view 裡目前可回覆的終端
+function replyTargets(v) {
+  const out = new Set();
+  const card = c => { if (c.reply) out.add(c.terminal); c.subs.forEach(card); };
+  [...Object.values(v.columns), v.done_older].forEach(list => list.forEach(card));
+  for (const e of v.attention) {
+    if (e.reply) out.add(e.terminal);
+    for (const w of e.with) if (w.reply) out.add(w.terminal);
+  }
+  return out;
+}
+
+// 彈窗內容是開啟當下的，回覆資格要以最新 view 為準
+function syncConflict() {
+  if (!conflict) return;
+  const targets = replyTargets(view);
+  for (const panel of conflict.panels) panel.setEnabled(targets.has(panel.terminal));
+}
 
 function closeConflict() {
   if (!conflict) return;
@@ -546,6 +565,7 @@ function partyRow(p, label) {
         const panel = makePanel(p.terminal, null);
         conflict.panels.push(panel);
         row.append(panel.el);
+        syncConflict();
         panel.refresh();
         panel.input.focus();
       }
@@ -683,6 +703,7 @@ function renderFooter(state) {
 function renderTower() {
   renderAttention(view);
   renderColumns(view);
+  syncConflict();
 }
 
 // 目標若在收合的欄、收合的子卡或「更早落地」裡，先展開再捲動
