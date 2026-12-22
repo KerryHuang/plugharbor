@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.69.7] - 2026-12-22
+
+- fix：handoff 的 preflight 在 Windows、macOS 上必回「缺選用相依」（exit 12）。起因：2026-12-22 Windows 跑 handoff，preflight 報缺 Linux 專用的 `notify-send`，agent 每次都要自己判斷可忽略；macOS 同理缺 `powershell.exe`、`notify-send`。deps.json 沒有平台欄位，平台專屬工具在別的平台必然缺。改為不宣告這兩項（腳本本來就先 `command -v` 才用）：`powershell.exe` 列入 validate 的系統內建白名單，`move-session.sh` 的 `notify-send` 列入逐檔豁免。
+
 ## [0.69.6] - 2026-12-22
 
 - fix：Windows 上背景程序一直彈主控台視窗（起因：跑 hooks 測試時視窗不斷一閃即關，單跑 `autopilot.sh` 量到 29 個）。
