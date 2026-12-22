@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.69.5] - 2026-12-22
+
+- fix：自動駕駛換手失敗的兩個根因。起因：issue 143、144（formwright 回顧報告 20261216-autopilot-rotation）。
+  - 143：沒設 API key 來源時，unattended 不再退到 Agent subagent，照樣派訂閱的背景 worker（狀態落檔、換新後可接回），免得「還有 subagent 在跑」擋住換新。`dispatch.md` 刪「沒設 API key 來源」退回項，SKILL.md 第 2 步同步。
+  - 144：換新腳本改送「繼續自動駕駛 <帳本路徑>」；autopilot hook 認得帶路徑的接回句，有多份未結案帳本卻沒帶路徑（或路徑不是帳本）時擋下該則訊息（`UserPromptSubmit` exit 2）並發系統通知。`autopilot.md` 原本「有多份就問使用者」的文字規則改為由 hook 擋下。`hooks/tests/autopilot.sh` 加放行與擋下案例。
+
 ## [0.69.4] - 2026-12-21
 
 - fix：handoff 的 self-rotate 誤報「失敗：/clear」（issue 145）。起因：formwright 12-10～12-11 連續 3 次 /clear 已生效仍通知失敗；SessionStart hook 記下新 session id 比 /clear 晚幾秒，腳本只等 D 秒就重送 /clear，打進新 session 後 3 次都沒看到 id 換掉而判失敗。改成每次重送前先多等 `ROTATE_SID_WAIT`（預設 15 秒）看 session id 換了沒；仍以 session id 判斷、不看畫面。新增 `slowid` 測試情境。

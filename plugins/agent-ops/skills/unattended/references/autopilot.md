@@ -67,7 +67,7 @@
 - **改方向**（例：「先做 O2」）：把新順序寫回 roadmap 的列序，照專案的合併方式 commit 進主線，再照新順序繼續。只記在帳本不夠，跨天或 context 壓縮後重讀 roadmap，就會回到舊順序。自己發現順序該調整時不改 roadmap，只寫進報告。
 - **暫停**：只認「暫停」「停止自動駕駛」。收到後不再開新的工作單元；手上這個做到合併，或做到分支乾淨的狀態（已 commit、worktree 沒有未提交內容）就停，交累積報告。如果手上這個是該段最後一個單元，而且已經合併，就把「段做完的收尾」也做完再停，避免 roadmap 和清單不同步。帳本保留。
 - **問進度**：交出累積報告就好，不從待決開始逐題問（SKILL.md 第 6 節的逐題問只在暫停或模式結束時做），交完繼續往下跑。
-- **接回**：使用者說「繼續自動駕駛」時（含額度用盡、session 中斷之後），在 `.tmp/*/plan.md` 中找第一行是 `模式＝自動駕駛` 的帳本，取最新的一份；有多份或判斷不了，就列出來問使用者。以帳本、roadmap、`git log` 為準接續，已合併的段不重做。某段的單元全部合併了、卻還沒收尾，就先補收尾。帳本裡還沒收尾的背景 worker 照 `references/dispatch.md`「怎麼派」的接回說明對狀態，running 就重掛 `wait`。
+- **接回**：接回訊息帶帳本路徑：「繼續自動駕駛 <帳本路徑>」（換新腳本一律帶），就用那一份。使用者只說「繼續自動駕駛」時，在 `.tmp/*/plan.md` 中找第一行是 `模式＝自動駕駛`、最後一行不是「模式結束」的帳本；只有一份就用它，有多份時 hook 會擋下那則訊息（`UserPromptSubmit` exit 2），這時列出來問使用者，請他指定路徑。以帳本、roadmap、`git log` 為準接續，已合併的段不重做。某段的單元全部合併了、卻還沒收尾，就先補收尾。帳本裡還沒收尾的背景 worker 照 `references/dispatch.md`「怎麼派」的接回說明對狀態，running 就重掛 `wait`。
 
 ## 佔位段與被擋的段
 
@@ -92,7 +92,7 @@
 
 - **前提**：沒有還在跑的 subagent、背景工作（含 agent-dispatch 背景 worker，`bg.mjs status` 不是 running）或 pane worker；`/clear` 會讓它們變成孤兒。防睡眠的 `caffeinate` 不該佔背景工作（SKILL.md 第 0 節「電源」）；已經這樣開了，先停掉、改用 nohup 重開。平行線還在做就這次不換，帳本記 `換新：略過 — <理由>`，下一個時機再試。
 - **先記帳**：帳本寫 `換新：<段> 收尾後`；段中途換則寫 `換新：<段> 中途`，附 worktree／分支、已完成的 Task 與 commit。兩種都加上這段試過但排除的方向、下一步的第一個動作（具體到檔案或指令，且不得與本檔規則衝突，例如佔位段寫成「直接實作」；接回時發現衝突以本檔為準並記帳）、目前載入的各 plugin 版本；接回只靠帳本、roadmap、`git log`，沒寫進去的都會丟。帳本就是交接檔，不另跑 `/handoff`。
-- **啟動**：PowerShell 使用 `agent-ops:handoff` 的背景啟動方式，其他 shell 執行 `nohup sh ${CLAUDE_PLUGIN_ROOT}/skills/handoff/scripts/self-rotate.sh 繼續自動駕駛 <帳本資料夾>/rotate.log >/dev/null 2>&1 &`，然後直接結束這一回合，不再呼叫工具。使用者規則若要求回報末尾附「建議 session 標題」，就寫在這一回合的結尾（此時沒有 subagent 在跑），標題取接下來要做的段；派出 subagent 後就錯過時機。腳本等這個 pane 閒置（後端回閒置，或畫面停在輸入框）後送 `/clear`。Claude Code 再送 `/reload-plugins`，Codex 核對新對話首頁。兩者都送「繼續自動駕駛」，新 context 照「接回」接著做。
+- **啟動**：PowerShell 使用 `agent-ops:handoff` 的背景啟動方式，其他 shell 執行 `nohup sh ${CLAUDE_PLUGIN_ROOT}/skills/handoff/scripts/self-rotate.sh "繼續自動駕駛 <帳本資料夾>/plan.md" <帳本資料夾>/rotate.log >/dev/null 2>&1 &`，然後直接結束這一回合，不再呼叫工具。使用者規則若要求回報末尾附「建議 session 標題」，就寫在這一回合的結尾（此時沒有 subagent 在跑），標題取接下來要做的段；派出 subagent 後就錯過時機。腳本等這個 pane 閒置（後端回閒置，或畫面停在輸入框）後送 `/clear`。Claude Code 再送 `/reload-plugins`，Codex 核對新對話首頁。兩者都送「繼續自動駕駛 <帳本路徑>」，新 context 照「接回」接著做。
 - 有裝 `agent-ops:tower`：新 session 沿用原航班（以 worktree 找到），不重新 takeoff；沒裝照舊。
 - **失敗時**：腳本嘗試發系統通知，Codex 只留紀錄，不向未確認的畫面打字。Claude Code 另往本 pane 送一則 `[self-rotate …]` 開頭的訊息；`rotate.log` 最後一行是「失敗：<步驟>」。那則訊息是腳本送的：不算插手，也不算使用者回來。收到後：
   1. 有推播工具就推播失敗步驟。
