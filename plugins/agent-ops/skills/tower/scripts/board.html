@@ -333,7 +333,7 @@ const attnList = h('div', 'alist');
 let attnHead = null, attnSig = null;
 const errText = r => (r.data && r.data.error) || '失敗';
 const hasDraft = node => !!(node.panel && node.panel.input.value !== '');
-const keepRow = node => hasDraft(node) || !!node.result || !!node.releasing;
+const keepRow = node => hasDraft(node) || !!node.result || !!node.pending;
 
 function actionText(e) { return e.kind === 'lost' ? (e.lost.length > 1 ? '一次收掉' : '收掉') : ACTIONS[e.kind][1]; }
 
@@ -580,7 +580,7 @@ function showCard(e) {
 
 // ---- 收掉失聯 ----
 function toggleConfirm(node) {
-  if (node.releasing) return;  // 請求進行中不處理主按鈕，避免結果寫進已移除的確認列
+  if (node.pending) return;  // 請求進行中不處理主按鈕，避免結果寫進已移除的確認列
   if (node.confirm) { node.confirm.remove(); node.confirm = null; node.result = false; renderAttention(view); return; }
   const e = node.event;
   const names = e.lost.map(f => f.goal || '#' + f.id).join('、');
@@ -593,7 +593,7 @@ function toggleConfirm(node) {
   ok.onclick = async () => {
     const ev = node.event;
     ok.disabled = no.disabled = true;
-    node.releasing = true;
+    node.pending = true;
     const ids = ev.lost.map(f => f.id), released = [], refused = [];
     let failure = '';
     try {
@@ -606,7 +606,7 @@ function toggleConfirm(node) {
     } catch (err) {
       failure = String(err && err.message || err);
     } finally {
-      node.releasing = false;
+      node.pending = false;
     }
     out.replaceChildren(h('div', failure ? 'bad' : '', (failure ? '✗ ' + failure + '，已完成部分：' : '') + '已收掉 ' + released.length + ' 筆'),
       ...refused.map(x => h('div', 'bad', '#' + x.id + ' 未收掉：' + x.reason)));

@@ -64,6 +64,22 @@ class HasTicketPlanningTest(unittest.TestCase):
         self.assertIs(tower.has_ticket_planning(self.root), False)
 
 
+PAUSE_AFTER = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import tower
+name = sys.argv[2]
+real = getattr(tower, name)
+def paused(*args):
+    out = real(*args)
+    print("paused", flush=True)
+    sys.stdin.readline()
+    return out
+setattr(tower, name, paused)
+sys.exit(tower.main(sys.argv[3:]))
+"""
+
+
 class TowerTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -312,101 +328,8 @@ class TowerTest(unittest.TestCase):
         self.assertEqual(self.release_lost(fid).returncode, 1)
         self.assertEqual(len(self.events("release")), 1)
 
-    def run_release(self, fid, on_rename):
-        """在行程內跑 release-lost，以 on_rename(real, src, dst) 插入認領前後的併發寫入。"""
-        import contextlib
-        import io
-        from unittest import mock
-        real = os.rename
-        out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(tower.os, "rename", lambda s, d: on_rename(real, s, d)), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = tower.main(["release-lost", "--repo", str(self.repo), "--id", fid])
-        return code, out.getvalue(), err.getvalue()
-
     def flight_files(self):
-        return sorted(p.name for p in (self.tdir / "flights").iterdir())
-
-    def test_release_lost_claim_race_lost(self):
-        def gone(real, src, dst):
-            raise FileNotFoundError
-        code, out, _ = self.run_release(self.lost_flight(), gone)
-        self.assertEqual(code, 1)
-        self.assertNotIn("released", out)
-        self.assertEqual(self.events("release"), [])
-
-    def test_release_lost_keeps_file_written_after_claim(self):
-        fid = self.lost_flight()
-
-        def beat_after(real, src, dst):
-            real(src, dst)
-            self.fake(fid, goal="revived")
-
-        code, out, _ = self.run_release(fid, beat_after)
-        self.assertEqual(code, 3)
-        self.assertNotIn("released", out)
-        self.assertEqual(self.flight(fid)["goal"], "revived")
-        self.assertEqual(self.flight_files(), [f"{fid}.json"])
-        self.assertEqual(self.events("release"), [])
-
-    def test_release_lost_puts_back_revived_flight(self):
-        fid = self.lost_flight()
-
-        def beat_before(real, src, dst):
-            self.fake(fid, goal="revived")
-            real(src, dst)
-
-        code, _, _ = self.run_release(fid, beat_before)
-        self.assertEqual(code, 3)
-        self.assertEqual(self.flight(fid)["goal"], "revived")
-        self.assertEqual(self.flight_files(), [f"{fid}.json"])
-        self.assertEqual(self.events("release"), [])
-
-    def test_release_lost_put_back_never_overwrites(self):
-        fid = self.lost_flight()
-
-        def beat_twice(real, src, dst):
-            self.fake(fid, goal="older")
-            real(src, dst)
-            self.fake(fid, goal="newer")
-
-        code, _, _ = self.run_release(fid, beat_twice)
-        self.assertEqual(code, 3)
-        self.assertEqual(self.flight(fid)["goal"], "newer")
-        self.assertEqual(self.flight_files(), [f"{fid}.json"])
-
-    def test_release_lost_put_back_without_hard_links(self):
-        from unittest import mock
-        fid = self.lost_flight()
-
-        def beat_before(real, src, dst):
-            if str(src).endswith(".json"):
-                self.fake(fid, goal="revived")
-            real(src, dst)
-
-        with mock.patch.object(tower.os, "link", side_effect=OSError("no hard links")):
-            code, _, _ = self.run_release(fid, beat_before)
-        self.assertEqual(code, 3)
-        self.assertEqual(self.flight(fid)["goal"], "revived")
-        self.assertEqual(self.flight_files(), [f"{fid}.json"])
-
-    def test_release_lost_without_hard_links_never_overwrites(self):
-        from unittest import mock
-        fid = self.lost_flight()
-
-        def beat_twice(real, src, dst):
-            if str(src).endswith(".json"):
-                self.fake(fid, goal="older")
-                real(src, dst)
-                self.fake(fid, goal="newer")
-            else:
-                real(src, dst)
-
-        with mock.patch.object(tower.os, "link", side_effect=OSError("no hard links")):
-            code, _, _ = self.run_release(fid, beat_twice)
-        self.assertEqual(code, 3)
-        self.assertEqual(self.flight(fid)["goal"], "newer")
-        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+        return sorted(p.name for p in (self.tdir / "flights").iterdir() if p.name != ".lock")
 
     def test_release_lost_strict_refusals(self):
         fid = self.lost_flight()
@@ -443,15 +366,139 @@ class TowerTest(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), "{")
         self.assertEqual(self.flight_files(), [f"{fid}.json"])
 
-    def test_claim_file_is_not_a_flight(self):
-        import board_sources
-        self.fake(self.B)
-        path = self.tdir / "flights" / f"{self.B}.json"
-        path.rename(path.with_name(path.name + ".releasing-123"))
-        errors = []
-        self.assertEqual(tower.load_flights(self.tdir), [])
-        self.assertEqual(board_sources._load_flights(str(self.tdir), errors), [])
-        self.assertEqual(errors, [])
+    def test_release_lost_deeply_nested_file_is_kept(self):
+        fid = self.lost_flight()
+        path = self.tdir / "flights" / f"{fid}.json"
+        text = "[" * 200000
+        path.write_text(text, encoding="utf-8")
+        r = self.release_lost(fid)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(path.read_text(encoding="utf-8"), text)
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+
+    # ---- 跨程序鎖 ----
+
+    def spawn(self, argv):
+        env = dict(os.environ, HOME=str(self.home))
+        for k in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID"):
+            env.pop(k, None)
+        proc = subprocess.Popen([sys.executable, *argv], cwd=self.repo, env=env, text=True,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        def cleanup():
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate()
+        self.addCleanup(cleanup)
+        return proc
+
+    def spawn_cli(self, *args):
+        return self.spawn([str(TOWER), *args])
+
+    def spawn_paused(self, fn, *args):
+        """另一個程序跑 CLI，在 tower.<fn> 回傳後停住（此時應持鎖），收到一行 stdin 才繼續。"""
+        proc = self.spawn(["-c", PAUSE_AFTER, str(TOWER.parent), fn, *args])
+        self.assertEqual(proc.stdout.readline(), "paused\n")
+        return proc
+
+    def resume(self, proc):
+        out, err = proc.communicate("\n", timeout=30)
+        return proc.returncode, out, err
+
+    def assert_blocked(self, proc):
+        with self.assertRaises(subprocess.TimeoutExpired, msg="沒有等鎖就做完了"):
+            proc.wait(timeout=1.5)
+
+    def test_every_writer_waits_for_the_lock(self):
+        cases = [("beat",), ("amend", "--goal", "z"), ("override", "--kind", "scope", "--reason", "r"),
+                 ("landed",), ("release",), ("takeoff", "--goal", "g2", "--paths", "b.py"),
+                 ("release-lost", "--repo", str(self.repo), "--id", self.B)]
+        for args in cases:
+            with self.subTest(cmd=args[0]):
+                flights = self.tdir / "flights"
+                for old in flights.glob("*.json"):
+                    old.unlink()
+                if args[0] == "release-lost":
+                    self.lost_flight()
+                elif args[0] != "takeoff":
+                    self.takeoff()
+                before = {p.name: p.read_text(encoding="utf-8") for p in flights.glob("*.json")}
+                with tower._flights_lock(self.tdir):
+                    proc = self.spawn_cli(*args)
+                    self.assert_blocked(proc)
+                    self.assertEqual({p.name: p.read_text(encoding="utf-8") for p in flights.glob("*.json")},
+                                     before)
+                _, err = proc.communicate(timeout=30)
+                self.assertEqual(proc.returncode, 0, err)
+
+    def test_release_lost_beat_cannot_slip_between_check_and_delete(self):
+        fid = self.lost_flight()
+        remover = self.spawn_paused("_release_refusal", "release-lost", "--repo", str(self.repo), "--id", fid)
+        beat = self.spawn_cli("beat", "--id", fid)
+        self.assert_blocked(beat)
+        code, out, err = self.resume(remover)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {"released": fid})
+        _, err = beat.communicate(timeout=30)
+        self.assertEqual(beat.returncode, 1, err)  # 航班已收掉，心跳不得讓它復活
+        self.assertEqual(self.flight_files(), [])
+
+    def test_release_lost_never_hides_flight_from_concurrent_takeoff(self):
+        fid = self.takeoff()["id"]  # 同 worktree、心跳正常
+        remover = self.spawn_paused("_release_refusal", "release-lost", "--repo", str(self.repo), "--id", fid)
+        self.assertEqual([f["id"] for f in tower.load_flights(self.tdir)], [fid])  # 判定中仍看得到
+        second = self.spawn_cli("takeoff", "--goal", "g2", "--paths", "b.py")
+        self.assert_blocked(second)
+        self.assertEqual(self.resume(remover)[0], 3)
+        out, _ = second.communicate(timeout=30)
+        self.assertEqual((second.returncode, out.strip()), (2, fid))
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+
+    def test_concurrent_takeoff_creates_one_flight(self):
+        first = self.spawn_paused("find_flight", "takeoff", "--goal", "g1", "--paths", "a.py")
+        second = self.spawn_cli("takeoff", "--goal", "g2", "--paths", "b.py")
+        self.assert_blocked(second)
+        code, _, err = self.resume(first)
+        self.assertEqual(code, 0, err)
+        second.communicate(timeout=30)
+        self.assertEqual(second.returncode, 2)
+        self.assertEqual(len(self.flight_files()), 1)
+
+    def test_track_hook_waits_for_the_lock(self):
+        fid = self.takeoff()["id"]
+        path = self.tdir / "flights" / f"{fid}.json"
+        before = path.read_text(encoding="utf-8")
+        payload = json.dumps({"cwd": str(self.repo), "hook_event_name": "PostToolUse",
+                              "tool_input": {"file_path": "a.py"}})
+        with tower._flights_lock(self.tdir):
+            proc = self.spawn([str(TOWER.parents[3] / "hooks" / "tower-track.py")])
+            proc.stdin.write(payload)
+            proc.stdin.close()
+            proc.stdin = None
+            self.assert_blocked(proc)
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+        proc.communicate(timeout=30)
+        self.assertEqual(self.flight(fid)["touched"], ["a.py"])
+
+    def test_windows_lock_keeps_retrying_until_acquired(self):
+        import errno
+        from unittest import mock
+        calls = []
+
+        class FakeMsvcrt:
+            LK_LOCK, LK_UNLCK = 1, 0
+
+            def locking(self, fd, mode, size):
+                calls.append(mode)
+                if mode == 1 and len(calls) < 3:
+                    raise OSError(errno.EACCES, "locked")
+
+        with mock.patch.object(tower, "fcntl", None), \
+                mock.patch.object(tower, "msvcrt", FakeMsvcrt(), create=True):
+            with tower._flights_lock(self.tdir):
+                self.assertEqual(calls, [1, 1, 1])
+        self.assertEqual(calls, [1, 1, 1, 0])
 
     def test_release_lost_bad_repo(self):
         r = self.release_lost(self.B, repo=self.repo.parent / "nope")
