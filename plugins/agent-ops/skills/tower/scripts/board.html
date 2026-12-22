@@ -136,6 +136,18 @@ button.lh{cursor:pointer}
 .ai .body{min-width:0;overflow-wrap:anywhere}
 .ai .side{display:flex;gap:8px;align-items:center;font:11px var(--mono);color:var(--dim)}
 .ai .side button{font:12px var(--mono);background:transparent;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+.ai.gone{border-left-style:dashed}
+.ai .panel,.ai .confirm{grid-column:1/-1;display:grid;gap:8px;border-top:1px dashed var(--line2);padding-top:8px;min-width:0}
+.panel .screen{margin:0;font:12px/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;
+ background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px}
+.panel .row,.confirm .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.panel button,.confirm button,.party button{font:12px var(--mono);background:transparent;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+.panel button:disabled,.confirm button:disabled{opacity:.5;cursor:default}
+.panel button.link{border:0;color:var(--dim);padding:3px 0}
+.panel input{flex:1;min-width:10em;font:13px var(--sans);color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:4px;padding:4px 8px}
+.pmsg.bad,.confirm .bad{color:var(--bad)}
+.party{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;border:1px solid var(--line);border-radius:4px;padding:8px 10px;margin-top:8px}
+.party .panel{flex-basis:100%;display:grid;gap:8px}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
 .col{border:1px solid var(--line2);background:var(--panel);padding:12px;border-top:2px solid var(--c);min-width:0}
 .sc{background:var(--rowbg);border:1px solid var(--line);border-left:2px solid var(--c);border-radius:4px;padding:9px 11px;margin-top:8px;overflow-wrap:anywhere}
@@ -316,19 +328,46 @@ function eventDetail(e) {
 }
 
 const ACTIONS = {collision: ['conflict', '看衝突'], waiting: ['reply', '回覆'], blocked: ['card', '看卡']};
+const rows = new Map();  // 事件 key → 列節點；輪詢只更新，不重建
+const attnList = h('div', 'alist');
+let attnHead = null, attnSig = null;
+const errText = r => (r.data && r.data.error) || '失敗';
+const hasDraft = node => !!(node.panel && node.panel.input.value !== '');
+const keepRow = node => hasDraft(node) || !!node.result;
+
+function actionText(e) { return e.kind === 'lost' ? (e.lost.length > 1 ? '一次收掉' : '收掉') : ACTIONS[e.kind][1]; }
+
+function fillEvent(node, e) {
+  node.event = e;
+  const r = node.refs;
+  r.nm.textContent = e.title;
+  r.meta.textContent = [e.project, view.multi ? e.machine || '本機' : null, eventDetail(e)].filter(Boolean).join(' · ');
+  const since = age(e.age_s);
+  r.since.textContent = since;
+  r.since.hidden = !since;
+  r.btn.textContent = actionText(e);
+  if (e.terminal) node.dataset.terminal = e.terminal; else delete node.dataset.terminal;
+  node.classList.remove('gone');
+}
 
 function eventNode(e) {
   const [label, cls] = WHY[e.kind];
-  const [act, text] = e.kind === 'lost' ? ['release', e.lost.length > 1 ? '一次收掉' : '收掉'] : ACTIONS[e.kind];
-  const meta = [e.project, view.multi ? e.machine || '本機' : null, eventDetail(e)].filter(Boolean).join(' · ');
-  const button = h('button', '', text);
-  button.dataset.act = act;
-  const since = age(e.age_s);
-  const node = h('div', 'ai ' + cls, h('span', 'why', label), h('div', 'body', h('div', 'nm', e.title), h('div', 'meta', meta)),
-    h('div', 'side', since ? h('span', '', since) : null, button));
+  const act = e.kind === 'lost' ? 'release' : ACTIONS[e.kind][0];
+  const nm = h('div', 'nm'), meta = h('div', 'meta'), since = h('span', ''), btn = h('button', '');
+  const node = h('div', 'ai ' + cls, h('span', 'why', label), h('div', 'body', nm, meta), h('div', 'side', since, btn));
+  node.refs = {nm, meta, since, btn};
   node.dataset.kind = e.kind;
   node.dataset.key = e.key;
-  if (e.terminal) node.dataset.terminal = e.terminal;
+  btn.dataset.act = act;
+  // 動作一律讀點擊當下的 node.event，不閉包建列時的事件
+  btn.onclick = () => {
+    const ev = node.event;
+    if (act === 'conflict') showConflict(ev);
+    else if (act === 'reply') openReply(node);
+    else if (act === 'card') showCard(ev);
+    else toggleConfirm(node);
+  };
+  fillEvent(node, e);
   applyFlash(node, e.terminal);
   return node;
 }
@@ -336,9 +375,219 @@ function eventNode(e) {
 function renderAttention(v) {
   const box = $('attn');
   const events = v.attention;
-  box.className = 'sec' + (events.length ? ' k' : ' clear');
-  const head = events.length ? sectionHead('attn', '要你處理', events.length) : sectionHead('attn', '✓ 目前沒有要你處理的事', null);
-  box.replaceChildren(head, ...(folded.has('attn') ? [] : events.map(eventNode)));
+  const seen = new Set();
+  const final = [];
+  for (const e of events) {
+    seen.add(e.key);
+    let node = rows.get(e.key);
+    if (node) fillEvent(node, e); else { node = eventNode(e); rows.set(e.key, node); }
+    final.push(node);
+  }
+  const domOrder = [...attnList.children];
+  const kept = [];
+  for (const [key, node] of [...rows]) {
+    if (seen.has(key)) continue;
+    if (keepRow(node)) {
+      if (hasDraft(node)) { node.classList.add('gone'); node.refs.nm.textContent = node.event.title + ' · 已不在等你'; }
+      kept.push(node);
+    } else { node.remove(); rows.delete(key); }
+  }
+  // 保留的列留在原位：接在它原本前一個仍存在的列後面
+  for (const node of kept) {
+    let at = domOrder.indexOf(node) - 1;
+    while (at >= 0 && !final.includes(domOrder[at]) && !kept.includes(domOrder[at])) at--;
+    const prev = at >= 0 ? domOrder[at] : null;
+    final.splice(prev ? final.indexOf(prev) + 1 : 0, 0, node);
+  }
+  // 含焦點與保留草稿／結果的列不搬動，其餘以前一列為錨點就位；順序沒變就不動 DOM
+  const pinned = n => keepRow(n) || n.contains(document.activeElement);
+  final.forEach((node, i) => {
+    if (pinned(node) && node.parentNode === attnList) return;
+    if (i === 0 ? attnList.firstElementChild !== node : node.previousElementSibling !== final[i - 1]) {
+      if (i === 0) attnList.prepend(node); else final[i - 1].after(node);
+    }
+  });
+  const count = attnList.children.length;
+  const sig = count + '|' + folded.has('attn');
+  if (sig !== attnSig) {
+    const head = count ? sectionHead('attn', '要你處理', count) : sectionHead('attn', '✓ 目前沒有要你處理的事', null);
+    if (attnHead) attnHead.replaceWith(head); else box.prepend(head);
+    attnHead = head;
+    attnSig = sig;
+  }
+  if (!attnList.isConnected) box.append(attnList);
+  box.className = 'sec' + (count ? ' k' : ' clear');
+  attnList.hidden = folded.has('attn');
+}
+
+// ---- 回覆面板 ----
+const OPTION_RE = /^[\s❯›>]*(\d)[.)] /gm;
+
+function makePanel(terminal, onClose) {
+  const screen = h('pre', 'screen', '載入中…');
+  const opts = h('div', 'row');
+  const msg = h('div', 'pmsg meta');
+  const input = h('input');
+  input.type = 'text';
+  input.placeholder = '輸入回覆，Enter 送出';
+  input.autocomplete = 'off';
+  const say = (text, bad) => { msg.textContent = text; msg.classList.toggle('bad', !!bad); };
+  let optSig = '', busy = false, sending = false, timer = null, wasConnected = false;
+  const el = h('div', 'panel');
+
+  async function press(keys, label) {
+    const r = await api('/api/keys', {terminal, keys});
+    say(r.ok ? '✓ 已送出「' + label + '」' : '✗ ' + errText(r), !r.ok);
+    refresh();
+  }
+  const key = (label, k) => { const b = h('button', '', label); b.onclick = () => press([k], label); return b; };
+
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    const r = await api('/api/screen?terminal=' + encodeURIComponent(terminal));
+    busy = false;
+    let text, digits = [];
+    if (r.ok && r.data && Array.isArray(r.data.lines)) {
+      text = r.data.lines.join('\n');
+      digits = [...new Set([...text.matchAll(OPTION_RE)].map(m => m[1]))];
+    } else text = '✗ ' + errText(r);
+    if (screen.textContent !== text) { screen.textContent = text; screen.scrollTop = screen.scrollHeight; }
+    const sig = digits.join(',');
+    if (sig !== optSig) { optSig = sig; opts.replaceChildren(...digits.map(d => key(d, d))); }
+  }
+
+  async function send() {
+    const text = input.value;
+    if (!text || sending) return;
+    sending = true;
+    const r = await api('/api/send', {terminal, text});
+    sending = false;
+    if (r.ok) { input.value = ''; say('✓ 已送出「' + text + '」'); } else say('✗ ' + errText(r), true);
+    input.focus();
+    refresh();
+  }
+
+  input.onkeydown = ev => {
+    if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+    ev.preventDefault();
+    send();
+  };
+  const sendBtn = h('button', '', '送出');
+  sendBtn.onclick = send;
+  const closeBtn = h('button', 'link', '收起');
+  closeBtn.onclick = () => { clearInterval(timer); el.remove(); if (onClose) onClose(); };
+  const copyBtn = h('button', 'link', '複製 attach 指令');
+  copyBtn.onclick = () => copy('hc attach ' + terminal);
+  el.append(screen, opts,
+    h('div', 'row', key('↑', 'up'), key('↓', 'down'), key('Enter', 'enter'), key('Esc', 'esc')),
+    h('div', 'row', input, sendBtn), h('div', 'row', closeBtn, copyBtn), msg);
+  timer = setInterval(() => {
+    if (el.isConnected) { wasConnected = true; refresh(); } else if (wasConnected) clearInterval(timer);
+  }, 2000);
+  return {el, input, refresh};
+}
+
+function openReply(node) {
+  if (node.panel) { node.panel.input.focus(); return; }
+  const terminal = node.event.terminal;
+  if (!terminal) return toast('無終端');
+  const panel = makePanel(terminal, () => { node.panel = null; renderAttention(view); });
+  node.panel = panel;
+  node.append(panel.el);
+  panel.refresh();
+  panel.input.focus();
+}
+
+// ---- 看衝突 ----
+let conflict = null;
+
+function closeConflict() {
+  if (!conflict) return;
+  conflict = null;
+  $('modal').hidden = true;
+  $('sheet').replaceChildren();  // 面板節點離開 DOM，輪詢計時器自行停止
+  setInert(false);
+}
+
+function partyRow(p, label) {
+  const row = h('div', 'party');
+  const info = h('div', 'body', h('div', 'nm', label + ' #' + p.flight + (p.goal ? ' · ' + p.goal : '')),
+    h('div', 'meta', [p.machine || '本機', p.terminal ? '終端 ' + p.terminal : '無終端'].join(' · ')));
+  row.append(info);
+  if (p.terminal) {
+    const btn = h('button', '', '回覆');
+    btn.onclick = () => {
+      const waiting = rows.get('waiting:' + p.terminal);
+      if (waiting) {
+        closeConflict();
+        if (unfold('attn', [])) renderTower();
+        openReply(waiting);
+        waiting.scrollIntoView({block: 'center'});
+      } else if (!row.querySelector('.panel')) {
+        const panel = makePanel(p.terminal, null);
+        row.append(panel.el);
+        panel.refresh();
+        panel.input.focus();
+      }
+    };
+    row.append(btn);
+  }
+  return row;
+}
+
+function showConflict(e) {
+  const files = [...new Set(e.with.flatMap(w => w.files || []))];
+  conflict = {key: e.key};
+  $('sheet').replaceChildren(h('h2', '', '撞檔'), h('div', 'meta', e.project + ' · ' + (e.machine || '本機')),
+    h('h3', '', '撞到的檔案'), h('div', 'text' + (files.length ? '' : ' none'), files.join('\n') || '（不明）'),
+    h('h3', '', '雙方'),
+    partyRow({flight: e.flight, goal: e.title, machine: e.machine, terminal: e.terminal}, '本方'),
+    ...e.with.map(w => partyRow(w, '對方')));
+  $('modal').hidden = false;
+  setInert(true);
+  $('sheet').scrollTop = 0;
+  $('sheet').focus();
+}
+
+// ---- 看卡 ----
+function showCard(e) {
+  const card = cards.find(c => c.id === e.card && (c.machine || '') === (e.machine || ''));
+  if (!card) return toast('找不到該工作卡');
+  location.hash = '#cards';
+  showTab();
+  openModal(card);
+}
+
+// ---- 收掉失聯 ----
+function toggleConfirm(node) {
+  if (node.confirm) { node.confirm.remove(); node.confirm = null; node.result = false; renderAttention(view); return; }
+  const e = node.event;
+  const names = e.lost.map(f => f.goal || '#' + f.id).join('、');
+  const out = h('div', 'meta');
+  const ok = h('button', '', '確認收掉'), no = h('button', '', '取消');
+  const bar = h('div', 'confirm', h('div', '', '將收掉 ' + e.lost.length + ' 個失聯航班：' + names), out, h('div', 'row', ok, no));
+  node.confirm = bar;
+  node.append(bar);
+  no.onclick = () => { bar.remove(); node.confirm = null; node.result = false; renderAttention(view); };
+  ok.onclick = async () => {
+    const ev = node.event;
+    ok.disabled = no.disabled = true;
+    const ids = ev.lost.map(f => f.id), released = [], refused = [];
+    let failure = '';
+    for (let i = 0; i < ids.length; i += 200) {
+      const r = await api('/api/release', {machine: ev.machine, repo: ev.repo, ids: ids.slice(i, i + 200)});
+      if (!r.ok || !r.data) { failure = errText(r); break; }
+      released.push(...r.data.released);
+      refused.push(...r.data.refused);
+    }
+    out.replaceChildren(h('div', failure ? 'bad' : '', (failure ? '✗ ' + failure + '，已完成部分：' : '') + '已收掉 ' + released.length + ' 筆'),
+      ...refused.map(x => h('div', 'bad', '#' + x.id + ' 未收掉：' + x.reason)));
+    node.result = true;  // 顯示結果期間列不被輪詢移除
+    no.textContent = '關閉';
+    no.disabled = false;
+    ok.remove();
+  };
 }
 
 const subKey = c => JSON.stringify([c.machine, c.project, c.terminal || c.flight || c.title]);
@@ -509,7 +758,7 @@ function renderCards() {
   if (key) focusCard(key);
 }
 
-const setInert = on => [document.querySelector('header'), $('cardsView')].forEach(n => { n.inert = on; });
+const setInert = on => [document.querySelector('header'), $('cardsView'), $('tower')].forEach(n => { n.inert = on; });
 
 function openModal(card) {
   opened = {machine: card.machine, id: card.id, card, shown: null};
@@ -520,6 +769,7 @@ function openModal(card) {
 }
 
 function closeModal(restore = true) {
+  if (conflict) return closeConflict();
   if (!opened) return;
   const key = JSON.stringify([opened.machine, opened.id]);
   opened = null;
