@@ -402,6 +402,7 @@ CLI_WHITELIST = {
     "python", "python3", "node", "git", "bash", "sh", "curl",
     "ps", "tasklist", "taskkill", "say", "system_profiler",  # 作業系統內建，裝不了也不必裝
     "osascript",    # macOS 內建
+    "powershell.exe",  # Windows 內建
     "cygpath",      # Git Bash／MSYS 附帶；只在那個環境裡用，別的平台沒有也不需要
 }
 # 同一個工具的其他執行檔名：宣告右邊那個就涵蓋左邊
@@ -411,6 +412,7 @@ UNDECLARED_OK = {
     ("plugins/transcribe/skills/transcribe/scripts/transcribe.py", "soundcard"),  # Windows 系統聲音，該路徑尚未開放
     # Linux 桌面通知：先 command -v 才發，沒有就不通知
     ("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "notify-send"),
+    ("plugins/agent-ops/skills/handoff/scripts/move-session.sh", "notify-send"),
     # Orca 隨 app 附的 CLI：只在 Orca 終端裡、command -v 找得到才走，否則照手動換新
     ("plugins/agent-ops/skills/handoff/scripts/self-rotate.sh", "orca"),
 }

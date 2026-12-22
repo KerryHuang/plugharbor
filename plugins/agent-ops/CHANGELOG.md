@@ -15,6 +15,10 @@
   - 修正輪：`/api/send`、`/api/keys` 只接受最近一次狀態裡跑 AI app 的終端（否則 409），`/api/release` 只接受快照中航班來源的（機器, repo）；`/api/screen` 需 token；回應禁止被嵌入（clickjacking）；重複的敏感 header、`Transfer-Encoding`、body 不足長度一律 400。
   - 修正輪：看板只對可回覆的終端顯示回覆鈕；事件離開「等你回覆」後面板保留草稿但停用送出；非同步回覆完成不再搶焦點；回覆面板移除時一併清掉輪詢計時器；恢復點卡複製 attach 指令或 worktree 路徑。
 
+## [0.69.7] - 2026-12-22
+
+- fix：handoff 的 preflight 在 Windows、macOS 上必回「缺選用相依」（exit 12）。起因：2026-12-22 Windows 跑 handoff，preflight 報缺 Linux 專用的 `notify-send`，agent 每次都要自己判斷可忽略；macOS 同理缺 `powershell.exe`、`notify-send`。deps.json 沒有平台欄位，平台專屬工具在別的平台必然缺。改為不宣告這兩項（腳本本來就先 `command -v` 才用）：`powershell.exe` 列入 validate 的系統內建白名單，`move-session.sh` 的 `notify-send` 列入逐檔豁免。
+
 ## [0.69.6] - 2026-12-22
 
 - fix：Windows 上背景程序一直彈主控台視窗（起因：跑 hooks 測試時視窗不斷一閃即關，單跑 `autopilot.sh` 量到 29 個）。
