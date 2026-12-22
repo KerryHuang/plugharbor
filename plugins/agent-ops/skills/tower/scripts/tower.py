@@ -444,7 +444,10 @@ def land_check(tdir, me):
         res["scope_extra"] = extra
         res["behind"] = bool(base) and not _is_ancestor(wt, base, "HEAD")
         now = datetime.now(timezone.utc)
-        waived = any(o.get("kind") == "collision" for o in me.get("overrides", []))
+        # 使用者確認過的他班 → 確認者；沒寫對象或確認者的舊紀錄不算數
+        waived = {fid: o["confirmed_by"] for o in me.get("overrides", [])
+                  if o.get("kind") == "collision" and o.get("confirmed_by")
+                  for fid in o.get("flights") or []}
         for o in load_flights(tdir):
             if (o.get("state") != "flying" or o.get("id") == me.get("id")
                     or o.get("worktree") == me.get("worktree")):
@@ -463,8 +466,8 @@ def land_check(tdir, me):
             hit = sorted(mine & theirs)
             # 同一主控（同 session）的平行線互撞：互相排隊會死結，先落地者照走，後者 rebase 時處理
             same = bool(me.get("session")) and o.get("session") == me.get("session")
-            if hit and (same or waived):
-                why = "同一 session 的航班" if same else "已 override collision"
+            if hit and (same or o["id"] in waived):
+                why = "同一 session 的航班" if same else f"{waived[o['id']]} 已確認放行，航班"
                 res["warnings"].append(
                     f"{why} {o['id']} 也改了：{', '.join(hit)}（後落地的一方 rebase 時處理）")
             elif hit:
@@ -654,15 +657,33 @@ def cmd_radar(args):
     return 0
 
 
+def _collision_refusal(args, tdir, me):
+    """override --kind collision 要有使用者確認：寫明對方航班與確認者。可放行回 None。"""
+    if os.environ.get("AGENT_DISPATCH_UNATTENDED") == "1":
+        return "無人值守不能放行撞檔，請排隊等對方落地"
+    if not args.flight or not (args.confirmed_by or "").strip():
+        return "放行撞檔要先取得使用者確認，並帶 --flight <對方航班 id> 與 --confirmed-by <確認的使用者>"
+    others = {f["id"] for f in load_flights(tdir) if f["state"] == "flying" and f["id"] != me["id"]}
+    bad = [x for x in args.flight if x not in others]
+    return f"--flight 不是在飛的他班：{', '.join(bad)}" if bad else None
+
+
 def cmd_override(args):
     _, tdir, root = _context(args)
+    extra = {}
     with _flights_lock(tdir):
         f = _target(args, tdir, root)
-        f["overrides"].append({"at": now_iso(), "kind": args.kind, "reason": args.reason})
+        if args.kind == "collision":
+            reason = _collision_refusal(args, tdir, f)
+            if reason:
+                print(f"tower: {reason}", file=sys.stderr)
+                return 2
+            extra = {"flights": args.flight, "confirmed_by": args.confirmed_by.strip()}
+        f["overrides"].append({"at": now_iso(), "kind": args.kind, "reason": args.reason, **extra})
         if not _still_flying(tdir, f):
             return 1
         save_flight(tdir, f)
-    log_event(tdir, "override", id=f["id"], reason=args.reason)
+    log_event(tdir, "override", id=f["id"], override=args.kind, reason=args.reason, **extra)
     return 0
 
 
@@ -778,8 +799,10 @@ def build_parser():
     p = add("radar", cmd_radar, with_id=False)
     p.add_argument("--json", action="store_true")
     p = add("override", cmd_override)
-    p.add_argument("--kind", required=True)
+    p.add_argument("--kind", required=True, choices=("scope", "collision"))
     p.add_argument("--reason", required=True)
+    p.add_argument("--flight", action="extend", nargs="+")
+    p.add_argument("--confirmed-by")
     add("landed", cmd_landed)
     add("land-check", cmd_land_check)
     add("release", cmd_release)

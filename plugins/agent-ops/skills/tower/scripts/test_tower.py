@@ -100,7 +100,7 @@ class TowerTest(unittest.TestCase):
 
     def run_cli(self, cwd, *args, env_extra=None):
         env = dict(os.environ, HOME=str(self.home))
-        for k in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID"):
+        for k in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "AGENT_DISPATCH_UNATTENDED"):
             env.pop(k, None)  # 不繼承外層 session，否則撞檔測試在 Claude session 內會被判同主控
         env.update(env_extra or {})
         return subprocess.run(
@@ -774,16 +774,81 @@ class TowerTest(unittest.TestCase):
         (wa / "a.py").write_text("a\n")
         self.assertEqual(self.land(wa)[0], 11)
 
-    def test_override_collision_clears_11(self):
-        wa, _ = self.mkwt("fa")
-        wb, _ = self.mkwt("fb")
-        (wb / "a.py").write_text("b\n")
+    def _confirm(self, wt, *flights, **kw):
+        return self.run_cli(wt, "override", "--kind", "collision", "--flight", *flights,
+                            "--confirmed-by", "kerry", "--reason", "先推", **kw)
+
+    def _mutual(self, **kw):
+        wa, fa = self.mkwt("fa", **kw)
+        wb, fb = self.mkwt("fb")
         (wa / "a.py").write_text("a\n")
-        r = self.run_cli(wa, "override", "--kind", "collision", "--reason", "r")
+        (wb / "a.py").write_text("b\n")
+        return wa, fa, wb, fb
+
+    def test_mutual_collision_released_by_confirmation(self):
+        """#76：兩班互撞都回 11；使用者確認後一班能落地，另一班改走 rebase（12）。"""
+        wa, fa, wb, fb = self._mutual()
+        self.assertEqual((self.land(wa)[0], self.land(wb)[0]), (11, 11))
+        r = self._confirm(wa, fb)
         self.assertEqual(r.returncode, 0, r.stderr)
         code, out = self.land(wa)
         self.assertEqual(code, 0, out)
-        self.assertTrue(out["warnings"], out)
+        self.assertTrue(any(fb in w and "kerry" in w for w in out["warnings"]), out)
+        self.assertEqual(self.land(wb)[0], 11)  # 只放行確認過的那一班
+        git(wa, "commit", "-q", "-am", "a")
+        git(self.repo, "merge", "-q", "--ff-only", "fa")
+        self.assertEqual(self.land(wb)[0], 12)
+
+    def test_collision_override_is_recorded(self):
+        wa, fa, _, fb = self._mutual()
+        self.assertEqual(self._confirm(wa, fb).returncode, 0)
+        rec = self.flight(fa)["overrides"][0]
+        self.assertEqual((rec["kind"], rec["flights"], rec["confirmed_by"], rec["reason"]),
+                         ("collision", [fb], "kerry", "先推"))
+        self.assertTrue(rec["at"])
+        log = json.loads((self.tdir / "log.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual((log["kind"], log["id"], log["override"], log["flights"], log["confirmed_by"]),
+                         ("override", fa, "collision", [fb], "kerry"))
+        self.assertTrue(log["at"])
+
+    def test_collision_override_only_covers_confirmed_flight(self):
+        wa, _, _, fb = self._mutual()
+        wc, fc = self.mkwt("fc")
+        (wc / "a.py").write_text("c\n")
+        self.assertEqual(self._confirm(wa, fb).returncode, 0)
+        code, out = self.land(wa)
+        self.assertEqual(code, 11, out)
+        self.assertEqual([c["flight"] for c in out["collisions"]], [fc])
+
+    def test_collision_override_requires_confirmation_fields(self):
+        wa, fa, _, fb = self._mutual()
+        base = ("override", "--kind", "collision", "--reason", "r")
+        for extra in ((), ("--flight", fb), ("--confirmed-by", "kerry"),
+                      ("--flight", fb, "--confirmed-by", " "),
+                      ("--flight", fa, "--confirmed-by", "kerry"),
+                      ("--flight", "20200101-0000-dead", "--confirmed-by", "kerry")):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_cli(wa, *base, *extra).returncode, 2)
+        self.assertEqual(self.flight(fa)["overrides"], [])
+        self.assertEqual(self.land(wa)[0], 11)
+
+    def test_collision_override_refused_when_unattended_env(self):
+        wa, fa, _, fb = self._mutual()
+        r = self._confirm(wa, fb, env_extra={"AGENT_DISPATCH_UNATTENDED": "1"})
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.flight(fa)["overrides"], [])
+
+    def test_override_rejects_unknown_kind(self):
+        self.takeoff()
+        r = self.run_cli(self.repo, "override", "--kind", "colision", "--reason", "r")
+        self.assertEqual(r.returncode, 2)
+
+    def test_legacy_collision_override_without_confirmation_ignored(self):
+        wa, fa, _, _ = self._mutual()
+        f = self.flight(fa)
+        f["overrides"].append({"at": f["beat"], "kind": "collision", "reason": "r"})
+        (self.tdir / "flights" / f"{fa}.json").write_text(json.dumps(f), encoding="utf-8")
+        self.assertEqual(self.land(wa)[0], 11)
 
     def test_declared_only_not_collision(self):
         wa, _ = self.mkwt("fa")

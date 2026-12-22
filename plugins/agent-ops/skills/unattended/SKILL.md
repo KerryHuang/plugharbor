@@ -54,7 +54,7 @@ Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Pyt
    修完的核對（主控自己，或複審；複審 prompt 附原必修清單、實作者交回的三樣與本段判準）照原必修清單逐條先看這三樣，缺任何一樣（含整條沒交），該必修就是「未關閉」；再看修正 diff。一次審查加一輪修正是正常路徑的目標，不是上限：安全、權限、資料錯誤、公開契約的問題必修；審出 🔴 的安全類修完再審一次。會改變使用者看得到的行為的建議，採用也可以，但記成主控裁決待確認。
 5. 閘門（專案）：背景跑，等通知，一次交付一次 CI。所有必要 job 通過才往下；首個失敗就通知診斷，不等全跑完。最終版與已驗證版的測試／建置輸入相同（只差文件）可沿用結果，細則見 `references/speed-rules.md`。
 6. 外洩掃描（專案，沒設定就略過）：只看筆數，必須全部是 0。
-7. 合併（專案）：設定檔在、但沒寫合併方式就用 fast-forward 推預設分支；落後就先在本地 rebase 再重跑閘門（重跑與否見 `references/speed-rules.md`「CI 證據」），只 fast-forward 推預設分支；rebase 過的功能分支不推回同名遠端分支（已推過的只能 force push）。不用 merge commit、不 force push。有裝 `agent-ops:tower` 先 `land-check`：10 → `override --kind scope --reason "<理由>"`；11 → 對方是自己帳本裡的航班（換過 session）就 `override --kind collision --reason "<對方航班 id>"` 後重試，後落地的一方 rebase 處理衝突；他人的航班才帳本記 `空檔：等航班 <id> 落地` 並做別的；12 → rebase、重跑閘門後重試；沒裝照舊。
+7. 合併（專案）：設定檔在、但沒寫合併方式就用 fast-forward 推預設分支；落後就先在本地 rebase 再重跑閘門（重跑與否見 `references/speed-rules.md`「CI 證據」），只 fast-forward 推預設分支；rebase 過的功能分支不推回同名遠端分支（已推過的只能 force push）。不用 merge commit、不 force push。有裝 `agent-ops:tower` 先 `land-check`：10 → `override --kind scope --reason "<理由>"`；11 → 帳本記 `空檔：等航班 <id> 落地` 並做別的；兩班互等時記成待決，使用者回來確認後照 tower 的「撞檔放行」處理，不自行 override；12 → rebase、重跑閘門後重試；沒裝照舊。
 8. 部署（專案）：背景等通知；這次的變更不會觸發部署就不等。
 9. 實機驗證（專案）：照專案寫的方式驗這次動到的地方。
 10. 更新帳本與回來報告，有裝 `agent-ops:tower`，確定單元已完成、要清 worktree 時才 `tower.py release`，再清掉本地 worktree 與分支（有裝 workspace 照 `workspace:worktree`，沒裝用 `git worktree remove` 與 `git branch -d`）；遠端分支照專案設定「合併」寫的處理，沒寫就保留並列進報告，不自行 `push --delete`（沒做完、或有未 commit／未 push 的內容就保留 worktree 與分支且不 release，寫進報告），**接著做下一個工作單元**。做完一個就停是錯的：授權是一路推到使用者回來。

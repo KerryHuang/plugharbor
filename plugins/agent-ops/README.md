@@ -18,7 +18,7 @@ claude plugin install agent-ops@plugharbor
 | PreToolUse `Agent` | `agent-model-guard.py` | 檢查派 subagent 時的 model 參數 |
 | PreToolUse `Bash\|Write\|Edit\|MultiEdit` | `guard.py` | 依 plugin 自己的 guard 規則檔攔截（deny／ask）；有 `guards/.plugin-only`，不讀 user 層與專案層 |
 | PreToolUse `.*`、PostToolUse `Edit\|Write\|MultiEdit`、UserPromptSubmit、Stop | `tower-track.py` | 塔台心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的租約續約與被接手提示 |
-| PreToolUse `Bash` | `tower-landing.py` | commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問 |
+| PreToolUse `Bash`、`PowerShell` | `tower-landing.py` | commit／merge／rebase 到預設分支、push 預設分支前跑 land-check（限 Bash），超出範圍、撞檔、落後時擋下；放行撞檔的指令要使用者按確認 |
 | Stop | `dispatcher-stop-guard.py` | 派工者端：自己開的 worker pane（`hc ls` 的 parent 是本終端）已 done／idle、沒關、本回合最後一則回覆也沒提到它的 address 或 name 時擋一次，要求關掉或用 AskUserQuestion 交給使用者；`hc` 失敗一律放行 |
 | Stop | `dispatch-stop-guard.py` | 被派出的 worker（有 `AGENT_DISPATCH_RESULT`）沒寫結果檔就結束時擋下一次（在等背景 subagent 等會叫醒它的工作時放行）；herdr／Herdr.app 的 worker 另設 `AGENT_DISPATCH_INTERACTIVE=1`，還沒做完可直接再結束一次 |
 | Stop | `herdr-tab-title.py` | Herdr.app 內把 session 標題同步成分頁名稱，不覆寫手動命名 |
@@ -51,7 +51,7 @@ claude plugin install agent-ops@plugharbor
 
 多 session 塔台：動工前 `takeoff` 登記目標與範圍，看到與他班重疊就提醒使用者，落地前 `land-check` 核對，收工 `release`。登記表在 git common dir 的 `tower/`，同一 repo 的所有 worktree 共用（`skills/tower/scripts/tower.py`）。`skills/tower/scripts/board.py` 開本機網頁看板，看各機器、各專案的終端、航班、工作卡與計畫進度；「塔台」分頁以「要你處理」清單（撞檔→等你回覆→卡住→失聯）加運行／閒置／完成三欄呈現，可直接回覆終端、收掉失聯航班（token＋Origin＋Host 防護）；另有「工作卡」分頁（Kanban 四欄、點卡看全文、跨機器、跳到終端）。
 
-Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
+Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下；撞檔經使用者確認後可用 `override --kind collision` 放行並留紀錄）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
 
 ### 看板的啟動與關閉
 

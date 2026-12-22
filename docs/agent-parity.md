@@ -64,7 +64,7 @@ loop-guard 不受影響：Codex 0.166 解析 plugin `hooks.json` 時忽略不認
 | `notification.sh` | guardrails | ✅ Notification、Stop | ✅ Stop：`notify.mjs` 把 stdin 轉給 repo 內的 `notification.sh`，通知規則只維護一處（無 Notification 事件） | ✅ Stop：同一支 `notify.mjs`，經 `hooks.json` 的 `plugharbor-notify` | 無：pi 沒有原生 hook（裝 pi-code 見表下） |
 | `tower-context.py` | agent-ops | ✅ SessionStart | 無（未驗證：Codex 可能經 plugin hooks.json 載入） | 無，照 skill 手動 | 無，照 skill 手動 |
 | `tower-track.py` | agent-ops | ✅ PreToolUse、UserPromptSubmit、PostToolUse `Edit\|Write\|MultiEdit` | 無（未驗證：Codex 可能經 plugin hooks.json 載入） | 無，照 skill 手動 | 無，照 skill 手動 |
-| `tower-landing.py` | agent-ops | ✅ PreToolUse `Bash` | 無（未驗證：Codex 可能經 plugin hooks.json 載入） | 無，照 skill 手動 | 無，照 skill 手動 |
+| `tower-landing.py` | agent-ops | ✅ PreToolUse `Bash`、`PowerShell` | 無（未驗證：Codex 可能經 plugin hooks.json 載入） | 無，照 skill 手動 | 無，照 skill 手動 |
 
 「無」的原因是該 CLI 沒有對應事件，或該 hook 讀的資料（Claude transcript、`~/.claude/feedback-loop/`）只有 Claude 會產生。
 要補的話是各 CLI 自己寫 adapter，不是搬 Python hook。
