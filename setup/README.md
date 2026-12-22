@@ -35,9 +35,19 @@ python3 -B "$guard" --host claude --project "$PWD" --preview
 - [Codex](https://developers.openai.com/codex/hooks) 的專案整合使用受信任的 `.codex/hooks.json` 並須在 `/hooks` 逐項審閱。[agy](https://antigravity.google/docs/hooks/) 的專案整合使用 `.agents/hooks.json`。這兩個位置會寫入專案，僅供另行選用，照宿主規範合併單一設定，不覆蓋其他人的內容。
 - 僅處理有送達的 Bash 或 `run_command` 事件。涵蓋受測的整批 staging、強推、刪遠端分支、hard reset 及強制 clean。需要人工核准時先拒絕。不解析任意 shell 程式、別名、人工終端、MCP 或檔案工具。工作目錄取自事件，不能依此判定所有 `git -C` 或複合指令的真正目標。缺信任、未載入、執行器失效或未觀察到拒絕時均視為未受保護。不要因此撤除舊防護。
 
+## 專案流程和外掛啟用
+
+專案可以在 `.plugharbor/lifecycle.yml` 保存票務、規格路徑和 QA 設定。`AGENTS.md` 只放專案自己的規範。兩者都不會自動安裝或啟用外掛。本 repo 的 lifecycle 也由使用者按需選用。
+
+已登錄 Plugharbor marketplace 時，在需要的專案根目錄執行 `claude plugin install lifecycle@plugharbor --scope local`，只為自己的這份專案啟用。若要把已選用的共用安裝改為本機，先安裝並確認 local 版本，再由維護者移除共用宣告。請保留原有的個人覆寫與其他外掛設定。詳見 [Claude Code 安裝範圍](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope)。
+
 ## 既有整合
 
-`--legacy` 只用於管理先前的宿主整合，必須放在第一個參數。先看 `bash setup/install.sh --legacy --check` 及 `bash setup/install.sh --legacy --check-projects`。這條路徑涉及 marketplace、CLI 登錄、狀態列、herdr、pi 和 adapter，`--with-home` 另含個人規則。專案模式可能寫入設定、連結、複本或 Git 排除。舊版的 `--legacy` 移除包含整體 marketplace 操作，無法保證沒有歷史殘留或其他安裝共用。獨立包的移除不碰這些資料。
+`--legacy` 只用於管理先前的宿主整合，必須放在第一個參數。先看 `bash setup/install.sh --legacy --check` 及 `bash setup/install.sh --legacy --check-projects`。這條路徑涉及 marketplace、CLI 登錄、狀態列、herdr、pi 和 adapter，`--with-home` 另含個人規則。舊版移除包含整體 marketplace 操作，無法保證沒有歷史殘留或其他安裝共用。獨立包的移除不碰這些資料。
+
+- `bash setup/install-project.sh --legacy "<專案根>" lifecycle` 使用 Claude local 範圍，另為已安裝的 pi、Codex、agy 寫入本機設定、連結或副本及 Git 排除。已有 Claude 安裝而只要補其他 CLI 時加 `--no-claude`。
+- 只有明確要共用 Claude 啟用設定時才加 `--shared`。這會使用 Claude project 範圍，略過其他 CLI。兩種範圍都不會修改 `AGENTS.md`、`CLAUDE.md` 或自動登錄 marketplace。需要下載時，請先自行選用來源。superpowers 另行安裝，既有偏好及手動加入的流程保留。
+- `--check-projects` 依 Claude 的登錄範圍逐一核對路徑和版本。local 另核對對應的 pi 與 Codex／agy 安裝。缺少或落後回傳 3，無法讀取清單時回傳 1。既有安裝不用在共用檔案另外宣告 marketplace、流程段落或 superpowers。
 
 Claude 的受管檔和部分設定按安裝紀錄還原。沒有紀錄或被手改的項目保留。Codex 和 agy 副本依 adapter 紀錄核對。既有權限、信任、手動偏好及無歸屬證據的 hook 不應由新安裝接管。詳見[舊版 CLI 對照](../docs/agent-parity.md)。Windows 的舊版 agy 整合會處理 Git Bash 的絕對路徑，獨立包的原生 hook 尚未在 Windows 實測。
 

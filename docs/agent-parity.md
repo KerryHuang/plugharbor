@@ -114,7 +114,7 @@ Codex 0.166.0 與 agy 都讀專案根的 `.agents/skills/<skill>/SKILL.md`；Cod
 - **不納管官方 Agent Teams／Antigravity Swarm**：各家原生多 agent 團隊隨主控 session 結束，管不到跨天與跨 repo 的任務；plugharbor 僅以原生 subagent 處理同家輕量委派，跨工具／跨天／跨 repo 協作走 `agent-ops`（設計取捨見 [2026-12-07-session-team-design.md](./superpowers/specs/2026-12-07-session-team-design.md)）。
 - **Codex／agy 是快照安裝**：plugin 內容在安裝當下複製，repo 更新或 bump 版號後要重跑 `install.sh`（版號不同才重裝）。Claude 走 marketplace，同樣靠 `marketplace update` 取新版。
 - **`agent-model-guard` 只由 agent-ops 註冊**：lifecycle（前身 sa-flow 4.0.0 起）不註冊，不會重複。
-- **分層安裝**：user 層 10 個（guardrails、agent-ops、session-style、governance、transcribe、research、graphify、browser、doc-convert、workspace）由 install.sh 裝進四個 CLI；其餘是專案層，`setup/install-project.sh --legacy` 替 Claude Code（`--scope local`／`project`）、pi（專案 `.pi/settings.json`）安裝，Codex、agy 則在專案 `.agents/skills/` 建 symlink（有 agy 時改複製；只限 local）。
+- **既有整合分層安裝**。使用者層由 `setup/install.sh --legacy` 管理。專案層的 `setup/install-project.sh --legacy` 預設使用 Claude local 範圍、pi 的 `.pi/settings.json`，以及 Codex 和 agy 的 `.agents/skills/`（有 agy 時複製，否則優先用 symlink）。`--shared` 只處理 Claude project 範圍。lifecycle 讀取專案的流程參數，啟用時不連帶加入 marketplace、專案指示或 superpowers。
 - **plugin 互不依賴**：每個 plugin 單獨安裝都要能用，`plugin.json` 不宣告 `dependencies`（validate.py 檢查）。
   delivery 需要的截圖標註與換假資料工具與 browser 各放一份（同步測試驗內容相同）；delivery 叫用 browser／agent-ops 都是可選，沒裝照 `references/shared-preludes.md`「可選依賴」降級。
 - **跨 plugin 叫用**：可選地叫另一個 plugin 的 skill 時，agent 的 `tools` 要加 `Skill`；

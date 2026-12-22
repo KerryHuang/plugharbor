@@ -88,6 +88,12 @@ ph_codex_list() {
   printf '%s\n' "$out" | tr -d '\r'
 }
 
+# 專案安裝與全機檢查共用同一份清單解析。CLI 失敗或輸出損壞時禁止當成沒安裝。
+ph_claude_projects() {
+  [ -n "$PY" ] || { echo "FAIL: 核對 Claude 專案需要 Python 3" >&2; return 1; }
+  claude plugin list --json | PYTHONUTF8=1 "$PY" -B "$(ph_native_path "$REPO_DIR/setup/lib/claude_projects.py")" "$@" | tr -d '\r'
+}
+
 # 以下從 stdin 讀 CLI 輸出，印出 <plugin>@plugharbor 的已安裝版號；沒裝印空字串。
 
 # codex plugin list：「agent-ops@plugharbor  installed, enabled  0.1.0  <source>」

@@ -22,21 +22,7 @@ done
 # --check-projects：清單不另存，從這台機器的 claude plugin list 推算裝過專案層 plugin 的專案，逐一 install-project.sh --check
 if [ "$PROJECTS" -eq 1 ]; then
   command -v claude >/dev/null 2>&1 && [ -n "$PY" ] || { echo "SKIP: claude 或 python 未安裝，查不到專案層紀錄"; exit 0; }
-  PROJ_LIST="$(claude plugin list --json 2>/dev/null | tr -d '\r' | "$PY" -c '
-import json, sys
-try:
-    items = json.load(sys.stdin)
-except Exception:
-    items = []
-groups = {}
-for x in items if isinstance(items, list) else []:
-    pid, scope, path = x.get("id", ""), x.get("scope"), x.get("projectPath")
-    if pid.endswith("@plugharbor") and scope in ("local", "project") and path:
-        names = groups.setdefault((path, scope), [])
-        if pid[:-11] not in names: names.append(pid[:-11])
-for (path, scope), names in sorted(groups.items()):
-    print("\t".join([scope, path, " ".join(names)]))
-' | tr -d '\r')" || PROJ_LIST=""  # Windows 的 python stdout 是 CRLF，不剝掉的話每行最後一個 plugin 名帶 \r
+  PROJ_LIST="$(ph_claude_projects)" || exit 1
   [ -n "$PROJ_LIST" ] || { echo "沒有專案層 plugharbor plugin 的紀錄"; exit 0; }
   BEHIND=0; STALE=0; PFAILS=0
   while IFS="$(printf '\t')" read -r scope path names; do
@@ -45,7 +31,7 @@ for (path, scope), names in sorted(groups.items()):
     rc=0; out="$(bash "$REPO_DIR/setup/install-project.sh" --legacy $shared --check "$path" $names 2>&1)" || rc=$?
     case "$rc" in
       0) echo "UP-TO-DATE: ${path}（${scope}：${names}）" ;;
-      3) echo "PROJECT: ${path}（${scope}：${names}）"; printf '%s\n' "$out" | grep -E '^(OUTDATED|MISSING|DIFF|RENAME|BROKEN|DISABLE):' | sed 's/^/  /'
+      3) echo "PROJECT: ${path}（${scope}：${names}）"; printf '%s\n' "$out" | grep -E '^(OUTDATED|MISSING|DIFF|RENAME|BROKEN|DISABLE|CONFLICT):' | sed 's/^/  /'
          echo "  修正：setup/install-project.sh --legacy ${shared:+$shared }\"$path\" $names"; BEHIND=$((BEHIND + 1)) ;;
       *) echo "FAIL: ${path}（install-project.sh exit ${rc}）"; printf '%s\n' "$out" | sed 's/^/  /'; PFAILS=$((PFAILS + 1)) ;;
     esac
@@ -315,10 +301,6 @@ for d in (l.strip() for l in sys.stdin):
     except ValueError:   # Windows 跨磁碟機時沒有相對路徑
         rel = d
     added.append(rel.replace(os.sep, "/"))
-# superpowers 自帶 pi manifest（skills＋extension），pi 沒有 Claude 的 marketplace，改掛 git 來源（pin 到 tag）
-SP = "git:github.com/obra/superpowers"
-if not any(isinstance(x, str) and x.split("@")[0] == SP for x in pkgs) and not any(isinstance(x, dict) and str(x.get("source", "")).split("@")[0] == SP for x in pkgs):
-    added.append(SP + "@v7.0.2")
 for a in added:
     print(("MISSING: pi package " if check else "OK:   pi package ") + a)
 if (added or stale) and not check:
