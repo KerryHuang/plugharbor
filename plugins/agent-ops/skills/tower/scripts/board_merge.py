@@ -521,9 +521,8 @@ def _place_terminal(row: dict, project: str, who: str | None, events: list, colu
 
 def _place(row: dict, project: str, who: str | None, events: list, columns: dict, done_older: list) -> None:
     """最上層列只決定一次：進欄、或只產生事件（等你回覆的列，子列另外各自決定）。"""
-    if row["kind"] == "terminal":
-        if _can_reply(row):  # 一般 shell 不列
-            _place_terminal(row, project, who, events, columns)
+    if row["kind"] == "terminal":  # 一般 shell 不列，但底下的子列照樣決定
+        _place_terminal(row, project, who, events, columns)
     elif row["kind"] == "flight":
         flight = row.get("flight") or {}
         state = flight.get("state") or row["state"]

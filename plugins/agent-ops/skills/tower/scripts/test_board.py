@@ -1004,6 +1004,24 @@ class TowerView(unittest.TestCase):
         self.assertEqual(self.on_board([term("t2", status="blocked")]), ("t2", True))  # 只在要你處理清單
         self.assertEqual(self.on_board([term("t1", subs=["t2"]), term("t2")]), ("t2", True))  # 收在父卡裡
 
+    def test_agent_sub_under_top_level_shell_stays_on_board(self):
+        def tree(status):
+            return [term("t1", app=None, subs=["t2"]), term("t2", status=status)]
+
+        view = self.view((None, tree("blocked"), snap()))
+        self.assertEqual([(e["kind"], e["terminal"], e["reply"]) for e in view["attention"]],
+                         [("waiting", "t2", True)])
+        self.assertEqual((view["columns"]["working"], view["columns"]["idle"]), ([], []))
+        view = self.view((None, tree("working"), snap()))
+        self.assertEqual((view["attention"], self.terminals(view, "working")), ([], ["t2"]))
+        for status in ("blocked", "working"):
+            self.assertEqual(self.on_board(tree(status)), ("t2", True), status)
+
+    def test_top_level_shell_without_agent_subs_stays_hidden(self):
+        view = self.view((None, [term("t1", app=None, status="blocked", subs=["t2"]), term("t2", app=None),
+                                 term("t3", app=None)], snap()))
+        self.assertEqual((view["attention"], view["columns"]["working"], view["columns"]["idle"]), ([], [], []))
+
     def test_view_card_carries_worktree(self):
         view = self.view((None, [], snap(flights=[flight("A", "/w/harbor-feat")])))
         (card_,) = view["columns"]["working"]
