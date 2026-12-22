@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.4.5] - 2026-12-22
+
+- docs：同步 `references/config.md`，`ticket.project` 新增 Gitea 多看板的 `boards`（tickets 1.15.0）。
+
 ## [2.4.4] - 2026-12-22
 
 - 起因是共用流程仍指示自動加裝票務套件。改用專案命令或交付草稿，不推測已同步。

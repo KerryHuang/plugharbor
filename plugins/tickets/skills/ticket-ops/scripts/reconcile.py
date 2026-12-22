@@ -268,7 +268,8 @@ def board_only(a):
                 raise GhError("看板資料缺 status")
         elif proj:
             board = gitea_planning.fetch_board(cfg, run) if gitea else fetch_board(proj, a.repo, None)
-        r = planning.board_diffs(p, a.repo, issues, board, options, a.exclude_label)
+        boards = dict(gitea_planning.boards_of(cfg)) if gitea and "boards" in (proj or {}) else None
+        r = planning.board_diffs(p, a.repo, issues, board, options, a.exclude_label, boards)
         if r["problems"]:
             raise Incomplete("；".join(r["problems"]))
         out = [f"# 對帳 {a.repo}（board-only，{datetime.date.today().isoformat()}）", "",

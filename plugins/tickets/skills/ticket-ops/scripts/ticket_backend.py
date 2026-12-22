@@ -39,7 +39,7 @@ import writes  # noqa: E402
 from github_planning import (GhError, Incomplete, check_board, check_issues, check_snapshots,  # noqa: E402
                              fetch_board, fetch_issues, fetch_labels, rank_move, read_snapshot)
 from planning import (LIMIT, area_plan, kind_labels, load_planning,  # noqa: E402
-                      next_segments, other_areas, planning_view)
+                      next_segments, other_areas, planning_view, reject_boards)
 
 STAGES = ("backlog", "todo", "in-progress", "in-review", "done", "canceled")
 CLOSING = {"done": "completed", "canceled": "not planned"}
@@ -86,6 +86,7 @@ def project_option(cfg: dict, stage: str):
     name = stage.replace("_", "-")
     if name not in STAGES:
         raise ValueError(f"未知階段 {stage!r}，合法值：{', '.join(STAGES)}")
+    reject_boards(cfg)
     proj = (cfg.get("ticket") or {}).get("project")
     if not proj:
         return None
@@ -272,6 +273,8 @@ def read_main(command: str, args: list) -> int:
             if len(numbers) != len(set(numbers)) or set(numbers) - {i["number"] for i in issues}:
                 raise Incomplete("看板含重複或未讀到的本 repo 票號")
         if command == "next":
+            if gitea:
+                gitea_planning.check_segments(p, cfg, issues)
             result = next_segments(p, repo, issues, board, a.n)
             code = 0 if result["complete"] else 3
             if code:
@@ -318,6 +321,7 @@ def board_sync_main(args: list) -> int:
         if cfg["ticket"].get("project"):
             if a.id <= 0:
                 raise ValueError("票號必須為正整數")
+            gitea_planning.boards_of(cfg)  # 設定錯就不必要求核准
             writes.authorize(cfg, {"op": "board-sync", "id": a.id,
                                    "project": cfg["ticket"]["project"], "states": cfg["ticket"]["states"]}, a.approval)
             result = gitea_planning.board_sync(cfg, a.id, gitea_planning.connect(cfg))
