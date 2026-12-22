@@ -128,7 +128,7 @@
       "name": "agent-ops",
       "source": "./plugins/agent-ops",
       "description": "agent 派工與多 session 協作——派工路由、CLI 互測、工作卡、塔台、交接、無人值守、專案設定補裝，與派工類 hook 及 herdr guard",
-      "version": "0.69.5",
+      "version": "0.69.6",
       "author": {
         "name": "KerryHuang"
       }
@@ -137,7 +137,7 @@
       "name": "transcribe",
       "source": "./plugins/transcribe",
       "description": "本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問「小小」",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "author": {
         "name": "KerryHuang"
       }

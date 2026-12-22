@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.69.6] - 2026-12-22
+
+- fix：Windows 上背景程序一直彈主控台視窗（起因：跑 hooks 測試時視窗不斷一閃即關，單跑 `autopilot.sh` 量到 29 個）。
+  - 自動駕駛看門狗改用 `CREATE_NO_WINDOW` 取代 `DETACHED_PROCESS`：沒有主控台的父行程，每開一個子程序 Windows 就配一個新視窗。
+  - `clis.mjs` 取 API key 的 `execSync` 加 `windowsHide`（背景派工的監督程序沒有主控台）。
+
 ## [0.69.5] - 2026-12-22
 
 - fix：自動駕駛換手失敗的兩個根因。起因：issue 143、144（formwright 回顧報告 20261216-autopilot-rotation）。

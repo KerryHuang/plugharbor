@@ -504,7 +504,8 @@ def on_tool(data, path):
 def spawn_watchdog(path, token):
     kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if os.name == "nt":
-        kw["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        # 不用 DETACHED_PROCESS：沒有主控台的看門狗，每開一個子程序 Windows 就彈一個視窗
+        kw["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True
     subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "watchdog", str(path), token], **kw)
