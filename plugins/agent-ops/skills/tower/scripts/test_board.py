@@ -797,6 +797,12 @@ class TowerView(unittest.TestCase):
         self.assertEqual([e["terminal"] for e in view["attention"]], ["t2"])
         self.assertEqual(self.terminals(view, "working"), ["t1"])
 
+    def test_nested_sub_plain_shell_never_waiting_event(self):
+        sub = m._row("terminal", "sub", "子", "waiting", terminal="t2")  # 沒有 app：一般 shell
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t1", subs=[sub])
+        view = m.tower_view([manual([parent])], [], NOW)
+        self.assertEqual(view["attention"], [])
+
     def test_placeholder_sub_never_waiting_event(self):
         view = self.view((None, [term("t1", status="blocked", subs=["ghost"])], snap()))
         self.assertEqual([e["terminal"] for e in view["attention"]], ["t1"])

@@ -333,7 +333,7 @@ const attnList = h('div', 'alist');
 let attnHead = null, attnSig = null;
 const errText = r => (r.data && r.data.error) || '失敗';
 const hasDraft = node => !!(node.panel && node.panel.input.value !== '');
-const keepRow = node => hasDraft(node) || !!node.result;
+const keepRow = node => hasDraft(node) || !!node.result || !!node.releasing;
 
 function actionText(e) { return e.kind === 'lost' ? (e.lost.length > 1 ? '一次收掉' : '收掉') : ACTIONS[e.kind][1]; }
 

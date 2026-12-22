@@ -467,7 +467,7 @@ def _place(row: dict, project: str, who: str | None, events: list, columns: dict
             return  # 一般 shell 不列
         # 有自己終端 id 的子列等你回覆也出事件；子卡仍留在父卡 subs 內（佔位子列沒有終端，不出事件）
         events += [_waiting_event(sub, project, who) for sub in _walk(row["subs"])
-                   if sub["kind"] == "terminal" and sub.get("terminal")
+                   if sub["kind"] == "terminal" and sub.get("terminal") and sub.get("app")
                    and (sub.get("base_state") or sub["state"]) == "waiting"]
         state = row.get("base_state") or row["state"]
         if state == "waiting":
