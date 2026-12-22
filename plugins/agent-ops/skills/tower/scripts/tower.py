@@ -655,6 +655,35 @@ def cmd_release(args):
     return 0
 
 
+def _release_refusal(f, fid):
+    """release-lost 專用的嚴格判定（刪檔不可逆，讀不準就不刪；is_lost 供告警用、偏寬鬆）。可刪回 None。"""
+    missing = [k for k in (*REQUIRED_KEYS, "beat") if k not in f]
+    if missing:
+        return f"缺欄位 {','.join(missing)}"
+    if f["id"] != fid:
+        return f"id 與檔名不符：{f['id']!r}"
+    if not isinstance(f["state"], str):
+        return "state 不是字串"
+    if not isinstance(f["worktree"], str) or not f["worktree"]:
+        return "worktree 不是非空字串"
+    try:
+        datetime.fromisoformat(f["beat"])
+    except (ValueError, TypeError):
+        return f"beat 解析不了：{f['beat']!r}"
+    lost = f["state"] == "lost" or (
+        f["state"] == "flying" and is_lost(f, datetime.now(timezone.utc)))
+    return None if lost else "不是失聯狀態"
+
+
+def _unclaim(claim, p):
+    """放回認領檔；os.link 不覆蓋，原路徑已有新檔（認領期間心跳重建）就只丟掉舊版。"""
+    try:
+        os.link(claim, p)
+    except FileExistsError:
+        pass
+    claim.unlink()
+
+
 def cmd_release_lost(args):
     """看板用：只收掉確實失聯的航班（不看目前 worktree）。"""
     tdir = tower_dir(args.repo) if os.path.isdir(args.repo) else None
@@ -665,23 +694,30 @@ def cmd_release_lost(args):
         print(f"tower: --id 格式不符 {args.id!r}", file=sys.stderr)
         return 2
     p = _flights_dir(tdir) / f"{args.id}.json"
+    # 改名認領：判定與刪除之間，心跳寫的是原路徑的新檔，不會被一起刪掉
+    claim = p.with_name(f"{p.name}.releasing-{os.getpid()}")
     try:
-        f = json.loads(p.read_text(encoding="utf-8"))
-        if not isinstance(f, dict):
-            raise ValueError
-    except (OSError, ValueError):
-        print(f"tower: 找不到航班 {args.id}", file=sys.stderr)
-        return 1
-    lost = f.get("state") == "lost" or (
-        f.get("state") == "flying" and is_lost(f, datetime.now(timezone.utc)))
-    if not lost:
-        print(f"tower: 航班 {args.id} 不是失聯狀態", file=sys.stderr)
-        return 3
-    try:
-        p.unlink()
+        os.rename(p, claim)
     except FileNotFoundError:
         print(f"tower: 找不到航班 {args.id}", file=sys.stderr)
         return 1
+    try:
+        f = json.loads(claim.read_text(encoding="utf-8"))
+        if not isinstance(f, dict):
+            raise ValueError
+    except (OSError, ValueError):
+        _unclaim(claim, p)
+        print(f"tower: 找不到航班 {args.id}", file=sys.stderr)
+        return 1
+    reason = _release_refusal(f, args.id)
+    if reason:
+        _unclaim(claim, p)
+        print(f"tower: 不收掉航班 {args.id}：{reason}", file=sys.stderr)
+        return 3
+    claim.unlink()
+    if p.exists():
+        print(f"tower: 不收掉航班 {args.id}：認領期間心跳已恢復", file=sys.stderr)
+        return 3
     log_event(tdir, "release", id=args.id)
     print(json.dumps({"released": args.id}, ensure_ascii=False))
     return 0

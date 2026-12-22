@@ -312,18 +312,111 @@ class TowerTest(unittest.TestCase):
         self.assertEqual(self.release_lost(fid).returncode, 1)
         self.assertEqual(len(self.events("release")), 1)
 
-    def test_release_lost_unlink_race(self):
+    def run_release(self, fid, on_rename):
+        """在行程內跑 release-lost，以 on_rename(real, src, dst) 插入認領前後的併發寫入。"""
         import contextlib
         import io
         from unittest import mock
-        fid = self.lost_flight()
+        real = os.rename
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(Path, "unlink", side_effect=FileNotFoundError), \
+        with mock.patch.object(tower.os, "rename", lambda s, d: on_rename(real, s, d)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = tower.main(["release-lost", "--repo", str(self.repo), "--id", fid])
+        return code, out.getvalue(), err.getvalue()
+
+    def flight_files(self):
+        return sorted(p.name for p in (self.tdir / "flights").iterdir())
+
+    def test_release_lost_claim_race_lost(self):
+        def gone(real, src, dst):
+            raise FileNotFoundError
+        code, out, _ = self.run_release(self.lost_flight(), gone)
         self.assertEqual(code, 1)
-        self.assertNotIn("released", out.getvalue())
+        self.assertNotIn("released", out)
         self.assertEqual(self.events("release"), [])
+
+    def test_release_lost_keeps_file_written_after_claim(self):
+        fid = self.lost_flight()
+
+        def beat_after(real, src, dst):
+            real(src, dst)
+            self.fake(fid, goal="revived")
+
+        code, out, _ = self.run_release(fid, beat_after)
+        self.assertEqual(code, 3)
+        self.assertNotIn("released", out)
+        self.assertEqual(self.flight(fid)["goal"], "revived")
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+        self.assertEqual(self.events("release"), [])
+
+    def test_release_lost_puts_back_revived_flight(self):
+        fid = self.lost_flight()
+
+        def beat_before(real, src, dst):
+            self.fake(fid, goal="revived")
+            real(src, dst)
+
+        code, _, _ = self.run_release(fid, beat_before)
+        self.assertEqual(code, 3)
+        self.assertEqual(self.flight(fid)["goal"], "revived")
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+        self.assertEqual(self.events("release"), [])
+
+    def test_release_lost_put_back_never_overwrites(self):
+        fid = self.lost_flight()
+
+        def beat_twice(real, src, dst):
+            self.fake(fid, goal="older")
+            real(src, dst)
+            self.fake(fid, goal="newer")
+
+        code, _, _ = self.run_release(fid, beat_twice)
+        self.assertEqual(code, 3)
+        self.assertEqual(self.flight(fid)["goal"], "newer")
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+
+    def test_release_lost_strict_refusals(self):
+        fid = self.lost_flight()
+        path = self.tdir / "flights" / f"{fid}.json"
+        good = json.loads(path.read_text(encoding="utf-8"))
+        cases = [("id", {k: v for k, v in good.items() if k != "id"}),
+                 ("id", {**good, "id": self.B + "x"}),
+                 ("beat", {k: v for k, v in good.items() if k != "beat"}),
+                 ("beat", {**good, "beat": "昨天"}),
+                 ("beat", {**good, "beat": 1}),
+                 ("state", {**good, "state": 1}),
+                 ("state", {k: v for k, v in good.items() if k != "state"}),
+                 ("worktree", {k: v for k, v in good.items() if k != "worktree"}),
+                 ("worktree", {**good, "worktree": 0}),
+                 ("branch", {k: v for k, v in good.items() if k != "branch"})]
+        for field, data in cases:
+            with self.subTest(field=field, data=data):
+                text = json.dumps(data)
+                path.write_text(text, encoding="utf-8")
+                r = self.release_lost(fid)
+                self.assertEqual(r.returncode, 3, r.stderr)
+                self.assertIn(field, r.stderr)
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
+                self.assertEqual(self.flight_files(), [f"{fid}.json"])
+        self.assertEqual(self.events("release"), [])
+
+    def test_release_lost_damaged_file_is_kept(self):
+        fid = self.lost_flight()
+        path = self.tdir / "flights" / f"{fid}.json"
+        path.write_text("{", encoding="utf-8")
+        self.assertEqual(self.release_lost(fid).returncode, 1)
+        self.assertEqual(path.read_text(encoding="utf-8"), "{")
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+
+    def test_claim_file_is_not_a_flight(self):
+        import board_sources
+        self.fake(self.B)
+        path = self.tdir / "flights" / f"{self.B}.json"
+        path.rename(path.with_name(path.name + ".releasing-123"))
+        errors = []
+        self.assertEqual(tower.load_flights(self.tdir), [])
+        self.assertEqual(board_sources._load_flights(str(self.tdir), errors), [])
+        self.assertEqual(errors, [])
 
     def test_release_lost_bad_repo(self):
         r = self.release_lost(self.B, repo=self.repo.parent / "nope")

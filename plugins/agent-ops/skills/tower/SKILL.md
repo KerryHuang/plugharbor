@@ -129,7 +129,7 @@ python waits.py register nightly-01 --card demo--ci --start 2030-01-02T02:30:00+
 | `land-check` | 落地核對 |
 | `board.py [--port N] [--no-open]` | 開看板網頁；`--snapshot [--repos 路徑…]` 印本機快照 JSON（遠端抓取用） |
 | `landed` / `release` | 標記已落地 / 刪除登記 |
-| `release-lost --repo <路徑> --id <航班 id>` | 只收掉確實失聯的航班（看板用）；退出碼 0 已收掉、1 repo 或航班不存在、2 id 格式不符、3 航班不是失聯 |
+| `release-lost --repo <路徑> --id <航班 id>` | 只收掉確實失聯的航班（看板用）；退出碼 0 已收掉、1 repo 或航班不存在、2 id 格式不符、3 拒絕：不是失聯，或航班檔欄位缺漏／型別錯（stderr 寫原因） |
 
 從別的 worktree 操作某航班時，除 `takeoff`、`radar` 外都可加 `--id <航班 id>`。
 
