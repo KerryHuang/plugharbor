@@ -22,20 +22,22 @@ echo "$OUT" | grep -q 'Opus.*high' || fail "模型後應顯示 effort high：$OU
 OUT="$(cd "$TMP" && echo '{"model":{"display_name":"Opus"}}' | HOME="$H" bash "$SL" | sed -n 1p)"
 echo "$OUT" | grep -qE 'Opus.\[0m$' || fail "缺 effort 應只顯示模型：$OUT"
 
-# 額度檔（ai-usage-bar 讀取）：每個 session 一檔，只在有新的 API 回應時更新
-UF="$H/.ai-usage-bar/claude/s1.json"
+# 額度檔（ai-usage-bar 讀取）：每個 session 一檔，只在確定有新的 API 回應時更新
+UD="$H/.ai-usage-bar/claude"; UF="$UD/s1.json"
 sl() { (cd "$TMP" && echo "$1" | HOME="$H" bash "$SL"); }
 IN='{"session_id":"s1","model":{"display_name":"Opus"},"cost":{"total_api_duration_ms":100},"rate_limits":{"five_hour":{"used_percentage":7.5,"resets_at":1798420040}}}'
+IN2="${IN/:100\}/:101\}}"
 sl "$IN" >/dev/null
-grep -q '"api_ms":100,"five_hour":{"used_percentage":7.5,"resets_at":1798420040},"seven_day":null' "$UF" 2>/dev/null || fail "應寫出額度檔"
-echo '{"read_at":1,"api_ms":100}' > "$UF"; sl "$IN" >/dev/null
-grep -q '"read_at":1,' "$UF" || fail "api_ms 沒變不應重寫"
-sl "${IN/:100\}/:101\}}" >/dev/null
-grep -q '"api_ms":101,' "$UF" || fail "api_ms 改變應重寫"
-sl '{"session_id":"s2","model":{"display_name":"Opus"},"cost":{"total_api_duration_ms":5}}' >/dev/null
-[ ! -e "$H/.ai-usage-bar/claude/s2.json" ] || fail "沒有 rate_limits 不應寫檔"
-Z="${IN/\"s1\"/\"s3\"}"; sl "${Z/:100\}/:0\}}" >/dev/null
-[ ! -e "$H/.ai-usage-bar/claude/s3.json" ] || fail "還沒有 API 回應不應寫檔"
+grep -q '"read_at":0,"api_ms":100,"five_hour":null,"seven_day":null' "$UF" 2>/dev/null || fail "第一次看到的 session 只記基準，額度可能是舊的"
+sl "$IN" >/dev/null
+grep -q '"read_at":0,' "$UF" || fail "api_ms 沒變不應更新"
+sl "$IN2" >/dev/null
+grep -qE '"read_at":[1-9][0-9]+,"api_ms":101,"five_hour":\{"used_percentage":7.5,"resets_at":1798420040\},"seven_day":null' "$UF" || fail "有新的 API 回應應寫出額度：$(cat "$UF")"
+sl '{"session_id":"s1","model":{"display_name":"Opus"},"cost":{"total_api_duration_ms":102}}' >/dev/null
+grep -q '"api_ms":101,' "$UF" || fail "沒有 rate_limits 不應蓋掉額度"
+sl '{"session_id":"s2","model":{"display_name":"Opus"},"cost":{"total_api_duration_ms":0}}' >/dev/null
+sl "${IN/\"s1\"/\"s2\"}" >/dev/null
+grep -q '"api_ms":100,"five_hour":{' "$UD/s2.json" || fail "新 session 的第一次回應就應寫出額度"
 sl "${IN/\"s1\"/\"../evil\"}" >/dev/null
 [ ! -e "$H/.ai-usage-bar/evil.json" ] || fail "session_id 含路徑字元不應寫檔"
 rm -rf "$H/.ai-usage-bar"; : > "$H/.ai-usage-bar"
