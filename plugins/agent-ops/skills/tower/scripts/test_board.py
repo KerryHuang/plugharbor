@@ -1466,6 +1466,12 @@ class Board(unittest.TestCase):
             rebuilt = m.tower_view(data["machines"], data["cards"], datetime.fromisoformat(data["generated_at"]))
             self.assertEqual(view, rebuilt, name)  # 欄位增減時 fixtures 要跟著重產
 
+    def test_html_reply_and_copy_wiring(self):
+        # 行為以瀏覽器實測為準；這裡只防接線被整段拿掉
+        text = (Path(__file__).parent / "board.html").read_text(encoding="utf-8")
+        for needle in ("e.reply", "p.reply", "dispose()", "setEnabled(", "c.worktree", "'hc attach ' + c.terminal"):
+            self.assertIn(needle, text)
+
     ID1, ID2 = "20261221-0930-ab12", "20261221-0931-cd34"
 
     def test_html_has_token(self):

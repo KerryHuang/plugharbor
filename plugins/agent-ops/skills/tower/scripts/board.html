@@ -150,7 +150,7 @@ button.lh{cursor:pointer}
 .party .panel{flex-basis:100%;display:grid;gap:8px}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
 .col{border:1px solid var(--line2);background:var(--panel);padding:12px;border-top:2px solid var(--c);min-width:0}
-.sc{background:var(--rowbg);border:1px solid var(--line);border-left:2px solid var(--c);border-radius:4px;padding:9px 11px;margin-top:8px;overflow-wrap:anywhere}
+.sc{background:var(--rowbg);border:1px solid var(--line);border-left:2px solid var(--c);border-radius:4px;padding:9px 11px;margin-top:8px;overflow-wrap:anywhere;cursor:pointer}
 .sc .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .sc .top .meta{flex:none}
 .sc .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
@@ -346,6 +346,7 @@ function fillEvent(node, e) {
   r.since.textContent = since;
   r.since.hidden = !since;
   r.btn.textContent = actionText(e);
+  r.btn.hidden = e.kind === 'waiting' && !e.reply;
   if (e.terminal) node.dataset.terminal = e.terminal; else delete node.dataset.terminal;
   node.classList.remove('gone');
 }
@@ -380,7 +381,7 @@ function renderAttention(v) {
   for (const e of events) {
     seen.add(e.key);
     let node = rows.get(e.key);
-    if (node) fillEvent(node, e); else { node = eventNode(e); rows.set(e.key, node); }
+    if (node) { fillEvent(node, e); if (node.panel) node.panel.setEnabled(!!e.reply); } else { node = eventNode(e); rows.set(e.key, node); }
     final.push(node);
   }
   const domOrder = [...attnList.children];
@@ -390,7 +391,8 @@ function renderAttention(v) {
     if (keepRow(node)) {
       if (hasDraft(node)) { node.classList.add('gone'); node.refs.nm.textContent = node.event.title + ' · 已不在等你'; }
       kept.push(node);
-    } else { node.remove(); rows.delete(key); }
+      if (node.panel) node.panel.setEnabled(false);  // 已不在等你：草稿留著複製，不准再送
+    } else { if (node.panel) node.panel.dispose(); node.remove(); rows.delete(key); }
   }
   // 保留的列留在原位：接在它原本前一個仍存在的列後面
   for (const node of kept) {
@@ -432,15 +434,18 @@ function makePanel(terminal, onClose) {
   input.placeholder = '輸入回覆，Enter 送出';
   input.autocomplete = 'off';
   const say = (text, bad) => { msg.textContent = text; msg.classList.toggle('bad', !!bad); };
-  let optSig = '', busy = false, sending = false, timer = null, wasConnected = false;
+  let optSig = '', busy = false, sending = false, enabled = true, timer = null;
   const el = h('div', 'panel');
+  const actions = [];  // 會送到終端的按鈕（選項鈕另在 opts 裡）
+  const action = (label, run) => { const b = h('button', '', label); b.onclick = run; b.disabled = !enabled; return b; };
 
   async function press(keys, label) {
+    if (!enabled) return;
     const r = await api('/api/keys', {terminal, keys});
     say(r.ok ? '✓ 已送出「' + label + '」' : '✗ ' + errText(r), !r.ok);
     refresh();
   }
-  const key = (label, k) => { const b = h('button', '', label); b.onclick = () => press([k], label); return b; };
+  const key = (label, k) => action(label, () => press([k], label));
 
   async function refresh() {
     if (busy || !el.offsetParent) return;  // 區塊收合或分頁隱藏時不輪詢
@@ -459,13 +464,26 @@ function makePanel(terminal, onClose) {
 
   async function send() {
     const text = input.value;
-    if (!text || sending) return;
+    if (!text || sending || !enabled) return;
     sending = true;
     const r = await api('/api/send', {terminal, text});
     sending = false;
     if (r.ok) { if (input.value === text) input.value = ''; say('✓ 已送出「' + text + '」'); } else say('✗ ' + errText(r), true);
-    input.focus();
+    if (el.contains(document.activeElement)) input.focus();  // 使用者已移到別處就不搶焦點
     refresh();
+  }
+
+  function setEnabled(on) {
+    enabled = on;
+    const buttons = [...actions, ...opts.children];
+    // 停用中的按鈕會讓焦點掉到 body，先移到同面板的輸入框
+    if (!on && buttons.includes(document.activeElement)) input.focus({preventScroll: true});
+    for (const b of buttons) b.disabled = !on;
+  }
+
+  function dispose() {
+    clearInterval(timer);
+    el.remove();
   }
 
   input.onkeydown = ev => {
@@ -473,25 +491,24 @@ function makePanel(terminal, onClose) {
     ev.preventDefault();
     send();
   };
-  const sendBtn = h('button', '', '送出');
-  sendBtn.onclick = send;
+  const sendBtn = action('送出', send);
+  const arrows = [key('↑', 'up'), key('↓', 'down'), key('Enter', 'enter'), key('Esc', 'esc')];
+  actions.push(sendBtn, ...arrows);
   const closeBtn = h('button', 'link', '收起');
-  closeBtn.onclick = () => { clearInterval(timer); el.remove(); if (onClose) onClose(); };
+  closeBtn.onclick = () => { dispose(); if (onClose) onClose(); };
   const copyBtn = h('button', 'link', '複製 attach 指令');
   copyBtn.onclick = () => copy('hc attach ' + terminal);
   el.append(screen, opts,
-    h('div', 'row', key('↑', 'up'), key('↓', 'down'), key('Enter', 'enter'), key('Esc', 'esc')),
+    h('div', 'row', ...arrows),
     h('div', 'row', input, sendBtn), h('div', 'row', closeBtn, copyBtn), msg);
-  timer = setInterval(() => {
-    if (el.isConnected) { wasConnected = true; if (!document.hidden) refresh(); } else if (wasConnected) clearInterval(timer);
-  }, 2000);
-  return {el, input, refresh};
+  timer = setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+  return {el, input, refresh, setEnabled, dispose};
 }
 
 function openReply(node) {
   if (node.panel) { node.panel.input.focus(); return; }
   const terminal = node.event.terminal;
-  if (!terminal) return toast('無終端');
+  if (!terminal || !node.event.reply) return toast('這個終端不能回覆');
   const panel = makePanel(terminal, () => { node.panel = null; renderAttention(view); });
   node.panel = panel;
   node.append(panel.el);
@@ -504,9 +521,10 @@ let conflict = null;
 
 function closeConflict() {
   if (!conflict) return;
+  conflict.panels.forEach(panel => panel.dispose());
   conflict = null;
   $('modal').hidden = true;
-  $('sheet').replaceChildren();  // 面板節點離開 DOM，輪詢計時器自行停止
+  $('sheet').replaceChildren();
   setInert(false);
 }
 
@@ -515,17 +533,18 @@ function partyRow(p, label) {
   const info = h('div', 'body', h('div', 'nm', label + ' #' + p.flight + (p.goal ? ' · ' + p.goal : '')),
     h('div', 'meta', [p.machine || '本機', p.terminal ? '終端 ' + p.terminal : '無終端'].join(' · ')));
   row.append(info);
-  if (p.terminal) {
+  if (p.reply) {
     const btn = h('button', '', '回覆');
     btn.onclick = () => {
       const waiting = rows.get('waiting:' + p.terminal);
-      if (waiting) {
+      if (waiting && !waiting.classList.contains('gone')) {
         closeConflict();
         if (unfold('attn', [])) renderTower();
         openReply(waiting);
         waiting.scrollIntoView({block: 'center'});
       } else if (!row.querySelector('.panel')) {
         const panel = makePanel(p.terminal, null);
+        conflict.panels.push(panel);
         row.append(panel.el);
         panel.refresh();
         panel.input.focus();
@@ -538,11 +557,11 @@ function partyRow(p, label) {
 
 function showConflict(e) {
   const files = [...new Set(e.with.flatMap(w => w.files || []))];
-  conflict = {key: e.key};
+  conflict = {key: e.key, panels: []};
   $('sheet').replaceChildren(h('h2', '', '撞檔'), h('div', 'meta', e.project + ' · ' + (e.machine || '本機')),
     h('h3', '', '撞到的檔案'), h('div', 'text' + (files.length ? '' : ' none'), files.join('\n') || '（不明）'),
     h('h3', '', '雙方'),
-    partyRow({flight: e.flight, goal: e.title, machine: e.machine, terminal: e.terminal}, '本方'),
+    partyRow({flight: e.flight, goal: e.title, machine: e.machine, terminal: e.terminal, reply: e.reply}, '本方'),
     ...e.with.map(w => partyRow(w, '對方')));
   $('modal').hidden = false;
   setInert(true);
@@ -615,6 +634,10 @@ function sessionNode(c, nested) {
   if (c.progress && !nested) node.append(progressLine(c.progress));
   if (c.state === 'working') node.append(h('div', 'bar'));
   if (c.terminal) node.dataset.terminal = c.terminal;
+  // 點卡複製；卡內按鈕與巢狀子卡各管各的
+  node.onclick = ev => {
+    if (ev.target.closest('button, .sc') === node) copy(c.terminal ? 'hc attach ' + c.terminal : c.worktree);
+  };
   applyFlash(node, c.terminal);
   if (c.subs.length) {
     const key = subKey(c), open = openSubs.has(key), clash = countCollisions(c);
