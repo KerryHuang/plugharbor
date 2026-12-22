@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [3.0.4] - 2026-12-22
+
+- 起因是品質檢查要查別包的安裝紀錄才能取得 .NET 附錄。改由本包提供，並驗證來源一致。
+
 ## [3.0.3] - 2026-12-16
 
 - fix：起因是 convention-first 使用非標準欄位，移除重複的觸發說明，並補足 cleanup-audit 在 Windows 的 Python 選擇。

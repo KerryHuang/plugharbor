@@ -5,7 +5,7 @@
 ## 主 session 做的事
 
 1. 把確認後的草稿寫成 ticket-plan 檔：放在 session scratchpad，沒有就用系統暫存目錄，路徑用絕對路徑。每張票一節，節名 `## {序號} {子票名}｜新建／既有 {票號}`，節內寫齊：title、parent（序號或既有票號）、stage（抽象階段）、labels、blocked_by（序號或既有票號，沒有寫「無」），最後是完整 description 原文（票源 flag 寫檔時就加好）。
-2. 派 subagent（樣板如下）。
+2. 宿主支援且已授權派工時可派 subagent（樣板如下），否則在本 session 依同一份 ticket-plan 逐張執行。
 3. 收到回報後輸出 SKILL.md 步驟 8。
 
 ## 派工樣板
@@ -14,7 +14,7 @@
 subagent_type: "general-purpose"
 model: "sonnet"
 prompt: |
-  依 ticket-plan 建票，不做內容判斷：草稿已經使用者確認，逐字照用。
+  依 ticket-plan 建票，不做內容判斷：草稿已經使用者確認，逐字照用。逐項核對寫入授權，缺少對應授權就回報尚未寫入。
   ticket-plan：{絕對路徑}
   專案根：{字面絕對路徑}（執行 config.py、ticket_backend.py 前先 cd 到此目錄，或指令一律用絕對路徑；不在專案根下會讀不到 .plugharbor/lifecycle.yml）
   所有票務動作都叫用 tickets:ticket-ops（create、link_blocked_by），不直接呼叫任何票務工具。
@@ -31,7 +31,7 @@ prompt: |
 ## 建票規則
 
 - **順序**：先建被依賴的票（blocker 先建）與父票，再建子票；序號換成已建立的票號後才寫 `parent`、`blocked_by`。
-- **父子**：先建父票，子票 `create` 時帶 `parent`（父票號）。GitHub 用原生 sub-issue，`create` 帶 `parent` 就掛好，不必回填；ticket-ops 降級為內文慣例時，才由建票 subagent 回填父票 body 的子票清單（見 `${CLAUDE_PLUGIN_ROOT}/skills/ticket-ops/references/github.md`「父子票」）；回填或掛 parent 失敗列入失敗清單，不省略。
+- **父子**：先建父票，子票 `create` 時帶 `parent`（父票號）。GitHub 的 ticket-ops 先經 `github-write` 建票並查回，再依授權掛原生 sub-issue 並查回；降級為內文慣例時，才依授權回填父票 body 的子票清單（見 `${CLAUDE_PLUGIN_ROOT}/skills/ticket-ops/references/github.md`「父子票」）；回填或掛 parent 失敗列入失敗清單，不省略。
 - **階段**：照 ticket-plan 的抽象階段傳給 `create`，由 ticket-ops 轉成工具原生值；不自己查或猜狀態名。
 - **票源 flag**：新建的票描述最後一行加 `_from tickets:ticket-create@{version}_`（斜體一行，前面空一行），`{version}` 取 `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` 的 `version`。不放標題。
 - **blocked_by**：用 `link_blocked_by` 寫入；被拒就停下回報，不改掛弱關聯。後端沒有原生欄位時（如 GitHub）必須照 ticket-ops 的後端慣例寫出（見 `github.md`「blocked-by」），不可只在回報裡說「已相依」；回報的相依表逐條列出是否落地。回報表寫實際寫入的票號，與 ticket-plan 不同時在備註說明。

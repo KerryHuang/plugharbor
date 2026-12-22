@@ -8,7 +8,7 @@ argument-hint: "<功能名或規格路徑>"
 
 > 非 Claude Code（如 Pi）執行時，先讀 `../../references/harness-terms.md`（相對本檔實體路徑：symlink 先 `realpath`，同目錄有 `.plugharbor-root` 就以其內容為 plugin 根；Claude Code 為 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`，照字面執行可略過），把 Claude 專屬工具與路徑換成對應項。
 
-本 skill 夾在 superpowers 的頭尾：前段（本檔）開分支、實作前檢查；規劃、執行、審查、收尾交給 superpowers；後段（`references/after.md`）由計畫的最後一個 task 執行。**設計文件是唯一依據**：實作與驗收都對照 `<spec.dir>` 的設計文件，不對照對話記憶。
+限明確要求照設計文件實作時進入。短問答直接回答。單一已重現的小修只做失敗測試、修正和相關驗證，沿用專案既有防護與交付要求。已有同一版本、同一範圍的驗收證據可直接複用。其餘依下列步驟執行，由一個主控負責收尾。**設計文件是唯一依據**：實作與驗收都對照 `<spec.dir>` 的設計文件，不對照對話記憶。
 
 ## 使用者輸入
 

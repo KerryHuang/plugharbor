@@ -1,6 +1,6 @@
 # agent-ops
 
-agent 派工與多 session 協作：8 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended、project-setup、usage-report）、派工類 hook 與 herdr guard。安裝後自動註冊，不需改 `settings.json`。
+agent 派工與多 session 協作：8 個 skills（agent-dispatch、agent-mesh-check、team、tower、handoff、unattended、project-setup、usage-report）、派工類 hook 與 herdr guard。獨立安裝不註冊 hook。以下自動行為只適用已啟用原生整合的舊版。
 
 ## 安裝
 
@@ -80,7 +80,7 @@ Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart �
 
 ## project-setup
 
-兩種用途：在新目錄或接手的 repo 依需求與目錄現況補裝專案層設定（限 Claude Code；plugharbor 專案層 plugin、外部純 skill、自寫 `AGENTS.md` 與缺口 skill，四個 CLI 共用）；或設定鏡像，讓 Codex 等工具讀到 `.claude/`（`skills/project-setup/references/dual-tool.md`）。鏡像腳本 `mirror.py` 不覆寫不是自己寫的檔；Codex 的 rules 注入用 `codex-rules.mjs`（需 Node.js）。
+Claude Code、Codex、agy 都可直接盤點。只有明確指定補裝、外部搜尋或設定鏡像才執行對應操作。既有檔案、Git 與全域偏好不隨盤點變動。
 
 ## agent-dispatch
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# plugharbor → 本機（--check-projects 改為比對各專案的專案層 plugin）：user 層檔案、settings 合併、舊 claude-home hook 清理、四個 CLI 的 plugin 註冊、adapter 副本。
-# claude-home 還裝著時也能跑：同名檔內容不同就 SKIP、重複的 skill／agent 只報 DUP，不動使用者的東西。
+# 預設只處理具名的隔離套件。舊版宿主整合僅在明確指定 --legacy 時使用。
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$REPO_DIR/setup/lib.sh"
+[ "${1:-}" = --legacy ] || ph_portable install "$@"
+shift
 TARGET="$HOME/.claude"
 
 FORCE=0; CHECK=0; YES=0; PROJECTS=0; WITH_HOME=0
@@ -41,11 +42,11 @@ for (path, scope), names in sorted(groups.items()):
   while IFS="$(printf '\t')" read -r scope path names; do
     if [ ! -d "$path" ]; then echo "STALE: ${path}（專案目錄不存在；在別處用 claude plugin uninstall 清掉紀錄）"; STALE=$((STALE + 1)); continue; fi
     shared=""; [ "$scope" = local ] || shared="--shared"
-    rc=0; out="$(bash "$REPO_DIR/setup/install-project.sh" $shared --check "$path" $names 2>&1)" || rc=$?
+    rc=0; out="$(bash "$REPO_DIR/setup/install-project.sh" --legacy $shared --check "$path" $names 2>&1)" || rc=$?
     case "$rc" in
       0) echo "UP-TO-DATE: ${path}（${scope}：${names}）" ;;
       3) echo "PROJECT: ${path}（${scope}：${names}）"; printf '%s\n' "$out" | grep -E '^(OUTDATED|MISSING|DIFF|RENAME|BROKEN|DISABLE):' | sed 's/^/  /'
-         echo "  修正：setup/install-project.sh ${shared:+$shared }\"$path\" $names"; BEHIND=$((BEHIND + 1)) ;;
+         echo "  修正：setup/install-project.sh --legacy ${shared:+$shared }\"$path\" $names"; BEHIND=$((BEHIND + 1)) ;;
       *) echo "FAIL: ${path}（install-project.sh exit ${rc}）"; printf '%s\n' "$out" | sed 's/^/  /'; PFAILS=$((PFAILS + 1)) ;;
     esac
   done <<< "$PROJ_LIST"
@@ -56,7 +57,7 @@ for (path, scope), names in sorted(groups.items()):
   exit 0
 fi
 STAMP="$(date +%Y%m%d-%H%M%S)"
-BACKUP="$TARGET/backups/plugharbor-$STAMP"
+BACKUP="$TARGET/backups/plugharbor-$STAMP-$$"
 DIFFS=0; FAILS=0
 PLUGINS="$(ph_plugins)"
 # PLUGHARBOR_PLUGINS 寫舊名：換成新名（與 install-project.sh 同），新舊並列只留一個
@@ -92,239 +93,18 @@ backup_once() {  # $1=原檔 $2=備份目錄下的相對路徑；同一次執行
   mkdir -p "$(dirname "$BACKUP/$2")"; cp "$1" "$BACKUP/$2"
 }
 
-install_file() {  # $1=來源絕對路徑  $2=目標相對路徑
-  local src="$1" rel="$2" dst="$TARGET/$2"
-  if [ "$CHECK" -eq 1 ]; then
-    if [ ! -e "$dst" ]; then note_diff "MISSING: ${rel}（install.sh 會裝上）"
-    elif ! cmp -s "$src" "$dst"; then note_diff "DIFF:    $rel"
-    fi
-    return 0
-  fi
-  if [ -e "$dst" ] && ! cmp -s "$src" "$dst"; then
-    if [ "$FORCE" -eq 1 ]; then
-      mkdir -p "$BACKUP/$(dirname "$rel")"; cp "$dst" "$BACKUP/$rel"
-    else
-      echo "SKIP: $rel 已存在且內容不同（--force 覆蓋會先備份）"; return 0
-    fi
-  elif [ -e "$dst" ]; then
-    return 0
-  fi
-  mkdir -p "$(dirname "$dst")"; cp "$src" "$dst"; echo "OK:   $rel"
-}
-
-install_dir() {   # $1=來源目錄  $2=目標相對目錄
-  local src="$1" rel="$2" f
-  [ -d "$src" ] || return 0
-  while IFS= read -r f; do
-    install_file "$src/$f" "$rel/$f"
-  done < <(cd "$src" && find . -type f ! -name '*.pyc' ! -path './__pycache__/*' | sed 's|^\./||' | LC_ALL=C sort)
-}
-
-[ "$CHECK" -eq 1 ] && echo "比對 plugharbor ↔ 本機（只報不改）" || echo "安裝 plugharbor → $HOME"
-
-# ---------- 1) user 層檔案 ----------
-# 作者的個人規則（setup/home）是選配：--with-home 才裝，並留標記檔讓之後重跑（含 Codex 的 session-start 同步）沿用。
-# 舊機器沒標記檔但 ~/.claude/CLAUDE.md 與 repo 一致，視為先前已採用，補上標記。
-HOME_SRC="$REPO_DIR/setup/home"
-if [ "$WITH_HOME" -eq 0 ] && [ ! -f "$PH_HOME_MARKER" ] && cmp -s "$HOME_SRC/CLAUDE.md" "$TARGET/CLAUDE.md"; then
-  WITH_HOME=1; [ "$CHECK" -eq 1 ] || echo "NOTE: ~/.claude/CLAUDE.md 與 setup/home 一致，視為已採用作者規則，補上標記"
+# Claude 檔案與設定共用一份安裝紀錄；無法核對來源就不寫。
+[ -n "$PY" ] || { echo "FAIL: 找不到 Python 3，無法記錄 Claude 檔案來源"; exit 1; }
+mode=install
+if [ "$CHECK" -eq 1 ]; then mode=check; echo "比對 plugharbor ↔ 本機（只報不改）"; else echo "安裝 plugharbor → $HOME"; fi
+git_bash=""
+if command -v cygpath >/dev/null 2>&1; then git_bash="$(cygpath -m /)"; git_bash="${git_bash%/}/bin/bash.exe"; fi
+out="$(PH_GIT_BASH="$git_bash" PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" "$mode" "$HOME" "$BACKUP" "$FORCE" "$WITH_HOME")" || { echo "$out"; exit 1; }
+if [ -n "$out" ]; then
+  echo "$out"
+  if [ "$CHECK" -eq 1 ]; then DIFFS=$((DIFFS + $(printf '%s\n' "$out" | wc -l))); fi
 fi
-[ -f "$PH_HOME_MARKER" ] && WITH_HOME=1
-if [ "$WITH_HOME" -eq 1 ]; then
-  if [ "$CHECK" -eq 0 ] && [ ! -f "$PH_HOME_MARKER" ]; then mkdir -p "$(dirname "$PH_HOME_MARKER")"; : > "$PH_HOME_MARKER"; fi
-  ENTRIES="$PH_HOME_ENTRIES
-$PH_ENTRIES"
-else
-  echo "SKIP: setup/home（作者的個人規則，預設不裝；要裝加 --with-home）"
-  ENTRIES="$PH_ENTRIES"
-fi
-while IFS='|' read -r from to kind; do
-  [ -n "$from" ] || continue
-  if [ "$kind" = "dir" ]; then install_dir "$REPO_DIR/$from" "$to"; else install_file "$REPO_DIR/$from" "$to"; fi
-done <<< "$ENTRIES"
-
-# ---------- 2) settings 合併；3) 的舊 hook 清理等各擁有者 plugin 在 claude 裝好之後才做 ----------
-# 模式：check（只報）、merge（範本合併）、clean（備份後移除擁有者已裝好的舊 hook，其餘印 STALE）
-# 第 6 個參數：這次在 claude 裝好（或已是最新）的 plugin 清單
-SETTINGS_PY="$(cat <<'PYEOF'
-import json, os, re, shutil, sys
-MANAGED = ("statusLine",)   # 以範本為準（--force 才換）
-TEMPLATE_HOOKS = "hooks"     # 範本的 hook 依腳本檔名認同一筆，缺就補
-HOME = os.path.expanduser("~")
-# 只認 HOME 底下 .claude/hooks/ 的舊 claude-home 腳本；專案層（$CLAUDE_PROJECT_DIR/.claude/hooks）不算
-HOME_PREFIX = r"(?:~|\$HOME|\$\{HOME\}|" + re.escape(HOME) + r"|" + re.escape(HOME.replace("\\", "/")) + r")"
-# 舊腳本 → 新擁有者；擁有者在 claude 裝好才移除，免得 guard 消失卻沒有替代
-LEGACY_OWNER = {"guard.py": "guardrails", "notification.sh": "guardrails", "agent-model-guard.py": "agent-ops",
-                "ask-question-guard.py": "session-style", "auto-session-title.py": "session-style",
-                "context-size-reminder.py": "session-style", "feedback-capture.py": "governance", "feedback-reminder.py": "governance"}
-LEGACY = re.compile(HOME_PREFIX + r"[/\\]+\.claude[/\\]+hooks[/\\]+(" + "|".join(re.escape(n) for n in LEGACY_OWNER) + r")(?![\w.])")
-
-def key(cmd):
-    m = re.findall(r"[\w.-]+\.(?:py|sh|ps1)", cmd or "")
-    return m[-1] if m else cmd
-
-def owned(group, keys):
-    return any(key(h.get("command")) in keys for h in group.get("hooks", []))
-
-mode, tpl_path, path, force, backup = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", sys.argv[5]
-ok_plugins = set(sys.argv[6].split()) if len(sys.argv) > 6 else set()
-tpl = json.load(open(tpl_path, encoding="utf-8"))
-# Windows：裸 bash 可能叫到 WSL，範本的 "bash ~/…" 改用 Git Bash 絕對路徑（PH_GIT_BASH 由 settings_py 傳入）
-if os.environ.get("PH_GIT_BASH"):
-    for k in ("statusLine", "subagentStatusLine"):
-        c = tpl.get(k, {}).get("command", "")
-        if c.startswith("bash ~/"):
-            tpl[k]["command"] = '"%s" %s/%s' % (os.environ["PH_GIT_BASH"], HOME.replace("\\", "/"), c[len("bash ~/"):])
-try:
-    cur = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-except ValueError as e:
-    print(f"FAIL: settings.json 不是合法 JSON，未處理：{e}"); sys.exit(1)
-
-def write(obj, msg):
-    body = json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
-    old = open(path, encoding="utf-8").read() if os.path.exists(path) else None
-    if body != old:
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        open(path, "w", encoding="utf-8", newline="\n").write(body)
-        print(msg)
-
-# 舊 claude-home hook：同組裡本機自加的保留，只拿掉擁有者已裝好的舊條目；被清空的組與事件一併移除
-# stale＝會移除的；kept＝擁有者這次沒裝好、保留的（印 STALE）
-stale, kept = [], []
-hooks = cur.get("hooks") if isinstance(cur.get("hooks"), dict) else {}
-for event in list(hooks):
-    groups = hooks[event] if isinstance(hooks[event], list) else []
-    new, touched = [], False
-    for g in groups:
-        hs = g.get("hooks", []) if isinstance(g, dict) else []
-        legacy = [(h, LEGACY.search(h.get("command") or "").group(1)) for h in hs if isinstance(h, dict) and LEGACY.search(h.get("command") or "")]
-        bad = [h for h, n in legacy if mode == "check" or LEGACY_OWNER[n] in ok_plugins]
-        stale += [f"hooks.{event} {n}" for h, n in legacy if h in bad]
-        kept += [(f"hooks.{event} {n}", LEGACY_OWNER[n]) for h, n in legacy if h not in bad]
-        touched = touched or bool(bad)
-        if not bad:
-            new.append(g)
-        elif len(bad) < len(hs):
-            new.append(dict(g, hooks=[h for h in hs if h not in bad]))
-    if touched:
-        if new:
-            hooks[event] = new
-        else:
-            del hooks[event]
-
-if mode == "check":
-    for s_ in stale:
-        print(f"STALE:   settings.json {s_}（舊 claude-home hook；install 裝好擁有者 plugin 後會備份並移除）")
-elif mode == "clean":
-    for s_, owner in kept:
-        print(f"STALE:   settings.json {s_}（舊 claude-home hook；未移除：這次沒有在 claude 裝好 {owner} plugin，移除會失去對應功能）")
-if mode == "check":
-    def walk(t, c, p0):
-        for k, val in t.items():
-            if not p0 and (k in MANAGED or k == TEMPLATE_HOOKS):
-                continue
-            p = f"{p0}.{k}" if p0 else k
-            if not isinstance(c, dict) or k not in c:
-                print(f"MISSING: settings.json {p}")
-            elif isinstance(val, dict):
-                walk(val, c[k], p)
-            elif isinstance(val, list) and isinstance(c[k], list):
-                for x in val:
-                    if x not in c[k]:
-                        print(f"MISSING: settings.json {p}[] {json.dumps(x, ensure_ascii=False)[:120]}")
-    walk(tpl, cur, "")
-    if "statusLine" in tpl:
-        if "statusLine" not in cur:
-            print("MISSING: settings.json statusLine")
-        elif cur["statusLine"] != tpl["statusLine"]:
-            print("DIFF:    settings.json statusLine（範本管，--force 以範本為準）")
-    for event, groups in tpl.get(TEMPLATE_HOOKS, {}).items():
-        curg = hooks.get(event, [])
-        for tg in groups:
-            keys = {key(h["command"]) for h in tg["hooks"]}
-            mine = [g for g in curg if owned(g, keys)]
-            label = "/".join(sorted(keys))
-            if not mine:
-                print(f"MISSING: settings.json hooks.{event} {label}")
-            elif mine != [tg]:
-                print(f"DIFF:    settings.json hooks.{event} {label}（與範本不同或重複，--force 以範本為準）")
-    sys.exit(0)
-
-if mode == "clean":
-    if stale:
-        os.makedirs(backup, exist_ok=True)
-        shutil.copy2(path, os.path.join(backup, "settings.json"))
-        write(cur, "CLEAN: settings.json 移除舊 claude-home hook：" + "、".join(stale) + f"（原檔備份在 {backup}/settings.json）")
-    sys.exit(0)
-
-# mode == "merge"：用未清理的原始內容合併，舊 hook 留給 clean 處理
-cur = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-def merge(template, current):
-    for k, val in template.items():
-        if k not in current:
-            current[k] = val
-        elif isinstance(val, dict) and isinstance(current[k], dict):
-            merge(val, current[k])
-        elif isinstance(val, list) and isinstance(current[k], list):
-            current[k] = current[k] + [x for x in val if x not in current[k]]
-    return current
-
-# 範本拿掉的權限規則：聯集合併不會刪，這裡明列退役（2026-11-13：rm 的 ask 讓 auto mode 無人值守卡在確認，改交給 auto mode 判斷）
-RETIRED = {"ask": {"Bash(rm -rf *)", "Bash(rm -fr *)", "Bash(rm -r *)", "Bash(rm -f -r *)", "Bash(rm -r -f *)"}}
-for k, gone in RETIRED.items():
-    lst = cur.get("permissions", {}).get(k)
-    if isinstance(lst, list):
-        cur["permissions"][k] = [x for x in lst if x not in gone]
-# 範本拿掉的 skillOverrides：值仍是範本當年寫的 off 才刪，使用者改成別的值不動
-# （2026-12-21：handoff 是 agent 自我輪替用的，off 讓 Skill 工具拒絕叫用）
-RETIRED_OVERRIDES = {"handoff": "off", "agent-ops:handoff": "off", "toolkit:handoff": "off"}
-so = cur.get("skillOverrides")
-if isinstance(so, dict):
-    for k, v in RETIRED_OVERRIDES.items():
-        if so.get(k) == v:
-            del so[k]
-
-if "statusLine" in tpl and ("statusLine" not in cur or force):
-    cur["statusLine"] = tpl["statusLine"]
-for event, groups in tpl.get(TEMPLATE_HOOKS, {}).items():
-    curg = cur.setdefault("hooks", {}).setdefault(event, [])
-    for tg in groups:
-        keys = {key(h["command"]) for h in tg["hooks"]}
-        mine = [g for g in curg if owned(g, keys)]
-        if not mine:
-            curg.append(tg)
-        elif force and mine != [tg]:
-            for g in mine:
-                g["hooks"] = [h for h in g.get("hooks", []) if key(h.get("command")) not in keys]
-            curg[:] = [g for g in curg if g.get("hooks")] + [tg]
-
-merged = merge({k: v for k, v in tpl.items() if k not in MANAGED and k != TEMPLATE_HOOKS}, cur)
-write(merged, "OK:   settings.json（合併；statusLine／herdr-parent-tag hook " + ("以範本為準）" if force else "只補缺，--force 才以範本為準）"))
-PYEOF
-)"
-OK_PLUGINS=""  # 這次在 claude 裝好（或已是最新）的 plugin，給舊 hook 清理逐擁有者判定
-settings_py() {  # $1=模式；輸出照印，check 模式計入差異數
-  local out rc
-  [ -n "$PY" ] || return 0
-  set +e
-  local git_bash=""
-  if command -v cygpath >/dev/null 2>&1; then git_bash="$(cygpath -m /)"; git_bash="${git_bash%/}/bin/bash.exe"; fi
-  out="$(PH_GIT_BASH="$git_bash" PYTHONUTF8=1 "$PY" -c "$SETTINGS_PY" "$1" "$REPO_DIR/setup/config/claude-settings.template.json" "$TARGET/settings.json" "$FORCE" "$BACKUP" "$OK_PLUGINS")"
-  rc=$?
-  set -e
-  if [ -n "$out" ]; then
-    echo "$out"
-    if [ "$1" = check ]; then DIFFS=$((DIFFS + $(printf '%s\n' "$out" | wc -l))); fi
-  fi
-  [ "$rc" -eq 0 ] || FAILS=$((FAILS + 1))
-}
-if [ -z "$PY" ]; then
-  echo "WARN: 找不到能執行的 python 3，settings.json 未合併、舊 hook 未清理"
-elif [ "$CHECK" -eq 1 ]; then
-  settings_py check
-else
-  settings_py merge
-fi
+OK_PLUGINS=""
 
 # ---------- 4) 跟 plugharbor plugin 同名的 user 層 skill／agent ----------
 dup() {  # $1=~/.claude 下相對路徑  $2=plugin
@@ -429,9 +209,6 @@ if command -v claude >/dev/null 2>&1; then
 else
   echo "SKIP: claude（未安裝）"
 fi
-
-# 3) 舊 claude-home hook（guard 等）逐擁有者判定：擁有者 plugin 在 claude 裝好才移除，沒裝好的只印 STALE，免得 guard 消失卻沒有替代
-if [ -n "$PY" ] && [ "$CHECK" -eq 0 ]; then settings_py clean; fi
 
 if command -v codex >/dev/null 2>&1; then
   out="$(ph_codex_list)" || exit 1

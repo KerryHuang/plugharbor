@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -412,7 +413,7 @@ class Cli(unittest.TestCase):
         self.assertFalse(json.loads(out)["complete"])
 
     def test_board_sync(self):
-        code, out, _ = self.run_cli("board-sync", "1", fake=Fake().add(1, "doing"))
+        code, out, _ = self.authorized("board-sync", "1", fake=Fake().add(1, "doing"))
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["column"], "進行中")
         code, out, _ = self.run_cli("board-sync", "1", cfg=cfg_with(project=None), fake=Fake())
@@ -428,9 +429,17 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("board-sync", err)
 
+    def authorized(self, *args, fake):
+        code, out, _ = self.run_cli(*args, fake=fake)
+        self.assertEqual((code, fake.writes()), (7, []))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "approval.json"
+            path.write_text(json.dumps(json.loads(out)["approval"]), encoding="utf-8")
+            return self.run_cli(*args, "--approval", str(path), fake=fake)
+
     def test_rank_move(self):
         fake = Fake().add(1, "segment", "stage:todo", column=1).add(2, "segment", "stage:todo", column=1)
-        code, out, _ = self.run_cli("rank-move", "2", fake=fake)
+        code, out, _ = self.authorized("rank-move", "2", fake=fake)
         self.assertEqual((code, json.loads(out)["ok"]), (0, True))
         self.assertEqual(fake.numbers(1), [2, 1])
 

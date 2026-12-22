@@ -1,16 +1,6 @@
 # install.sh／uninstall.sh 共用：檔案對照表、plugin 清單、各 CLI 版號解析。呼叫端先設 REPO_DIR。
 # bash 3.2 與 Windows Git Bash 相容：不用 declare -A、mapfile、${var,,}；CLI 輸出一律先去掉 \r。
 
-# <repo 相對路徑>|<~/.claude 下相對路徑>|<file|dir>
-# 作者的個人規則（語言、溝通、派工偏好），選配：install.sh --with-home 或已有標記檔才裝，見 setup/README.md
-PH_HOME_ENTRIES='setup/home/CLAUDE.md|CLAUDE.md|file
-setup/home/shared|shared|dir
-setup/home/rules|rules|dir'
-PH_HOME_MARKER="$HOME/.config/plugharbor/with-home"
-PH_ENTRIES='setup/config/statusline.sh|statusline.sh|file
-setup/config/subagent-statusline.sh|subagent-statusline.sh|file
-setup/herdr/hooks/herdr-parent-tag.py|hooks/herdr-parent-tag.py|file'
-
 SIDEBAR_DIR="$REPO_DIR/setup/herdr/plugins/sidebar"
 
 # 找真的跑得起來的 python 3.6+（Windows 的 python3 可能是 Store 捷徑，command -v 找得到卻不能執行；python 可能是 2.x）
@@ -18,6 +8,16 @@ PY=""
 for c in python3 python; do
   if "$c" -c 'import sys; sys.exit(sys.version_info < (3, 6))' >/dev/null 2>&1; then PY="$c"; break; fi
 done
+
+ph_portable() {
+  local py
+  for py in python3 python; do
+    if "$py" -c 'import sys; sys.exit(sys.version_info < (3,9))' >/dev/null 2>&1; then
+      exec "$py" -B "$REPO_DIR/setup/portable.py" "$@"
+    fi
+  done
+  echo "需要 Python 3.9 以上" >&2; exit 1
+}
 
 # 交給 python 的路徑：Git Bash 的 /c/Users/... 在 Windows 原生 python 會被當成 \c\Users，有 cygpath 就先轉成 C:/Users/...
 ph_native_path() {

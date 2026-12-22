@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.10.4] - 2026-12-22
+
+- 起因是單包做手冊仍會查 browser 的安裝紀錄。改用本包安全規則，票務改為明確選用。
+
 ## [1.10.3] - 2026-12-21
 
 - chore：同步 agent-ops 0.68.0 的 `mux.py`／`app_layout.py`／`herdr_layout.py` 共用副本（Herdr.app spawn／close 後自動重排版面、pane 命名）。

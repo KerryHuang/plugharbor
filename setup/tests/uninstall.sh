@@ -11,8 +11,15 @@ mkdir -p "$STUB_STATE"
 H="$TMP/home"; C="$H/.claude"
 mkdir -p "$H/.pi/agent"
 printf '{"packages": ["npm:keep-me"]}\n' > "$H/.pi/agent/settings.json"
-run() { HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_PLUGINS="agent-ops research" bash "$REPO_DIR/setup/$1" "${@:2}"; }
+run() { HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_PLUGINS="agent-ops research" bash "$REPO_DIR/setup/$1" --legacy "${@:2}"; }
 
+# 不曾選用個人規則，原有內容剛好與範本一致，不能拿來當移除證據。
+HOME_RULES="$REPO_DIR/setup/home"
+mkdir -p "$C/rules"
+cp "$HOME_RULES/rules/dotnet.md" "$C/rules/dotnet.md"
+run uninstall.sh >/dev/null || fail "沒有安裝紀錄時應可重複移除"
+cmp "$C/rules/dotnet.md" "$HOME_RULES/rules/dotnet.md" || fail "原有 dotnet.md 被誤刪"
+cp "$HOME_RULES/rules/python.md" "$C/rules/python.md"
 mkdir -p "$H/.codex/support/plugharbor"
 cp "$REPO_DIR/setup/adapters/runtime.md" "$H/.codex/support/plugharbor/runtime.md"
 run install.sh --with-home >/dev/null || fail "install exit 非 0"
@@ -56,6 +63,7 @@ echo "使用者自改" > "$C/rules/dotnet.md"
 python3 - "$C/settings.json" <<'PY'
 import json, sys
 p = sys.argv[1]; d = json.load(open(p, encoding="utf-8")); d["foo"] = "bar"
+d["hooks"]["PreToolUse"][0]["hooks"].append({"type": "command", "command": "my-protection"})
 d["hooks"]["PreToolUse"].append({"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 /opt/other/herdr-parent-tag.py"}]})
 json.dump(d, open(p, "w", encoding="utf-8"), indent=2)
 PY
@@ -108,9 +116,12 @@ grep -qx "cygpath -m $REPO_DIR/plugins/agent-ops" "$STUB_LOG" || fail "pi packag
 [ ! -e "$C/statusline.sh" ]           || fail "未移除 statusline.sh"
 [ ! -e "$C/subagent-statusline.sh" ]  || fail "未移除 subagent-statusline.sh"
 [ ! -e "$C/hooks/herdr-parent-tag.py" ] || fail "未移除 herdr-parent-tag.py"
+cmp "$C/rules/python.md" "$HOME_RULES/rules/python.md" || fail "同內容既有規則不應被認領"
+if grep -qi 'statusline' "$C/settings.json"; then fail "移除腳本後仍留下失效的狀態列設定"; fi
 grep -q "使用者自改" "$C/rules/dotnet.md" || fail "使用者改過的檔案不該被移除"
 grep -q '"foo": "bar"' "$C/settings.json" || fail "settings.json 其他內容被動過"
 if grep -q '\.claude/hooks/herdr-parent-tag' "$C/settings.json"; then fail "hook 檔已移除，settings 的 herdr-parent-tag 條目應一併移除"; fi
+grep -q 'my-protection' "$C/settings.json" || fail "不應移除同組第三方防護"
 grep -q '/opt/other/herdr-parent-tag.py' "$C/settings.json" || fail "別的路徑的 herdr-parent-tag.py 條目不該移除"
 ls "$C"/backups/plugharbor-uninstall-*/settings.json >/dev/null 2>&1 || fail "settings.json 改動前未備份"
 ls "$C"/backups/plugharbor-uninstall-*/codex/hooks.json >/dev/null 2>&1 || fail "Codex hooks.json 改動前未備份"
@@ -168,5 +179,107 @@ for mode in fresh existing; do
     python3 -c 'import json, sys; assert json.load(open(sys.argv[1], encoding="utf-8")) == {"hooks": {}}' "$hooks"
   fi
 done
+
+# 獨立驗 Claude 檔案和設定的歸屬，不需要呼叫其他 CLI。
+python3 - "$REPO_DIR/setup/lib/claude_home.py" "$TMP" <<'PY'
+import json, os, subprocess, sys
+from pathlib import Path
+
+helper, tmp = map(Path, sys.argv[1:])
+def call(home, action, force=0, fail=False):
+    backup = home / ".claude/backups" / ("plugharbor-" + action)
+    res = subprocess.run([sys.executable, str(helper), action, str(home), str(backup), str(force), "1"], env=dict(os.environ, PYTHONUTF8="1"),
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    assert res.returncode == int(fail), res.stdout
+    return res.stdout.decode("utf-8")
+
+home = tmp / "preexisting"
+rules = home / ".claude/rules"
+rules.mkdir(parents=True)
+dotnet = rules / "dotnet.md"
+dotnet.write_text("personal", encoding="utf-8")
+settings = home / ".claude/settings.json"
+initial = {"permissions": {"ask": ["Bash(rm -rf *)"]}, "skillOverrides": {"agent-ops:handoff": "off"},
+           "statusLine": {"type": "command", "command": "custom"}}
+settings.write_text(json.dumps(initial), encoding="utf-8")
+prior = settings.read_bytes()
+call(home, "install", force=1)
+call(home, "install")
+assert dotnet.read_text(encoding="utf-8") != "personal"
+assert json.loads(settings.read_text(encoding="utf-8"))["statusLine"] == initial["statusLine"]
+call(home, "remove")
+call(home, "remove")
+assert dotnet.read_text(encoding="utf-8") == "personal"
+assert settings.read_bytes() == prior, "使用者沒動過的設定應精確還原"
+
+home = tmp / "custom"
+call(home, "install")
+settings = home / ".claude/settings.json"
+data = json.loads(settings.read_text(encoding="utf-8"))
+data["statusLine"]["padding"] = 2
+data["hooks"]["PreToolUse"][0]["matcher"] = "Bash|Edit"
+settings.write_text(json.dumps(data), encoding="utf-8")
+out = call(home, "remove")
+assert "未完全還原" in out
+assert (home / ".claude/statusline.sh").is_file()
+assert (home / ".claude/hooks/herdr-parent-tag.py").is_file()
+left = json.loads(settings.read_text(encoding="utf-8"))
+assert left == {"statusLine": data["statusLine"], "hooks": {"PreToolUse": data["hooks"]["PreToolUse"]}}
+
+home = tmp / "conflict"
+path = home / ".claude"
+path.mkdir(parents=True)
+script = path / "statusline.sh"
+script.write_text("foreign", encoding="utf-8")
+call(home, "install")
+assert "statusLine" not in json.loads((path / "settings.json").read_text(encoding="utf-8")), "不可啟用不明的腳本"
+
+home = tmp / "interrupted"
+path = home / ".claude"
+path.mkdir(parents=True)
+(path / "rules").write_text("blocks mkdir", encoding="utf-8")
+call(home, "install", fail=True)
+assert (path / "statusline.sh").is_file()
+settings = path / "settings.json"
+settings.write_text('{"autoCompactWindow":400000}', encoding="utf-8")
+call(home, "remove")
+assert not (path / "statusline.sh").exists()
+assert json.loads(settings.read_text(encoding="utf-8")) == {"autoCompactWindow": 400000}
+
+home = tmp / "invalid"
+call(home, "install")
+receipt = home / ".config/plugharbor/claude-install.json"
+original = json.loads(receipt.read_text(encoding="utf-8"))
+extra = home / "private"
+extra.mkdir()
+settings = home / ".claude/settings.json"
+before = settings.read_bytes()
+for invalid in [dict(original, dirs=["private"]), dict(original, fields={"permissions": {}}), {}]:
+    receipt.write_text(json.dumps(invalid), encoding="utf-8")
+    call(home, "remove", fail=True)
+    assert extra.is_dir() and settings.read_bytes() == before
+receipt.write_text(json.dumps(original), encoding="utf-8")
+call(home, "remove")
+assert extra.is_dir() and not settings.exists()
+
+home = tmp / "manual"
+call(home, "install")
+path = home / ".claude/rules/git-safety.md"
+path.write_text("user edit", encoding="utf-8")
+if os.name != "nt":
+    link = home / ".claude/rules/dotnet.md"
+    saved = tmp / "saved.md"
+    link.rename(saved)
+    link.symlink_to(saved)
+    call(home, "verify", fail=True)
+    assert link.is_symlink() and (home / ".claude/settings.json").is_file()
+    link.unlink()
+    saved.rename(link)
+    link.chmod(link.stat().st_mode ^ 0o100)
+out = call(home, "remove")
+assert "未完全還原" in out and path.read_text(encoding="utf-8") == "user edit"
+if os.name != "nt":
+    assert link.is_file(), "權限改過的檔案應保留"
+PY
 
 echo "PASS: uninstall.sh"

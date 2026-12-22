@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 專案層 plugin → 指定專案：Claude Code 裝到 local（預設，不進 git）或 project（--shared，進 git 與團隊共用）scope；
-# pi 寫專案的 .pi/settings.json；Codex、agy 在專案 .agents/skills 建 symlink，有 agy 時改複製（兩者都只限 local）。user 層 plugin 由 install.sh 負責。
-# --no-claude：略過整段 Claude Code，只裝 pi／Codex／agy（local 規則）；不可與 --shared 併用。
+# 預設只處理具名的隔離套件。舊版宿主整合僅在明確指定 --legacy 時使用。
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$REPO_DIR/setup/lib.sh"
+[ "${1:-}" = --legacy ] || ph_portable project "$@"
+shift
 
 usage() { echo "用法：install-project.sh [--shared] [--no-claude] [--check] <專案根> <plugin…>"; exit 2; }
 SHARED=0; NOCLAUDE=0; CHECK=0; ROOT=""; WANT=""
@@ -34,17 +34,6 @@ done
 DIFFS=0; FAILS=0
 note_diff() { echo "$1"; DIFFS=$((DIFFS + 1)); }
 run() { echo "RUN:  $*"; "$@" || { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }; }
-
-# lifecycle 拆分遷移：舊版 lifecycle 含 ticket 流程，專案設定有 ticket: 區塊就一併補 tickets
-case " $PLUGINS " in
-  *" lifecycle "*)
-    case " $PLUGINS " in
-      *" tickets "*) ;;
-      *) if [ -f "$ROOT/.plugharbor/lifecycle.yml" ] && grep -q '^ticket:' "$ROOT/.plugharbor/lifecycle.yml"; then
-           PLUGINS="$PLUGINS tickets"; echo "ADD: tickets（.plugharbor/lifecycle.yml 有 ticket: 區塊）"
-         fi ;;
-    esac ;;
-esac
 
 # 這次要裝的新名所對應的舊名（改名對照）；每行「舊名 新名」
 # （寫成函式：bash 3.2 解析 $( ) 裡的 case 會出錯）
@@ -250,7 +239,7 @@ copy_skill() {  # $1=plugin $2=skill
     WARNED_COPY=1
   fi
   root="$(ph_native_path "$REPO_DIR/plugins/$1")"
-  rm -rf "$d"; cp -R "$REPO_DIR/plugins/$1/skills/$2" "$d"
+  cp -R "$REPO_DIR/plugins/$1/skills/$2" "$d"
   pin_root "$d" "$root"
   printf '%s\n' "$root" > "$d/.plugharbor-root"
 }
@@ -293,7 +282,7 @@ else
     r="$(cat "$l/.plugharbor-root")"
     [ "$(basename "$(dirname "$r")")" = plugins ] || continue
     [ ! -d "$REPO_DIR/plugins/$(basename "$r")/skills/$(basename "$l")" ] || continue
-    if [ "$CHECK" -eq 1 ]; then note_diff "BROKEN: ${l}"; else rm -rf "$l"; echo "OK:   移除失效複本 ${l}"; fi
+    if [ "$CHECK" -eq 1 ]; then note_diff "BROKEN: ${l}"; else echo "KEEP: 保留失效複本 ${l}"; fi
     moved_note "$(basename "$l")" "$(basename "$r")"
   done
   for p in $PLUGINS; do
@@ -334,7 +323,13 @@ else
         elif [ -d "$l" ] && [ ! -L "$l" ]; then note_diff "DIFF: 複本 ${l} 與 plugharbor 不同"
         else note_diff "MISSING: codex/agy link $s"; fi
       else
-        mkdir -p "$AG/skills"; rm -rf "$l"
+        # 舊 marker 只記來源位置，沒有安裝時的內容雜湊，不能拿來授權覆寫。
+        if [ -d "$l" ] && [ ! -L "$l" ]; then
+          echo "KEEP: 複本有差異，保留 $l"
+          continue
+        fi
+        mkdir -p "$AG/skills"
+        if [ -L "$l" ]; then rm "$l"; fi
         if [ "$copy" -eq 0 ] && try_link "$want" "$l"; then echo "OK:   codex/agy link $s"
         else copy_skill "$p" "$s"; echo "OK:   codex/agy 複製 $s"; fi
       fi

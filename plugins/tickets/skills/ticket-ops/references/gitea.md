@@ -91,10 +91,10 @@ curl -sS -w "\n%{http_code}" -H "@$H" -F "attachment=@<圖檔>" "U/api/v1/repos/
 
 `ticket.project`：`number`（看板網址 `/<owner>/<repo>/projects/<number>` 的數字）、`options`（抽象階段 → 欄位標題，多個階段可對到同一欄）。看板是 `ticket.repo` 的 repo 層專案，看板與欄位先在網頁建好。
 
-關票、改 label 都不會移動卡片，所以建票與改階段之後在專案根跑（讀環境變數 `GITEA_TOKEN`）：
+關票、改 label 都不會移動卡片。建票與改階段之後在專案根跑下列指令，讀環境變數 `GITEA_TOKEN`。同步和排序都須依[寫入確認與接續](writes.md)指定 `--approval`，未核准時退出碼 7。
 
 ```bash
-python3 ${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py board-sync <票號>
+python3 "${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py" board-sync <票號> --approval <核准檔絕對路徑>
 ```
 
 它從票現在的 label 與開關推出階段，移到對應欄（不在看板就加入，已在對的欄就不動）→ `{"ok","column","moved"}`；沒設看板印 `null`。退出碼 1 寫入失敗或讀回不符、3 讀不完整（原因在 stdout 的 `notes`）；2 設定或參數錯（缺階段對照、看板沒有該欄或欄位重名、票沒有或有多個階段 label，原因在 stderr）。照實回報，不自行移卡。不要直接打看板 API：加卡用的是資料庫 id，且重加會把卡片丟到欄底。

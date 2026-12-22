@@ -81,13 +81,12 @@ class FetchBoard(unittest.TestCase):
         with self.assertRaises(gp.Incomplete):
             gp.fetch_board(PROJ, REPO, None, run)
 
-    def test_draft_pr_foreign_and_redacted_have_no_number(self):
-        redacted = {"id": "R", "content": None, "status": None}
+    def test_draft_pr_and_foreign_have_no_number(self):
         run, _ = fake(page([item("D", kind="DraftIssue"), item("PR", kind="PullRequest"),
-                            item("F", 1, repo="example-org/other"), redacted,
-                            item("A", 2, repo="Example-Org/example-repo")], 5))
+                            item("F", 1, repo="example-org/other"),
+                            item("A", 2, repo="Example-Org/example-repo")], 4))
         r = gp.fetch_board(PROJ, REPO, None, run)
-        self.assertEqual([i["number"] for i in r["items"]], [None, None, None, None, 2])
+        self.assertEqual([i["number"] for i in r["items"]], [None, None, None, 2])
 
     def test_missing_project_is_gh_error(self):
         for data in ({"data": {"repositoryOwner": None}}, {"data": {"repositoryOwner": {"projectV2": None}}}):
@@ -249,6 +248,36 @@ class Cli(unittest.TestCase):
     def test_next_incomplete_exit_3(self):
         code, out, _ = self.run_cli("next", issues=[], brd=board())
         self.assertEqual((code, out["complete"]), (3, False))
+
+    def test_incomplete_selection_never_offers_an_actionable_ticket(self):
+        first, second = issue(1, ["segment"]), issue(2, ["segment"])
+        cut = {**second, "blockedBy": {"totalCount": 1, "nodes": []}}
+        for issues, brd in (([first, first], board(1)), ([first, cut], board(1, 2)),
+                            ([first], board(1, 2)), ([first], board(1, 1))):
+            with self.subTest(issues=issues, brd=brd):
+                code, out, _ = self.run_cli("next", issues=issues, brd=brd)
+                self.assertEqual((code, out["complete"], out["segments"]), (3, False, []))
+
+    def test_missing_authorization_blocks_writes_before_gh(self):
+        with mock.patch.object(gp.subprocess, "run", side_effect=AssertionError("未授權不能執行 gh")):
+            code, out, _ = self.run_cli("rank-move", "1")
+            self.assertEqual(code, 7)
+            self.assertFalse(out["ok"])
+
+    def test_offline_half_input_does_not_contact_gh(self):
+        with mock.patch.object(gp.subprocess, "run", side_effect=AssertionError("缺快照不得呼叫 gh")):
+            for kwargs in ({"issues": [issue(1, ["segment"])]}, {"brd": board(1)}):
+                code, out, _ = self.run_cli("next", **kwargs)
+                self.assertEqual((code, out["complete"]), (3, False))
+
+    def test_redacted_board_item_blocks_selection(self):
+        nodes = [item("A", 1), {"id": "R", "content": None, "status": None}]
+        rows = [[issue(1, ["segment"])], page(nodes, 2)]
+        with mock.patch.object(gp.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 0, json.dumps(r), "") for r in rows]):
+            cfg = {"ticket": {**CFG["ticket"], "planning": {}}}
+            code, out, _ = self.run_cli("next", cfg=cfg)
+            self.assertEqual((code, out["complete"]), (3, False))
 
     def test_gh_failure_exit_3(self):
         failed = subprocess.CompletedProcess([], 1, "", "HTTP 502")
@@ -551,7 +580,16 @@ class RankMoveCli(unittest.TestCase):
                 mock.patch.object(gp.subprocess, "run", side_effect=queue) as run, \
                 mock.patch.object(gp.time, "sleep"), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = tb.main(["ticket_backend.py", "rank-move", *args])
+            cmd = ["ticket_backend.py", "rank-move", *args]
+            code = tb.main(cmd)
+            if code == 7:
+                self.assertFalse(run.called)
+                with tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder) / "approval.json"
+                    path.write_text(json.dumps(json.loads(out.getvalue())["approval"]), encoding="utf-8")
+                    out.seek(0)
+                    out.truncate()
+                    code = tb.main([*cmd, "--approval", str(path)])
         self.calls = [c.args[0][1:] for c in run.call_args_list]
         return code, json.loads(out.getvalue()) if out.getvalue() else None, err.getvalue()
 

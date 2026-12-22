@@ -7,11 +7,11 @@ model: sonnet
 
 # 分流（triage）
 
-> 非 Claude Code（如 Pi）執行時，先讀 `../../references/harness-terms.md`（相對本檔實體路徑：symlink 先 `realpath`，同目錄有 `.plugharbor-root` 就以其內容為 plugin 根；Claude Code 為 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`，照字面執行可略過），把 Claude 專屬工具與路徑換成對應項。
+> Codex、agy 以 `realpath` 取得本檔實體目錄，解析 `${CLAUDE_SKILL_DIR}`，上兩層為 `${CLAUDE_PLUGIN_ROOT}`。同包入口可直接讀取。Pi 或舊版副本見 `../../references/harness-terms.md`（`${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`）。
 
 給一張票號 → 讀票、勘察、判有效性與型、報告、回票、視情況開票。流程見 `${CLAUDE_SKILL_DIR}/references/ticket-flow.md`。
 給的是一批回饋（會議記錄、需求清單的路徑或貼入內容）→ 改叫 `tickets:feedback-triage`；分不出來就問使用者。
-本 skill 是薄派工層，不重寫規格或開票邏輯：規格交 `lifecycle:spec`，開票交 `tickets:ticket-create`，票務動作交 `tickets:ticket-ops`，全程靠確認閘道控制節奏。
+需要規格時交付需求摘要與待釐清項目。有 lifecycle 才可選用 `lifecycle:spec`。開票經 `tickets:ticket-create`，票務操作經 `tickets:ticket-ops`，寫入前先核對授權。
 
 先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" triage`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 

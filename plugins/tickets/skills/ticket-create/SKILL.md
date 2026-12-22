@@ -7,12 +7,12 @@ model: sonnet
 
 # 開票
 
-> 非 Claude Code（如 Pi）執行時，先讀 `../../references/harness-terms.md`（相對本檔實體路徑：symlink 先 `realpath`，同目錄有 `.plugharbor-root` 就以其內容為 plugin 根；Claude Code 為 `${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`，照字面執行可略過），把 Claude 專屬工具與路徑換成對應項。
+> Codex、agy 以 `realpath` 取得本檔實體目錄，解析 `${CLAUDE_SKILL_DIR}`，上兩層為 `${CLAUDE_PLUGIN_ROOT}`。同包入口可直接讀取。Pi 或舊版副本見 `../../references/harness-terms.md`（`${CLAUDE_PLUGIN_ROOT}/references/harness-terms.md`）。
 
-**只擬草稿或禁止送出**（含批次、無人值守）時，只做唯讀查重和草稿。查重第一步必須叫用 `Skill(skill="tickets:ticket-ops", args="query <關鍵字>")`，即使現成的查詢工具可用也不得直接呼叫。無查詢工具就標「查重未驗證」。出草稿後結束，不建票、改票、寫相依或變更設定。
+**只擬草稿或禁止送出**（含批次、無人值守）時，只做唯讀查重和草稿。查重第一步經 `tickets:ticket-ops` 的 `query`（Claude 用 `Skill(skill="tickets:ticket-ops", args="query <關鍵字>")`），即使現成的查詢工具可用也不得直接呼叫。無查詢工具就標「查重未驗證」。出草稿後結束，不建票、改票、寫相依或變更設定。
 
 把自然語言描述變成票：判類型（Feature／Bug）、盤點既有票、出草稿讓使用者確認，再經 `tickets:ticket-ops` 建票。票面只放「要交付什麼、對齊哪條需求、去哪查明細」，規格明細用路徑指路，不抄進票。
-互動詢問依 `${CLAUDE_PLUGIN_ROOT}/references/shared-preludes.md` §互動詢問規範（推薦置首、一次一題）。
+互動詢問一次一題，推薦置首。
 
 - 票描述範本與通則：`${CLAUDE_SKILL_DIR}/references/ticket-templates.md`
 - 建票派工與建票規則：`${CLAUDE_SKILL_DIR}/references/create-dispatch.md`
@@ -32,9 +32,9 @@ model: sonnet
 - 清單一項一票；整批共用階段、類型、labels（使用者指定，沒指定就問一次）；單項要覆寫的在該項行內標明。
 - 步驟 3 盤點改為整批查一次重複，重複項從清單移出並列在總表。
 - 步驟 6 改為只出一張總表（序號、標題、類型、階段、labels、重複與否），確認一次後整批建。
-- 無人值守（使用者不在、呼叫端明示不問）：階段、類型取推薦值，總表不等確認直接建，總表落檔並在回報列出。
+- 無人值守時逐票核對使用者預先核准的目標與完整內容。缺少授權就只交付草稿，不可用推薦值代替授權。
 - 每張建票前仍逐張過 `ticket-ops` 的 leak 檢查；任一張命中就跳過該張、列入回報，不中斷整批。
-- 建票走 `create-dispatch.md`（派 subagent 照 ticket-plan 檔建，只收票號表）。
+- 建票走 `create-dispatch.md`（依 ticket-plan 建票並彙整票號表）。
 
 ## 流程
 
@@ -42,7 +42,7 @@ model: sonnet
 
 先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" ticket-create`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
-本 skill 不直接呼叫任何票務工具；缺 `ticket.*` 設定時由 `tickets:ticket-ops` 的設定流程問使用者並寫入設定，補完後繼續。只有 ticket-ops 回報工具不可用，或使用者拒絕補設定時，才原樣轉告後終止。
+本 skill 不直接呼叫任何票務工具；缺 `ticket.*` 設定時只列缺件與建議值，禁止自動補寫。仍可交付未查重的草稿。
 
 ### 2. 判類型
 
@@ -61,7 +61,7 @@ model: sonnet
 沿用同主題既有票的慣例（label 組合、標題格式），不重問；草稿裡標明「依據某某票推導」供覆核。**要問**的只有：
 
 - 初始階段：單票與父票用 `todo`，子票照使用者說的順序：第一張 `todo`、其餘 `backlog`；使用者說「先放著」整批改 `backlog`。
-- 前置條件缺漏（例如 Feature 需求太淺）→ 建議先用 `lifecycle:spec` 把需求問清楚，由使用者決定是否仍開票。
+- 前置條件缺漏（例如 Feature 需求太淺）→ 先把需求問清楚（有 lifecycle 可用 `lifecycle:spec`），由使用者決定是否仍開票。
 
 ### 5. 讀取依據、寫草稿
 
@@ -76,7 +76,7 @@ model: sonnet
 ### 7. 建票
 
 - 一張票：自己呼叫 `tickets:ticket-ops` 的 `create`。
-- 父票＋子票：把確認後的草稿寫成 ticket-plan 檔，派 subagent 照檔建票，只收回票號表；做法見 `create-dispatch.md`。
+- 父票＋子票：把確認後的草稿寫成 ticket-plan 檔，依序建票或經授權派工，彙整票號表；做法見 `create-dispatch.md`。
 
 建票規則（父子關係、票源 flag、相依寫入、失敗處理）見 `create-dispatch.md`「建票規則」。
 
@@ -84,7 +84,7 @@ model: sonnet
 
 票樹結構、票資訊表（票號、標題、階段、labels、blocked_by、URL）、降級說明（`ticket-ops` 回報的落差，如 GitHub 的 blocked-by 只寫在內文）、下一步。票號與 URL 取自建票回傳，不再逐張 `get`。
 
-下一步依情境：Feature 規格未備 → 建議 `lifecycle:spec`；已備 → 可開工；Bug → 可進 `lifecycle:implement` 修復。
+下一步依專案流程補規格、開工或修復。有 lifecycle 才建議 `lifecycle:spec` 或 `lifecycle:implement`。
 
 ## 錯誤處理
 

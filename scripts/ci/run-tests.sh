@@ -53,8 +53,9 @@ step_hooks() {
   done
 }
 step_setup() {
+  run "$PY" -B setup/tests/packs.py
   for t in $(git ls-files 'setup/tests/*.sh' ':!:setup/tests/lib/*'); do
-    run bash "$t"
+    PATH="$(dirname "$PY"):$PATH" run bash "$t"
   done
 }
 

@@ -70,7 +70,7 @@
 | `doc-convert:pdf-converter` | PDF 轉 Word／Excel | 停下告知需安裝 doc-convert，或請使用者提供可編輯原檔；仍不土法手轉 |
 | `agent-ops:agent-dispatch` | 顧問討論的 herdr／Herdr.app pane 模式的補充說明（`mux.py` 與版面腳本已隨本 plugin） | 照 `advisor-discussion.md` 做；只有不在 herdr、也不在 Orca 內才改 subagent 模式（Orca 照該檔「Orca 的指令對照」） |
 | `superpowers:writing-plans` | implement 的規劃到收尾 | 照 `lifecycle:implement` 的極簡退路，並建議安裝 superpowers |
-| `tickets:ticket-ops` 等票務 skill | implement 收尾同步票、qa-verify 開缺陷票、spec 回寫票、operation-manual 當場開票 | 只更新清單，把要開或要改的票列給使用者，不呼叫票務工具，並建議安裝 tickets（設定有 `ticket:` 區塊時，重跑 `setup/install-project.sh <專案根> lifecycle` 會自動補裝） |
+| `tickets:ticket-ops` 等票務 skill | implement 收尾同步票、qa-verify 開缺陷票、spec 回寫票、operation-manual 當場開票 | 依專案命令讀取，沒有工具則交付草稿。未經授權不寫，未讀回不宣稱已同步 |
 | `lifecycle:spec`、`spec-check`、`implement` | triage、survey-existing-system、ticket-reply、ticket-create 建議下一步 | 只給建議與要點（規格、驗證、實作），只印出建議的指令，不叫用 |
 | 顧問 `lifecycle:domain-advisor`、勘察 `discovery:discovery-scout` | triage 根因分析、顧問桌（consultant-desk） | 顧問改派 general-purpose（`consultant-desk.md`「角色與退路」），不跳過；勘察改由主 session 查 |
 | `tickets:triage`、`feedback-triage` | meeting-minutes、interview-prep、survey-existing-system 建議分流 | 列出建議與要點，請使用者裝 tickets 或手動分流 |

@@ -13,7 +13,7 @@ BASE_PATH="$STUB:$TOOLS:/usr/bin:/bin"
 hashes() { (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do cksum "$f"; done); }
 run() {  # $1=HOME，其餘為 install.sh 參數；預設帶 --with-home，HOME_FLAG= 可拿掉
   local h="$1"; shift
-  HOME="$h" PATH="${RUN_PATH:-$BASE_PATH}" PLUGHARBOR_PLUGINS="${PLUGINS-guardrails agent-ops session-style governance research}" bash "$INSTALL" ${HOME_FLAG---with-home} "$@"
+  HOME="$h" PATH="${RUN_PATH:-$BASE_PATH}" PLUGHARBOR_PLUGINS="${PLUGINS-guardrails agent-ops session-style governance research}" bash "$INSTALL" --legacy ${HOME_FLAG---with-home} "$@"
 }
 
 # ---------- 1) 舊 hook、重複 skill／agent、kerry.sidebar、codex 版號 ----------
@@ -63,9 +63,9 @@ C="$H/.claude"
 [ -f "$C/statusline.sh" ]                || fail "statusline.sh 未安裝"
 [ -f "$C/subagent-statusline.sh" ]       || fail "subagent-statusline.sh 未安裝"
 [ -f "$C/hooks/herdr-parent-tag.py" ]    || fail "herdr-parent-tag.py 未安裝"
-# 舊 hook 移除、備份存在、本機自加的保留、herdr-parent-tag 補上
+# 沒有逐項安裝紀錄的舊 hook、ask 與個人設定一律保留，herdr-parent-tag 補上
 for old in 'exec python3' context-size-reminder.py agent-model-guard.py ask-question-guard.py notification.sh feedback-reminder.py feedback-capture.py; do
-  if grep -qF "$old" "$C/settings.json"; then fail "舊 hook $old 未移除"; fi
+  grep -qF "$old" "$C/settings.json" || fail "無來源紀錄的舊 hook $old 被移除"
 done
 grep -q 'guard.pyx' "$C/settings.json" || fail "guard.pyx 不是舊 hook，不該移除"
 grep -q 'CLAUDE_PROJECT_DIR/.claude/hooks/guard.py' "$C/settings.json" || fail "專案層的 guard.py 不該移除"
@@ -73,14 +73,14 @@ grep -q 'my-agent-hook.sh' "$C/settings.json" || fail "同組裡本機自加的 
 grep -q '/opt/my/stop'     "$C/settings.json" || fail "本機自加的 Stop hook 被移除"
 grep -q '"my-model"'       "$C/settings.json" || fail "settings 合併弄丟既有值"
 grep -q 'Custom(x)'        "$C/settings.json" || fail "settings 合併弄丟既有清單項"
-if grep -qF 'Bash(rm -rf *)' "$C/settings.json" || grep -qF 'Bash(rm -r -f *)' "$C/settings.json"; then fail "已退役的 rm ask 規則未移除"; fi
+grep -qF 'Bash(rm -rf *)' "$C/settings.json" && grep -qF 'Bash(rm -r -f *)' "$C/settings.json" || fail "誤刪既有 rm ask 規則"
 grep -qF 'Bash(my-ask *)'  "$C/settings.json" || fail "本機自加的 ask 規則被移除"
 grep -q 'bash ~/.claude/statusline.sh' "$C/settings.json" || fail "statusLine 未補上"
 grep -q 'bash ~/.claude/subagent-statusline.sh' "$C/settings.json" || fail "subagentStatusLine 未補上"
 [ "$(grep -o 'herdr-parent-tag.py' "$C/settings.json" | wc -l | tr -d ' ')" = 2 ] || fail "herdr-parent-tag 應有 Pre／Post 各一筆"
-if grep -q '"Notification"' "$C/settings.json"; then fail "清空的 Notification 事件應移除"; fi
+grep -q '"Notification"' "$C/settings.json" || fail "既有 Notification 事件應保留"
 BK="$(ls -d "$C"/backups/plugharbor-* 2>/dev/null | head -1)"
-[ -n "$BK" ] && grep -q 'guard.py' "$BK/settings.json" || fail "舊 hook 移除前未備份 settings.json"
+[ -n "$BK" ] && grep -q 'guard.py' "$BK/settings.json" || fail "合併前未備份 settings.json"
 # 重複偵測：沒 --yes 只報不搬
 echo "$OUT" | grep -q '^DUP: skills/config-doctor' || fail "沒印 DUP: skills/config-doctor：$OUT"
 echo "$OUT" | grep -q '^DUP: agents/skill-reviewer.md' || fail "沒印 DUP: agents/skill-reviewer.md"
@@ -192,7 +192,7 @@ OUT="$(RUN_PATH="$NOCLAUDE:$TOOLS:/usr/bin:/bin" run "$H")" || fail "沒有 clau
 echo "$OUT" | grep -q '^SKIP: claude' || fail "沒有 claude 應印 SKIP: claude"
 grep -q 'agent-model-guard.py' "$H/.claude/settings.json" || fail "沒有 claude 時不該移除舊 guard hook"
 echo "$OUT" | grep -q 'STALE: *settings.json hooks.PreToolUse agent-model-guard.py' || fail "沒有 claude 時應印 STALE：$OUT"
-if ls -d "$H"/.claude/backups/plugharbor-* >/dev/null 2>&1; then fail "沒清理就不該產生備份"; fi
+ls "$H"/.claude/backups/plugharbor-*/settings.json >/dev/null 2>&1 || fail "合併前應備份既有設定"
 
 # ---------- 10) 沒選任何擁有者 plugin（只裝 research）：舊 hook 保留 ----------
 H="$TMP/h6"; mkdir -p "$H/.claude"; old_settings "$H/.claude/settings.json"
@@ -200,7 +200,7 @@ OUT="$(PLUGINS="research" run "$H")" || fail "只裝 research 時 exit 非 0"
 grep -q 'agent-model-guard.py' "$H/.claude/settings.json" || fail "沒裝擁有者 plugin 時不該移除舊 guard hook"
 echo "$OUT" | grep -q '^STALE: ' || fail "沒裝擁有者 plugin 時應印 STALE"
 
-# ---------- 11) 逐擁有者判定：guardrails 裝失敗 → 它擁有的 guard.py／notification.sh 保留，其他擁有者裝好的照移除 ----------
+# ---------- 11) guardrails 安裝失敗，仍保留所有既有 hook ----------
 export STUB_STATE="$TMP/state-fail"; mkdir -p "$STUB_STATE"
 echo "claude plugin install guardrails@plugharbor --scope user" > "$STUB_STATE/fail"
 H="$TMP/h7"; mkdir -p "$H/.claude"; old_settings "$H/.claude/settings.json"
@@ -209,20 +209,20 @@ echo "$OUT" | grep -q '^FAIL: claude plugin install guardrails' || fail "沒印 
 grep -q 'exec python3' "$H/.claude/settings.json" || fail "guardrails 沒裝好就不該移除舊 guard.py"
 grep -q 'notification.sh' "$H/.claude/settings.json" || fail "guardrails 沒裝好就不該移除舊 notification.sh"
 echo "$OUT" | grep -q '^STALE: *settings.json hooks.PreToolUse guard.py' || fail "guard.py 保留時應印 STALE：$OUT"
-if grep -q 'agent-model-guard.py' "$H/.claude/settings.json"; then fail "agent-ops 已裝好，agent-model-guard.py 應移除"; fi
-if grep -q 'ask-question-guard.py' "$H/.claude/settings.json"; then fail "session-style 已裝好，ask-question-guard.py 應移除"; fi
+grep -q 'agent-model-guard.py' "$H/.claude/settings.json" || fail "即使 agent-ops 已裝好，也應保留既有 agent-model-guard.py"
+grep -q 'ask-question-guard.py' "$H/.claude/settings.json" || fail "應保留既有 ask-question-guard.py"
 
-# ---------- 11b) 部分成功：guardrails 裝好、session-style 裝失敗 → guard.py 移除，ask-question-guard.py 保留並印 STALE ----------
+# ---------- 11b) 部分成功：guardrails 裝好、session-style 裝失敗 → guard.py、ask-question-guard.py 都保留並印 STALE ----------
 export STUB_STATE="$TMP/state-partial"; mkdir -p "$STUB_STATE"
 echo "claude plugin install session-style@plugharbor --scope user" > "$STUB_STATE/fail"
 H="$TMP/h7b"; mkdir -p "$H/.claude"; old_settings "$H/.claude/settings.json"
 if OUT="$(run "$H")"; then fail "部分成功時應 exit 1"; fi
 echo "$OUT" | grep -q '^FAIL: claude plugin install session-style' || fail "沒印 session-style 安裝失敗：$OUT"
-if grep -q 'exec python3' "$H/.claude/settings.json"; then fail "guardrails 已裝好，舊 guard.py 應移除"; fi
-if grep -q 'notification.sh' "$H/.claude/settings.json"; then fail "guardrails 已裝好，舊 notification.sh 應移除"; fi
+grep -q 'exec python3' "$H/.claude/settings.json" || fail "guardrails 已裝好仍應保留原有 guard.py"
+grep -q 'notification.sh' "$H/.claude/settings.json" || fail "應保留原有 notification.sh"
 grep -q 'ask-question-guard.py' "$H/.claude/settings.json" || fail "session-style 沒裝好，ask-question-guard.py 應保留"
 echo "$OUT" | grep -q '^STALE: *settings.json hooks.PreToolUse ask-question-guard.py' || fail "ask-question-guard.py 保留時應印 STALE：$OUT"
-if echo "$OUT" | grep -q 'hooks.PreToolUse guard.py（'; then fail "guard.py 已移除不該再印 STALE"; fi
+echo "$OUT" | grep -q '^STALE: *settings.json hooks.PreToolUse guard.py' || fail "應列出保留的 guard.py"
 echo "---- 部分成功實際輸出 ----"; echo "$OUT" | grep -E '^(CLEAN|STALE|FAIL):' || true
 
 # ---------- 12) claude 升級：版號相同 UP-TO-DATE、不同先 marketplace update 再 plugin update ----------
@@ -237,8 +237,9 @@ if grep -q 'claude plugin \(install\|update\) agent-ops' "$STUB_LOG"; then fail 
 grep -qx 'claude plugin update research@plugharbor --scope user' "$STUB_LOG" || fail "claude 版號不同應 update research"
 [ "$(grep -n '^claude plugin marketplace update plugharbor$' "$STUB_LOG" | cut -d: -f1)" -lt "$(grep -n '^claude plugin update research' "$STUB_LOG" | cut -d: -f1)" ] \
   || fail "claude update 前應先 marketplace update"
-if grep -q 'agent-model-guard.py' "$H/.claude/settings.json"; then fail "agent-ops 已是最新也算裝好，應移除舊 hook"; fi
-if grep -qE 'ask-question-guard|context-size-reminder|feedback-capture|feedback-reminder|notification\.sh|exec python3' "$H/.claude/settings.json"; then fail "各擁有者都裝好，舊 claude-home hook 應全移除"; fi
+for old in 'exec python3' context-size-reminder.py agent-model-guard.py ask-question-guard.py notification.sh feedback-reminder.py feedback-capture.py; do
+  grep -qF "$old" "$H/.claude/settings.json" || fail "升級不應刪除 $old"
+done
 # marketplace 更新失敗：只警告，照樣 update
 echo "claude plugin marketplace update plugharbor" > "$STUB_STATE/fail"; : > "$STUB_LOG"
 OUT="$(run "$H")" || fail "marketplace update 失敗不該讓 install 失敗：$OUT"
@@ -467,7 +468,7 @@ OK26="$TMP/ok26"; mkdir -p "$OK26"; git -C "$OK26" init -q; OK26="$(cd "$OK26" &
 # Windows：claude 記的 projectPath 是原生路徑（C:/…）；寫 /tmp/… 進假清單會在 Git Bash 傳參給 python 時兩邊對不上
 nat() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 P26="$(nat "$P26")"; OK26="$(nat "$OK26")"; T26="$(nat "$TMP")"
-HOME="$H" PATH="$BASE_PATH" bash "$REPO_DIR/setup/install-project.sh" "$OK26" ui-ux >/dev/null || fail "(26) 前置安裝失敗"
+HOME="$H" PATH="$BASE_PATH" bash "$REPO_DIR/setup/install-project.sh" --legacy "$OK26" ui-ux >/dev/null || fail "(26) 前置安裝失敗"
 UIV="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_DIR/plugins/ui-ux/.claude-plugin/plugin.json" | head -1)"
 printf '[{"id": "lifecycle@plugharbor", "version": "0.0.1", "scope": "local", "projectPath": "%s"},
  {"id": "ui-ux@plugharbor", "version": "%s", "scope": "local", "projectPath": "%s"},
@@ -493,7 +494,7 @@ OUT="$(RUN_PATH="$TOOLS:/usr/bin:/bin" run "$H" --check-projects)" || fail "(26)
 echo "$OUT" | grep -q '^SKIP: claude' || fail "(26) 沒有 claude 應印 SKIP：$OUT"
 rm "$STUB_STATE/claude-list"
 
-# ---------- 27) setup/home 選配：預設不裝；--with-home 裝並留標記；CLAUDE.md 與 repo 一致的舊機器自動補標記 ----------
+# ---------- 27) setup/home 選配：預設不裝；--with-home 裝並留標記；CLAUDE.md 與 repo 一致不能代替選用 ----------
 H="$TMP/h27"; mkdir -p "$H"
 OUT="$(HOME_FLAG= run "$H")" || fail "(27) 不帶 --with-home 的 install exit 非 0：$OUT"
 echo "$OUT" | grep -q '^SKIP: setup/home' || fail "(27) 沒印 SKIP setup/home：$OUT"
@@ -508,8 +509,8 @@ OUT="$(HOME_FLAG= run "$H")" || fail "(27) 有標記重跑 exit 非 0"
 if echo "$OUT" | grep -q '^SKIP: setup/home'; then fail "(27) 有標記卻略過個人規則"; fi
 H="$TMP/h27b"; mkdir -p "$H/.claude"; HOME_SRC="$REPO_DIR/setup/home"; cp "$HOME_SRC/CLAUDE.md" "$H/.claude/CLAUDE.md"
 OUT="$(HOME_FLAG= run "$H")" || fail "(27) 舊機器 install exit 非 0"
-echo "$OUT" | grep -q '^NOTE: ~/.claude/CLAUDE.md 與 setup/home 一致' || fail "(27) 舊機器應補標記：$OUT"
-[ -f "$H/.config/plugharbor/with-home" ] && [ -f "$H/.claude/rules/git-safety.md" ] || fail "(27) 舊機器應照裝個人規則"
+[ ! -e "$H/.config/plugharbor/with-home" ] && [ ! -e "$H/.claude/rules/git-safety.md" ] || fail "(27) 不應從既有檔案推定已選用個人規則"
+cmp "$H/.claude/CLAUDE.md" "$HOME_SRC/CLAUDE.md" || fail "(27) 不應改動既有 CLAUDE.md"
 
 # ---------- 28) 正式對照（邊界重整階段三）：已裝舊名的機器，--check 逐一報 RENAME 且不改檔；實跑四個 CLI 卸舊裝新 ----------
 bash "$REPO_DIR/setup/tests/lib/stub-cli.sh" "$STUB" "$TOOLS" pi
@@ -552,8 +553,10 @@ for pair in $B3_PAIRS; do
   grep -q "plugins/$new\"" "$H/.pi/agent/settings.json" || fail "(28) pi 應加入 ${new}：$(cat "$H/.pi/agent/settings.json")"
 done
 grep -q 'npm:keep-me' "$H/.pi/agent/settings.json" || fail "(28) pi 其他項目被動到"
-# handoff 是 agent 自我輪替用的：範本不再關它，舊範本寫進去的 off 會被移除（其他 skillOverrides 不動）
-if grep -q 'handoff' "$H/.claude/settings.json"; then fail "(28) handoff 的 off 應被移除：$(cat "$H/.claude/settings.json")"; fi
+# 舊版範本與使用者手動停用無法區分，不能代替使用者重新啟用。
+for name in toolkit:handoff handoff agent-ops:handoff; do
+  grep -q "\"$name\": \"off\"" "$H/.claude/settings.json" || fail "(28) $name 的 off 被刪除"
+done
 grep -q '"research:ai-radar": "off"' "$H/.claude/settings.json" || fail "(28) 範本其他 skillOverrides 應補上"
 # PLUGHARBOR_PLUGINS 還寫舊名：改裝新名
 OUT="$(PLUGINS="toolkit" run "$TMP/h28" --check || true)"

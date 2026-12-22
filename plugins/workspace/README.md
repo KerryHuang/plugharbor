@@ -1,6 +1,6 @@
 # workspace
 
-git 與工作區工具，加上不依賴規格書的輕量開發核心。裝在 user 層，每個專案都用得到；需要「規格→實作→發版」完整流程的專案另裝流程類 plugin。
+git 與工作區工具，加上不依賴規格書的輕量開發核心。需要「規格→實作→發版」完整流程的專案另裝流程類 plugin。
 
 ## 定位
 
@@ -8,7 +8,9 @@ git 與工作區工具，加上不依賴規格書的輕量開發核心。裝在 
 
 ## 安裝
 
-由 `setup/install.sh` 裝進 user 層（Claude Code、Codex、agy、pi）。單獨安裝：
+執行 `bash setup/install.sh workspace`，以輸出的 `ph.py list` 選入口。
+
+舊版 Claude Code 原生整合會註冊 hooks，指令如下。
 
 ```bash
 claude plugin marketplace add https://github.com/KerryHuang/plugharbor.git

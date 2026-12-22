@@ -19,10 +19,10 @@ import argparse
 import datetime
 import importlib.util
 import json
-import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 LIMIT = 1000
 STAGES = ("backlog", "todo", "in-progress", "in-review", "done", "canceled")
 CLOSED = ("done", "canceled")
@@ -172,10 +172,13 @@ def reconcile(items, todos, issues, board=None, parents=None, options=None, excl
 
 
 def gh_json(args):
-    r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
-    if r.returncode:
-        raise SystemExit(f"gh {' '.join(args)} 失敗：{r.stderr.strip()}")
-    return json.loads(r.stdout)
+    # 避免 planning 與 reconcile 在模組載入時互相匯入。
+    from github_planning import GhError, gh_json as read
+    try:
+        return read(args)
+    except GhError as e:
+        print(f"查詢不完整：{e}", file=sys.stderr)
+        raise SystemExit(3) from e
 
 
 def load_project_cfg():
@@ -229,9 +232,9 @@ def board_only(a):
     import planning
     import gitea_planning
     from config import ConfigMissing, DependencyMissing, load_config, require
-    from github_planning import GhError, Incomplete, check_board, check_issues, fetch_board, fetch_issues
+    from github_planning import (GhError, Incomplete, check_board, check_issues, check_snapshots,
+                                 fetch_board, fetch_issues, read_snapshot)
 
-    read = lambda p: json.loads(p.read_text(encoding="utf-8"))  # noqa: E731
     try:
         cfg = load_config(Path.cwd(), "ticket.planning")
         tool = require(cfg, "ticket.tool")
@@ -254,12 +257,13 @@ def board_only(a):
             run = gitea_planning.connect(cfg)
             issues = gitea_planning.fetch_issues(cfg, run, blockers=False)
         else:
-            issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(a.repo)
+            check_snapshots(proj, a.issues_json, a.board_json)
+            issues = check_issues(read_snapshot(a.issues_json)) if a.issues_json else fetch_issues(a.repo)
         if not issues or len(issues) >= LIMIT:
             raise Incomplete(f"查回 {len(issues)} 張票（0 張或達上限 {LIMIT} 都不算完整）")
         board = None
         if a.board_json:
-            board = check_board(read(a.board_json))
+            board = check_board(read_snapshot(a.board_json))
             if not all("status" in x for x in board["items"]):
                 raise GhError("看板資料缺 status")
         elif proj:
@@ -309,7 +313,18 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.board_only:
         return board_only(a)
-    read = lambda p: json.loads(p.read_text(encoding="utf-8"))  # noqa: E731
+    from github_planning import Incomplete, check_snapshots
+    proj = load_project_cfg()
+    try:
+        check_snapshots(proj, a.issues_json, a.board_json, a.parents_json)
+        return compare_lists(a, proj)
+    except Incomplete as e:
+        print(f"query 完整性：不完整（{e}），不對帳")
+        return 3
+
+
+def compare_lists(a, proj):
+    from github_planning import Incomplete, read_snapshot as read
     fc = load_checklist()
     items = fc.tickets(a.feature.read_text(encoding="utf-8"))
     todos = fc.todo_items(a.todo.read_text(encoding="utf-8")) if a.todo.is_file() else []
@@ -317,6 +332,10 @@ def main(argv=None):
         ["issue", "list", "--repo", a.repo, "--state", "all", "--limit", str(LIMIT),
          "--json", "number,state,stateReason,labels,title,parent"])
     notes = []
+    if (not isinstance(issues, list) or not issues or
+            not all(isinstance(i, dict) and type(i.get("number")) is int for i in issues) or
+            len({i["number"] for i in issues}) != len(issues)):
+        raise Incomplete("查無票或票號缺漏、重複")
     if len(issues) >= LIMIT:
         print(f"query 完整性：可能截斷（取得 {len(issues)} 筆，已達上限），不對帳")
         return 3
@@ -324,7 +343,6 @@ def main(argv=None):
                else parents_from_issues(issues))
     if parents is None:
         notes.append("未比對 parent（issue 沒有 parent 欄位，也沒給 --parents-json）")
-    proj = load_project_cfg()
     board, others = None, {}
     if a.board_json:
         board = {int(k): v for k, v in read(a.board_json).items()}

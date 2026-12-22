@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# user 層移除。Claude 檔案按對照表與內容判斷，adapter 副本與 Codex hook 按 manifest 核對。
+# 預設只處理具名的隔離套件。舊版宿主整合僅在明確指定 --legacy 時使用。
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$REPO_DIR/setup/lib.sh"
+[ "${1:-}" = --legacy ] || ph_portable remove "$@"
+shift
 TARGET="$HOME/.claude"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-BACKUP="$TARGET/backups/plugharbor-uninstall-$STAMP"
+BACKUP="$TARGET/backups/plugharbor-uninstall-$STAMP-$$"
 # 含改名前的舊名：pull 後沒跑 install.sh 就解除安裝時，裝著的還是舊名
 OLD_NAMES="$(ph_rename_pairs | awk '{print $1}')"
 PLUGINS="$(ph_all_plugins; printf '%s\n' $OLD_NAMES)"
@@ -15,32 +17,13 @@ run() {
   if "$@"; then :; else echo "FAIL: $*"; FAILS=$((FAILS + 1)); fi
 }
 
-remove_if_same() {  # $1=repo 來源  $2=目標相對路徑
-  local src="$1" dst="$TARGET/$2"
-  if [ -f "$dst" ] && cmp -s "$src" "$dst"; then
-    rm "$dst"; echo "移除: $2"
-  elif [ -f "$dst" ]; then
-    echo "保留: $2（內容與 repo 不同，可能被使用者修改）"
-  fi
-}
-
-remove_dir_items() {  # $1=repo 來源目錄  $2=目標相對目錄
-  local src="$1" rel="$2" f
-  [ -d "$src" ] || return 0
-  while IFS= read -r f; do
-    remove_if_same "$src/$f" "$rel/$f"
-  done < <(cd "$src" && find . -type f ! -name '*.pyc' ! -path './__pycache__/*' | sed 's|^\./||')
-  while IFS= read -r f; do
-    rmdir "$TARGET/$rel/$f" 2>/dev/null || true
-  done < <(cd "$src" && find . -mindepth 1 -depth -type d | sed 's|^\./||')
-  rmdir "$TARGET/$rel" 2>/dev/null || true
-}
-
+[ -n "$PY" ] || { echo "FAIL: 找不到 Python 3，無法核對安裝紀錄，未移除"; exit 1; }
 echo "移除 plugharbor ← ${HOME}（備份與使用者改過的檔案不動）"
+
+PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" verify "$HOME" "$BACKUP" 0 0
 
 # 先核對 Codex hook，歸屬不清就停在任何移除之前，避免留下找不到腳本的指令。
 if [ -f "$HOME/.codex/hooks.json" ]; then
-  if [ -z "$PY" ]; then echo "FAIL: 缺少 Python，無法核對 .codex/hooks.json，未移除"; exit 1; fi
   PYTHONUTF8=1 "$PY" - "$HOME" "$BACKUP" <<'PYEOF'
 import hashlib, json, shutil, sys
 from pathlib import Path
@@ -135,61 +118,8 @@ if command -v herdr >/dev/null 2>&1; then
   if printf '%s\n' "$out" | grep '^- plugharbor\.sidebar ' >/dev/null; then run herdr plugin unlink plugharbor.sidebar; fi
 fi
 
-# ---------- ~/.claude 的檔案 ----------
-while IFS='|' read -r from to kind; do
-  [ -n "$from" ] || continue
-  if [ "$kind" = "dir" ]; then remove_dir_items "$REPO_DIR/$from" "$to"; else remove_if_same "$REPO_DIR/$from" "$to"; fi
-done <<< "$PH_HOME_ENTRIES
-$PH_ENTRIES"
-if [ -f "$PH_HOME_MARKER" ]; then rm "$PH_HOME_MARKER"; echo "移除: ${PH_HOME_MARKER}"; rmdir "$(dirname "$PH_HOME_MARKER")" 2>/dev/null || true; fi
-rmdir "$TARGET/hooks" 2>/dev/null || true
-
-if [ -z "$PY" ]; then
-  echo "WARN: 找不到能執行的 python，settings.json 的 herdr-parent-tag hook、adapter 副本、pi packages 未清理"
-  [ "$FAILS" -eq 0 ] || exit 1
-  exit 0
-fi
-
-# ---------- settings.json：hook 檔已移除就拿掉指向它的條目（PreToolUse 跑到不存在的腳本會擋下 Bash） ----------
-if [ ! -e "$TARGET/hooks/herdr-parent-tag.py" ] && [ -f "$TARGET/settings.json" ]; then
-  PYTHONUTF8=1 "$PY" - "$TARGET/settings.json" "$BACKUP" <<'PYEOF' || FAILS=$((FAILS + 1))
-import json, os, re, shutil, sys
-path, backup = sys.argv[1], sys.argv[2]
-HOME = os.path.expanduser("~")
-OURS = re.compile(r"(?:~|\$HOME|\$\{HOME\}|" + re.escape(HOME) + r"|" + re.escape(HOME.replace("\\", "/")) + r")"
-                  r"[/\\]+\.claude[/\\]+hooks[/\\]+herdr-parent-tag\.py(?![\w.])")
-try:
-    cur = json.load(open(path, encoding="utf-8"))
-except ValueError as e:
-    print(f"FAIL: settings.json 不是合法 JSON，未清理：{e}"); sys.exit(1)
-hooks = cur.get("hooks") if isinstance(cur.get("hooks"), dict) else {}
-mine = lambda h: isinstance(h, dict) and bool(OURS.search(h.get("command") or ""))
-touched = False
-for event in list(hooks):
-    groups = hooks[event] if isinstance(hooks[event], list) else []
-    new, here = [], False
-    for g in groups:
-        hs = g.get("hooks", []) if isinstance(g, dict) else []
-        left = [h for h in hs if not mine(h)]
-        if len(left) == len(hs):
-            new.append(g)
-        else:
-            here = True
-            if left:
-                new.append(dict(g, hooks=left))
-    touched = touched or here
-    if here:
-        if new:
-            hooks[event] = new
-        else:
-            del hooks[event]
-if touched:
-    os.makedirs(backup, exist_ok=True)
-    shutil.copy2(path, os.path.join(backup, "settings.json"))
-    open(path, "w", encoding="utf-8", newline="\n").write(json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
-    print(f"移除: settings.json 的 herdr-parent-tag hook（原檔備份在 {backup}/settings.json）")
-PYEOF
-fi
+# 先清掉有紀錄的設定，再移除未被修改且沒有其他設定引用的腳本。
+PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" remove "$HOME" "$BACKUP" 0 0
 
 # ---------- adapter 副本（~/.codex/plugharbor-manifest.json） ----------
 PYTHONUTF8=1 "$PY" - "$HOME" <<'PYEOF' || FAILS=$((FAILS + 1))
@@ -234,4 +164,4 @@ if len(keep) != len(pkgs):
 fi
 
 if [ "$FAILS" -gt 0 ]; then echo "完成，但有 $FAILS 個步驟失敗（見上方 FAIL）"; exit 1; fi
-echo "完成。settings.json 的 statusLine 與其他設定保留；Codex hook 有變動時請在 Codex 執行 /hooks。"
+echo "完成。Codex hook 有變動時請在 Codex 執行 /hooks。"

@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.71.0] - 2026-12-22
+
+- 起因是project-setup 要求改用 Claude 且會連帶改其他工具。改成三端先唯讀盤點，只做指定的設定工作。
+
 ## [0.70.3] - 2026-12-22
 
 - fix：agy 派工三個等級由 Gemini 4 Hydrogen 改為 Gemini Helium。起因：2026-12-22 核對各家新模型，`agy models` 已列出 Helium，路由表仍寫舊型號；claude 用別名、codex 已於 0.66.3 更新，不需改。`high` 已實測可呼叫；`medium`、`low` 因 agy 週額度用盡，尚未實測。

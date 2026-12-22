@@ -2,6 +2,8 @@
 
 叫用端只用下列操作與抽象階段；工具差異由 `linear.md`、`github.md`、`gitea.md` 吸收。
 
+所有寫入都要逐項核對授權並查回。支援 `--approval` 的操作缺少授權會回 7 和預覽，核對與接續依 [寫入確認](writes.md)。其他操作若無明確授權，僅回傳草稿。
+
 ## 抽象階段
 
 `backlog`、`todo`、`in-progress`、`in-review`、`done`、`canceled`（與 `${CLAUDE_PLUGIN_ROOT}/references/config.md` 一致；底線寫法 `in_progress` 視為同義）。`ticket.states` 把它們對照成工具上的實際名稱。
