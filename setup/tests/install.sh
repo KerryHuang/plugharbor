@@ -23,7 +23,7 @@ echo "舊版" > "$H/.claude/agents/skill-reviewer.md"
 mkdir -p "$H/.claude/skills/my-own"; echo x > "$H/.claude/skills/my-own/SKILL.md"
 old_settings() {  # $1=settings.json 路徑：含舊 claude-home hook，也含名字相近但不該動的
   cat > "$1" <<'JSON'
-{"model":"my-model","permissions":{"deny":["Custom(x)"],"ask":["Bash(rm -rf *)","Bash(rm -r -f *)","Bash(my-ask *)"]},
+{"model":"my-model","subagentStatusLine":{"type":"command","command":"\"C:/Program Files/Git/bin/bash.exe\" C:/Users/example/.claude/subagent-statusline.sh"},"permissions":{"deny":["Custom(x)"],"ask":["Bash(rm -rf *)","Bash(rm -r -f *)","Bash(my-ask *)"]},
  "hooks":{"PreToolUse":[
    {"matcher":"Bash","hooks":[{"type":"command","command":"sh -c 'exec python3 \"$HOME/.claude/hooks/guard.py\"'"}]},
    {"matcher":"Agent","hooks":[{"type":"command","command":"python3 $HOME/.claude/hooks/agent-model-guard.py"},{"type":"command","command":"my-agent-hook.sh"}]},
@@ -61,7 +61,7 @@ C="$H/.claude"
 [ -f "$C/shared/engineering.md" ]        || fail "shared/ 未安裝"
 [ -f "$C/rules/git-safety.md" ]          || fail "rules/ 未安裝"
 [ -f "$C/statusline.sh" ]                || fail "statusline.sh 未安裝"
-[ -f "$C/subagent-statusline.sh" ]       || fail "subagent-statusline.sh 未安裝"
+[ -f "$C/skills/subagent-row/.claude-plugin/plugin.json" ] && [ -f "$C/skills/subagent-row/hooks/register.mjs" ] || fail "subagent-row mod 未安裝"
 [ -f "$C/hooks/herdr-parent-tag.py" ]    || fail "herdr-parent-tag.py 未安裝"
 # 沒有逐項安裝紀錄的舊 hook、ask 與個人設定一律保留，herdr-parent-tag 補上
 for old in 'exec python3' context-size-reminder.py agent-model-guard.py ask-question-guard.py notification.sh feedback-reminder.py feedback-capture.py; do
@@ -76,7 +76,7 @@ grep -q 'Custom(x)'        "$C/settings.json" || fail "settings 合併弄丟既�
 grep -qF 'Bash(rm -rf *)' "$C/settings.json" && grep -qF 'Bash(rm -r -f *)' "$C/settings.json" || fail "誤刪既有 rm ask 規則"
 grep -qF 'Bash(my-ask *)'  "$C/settings.json" || fail "本機自加的 ask 規則被移除"
 grep -q 'bash ~/.claude/statusline.sh' "$C/settings.json" || fail "statusLine 未補上"
-grep -q 'bash ~/.claude/subagent-statusline.sh' "$C/settings.json" || fail "subagentStatusLine 未補上"
+if grep -q 'subagentStatusLine' "$C/settings.json"; then fail "已淘汰的 subagentStatusLine 未移除"; fi
 [ "$(grep -o 'herdr-parent-tag.py' "$C/settings.json" | wc -l | tr -d ' ')" = 2 ] || fail "herdr-parent-tag 應有 Pre／Post 各一筆"
 grep -q '"Notification"' "$C/settings.json" || fail "既有 Notification 事件應保留"
 BK="$(ls -d "$C"/backups/plugharbor-* 2>/dev/null | head -1)"
@@ -264,7 +264,7 @@ chmod +x "$PYS/python3" "$PYS/python"
 GOT="$(PATH="$PYS:/usr/bin:/bin" REPO_DIR="$REPO_DIR" bash -c '. "$REPO_DIR/setup/lib.sh"; echo "$PY"')"
 [ "$GOT" = python ] || fail "python3 壞掉時應改用 python，實得「${GOT}」"
 # 版本檢查失敗（例如 python 2.x）就不採用
-printf '#!/bin/sh\ncase "$2" in *version_info*) exit 1 ;; esac\nexec "%s" "$@"\n' "$REAL_PY" > "$PYS/python"
+printf '#!/bin/sh\ncase "$*" in *version_info*) exit 1 ;; esac\nexec "%s" "$@"\n' "$REAL_PY" > "$PYS/python"
 GOT="$(PATH="$PYS:/usr/bin:/bin" REPO_DIR="$REPO_DIR" bash -c '. "$REPO_DIR/setup/lib.sh"; echo "$PY"')"
 if [ "$GOT" = python ]; then fail "版本檢查沒過的 python 不該採用"; fi
 GOT="$(PATH="$STUB:$TOOLS:/usr/bin:/bin" REPO_DIR="$REPO_DIR" bash -c '. "$REPO_DIR/setup/lib.sh"; echo "$PY"')"

@@ -114,7 +114,7 @@ grep -qx "cygpath -m $REPO_DIR/plugins/agent-ops" "$STUB_LOG" || fail "pi packag
 [ ! -e "$H/.config/plugharbor/with-home" ] || fail "未移除 --with-home 標記"
 [ ! -e "$C/rules/git-safety.md" ]     || fail "未移除與 repo 一致的 rule"
 [ ! -e "$C/statusline.sh" ]           || fail "未移除 statusline.sh"
-[ ! -e "$C/subagent-statusline.sh" ]  || fail "未移除 subagent-statusline.sh"
+[ ! -e "$C/skills/subagent-row/hooks/register.mjs" ] || fail "未移除 subagent-row mod"
 [ ! -e "$C/hooks/herdr-parent-tag.py" ] || fail "未移除 herdr-parent-tag.py"
 cmp "$C/rules/python.md" "$HOME_RULES/rules/python.md" || fail "同內容既有規則不應被認領"
 if grep -qi 'statusline' "$C/settings.json"; then fail "移除腳本後仍留下失效的狀態列設定"; fi
@@ -192,6 +192,28 @@ def call(home, action, force=0, fail=False):
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     assert res.returncode == int(fail), res.stdout
     return res.stdout.decode("utf-8")
+
+# 只遷移原範本。移除時原樣還原，不覆蓋使用者同名命令。
+for name, command in (("old-row", "bash ~/.claude/subagent-statusline.sh"),
+                      ("other-row", "bash /other/subagent-statusline.sh")):
+    home = tmp / name
+    settings = home / ".claude/settings.json"
+    settings.parent.mkdir(parents=True)
+    original = json.dumps({"subagentStatusLine": {"type": "command", "command": command}})
+    settings.write_text(original, encoding="utf-8")
+    call(home, "install")
+    assert ("subagentStatusLine" in json.loads(settings.read_text(encoding="utf-8"))) == (name == "other-row")
+    call(home, "remove")
+    assert settings.read_text(encoding="utf-8") == original
+    assert not (settings.parent / "skills/subagent-row").exists()
+
+home = tmp / "foreign-row"
+row = home / ".claude/skills/subagent-row"
+(row / "hooks").mkdir(parents=True)
+(row / "hooks/register.mjs").write_text("custom", encoding="utf-8")
+call(home, "install", fail=True)
+assert not (row / "hooks/hooks.json").exists()
+assert (row / "hooks/register.mjs").read_text(encoding="utf-8") == "custom"
 
 home = tmp / "preexisting"
 rules = home / ".claude/rules"

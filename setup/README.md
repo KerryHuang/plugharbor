@@ -41,6 +41,8 @@ python3 -B "$guard" --host claude --project "$PWD" --preview
 
 Claude 的受管檔和部分設定按安裝紀錄還原。沒有紀錄或被手改的項目保留。Codex 和 agy 副本依 adapter 紀錄核對。既有權限、信任、手動偏好及無歸屬證據的 hook 不應由新安裝接管。詳見[舊版 CLI 對照](../docs/agent-parity.md)。Windows 的舊版 agy 整合會處理 Git Bash 的絕對路徑，獨立包的原生 hook 尚未在 Windows 實測。
 
+舊版整合的 Claude Code subagent 列由 `config/subagent-row/` 提供，安裝到 `~/.claude/skills/subagent-row/`，顯示類型、模型、effort、進度與 token。僅遷移舊範本的 `subagentStatusLine`，手動設定保留。這個 mod 的 `modules` 為 Claude 專用，避免放進 Codex 也會讀取的 plugin hooks。獨立安裝不註冊此 mod。
+
 ## 從舊名升級（邊界重整階段三）
 
 `toolkit` 改名 `agent-ops`、`browser-docs` 改名 `browser`。`setup/install.sh --legacy` 會讓四個 CLI 卸掉舊名、裝上新名（`--check` 先看 `RENAME:` 清單）。

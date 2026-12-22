@@ -13,7 +13,8 @@ import tempfile
 SETUP = Path(__file__).resolve().parent.parent
 SCRIPTS = {
     "statusline.sh": SETUP / "config/statusline.sh",
-    "subagent-statusline.sh": SETUP / "config/subagent-statusline.sh",
+    **{"skills/subagent-row/" + rel: SETUP / "config/subagent-row" / rel
+       for rel in (".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.mjs")},
     "hooks/herdr-parent-tag.py": SETUP / "herdr/hooks/herdr-parent-tag.py",
 }
 MARKER = ".config/plugharbor/with-home"
@@ -39,6 +40,7 @@ def _file(root, rel):
 def _validate(home, state):
     # 不信任損壞的紀錄。所有路徑、設定與備份先核對，再改第一個檔案。
     files = {".claude/" + s for s in SCRIPTS} | {MARKER, ".claude/CLAUDE.md"}
+    files.add(".claude/subagent-statusline.sh")  # 相容升級前已登記的腳本
     for key, record in state["files"].items():
         if key not in files and not key.startswith((".claude/shared/", ".claude/rules/")):
             sys.exit(f"FAIL: 安裝紀錄超出管理範圍 {key}")
@@ -99,14 +101,35 @@ def _files(with_home):
         yield MARKER, None
 
 
+def _old_row(value):
+    # 限先前範本的兩種命令，不憑相同檔名判定。
+    if not isinstance(value, dict) or set(value) != {"type", "command"} or value["type"] != "command":
+        return False
+    cmd = value["command"]
+    return cmd == "bash ~/.claude/subagent-statusline.sh" or bool(re.fullmatch(
+        r'"[A-Za-z]:/[\w ./()-]+/bin/bash\.exe" [A-Za-z]:/[\w ./()-]+/\.claude/subagent-statusline\.sh', cmd))
+
+
 def _install_settings(cur, state, home, check, force):
     template = json.loads((SETUP / "config/claude-settings.template.json").read_text(encoding="utf-8"))
     # 權限、停用清單與舊防護由使用者決定，無法從名稱反推來源。
     template.pop("permissions", None)
+    # 不可為同名的外部程式補上會自動啟用它的 manifest。
+    if not check and force != "1":
+        for rel, src in SCRIPTS.items():
+            if rel.startswith("skills/subagent-row/"):
+                dst = _file(home, ".claude/" + rel)
+                if dst.exists() and dst.read_bytes() != src.read_bytes():
+                    sys.exit(f"FAIL: 保留既有的 {rel}，不啟用混合來源的 mod")
+    if _old_row(cur.get("subagentStatusLine")):
+        if check:
+            print("STALE:   settings.json subagentStatusLine（改用 subagent-row mod）")
+        old = cur.pop("subagentStatusLine")
+        if state["fields"].pop("subagentStatusLine", None) != old:
+            state["removedRow"] = old
     # 不讓同名的自訂腳本因為安裝而自動執行。
     if not check and force != "1":
-        for rel, key in (("statusline.sh", "statusLine"), ("subagent-statusline.sh", "subagentStatusLine"),
-                         ("hooks/herdr-parent-tag.py", "hooks")):
+        for rel, key in (("statusline.sh", "statusLine"), ("hooks/herdr-parent-tag.py", "hooks")):
             target = _file(home, ".claude/" + rel)
             if target.exists() and target.read_bytes() != SCRIPTS[rel].read_bytes():
                 template.pop(key)
@@ -117,11 +140,9 @@ def _install_settings(cur, state, home, check, force):
                 if old:
                     print(f"STALE:   settings.json hooks.{event} {old[1]}.{old[2]}（無安裝紀錄，保留）")
     bash = os.environ.get("PH_GIT_BASH")
-    if bash:
-        for name in ("statusLine", "subagentStatusLine"):
-            cmd = template.get(name, {}).get("command", "")
-            if cmd.startswith("bash ~/"):
-                template[name]["command"] = f'"{bash}" {home.as_posix()}/{cmd[7:]}'
+    cmd = template.get("statusLine", {}).get("command", "")
+    if bash and cmd.startswith("bash ~/"):
+        template["statusLine"]["command"] = f'"{bash}" {home.as_posix()}/{cmd[7:]}'
 
     def add_fields(target, source, prefix=""):
         for name, value in source.items():
@@ -163,6 +184,8 @@ def _install_settings(cur, state, home, check, force):
 
 
 def _remove_settings(cur, state, quiet):
+    if _old_row(state.get("removedRow")):
+        cur.setdefault("subagentStatusLine", state["removedRow"])
     for key, value in state["fields"].items():
         prefix, _, name = key.rpartition(".")
         parent = cur.get(prefix) if prefix else cur
@@ -293,8 +316,9 @@ def main():
                 state["installedSettings"] = _identity(path)
         print("OK:   settings.json")
     if not remove:
-        for key in ("fields", "hooks", "containers"):
-            state[key] = pending[key]
+        for key in ("fields", "hooks", "containers", "removedRow"):
+            if key in pending:
+                state[key] = pending[key]
         save()
         return
 
