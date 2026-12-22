@@ -452,19 +452,26 @@ def tower_view(machines: list[dict], cards: list[dict], now: datetime) -> dict:
             "done_older": sorted(done_older, key=order)}
 
 
+def _waiting_event(row: dict, project: str, who: str | None) -> dict:
+    flight = row.get("flight") or {}
+    return {"key": f"waiting:{row['terminal']}", "kind": "waiting", "title": row["title"],
+            "project": project, "machine": who, "age_s": row.get("age_s"),
+            "terminal": row["terminal"], "flight": flight.get("id"), "with": [],
+            "card": (row.get("card") or {}).get("id"), "reason": "", "repo": None, "lost": []}
+
+
 def _place(row: dict, project: str, who: str | None, events: list, columns: dict, done_older: list) -> None:
     """最上層列只決定一次：進欄、或只產生事件。"""
     if row["kind"] == "terminal":
         if not row.get("app"):
             return  # 一般 shell 不列
+        # 有自己終端 id 的子列等你回覆也出事件；子卡仍留在父卡 subs 內（佔位子列沒有終端，不出事件）
+        events += [_waiting_event(sub, project, who) for sub in _walk(row["subs"])
+                   if sub["kind"] == "terminal" and sub.get("terminal")
+                   and (sub.get("base_state") or sub["state"]) == "waiting"]
         state = row.get("base_state") or row["state"]
         if state == "waiting":
-            flight = row.get("flight") or {}
-            events.append({
-                "key": f"waiting:{row['terminal']}", "kind": "waiting", "title": row["title"],
-                "project": project, "machine": who, "age_s": row.get("age_s"),
-                "terminal": row["terminal"], "flight": flight.get("id"), "with": [],
-                "card": (row.get("card") or {}).get("id"), "reason": "", "repo": None, "lost": []})
+            events.append(_waiting_event(row, project, who))
         else:
             columns["working" if state == "working" else "idle"].append(_view_card(row, project, who))
     elif row["kind"] == "flight":

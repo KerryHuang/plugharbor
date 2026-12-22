@@ -783,6 +783,24 @@ class TowerView(unittest.TestCase):
         self.assertEqual(self.kinds(view), ["blocked"])
         self.assertEqual(self.terminals(view, "working"), ["t1"])
 
+    def test_nested_sub_terminal_waiting_event(self):
+        sub = m._row("terminal", "sub", "子", "waiting", app="C", terminal="t2")
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t1", subs=[sub])
+        view = m.tower_view([manual([parent])], [], NOW)
+        self.assertEqual([(e["kind"], e["key"], e["terminal"]) for e in view["attention"]],
+                         [("waiting", "waiting:t2", "t2")])
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["terminal"], [s["terminal"] for s in card_["subs"]]), ("t1", ["t2"]))
+
+    def test_nested_sub_terminal_waiting_from_hc_blocked(self):
+        view = self.view((None, [term("t1", subs=["t2"]), term("t2", status="blocked")], snap()))
+        self.assertEqual([e["terminal"] for e in view["attention"]], ["t2"])
+        self.assertEqual(self.terminals(view, "working"), ["t1"])
+
+    def test_placeholder_sub_never_waiting_event(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["ghost"])], snap()))
+        self.assertEqual([e["terminal"] for e in view["attention"]], ["t1"])
+
     def test_waiting_with_collision_two_events(self):
         clash = flight("A", session="s1", collisions=["x"])
         view = self.view((None, [term("t1", tab_title="[ ! ] Action Required")],
