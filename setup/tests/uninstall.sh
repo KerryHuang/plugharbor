@@ -13,8 +13,45 @@ mkdir -p "$H/.pi/agent"
 printf '{"packages": ["npm:keep-me"]}\n' > "$H/.pi/agent/settings.json"
 run() { HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_PLUGINS="agent-ops research" bash "$REPO_DIR/setup/$1" "${@:2}"; }
 
+mkdir -p "$H/.codex/support/plugharbor"
+cp "$REPO_DIR/setup/adapters/runtime.md" "$H/.codex/support/plugharbor/runtime.md"
 run install.sh --with-home >/dev/null || fail "install exit 非 0"
 [ -f "$H/.codex/AGENTS.md" ] || fail "前置：adapter 未產生 AGENTS.md"
+hooks="$H/.codex/hooks.json"; manifest="$H/.codex/plugharbor-manifest.json"
+cp "$hooks" "$TMP/hooks.orig"
+cp "$manifest" "$TMP/manifest.orig"
+# 舊版缺紀錄、使用者改過或有兩份相同 handler 時，不能猜要刪哪個，也不能拔掉仍在用的腳本。
+for mode in legacy edited duplicate home; do
+  python3 - "$hooks" "$manifest" "$mode" <<'PY'
+import json, sys
+from pathlib import Path
+hooks, manifest = map(Path, sys.argv[1:3])
+mode = sys.argv[3]
+path = manifest if mode == "legacy" else hooks
+data = json.loads(path.read_text(encoding="utf-8"))
+if mode == "legacy":
+    data.pop("codexHooks", None)
+else:
+    handlers = data["hooks"]["Stop"][0]["hooks"]
+    if mode == "edited":
+        handlers[0]["timeout"] = 23
+    elif mode == "home":
+        handlers[0]["command"] = "node ~/.codex/support/plugharbor/notify.mjs"
+    else:
+        handlers.append(handlers[0])
+path.write_text(json.dumps(data), encoding="utf-8")
+PY
+  cp "$hooks" "$TMP/hooks.before"
+  cp "$manifest" "$TMP/manifest.before"
+  : > "$STUB_LOG"
+  if OUT="$(run uninstall.sh 2>&1)"; then fail "$mode 應明確回報未移除"; fi
+  [[ "$OUT" == *"hooks.json"*"Stop"* ]] || fail "$mode 未指出衝突事件：$OUT"
+  cmp "$hooks" "$TMP/hooks.before" && cmp "$manifest" "$TMP/manifest.before" || fail "$mode 改動了設定"
+  [ -f "$H/.codex/support/plugharbor/notify.mjs" ] && [ -f "$C/statusline.sh" ] || fail "$mode 不應刪檔"
+  [ ! -s "$STUB_LOG" ] || fail "$mode 不應先呼叫 CLI"
+  cp "$TMP/hooks.orig" "$hooks"
+  cp "$TMP/manifest.orig" "$manifest"
+done
 echo "使用者自改" > "$C/rules/dotnet.md"
 python3 - "$C/settings.json" <<'PY'
 import json, sys
@@ -25,6 +62,20 @@ PY
 mkdir -p "$C/backups/plugharbor-20260101-000000"; echo "# 舊備份" > "$C/backups/plugharbor-20260101-000000/CLAUDE.md"
 mkdir -p "$C/projects/demo/memory"
 echo "自己的" > "$H/.codex/my-note.md"
+# 同一個 matcher 可有多個 handler，移除時須保留第三方的內容與順序。
+python3 - "$H/.codex/hooks.json" "$TMP/expected.json" <<'PY'
+import json, sys
+from pathlib import Path
+path, expected = map(Path, sys.argv[1:])
+data = json.loads(path.read_text(encoding="utf-8"))
+group = data["hooks"]["PreToolUse"][0]
+group["hooks"].insert(0, {"type": "command", "command": "before"})
+group["hooks"].append({"type": "command", "command": "after", "timeout": 9})
+data["description"] = "保留"
+path.write_text(json.dumps(data), encoding="utf-8")
+del group["hooks"][1]
+expected.write_text(json.dumps({"description": "保留", "hooks": {"PreToolUse": [group]}}), encoding="utf-8")
+PY
 # stub 回報已安裝，uninstall 才會呼叫移除
 cat > "$STUB_STATE/claude-list" <<'J'
 [{"id": "agent-ops@plugharbor", "version": "0.1.0", "scope": "user"}, {"id": "toolkit@plugharbor", "version": "0.1.0", "scope": "user"}, {"id": "other@x", "version": "1", "scope": "user"}]
@@ -69,8 +120,15 @@ PB="$(ls "$C"/backups/plugharbor-uninstall-*/pi/settings.json 2>/dev/null | head
 [ -d "$C/projects/demo/memory" ] || fail "repo 不管的目錄不該被移除"
 [ ! -e "$H/.codex/AGENTS.md" ] || fail "adapter manifest 的檔案未移除"
 [ ! -e "$H/.codex/plugharbor-manifest.json" ] || fail "adapter manifest 未移除"
+cmp "$H/.codex/support/plugharbor/runtime.md" "$REPO_DIR/setup/adapters/runtime.md" || fail "原有同內容檔案被動過"
+[ ! -e "$H/.codex/support/plugharbor/notify.mjs" ] || fail "本次安裝的腳本未移除"
 [ -f "$H/.codex/my-note.md" ] || fail "manifest 以外的檔案不該被移除"
 if grep -q 'plugharbor' "$H/.codex/hooks.json" 2>/dev/null; then fail "Codex hooks.json 的 plugharbor 條目未移除"; fi
+python3 - "$H/.codex/hooks.json" "$TMP/expected.json" <<'PY'
+import json, sys
+actual, expected = [json.load(open(p, encoding="utf-8")) for p in sys.argv[1:]]
+assert actual == expected, f"同組第三方 hook 被更動：{actual}"
+PY
 grep -q 'npm:keep-me' "$H/.pi/agent/settings.json" || fail "pi 的其他 packages 被移除"
 if grep -q 'plugins/agent-ops' "$H/.pi/agent/settings.json"; then fail "pi packages 的 plugharbor 項目未移除"; fi
 grep -qx 'claude plugin uninstall agent-ops@plugharbor --scope user' "$STUB_LOG" || fail "claude 未移除 agent-ops"
@@ -86,5 +144,29 @@ grep -qx 'claude plugin uninstall toolkit@plugharbor --scope user' "$STUB_LOG" |
 grep -qx 'codex plugin remove toolkit@plugharbor' "$STUB_LOG" || fail "codex 未移除舊名 toolkit（只剩 config.toml 登記）"
 grep -qx 'agy plugin uninstall browser-docs' "$STUB_LOG" || fail "agy 未移除舊名 browser-docs"
 if grep -q 'plugins/toolkit' "$H/.pi/agent/settings.json"; then fail "pi packages 的舊名項目未移除"; fi
+
+# 移除後再跑，名稱相似的外部路徑也不能當成自己安裝的項目。
+printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"node /other/support/plugharbor/notify.mjs"}]}]}}' > "$hooks"
+cp "$hooks" "$TMP/foreign.json"
+run uninstall.sh >/dev/null || fail "第二次移除失敗"
+cmp "$hooks" "$TMP/foreign.json" || fail "沒有 manifest 時改動了第三方 hook"
+
+# 全新的 hooks.json 可整份移除。使用者原本就有的空檔則要留下。
+for mode in fresh existing; do
+  H="$TMP/$mode user's home"
+  hooks="$H/.codex/hooks.json"
+  mkdir -p "$H/.codex"
+  if [ "$mode" = existing ]; then printf '%s\n' '{"hooks":{}}' > "$hooks"; fi
+  for attempt in 1 2; do
+    HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" node "$REPO_DIR/setup/adapters/sync-user.mjs" --install --quiet --home "$H"
+  done
+  grep -q tool-policy.mjs "$hooks" || fail "$mode 未安裝 hook"
+  run uninstall.sh >/dev/null || fail "$mode 移除失敗"
+  if [ "$mode" = fresh ]; then
+    [ ! -e "$hooks" ] && [ ! -e "$H/.claude/backups" ] || fail "全新安裝留下空設定或多餘備份"
+  else
+    python3 -c 'import json, sys; assert json.load(open(sys.argv[1], encoding="utf-8")) == {"hooks": {}}' "$hooks"
+  fi
+done
 
 echo "PASS: uninstall.sh"

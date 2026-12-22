@@ -1,6 +1,10 @@
 # setup：plugin 帶不了的 user 層設定
 
-`setup/install.sh [--check] [--force] [--yes] [--with-home]` 會把這裡的東西裝進 `~/.claude/`，並替有裝的 CLI（claude、codex、agy、pi、herdr）註冊 user 層 plugin；`setup/uninstall.sh` 只移除它放進去的東西。
+`setup/install.sh [--check] [--force] [--yes] [--with-home]` 會把這裡的東西裝進 `~/.claude/`，並替有裝的 CLI（claude、codex、agy、pi、herdr）註冊 user 層 plugin。`setup/uninstall.sh` 處理這套 user 層安裝。舊版 `~/.claude/` 檔案仍按內容判斷，移除前要留意同內容的自有檔案。
+
+adapter 用 `~/.codex/plugharbor-manifest.json` 記錄寫入的副本和新增的 Codex hook。重裝不認領原本就相同的檔案或 handler。依 [Codex hook 格式](https://developers.openai.com/codex/hooks)，同一個 matcher 可有多個 handler。卸載只移除與紀錄相符的那一項，保留同組其他項目的順序。只有安裝時新建、內容未變且移除後會清空的 `hooks.json` 才整份刪除。
+
+若 `~/.codex/hooks.json` 仍引用本機 Plugharbor 支援腳本，但缺少安裝紀錄、內容有變或有重複項目，卸載會列出事件並在移除前停止（exit 1）。舊版沒有逐項紀錄，重裝也不會補認領。先比對列出的事件與原有備份，確認仍需保留的防護有替代方案，再處理衝突。不要刪掉整組 hook 或整份設定。
 
 `home/` 是一套 user 層規則範本（繁中回覆、溝通與派工偏好等），**預設不裝**，免得既有的 user 層被混進這些規則（`rules/` 會自動載入）。
 要裝就加 `--with-home`：會留標記檔 `~/.config/plugharbor/with-home`，之後重跑 install.sh 和 Codex 的 session-start 同步都照裝，`uninstall.sh` 會移除這個標記。

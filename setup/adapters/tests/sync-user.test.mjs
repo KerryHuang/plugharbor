@@ -104,6 +104,29 @@ test('foreign files and manual edits are preserved; ownership does not allow sil
   } finally { done(home, repo) }
 })
 
+test('相同內容不代表歸屬，重裝也不能認領既有檔或 profile 的信任紀錄', () => {
+  const { home, repo } = fixture()
+  try {
+    const codex = join(home, '.codex')
+    const profile = 'claude-coop.config.toml'
+    const trust = readFileSync(join(here, '..', profile), 'utf8') + '\n[hooks.state]\ntrusted = "fixture"\n'
+    mkdirSync(codex)
+    writeFileSync(join(codex, profile), trust)
+    mkdirSync(agy(home), { recursive: true })
+    const plugin = join(agy(home), 'plugin.json')
+    writeFileSync(plugin, JSON.stringify({ name: 'plugharbor-home', description: 'User-level rules generated from plugharbor', version: '1.0.0' }, null, 2))
+    for (let i = 0; i < 2; i++) {
+      installSupport({ home, repo })
+      syncUser({ home, repo })
+    }
+    const { files } = JSON.parse(readFileSync(join(codex, 'plugharbor-manifest.json')))
+    assert.ok(files['.codex/AGENTS.md'])
+    assert.equal(files['.gemini/config/plugins/plugharbor-home/plugin.json'], undefined)
+    assert.equal(files['.codex/' + profile], undefined)
+    assert.equal(readFileSync(join(codex, profile), 'utf8'), trust)
+  } finally { done(home, repo) }
+})
+
 test('migrates claude-home generated files', () => {
   const { home, repo } = fixture()
   try {
@@ -205,7 +228,10 @@ test('installation detects modified hook matcher instead of silently disabling p
     const value = JSON.parse(readFileSync(path, 'utf8'))
     value.hooks.PreToolUse[0].matcher = 'NeverMatch'
     writeFileSync(path, JSON.stringify(value))
+    const runtime = join(home, '.codex/support/plugharbor/runtime.md')
+    rmSync(runtime)
     assert.throws(() => installSupport({ home, repo }), /hook conflict/)
+    assert.ok(!existsSync(runtime), '應先核對 hook，再更新支援檔')
   } finally { done(home, repo) }
 })
 
@@ -219,8 +245,38 @@ test('installation migrates own hooks whose only difference is the node path', (
     const current = hook.command
     hook.command = current.replace(/^('[^']*'|"[^"]*"|\S+)/, "'/opt/homebrew/Cellar/node/0.0.1/bin/node'")
     writeFileSync(path, JSON.stringify(value))
+    // 模擬舊版安裝器確實寫過這個 node 路徑。
+    const manifest = join(home, '.codex/plugharbor-manifest.json')
+    const state = JSON.parse(readFileSync(manifest))
+    state.codexHooks.PreToolUse.handler.command = hook.command
+    writeFileSync(manifest, JSON.stringify(state))
     installSupport({ home, repo })
     assert.equal(JSON.parse(readFileSync(path, 'utf8')).hooks.PreToolUse[0].hooks[0].command, current)
+    assert.equal(JSON.parse(readFileSync(manifest)).codexHooks.PreToolUse.handler.command, current)
+    writeFileSync(path, JSON.stringify(value))
+    assert.throws(() => installSupport({ home, repo }), /hook conflict/)
+    assert.deepEqual(JSON.parse(readFileSync(path)), value)
+  } finally { done(home, repo) }
+})
+
+test('重裝保留同組第三方 hook，沒有安裝紀錄就不補認領', () => {
+  const { home, repo } = fixture()
+  try {
+    installSupport({ home, repo })
+    const path = join(home, '.codex/hooks.json')
+    const manifest = join(home, '.codex/plugharbor-manifest.json')
+    const value = JSON.parse(readFileSync(path))
+    value.hooks.Stop[0].hooks.push({ type: 'command', command: 'node /other/support/plugharbor/notify.mjs' })
+    writeFileSync(path, JSON.stringify(value))
+    installSupport({ home, repo })
+    assert.equal(readFileSync(path, 'utf8'), JSON.stringify(value))
+    const state = JSON.parse(readFileSync(manifest))
+    assert.ok(state.codexHooks.Stop)
+    delete state.codexHooks
+    writeFileSync(manifest, JSON.stringify(state))
+    installSupport({ home, repo })
+    assert.deepEqual(JSON.parse(readFileSync(manifest)).codexHooks, {})
+    assert.equal(readFileSync(path, 'utf8'), JSON.stringify(value))
   } finally { done(home, repo) }
 })
 
