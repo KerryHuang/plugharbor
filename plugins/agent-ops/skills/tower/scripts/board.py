@@ -29,6 +29,7 @@ PAGE = Path(__file__).resolve().with_name("board.html")
 TOWER = Path(__file__).resolve().with_name("tower.py")
 TOKEN_PLACEHOLDER = "__TOWER_TOKEN__"
 MAX_BODY = 65536
+SINGLE_HEADERS = ("Host", "Origin", "X-Tower-Token", "Content-Length")  # 重複就是歧義，一律拒絕
 TERMINAL_RE = re.compile(r"^(?:(?!\.{1,2}/)[A-Za-z0-9._-]{1,64}/)?t[0-9a-z]{1,8}$")
 MACHINE_RE = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._-]{1,64}$")
 KEY_WHITELIST = frozenset([*"0123456789", "up", "down", "enter", "esc", "tab"])
@@ -291,10 +292,14 @@ def _release_one(run: s.Runner, machine: str | None, repo: str, fid: str) -> tup
 
 
 class Handler(BaseHTTPRequestHandler):
-    """GET 讀狀態；POST 動作端點需 token＋Origin；Host 不是本機名稱一律拒絕（擋 DNS rebinding）。"""
+    """GET 讀狀態（終端畫面需 token）；POST 動作端點需 token＋Origin；Host 不是本機名稱一律拒絕（擋 DNS rebinding）。"""
 
     def parse_request(self) -> bool:
         if not super().parse_request():
+            return False
+        if ("Transfer-Encoding" in self.headers
+                or any(len(self.headers.get_all(name, [])) > 1 for name in SINGLE_HEADERS)):
+            self.send_error(400)
             return False
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
@@ -304,6 +309,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(405)
             return False
         return True
+
+    def end_headers(self) -> None:  # 含 send_error 的錯誤頁：一律不准被嵌入（擋 clickjacking）
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.send_header("X-Frame-Options", "DENY")
+        super().end_headers()
 
     def reply(self, kind: str, data: bytes, status: int = 200) -> None:
         self.send_response(status)
@@ -329,6 +339,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply("text/html", page.replace(TOKEN_PLACEHOLDER, self.server.token).encode("utf-8"))
             return
         if path == "/api/screen":
+            if not self.has_token():  # 同源 GET 通常不帶 Origin，只驗 token
+                self.send_error(403)
+                return
             self.screen(parse_qs(parts.query).get("terminal", [""])[0])
             return
         if path != "/api/state":
@@ -337,7 +350,9 @@ class Handler(BaseHTTPRequestHandler):
         now = datetime.now(timezone.utc)
         server = self.server
         try:
-            body = json.dumps(state(server.run_command, now, server.cache, server.remotes, server.orca_store))
+            data = state(server.run_command, now, server.cache, server.remotes, server.orca_store)
+            body = json.dumps(data)
+            server.snapshot = data  # 整份換掉、不就地改；組裝失敗沿用上一份
         except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
             body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
                                "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
@@ -365,6 +380,9 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         if self.headers.get("Origin") not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
             return False
+        return self.has_token()
+
+    def has_token(self) -> bool:
         sent = (self.headers.get("X-Tower-Token") or "").encode("utf-8")
         return hmac.compare_digest(sent, self.server.token.encode("utf-8"))
 
@@ -376,8 +394,11 @@ class Handler(BaseHTTPRequestHandler):
         if length > MAX_BODY:
             self.close_connection = True  # 超長的不收，回完就斷線
             raise BadRequest("body 過大")
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise BadRequest("body 比 Content-Length 短")
         try:
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            body = json.loads(raw.decode("utf-8"))
         except ValueError:  # JSONDecodeError、UnicodeDecodeError 都是 ValueError
             raise BadRequest("body 不是 JSON") from None
         if not isinstance(body, dict):
@@ -403,7 +424,12 @@ class Handler(BaseHTTPRequestHandler):
             status, data = 502, {"error": f"動作失敗：{exc}"}
         self.reply_json(status, data)
 
-    def hc_action(self, argv: list[str]) -> tuple[int, dict]:
+    def snapshot_machines(self) -> list[dict]:
+        return (self.server.snapshot or {}).get("machines", [])
+
+    def hc_action(self, addr: str, argv: list[str]) -> tuple[int, dict]:
+        if addr not in m.reply_terminals(self.snapshot_machines()):
+            return 409, {"error": "這個終端目前不能回覆（看板上沒有跑 AI app 的這個終端）"}
         code, stdout, stderr = self.server.run_command(argv)
         if code:
             return 502, {"error": _first_line(stderr, stdout) or f"hc 失敗（exit {code}）"}
@@ -413,14 +439,14 @@ class Handler(BaseHTTPRequestHandler):
         addr, text = _terminal(body), body.get("text")
         if not isinstance(text, str) or not 1 <= len(text) <= 4000 or "\x00" in text:
             raise BadRequest("text 需 1～4000 字且不含 NUL")
-        return self.hc_action(["hc", "send", addr, "--", text])
+        return self.hc_action(addr, ["hc", "send", addr, "--", text])
 
     def act_keys(self, body: dict) -> tuple[int, dict]:
         addr, keys = _terminal(body), body.get("keys")
         if (not isinstance(keys, list) or not 1 <= len(keys) <= 10
                 or not all(isinstance(k, str) and k in KEY_WHITELIST for k in keys)):
             raise BadRequest("keys 需 1～10 個白名單按鍵")
-        return self.hc_action(["hc", "keys", addr, *keys])
+        return self.hc_action(addr, ["hc", "keys", addr, *keys])
 
     def act_release(self, body: dict) -> tuple[int, dict]:
         machine, repo, ids = body.get("machine"), body.get("repo"), body.get("ids")
@@ -433,6 +459,8 @@ class Handler(BaseHTTPRequestHandler):
         if (not isinstance(ids, list) or not 1 <= len(ids) <= 200
                 or not all(isinstance(i, str) and s.tower.ID_RE.fullmatch(i) for i in ids)):
             raise BadRequest("ids 需 1～200 個航班編號")
+        if (machine, repo) not in m.flight_sources(self.snapshot_machines()):
+            raise BadRequest("看板上沒有這個機器與 repo 的航班")
         released, refused = [], []
         with self.server.release_lock:  # 一次只收一批，避免同時刪檔與寫事件互踩
             for fid in ids:
@@ -454,6 +482,7 @@ def make_server(port: int, run: s.Runner, cache: dict, remotes: dict,
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.run_command, server.cache, server.remotes = run, cache, remotes
     server.orca_store = orca_store
+    server.snapshot = None  # 最近一次 /api/state 的內容；送字與收掉端點據此核對目標
     server.release_command = release_run or run  # 遠端 hc exec 比本機慢，正式啟動時換成長逾時的 runner
     server.token = secrets.token_urlsafe(24)
     server.release_lock = threading.Lock()

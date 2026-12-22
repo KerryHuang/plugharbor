@@ -259,10 +259,10 @@ function progressLine(progress) {
   return h('div', 'prog', gauge, h('span', '', done + '/' + total), step);
 }
 
-// 一般的 API 呼叫：GET 不帶 body；POST 帶 token（Origin 由瀏覽器自己加）
+// 一般的 API 呼叫：GET 不帶 body；兩者都帶 token（POST 的 Origin 由瀏覽器自己加）
 async function api(path, body) {
   try {
-    const options = body === undefined ? {cache: 'no-store'}
+    const options = body === undefined ? {cache: 'no-store', headers: {'X-Tower-Token': TOKEN}}
       : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Tower-Token': TOKEN}, body: JSON.stringify(body)};
     const response = await fetch(path, options);
     let data = null;

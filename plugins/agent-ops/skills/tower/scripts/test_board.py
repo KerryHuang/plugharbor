@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -1358,8 +1359,23 @@ class Board(unittest.TestCase):
             self.assertEqual(data["schema"], 1)
             self.assertEqual([r["name"] for r in data["repos"].values()], expected)
 
-    def serve(self, orca_store=None, run=None):
+    def arm(self, server, terminals=(), sources=(), shells=()):
+        """假裝已取過 state：terminals 跑著 AI app、shells 是一般終端、sources 是航班的 (機器, repo)。"""
+        def column(machine, rows):
+            return {"name": machine or "本機", "local": machine is None,
+                    "projects": [{"worktrees": [], "orphans": rows}]}
+        rows = [m._row("terminal", "main", a, "idle", app="C", terminal=a) for a in terminals]
+        rows += [m._row("terminal", "main", a, "idle", terminal=a) for a in shells]
+        columns = [column(None, rows)]
+        for machine, repo in sources:
+            columns.append(column(machine, [m._row("flight", "main", "f", "flying", flight={"repo": repo})]))
+        server.snapshot = {"machines": columns}
+
+    def serve(self, orca_store=None, run=None, armed=True):
         server = b.make_server(0, run or (lambda argv: (127, "", "")), {}, {}, orca_store)
+        if armed:
+            self.arm(server, ["t1", "work-pc/t9", "ms-1822/t10d", "a.b_c/t0"],
+                     [(None, str(self.repo)), ("work-pc", "C:/src/orchard"), ("mac", str(self.repo))])
         self.addCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
@@ -1396,6 +1412,25 @@ class Board(unittest.TestCase):
             return status, json.loads(data)
         except ValueError:
             return status, data
+
+    def screen(self, server, addr="t1", token=True, headers=None):
+        query = "" if addr is None else "?" + urllib.parse.urlencode({"terminal": addr})
+        sent = {} if not token else {"X-Tower-Token": server.token if token is True else token}
+        return self.request(server, "/api/screen" + query, headers={**sent, **(headers or {})})
+
+    def raw(self, server, method, path, headers, body=b"", shutdown=False):
+        """自己組請求：同名 header 可重複，Host 也由呼叫端給。回狀態碼。"""
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+        self.addCleanup(conn.close)
+        conn.putrequest(method, path, skip_host=True)
+        for name, value in headers:
+            conn.putheader(name, value)
+        conn.endheaders()
+        if body:
+            conn.send(body)
+        if shutdown:
+            conn.sock.shutdown(socket.SHUT_WR)
+        return conn.getresponse().status
 
     def recorder(self, reply=(0, "", "")):
         calls = []
@@ -1507,9 +1542,8 @@ class Board(unittest.TestCase):
         for addr in bads:
             self.assertEqual(self.post(server, "/api/send", {"terminal": addr, "text": "x"})[0], 400, addr)
             self.assertEqual(self.post(server, "/api/keys", {"terminal": addr, "keys": ["1"]})[0], 400, addr)
-            query = urllib.parse.urlencode({"terminal": addr})
-            self.assertEqual(self.request(server, f"/api/screen?{query}")[0], 400, addr)
-        self.assertEqual(self.request(server, "/api/screen")[0], 400)
+            self.assertEqual(self.screen(server, addr)[0], 400, addr)
+        self.assertEqual(self.screen(server, None)[0], 400)
         self.assertEqual(self.post(server, "/api/send", {"text": "x"})[0], 400)
         self.assertEqual(calls, [])
         for good in ["t1", "work-pc/t9", "ms-1822/t10d", "a.b_c/t0"]:
@@ -1543,29 +1577,130 @@ class Board(unittest.TestCase):
             conn.close()
         self.assertEqual(calls, [])
 
+    def test_screen_requires_token_before_running(self):
+        run, calls = self.recorder((0, json.dumps({"text": "x"}), ""))
+        server = self.serve(run=run)
+        for token in (False, "wrong"):
+            self.assertEqual(self.screen(server, token=token)[0], 403, token)
+        self.assertEqual(self.screen(server, "../t1", token=False)[0], 403)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.screen(server)[0], 200)  # 同源 GET 不帶 Origin 也可
+        self.assertEqual(len(calls), 1)
+
+    def test_page_get_sends_token(self):
+        page = b.PAGE.read_text(encoding="utf-8")
+        self.assertIn("{cache: 'no-store', headers: {'X-Tower-Token': TOKEN}}", page)
+
+    def test_responses_forbid_framing(self):
+        server = self.serve()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        with opener.open(url, timeout=10) as response:
+            self.assertEqual(response.headers.get_all("Content-Security-Policy"), ["frame-ancestors 'none'"])
+            self.assertEqual(response.headers.get_all("X-Frame-Options"), ["DENY"])
+
+    def good_headers(self, server, body):
+        port = server.server_address[1]
+        return [("Host", f"127.0.0.1:{port}"), ("Origin", f"http://127.0.0.1:{port}"),
+                ("X-Tower-Token", server.token), ("Content-Length", str(len(body)))]
+
+    def test_rejects_duplicate_sensitive_headers(self):
+        run, calls = self.recorder((0, json.dumps({"text": "x"}), ""))
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'
+        good = self.good_headers(server, body)
+        for name, value in good:
+            self.assertEqual(self.raw(server, "POST", "/api/send", good + [(name, value)], body), 400, name)
+        for name, value in good[:3]:
+            self.assertEqual(self.raw(server, "GET", "/api/screen?terminal=t1", good[:3] + [(name, value)]),
+                             400, name)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.raw(server, "POST", "/api/send", good, body), 200)
+
+    def test_rejects_transfer_encoding(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'
+        for value in ("chunked", "identity", ""):
+            headers = self.good_headers(server, body) + [("Transfer-Encoding", value)]
+            self.assertEqual(self.raw(server, "POST", "/api/send", headers, body), 400, value)
+        self.assertEqual(calls, [])
+
+    def test_rejects_short_body(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'  # 本身是完整 JSON，但比宣告的短
+        headers = self.good_headers(server, body + b" " * 10)
+        self.assertEqual(self.raw(server, "POST", "/api/send", headers, body, shutdown=True), 400)
+        self.assertEqual(calls, [])
+
+    def test_reply_needs_snapshot(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run, armed=False)
+        for path, payload in [("/api/send", {"terminal": "t1", "text": "x"}),
+                              ("/api/keys", {"terminal": "t1", "keys": ["1"]})]:
+            self.assertEqual(self.post(server, path, payload)[0], 409, path)
+        self.assertEqual(self.release(server)[0], 400)
+        self.assertEqual(calls, [])
+
+    def test_reply_only_to_agent_terminals_in_snapshot(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        self.arm(server, ["t1"], shells=["t2"])
+        for addr in ("t2", "t3", "work-pc/t1"):
+            self.assertEqual(self.post(server, "/api/send", {"terminal": addr, "text": "x"})[0], 409, addr)
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": addr, "keys": ["1"]})[0], 409, addr)
+        self.assertEqual(calls, [])
+
+    def test_state_request_sets_reply_targets_and_release_sources(self):
+        sent = []
+        listing = herdr(("harbor", None, ["t1"]), details={"t1": str(self.repo)})
+
+        def run(argv):
+            if argv[:2] in (["hc", "send"], ["hc", "keys"]):
+                sent.append(argv)
+                return 0, "", ""
+            return listing(argv)
+        server = self.serve(run=run, armed=False)
+        self.assertEqual(self.request(server, "/api/state")[0], 200)
+        payload = {"terminal": "t1", "text": "x"}
+        self.assertEqual(self.post(server, "/api/send", payload)[0], 200)
+        self.assertEqual(len(sent), 1)
+        snapshot = server.snapshot
+        with patch.object(b, "state", side_effect=RuntimeError("壞了")):
+            self.request(server, "/api/state")
+        self.assertIs(server.snapshot, snapshot)  # 組裝失敗沿用上一份
+        root = str(self.repo)
+        with patch.object(b, "_release_one", return_value=(0, "", "")) as release:
+            self.assertEqual(self.release(server, repo=root)[0], 200)
+            for fields in [dict(repo="."), dict(repo=os.path.relpath(root)), dict(repo=root + "/x"),
+                           dict(machine="work-pc", repo=root)]:
+                self.assertEqual(self.release(server, **fields)[0], 400, fields)
+            self.assertEqual(release.call_count, 1)
+
     def test_screen_packs_blank_lines(self):
         text = "a  \n\n\n\n b\t\n" + "\n".join(f"l{i}" for i in range(40))
         run, calls = self.recorder((0, json.dumps({"text": text}), ""))
         server = self.serve(run=run)
-        status, body = self.request(server, "/api/screen?terminal=work-pc/t9")
+        status, body = self.screen(server, "work-pc/t9")
         self.assertEqual(status, 200)
         lines = json.loads(body)["lines"]
         self.assertEqual(lines, [f"l{i}" for i in range(10, 40)])
         self.assertEqual(calls, [["hc", "read", "work-pc/t9", "--json"]])
         run, _ = self.recorder((0, json.dumps({"text": "a  \n\n\n\n b\t\nc"}), ""))
         server = self.serve(run=run)
-        self.assertEqual(json.loads(self.request(server, "/api/screen?terminal=t1")[1])["lines"],
+        self.assertEqual(json.loads(self.screen(server)[1])["lines"],
                          ["a", "", " b", "c"])
 
     def test_screen_reports_hc_failure(self):
         for reply in [(1, "", "terminal gone\nx"), (0, "garbage", ""), (0, json.dumps({"x": 1}), "")]:
             run, _ = self.recorder(reply)
             server = self.serve(run=run)
-            status, body = self.request(server, "/api/screen?terminal=t1")
+            status, body = self.screen(server)
             self.assertEqual(status, 502, reply)
             self.assertTrue(json.loads(body)["error"], reply)
         run, _ = self.recorder((1, "", "terminal gone\nx"))
-        self.assertEqual(json.loads(self.request(self.serve(run=run), "/api/screen?terminal=t1")[1]),
+        self.assertEqual(json.loads(self.screen(self.serve(run=run))[1]),
                          {"error": "terminal gone"})
 
     def release(self, server, **fields):

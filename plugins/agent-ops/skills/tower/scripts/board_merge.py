@@ -355,6 +355,13 @@ def reply_terminals(machines: list[dict]) -> set[str]:
             for row in _project_rows(project) if _can_reply(row)}
 
 
+def flight_sources(machines: list[dict]) -> set[tuple[str | None, str]]:
+    """快照中航班來源的（機器名, repo），本機為 None；收掉端點據此核對。"""
+    return {(None if machine.get("local") else machine["name"], row["flight"]["repo"])
+            for machine in machines for project in machine["projects"]
+            for row in _project_rows(project) if row.get("flight")}
+
+
 def _walk_terminal(rows: list[dict], inherited: str | None = None):
     """走訪整棵列樹，附上列自己的終端或最近祖先列的終端。"""
     for row in rows:
