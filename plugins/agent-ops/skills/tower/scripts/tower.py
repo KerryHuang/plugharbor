@@ -3,8 +3,11 @@
 
 登記檔：<git common dir>/tower/flights/<id>.json；事件：tower/log.jsonl。
 航班以「worktree 絕對路徑＋分支」對應，同一 worktree 只有一班 flying。
+寫或刪航班檔一律在 _flights_lock 內做「讀→判定→寫或刪」。
 """
 import argparse
+import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -15,6 +18,12 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 SCHEMA = 1
 REQUIRED_KEYS = ("id", "branch", "worktree", "state")
@@ -105,6 +114,31 @@ def _atomic_write(path, text):
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+
+
+@contextlib.contextmanager
+def _flights_lock(tdir):
+    """跨程序互斥鎖（<flights>/.lock），阻塞等待、不逾時。不可重入：持鎖時不要再取一次。"""
+    d = _flights_dir(tdir)
+    d.mkdir(parents=True, exist_ok=True)
+    with open(d / ".lock", "a+b") as fh:
+        if fcntl:
+            fcntl.flock(fh, fcntl.LOCK_EX)  # 關檔即解鎖
+            yield
+            return
+        fh.seek(0)
+        while True:  # LK_LOCK 重試約 10 秒就丟錯，自己接著等
+            try:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                break
+            except OSError as e:
+                if e.errno not in (errno.EACCES, getattr(errno, "EDEADLOCK", errno.EDEADLK)):
+                    raise
+        try:
+            yield
+        finally:
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def load_flights(tdir):
@@ -535,18 +569,8 @@ def _target(args, tdir, root):
 
 def cmd_takeoff(args):
     cwd, tdir, root = _context(args)
-    existing = find_flight(tdir, root)
     session = (args.session or os.environ.get("CLAUDE_CODE_SESSION_ID")
                or os.environ.get("CLAUDE_SESSION_ID", ""))
-    if existing:
-        print(f"tower: 此 worktree 已有航班 {existing['id']}（{existing['goal']}）",
-              file=sys.stderr)
-        owner = existing.get("session")
-        if owner and session and owner != session and not existing.get("proxy"):
-            print(f"tower: 該航班屬於 session {owner}，本 session 不會替它續心跳；"
-                  f"確認沒人在做就 release --id {existing['id']} 後重新 takeoff", file=sys.stderr)
-        print(existing["id"])
-        return 2
     t = now_iso()
     f = {
         "id": new_id(), "schema": SCHEMA, "goal": args.goal,
@@ -560,7 +584,20 @@ def cmd_takeoff(args):
     }
     if args.card:
         f["card"] = args.card
-    save_flight(tdir, f)
+    with _flights_lock(tdir):
+        existing = find_flight(tdir, root)
+        if not existing:
+            f["started"] = f["beat"] = now_iso()  # 取得鎖後才蓋時間：等鎖再久也不會一建立就判失聯
+            save_flight(tdir, f)
+    if existing:
+        print(f"tower: 此 worktree 已有航班 {existing['id']}（{existing['goal']}）",
+              file=sys.stderr)
+        owner = existing.get("session")
+        if owner and session and owner != session and not existing.get("proxy"):
+            print(f"tower: 該航班屬於 session {owner}，本 session 不會替它續心跳；"
+                  f"確認沒人在做就 release --id {existing['id']} 後重新 takeoff", file=sys.stderr)
+        print(existing["id"])
+        return 2
     log_event(tdir, "takeoff", id=f["id"], goal=f["goal"])
     print(json.dumps({"id": f["id"], "overlaps": compute_overlaps(tdir, f),
                       "warnings": feature_warnings(tdir, f)}, ensure_ascii=False))
@@ -569,32 +606,34 @@ def cmd_takeoff(args):
 
 def cmd_amend(args):
     _, tdir, root = _context(args)
-    f = _target(args, tdir, root)
-    if args.goal:
-        f["goal"] = args.goal
-    if args.paths:
-        f["paths"] = _posix(args.paths)
-    if args.card:
-        f["card"] = args.card
-    f["beat"] = now_iso()
-    if not _still_flying(tdir, f):
-        return 1
-    save_flight(tdir, f)
+    with _flights_lock(tdir):
+        f = _target(args, tdir, root)
+        if args.goal:
+            f["goal"] = args.goal
+        if args.paths:
+            f["paths"] = _posix(args.paths)
+        if args.card:
+            f["card"] = args.card
+        f["beat"] = now_iso()
+        if not _still_flying(tdir, f):
+            return 1
+        save_flight(tdir, f)
     log_event(tdir, "amend", id=f["id"])
     return 0
 
 
 def cmd_beat(args):
     cwd, tdir, root = _context(args)
-    f = _target(args, tdir, root)
-    for name in args.touched or []:
-        rel = _rel(cwd, Path(root), name.replace("\\", "/"))
-        if rel not in f["touched"]:
-            f["touched"].append(rel)
-    f["beat"] = now_iso()
-    if not _still_flying(tdir, f):
-        return 1
-    save_flight(tdir, f)
+    with _flights_lock(tdir):
+        f = _target(args, tdir, root)
+        for name in args.touched or []:
+            rel = _rel(cwd, Path(root), name.replace("\\", "/"))
+            if rel not in f["touched"]:
+                f["touched"].append(rel)
+        f["beat"] = now_iso()
+        if not _still_flying(tdir, f):
+            return 1
+        save_flight(tdir, f)
     print(json.dumps({"overlaps": compute_overlaps(tdir, f)}, ensure_ascii=False))
     return 0
 
@@ -617,20 +656,23 @@ def cmd_radar(args):
 
 def cmd_override(args):
     _, tdir, root = _context(args)
-    f = _target(args, tdir, root)
-    f["overrides"].append({"at": now_iso(), "kind": args.kind, "reason": args.reason})
-    if not _still_flying(tdir, f):
-        return 1
-    save_flight(tdir, f)
+    with _flights_lock(tdir):
+        f = _target(args, tdir, root)
+        f["overrides"].append({"at": now_iso(), "kind": args.kind, "reason": args.reason})
+        if not _still_flying(tdir, f):
+            return 1
+        save_flight(tdir, f)
     log_event(tdir, "override", id=f["id"], reason=args.reason)
     return 0
 
 
 def cmd_landed(args):
     _, tdir, root = _context(args)
-    f = _target(args, tdir, root)
-    f["state"] = "landed"
-    save_flight(tdir, f)
+    with _flights_lock(tdir):
+        f = _target(args, tdir, root)
+        f["state"] = "landed"
+        f["landed_at"] = now_iso()
+        save_flight(tdir, f)
     log_event(tdir, "landed", id=f["id"])
     return 0
 
@@ -645,12 +687,63 @@ def cmd_land_check(args):
 
 def cmd_release(args):
     _, tdir, root = _context(args)
-    f = _target(args, tdir, root)
-    try:
-        (_flights_dir(tdir) / f"{f['id']}.json").unlink()
-    except FileNotFoundError:
-        pass
+    with _flights_lock(tdir):
+        f = _target(args, tdir, root)
+        try:
+            (_flights_dir(tdir) / f"{f['id']}.json").unlink()
+        except FileNotFoundError:
+            pass
     log_event(tdir, "release", id=f["id"])
+    return 0
+
+
+def _release_refusal(f, fid):
+    """release-lost 專用的嚴格判定（刪檔不可逆，讀不準就不刪；is_lost 供告警用、偏寬鬆）。可刪回 None。"""
+    missing = [k for k in (*REQUIRED_KEYS, "beat") if k not in f]
+    if missing:
+        return f"缺欄位 {','.join(missing)}"
+    if f["id"] != fid:
+        return f"id 與檔名不符：{f['id']!r}"
+    if not isinstance(f["state"], str):
+        return "state 不是字串"
+    if not isinstance(f["branch"], str):  # takeoff 一律寫字串（取不到分支是 ""）
+        return "branch 不是字串"
+    if not isinstance(f["worktree"], str) or not f["worktree"]:
+        return "worktree 不是非空字串"
+    try:
+        datetime.fromisoformat(f["beat"])
+    except (ValueError, TypeError):
+        return f"beat 解析不了：{f['beat']!r}"
+    lost = f["state"] == "lost" or (
+        f["state"] == "flying" and is_lost(f, datetime.now(timezone.utc)))
+    return None if lost else "不是失聯狀態"
+
+
+def cmd_release_lost(args):
+    """看板用：只收掉確實失聯的航班（不看目前 worktree）。"""
+    tdir = tower_dir(args.repo) if os.path.isdir(args.repo) else None
+    if tdir is None:
+        print(f"tower: repo 不存在或不是 git repo：{args.repo}", file=sys.stderr)
+        return 1
+    if not args.id or not ID_RE.fullmatch(args.id):
+        print(f"tower: --id 格式不符 {args.id!r}", file=sys.stderr)
+        return 2
+    p = _flights_dir(tdir) / f"{args.id}.json"
+    with _flights_lock(tdir):
+        try:
+            f = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(f, dict):
+                raise ValueError
+        except (OSError, ValueError, RecursionError):
+            print(f"tower: 找不到航班 {args.id}", file=sys.stderr)
+            return 1
+        reason = _release_refusal(f, args.id)
+        if reason:
+            print(f"tower: 不收掉航班 {args.id}：{reason}", file=sys.stderr)
+            return 3
+        p.unlink()
+    log_event(tdir, "release", id=args.id)
+    print(json.dumps({"released": args.id}, ensure_ascii=False))
     return 0
 
 
@@ -690,6 +783,8 @@ def build_parser():
     add("landed", cmd_landed)
     add("land-check", cmd_land_check)
     add("release", cmd_release)
+    p = add("release-lost", cmd_release_lost)
+    p.add_argument("--repo", required=True)
     return ap
 
 

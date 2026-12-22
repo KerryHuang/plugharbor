@@ -2,9 +2,27 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [0.69.7] - 2026-12-22
+## [0.70.1] - 2026-12-22
 
 - fix：unattended 的修正輪改成「修整類，不只修反例」：每條必修交回規則、整類測試、同類位置清單，核對與複審缺一樣即判「未關閉」。規則只寫在 SKILL.md 第 4 步，`speed-rules.md` 刪掉重複段落、`dispatch.md` 指過去。起因：Formwright 流程回顧（2026-12-22），第 2 輪以後 28 項審查必修中，12 項是上一輪修正引入的新缺陷、11 項是只修一半（只修審查舉的那一個反例）。
+
+## [0.70.0] - 2026-12-22
+
+- feat：塔台看板改版。起因：使用者回饋塔台分頁看不出重點、多數人只有一台機器。
+  - 塔台分頁改為「要你處理」清單（撞檔→等你回覆→卡住→失聯）加運行／閒置／完成（24h）三欄，單機不顯示機器。
+  - 看板內可回覆終端（讀畫面、送字、按鍵）與收掉失聯航班，防護為 token＋Origin＋Host 檢查＋固定動作白名單。
+  - 新增 `tower.py release-lost`，只收掉確實失聯的航班；`tower.py landed` 記錄 `landed_at`。
+  - `/api/state` 的 `kpi` 改為 `view`（`kpi` 移除）。
+  - 修正輪：hc 回報 `blocked` 的終端判為等你回覆、巢狀子終端等你回覆也進要你處理；`/api/send` 以 `--` 隔開文字，開頭為 `-` 的回覆不再被當成選項；看板回覆與收掉失聯的邊角（確認進行中誤點、回應缺欄位、收合時背景輪詢、送出後清空輸入框）。
+  - 修正輪：寫或刪航班檔的指令與心跳 hook 一律在跨程序鎖（`tower/flights/.lock`）內做「讀→判定→寫或刪」，`release-lost` 不會刪掉剛恢復心跳的航班、同一 worktree 不會重複起飛；航班檔缺欄位、型別錯或 `id` 與檔名不符一律拒絕（exit 3）。
+  - 修正輪：`view` 的終端項目帶 `reply`（只有跑 AI app 的終端為真）、卡片帶 `worktree`；父終端等你回覆時，它的其他跑 AI app 的子終端提升為獨立卡進運行／閒置欄，不再從看板消失。一般 shell 子終端不提升，但一般 shell 底下跑 AI app 的子終端照樣列出；工作卡的持有者終端在塔台分頁上沒有列時，「跳到終端」改為「複製 attach」。
+  - 修正輪：`/api/send`、`/api/keys` 只接受最近一次狀態裡跑 AI app 的終端（否則 409），`/api/release` 只接受快照中航班來源的（機器, repo）；狀態組裝失敗時清掉這份依據，動作端點回 409；`/api/screen` 需 token；回應禁止被嵌入（clickjacking）；重複的敏感 header、`Transfer-Encoding`、body 不足長度、超長 `Content-Length`、過深 JSON 一律 400；`/api/release` 的 repo 必須是絕對路徑。
+  - 修正輪：看板只對可回覆的終端顯示回覆鈕；事件離開「等你回覆」後面板保留草稿但停用送出，撞檔彈窗裡的回覆面板也隨每輪狀態停用；非同步回覆完成不再搶焦點；回覆面板移除時一併清掉輪詢計時器；恢復點卡複製 attach 指令或 worktree 路徑。
+  - 修正輪：`/api/state` 的組裝與快照發布共用同一把鎖，並行請求不會把舊的回覆授權寫回；`takeoff` 取得航班鎖後才蓋起飛與心跳時間。
+
+## [0.69.7] - 2026-12-22
+
+- fix：handoff 的 preflight 在 Windows、macOS 上必回「缺選用相依」（exit 12）。起因：2026-12-22 Windows 跑 handoff，preflight 報缺 Linux 專用的 `notify-send`，agent 每次都要自己判斷可忽略；macOS 同理缺 `powershell.exe`、`notify-send`。deps.json 沒有平台欄位，平台專屬工具在別的平台必然缺。改為不宣告這兩項（腳本本來就先 `command -v` 才用）：`powershell.exe` 列入 validate 的系統內建白名單，`move-session.sh` 的 `notify-send` 列入逐檔豁免。
 
 ## [0.69.6] - 2026-12-22
 

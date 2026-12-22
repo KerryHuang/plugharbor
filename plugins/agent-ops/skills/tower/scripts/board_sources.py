@@ -1,7 +1,7 @@
 """塔台看板的唯讀資料來源。"""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -181,6 +181,9 @@ def _load_flights(tdir: str, errors: list[str]) -> list[dict]:
             missing = [key for key in tower.REQUIRED_KEYS if key not in data]
             if missing:
                 raise ValueError(f"缺欄位 {','.join(missing)}")
+            if data["state"] == "landed" and not data.get("landed_at"):
+                data["landed_at"] = datetime.fromtimestamp(
+                    path.stat().st_mtime, timezone.utc).isoformat()
         except (ValueError, OSError) as exc:
             errors.append(f"{tdir} 的航班檔 {path.name} 讀取失敗：{exc}")
             continue
@@ -194,16 +197,19 @@ def _flights(tdir: str, now: datetime, errors: list[str]) -> list[dict]:
     live = [f for f in flights if f["state"] == "flying" and not tower.is_lost(f, now)]
     result = []
     for flight in flights:
-        state, collisions = flight["state"], set()
+        state, collisions, partners = flight["state"], set(), []
         if flight in live:
             others = [o for o in live if o["id"] != flight["id"]
                       and o["worktree"] != flight["worktree"]]
             for hit in tower.overlaps(flight, others, tower.shared_globs(flight["worktree"] or ".")):
                 if hit["kind"] == "path":
                     collisions.update(hit["detail"])
+                    partners.append({"flight": hit["flight"], "goal": hit["goal"],
+                                     "files": list(hit["detail"])})
         elif state == "flying":
             state = "lost"
-        result.append({**flight, "state": state, "collisions": sorted(collisions)})
+        result.append({**flight, "state": state, "collisions": sorted(collisions),
+                       "collision_with": sorted(partners, key=lambda p: p["flight"])})
     return result
 
 

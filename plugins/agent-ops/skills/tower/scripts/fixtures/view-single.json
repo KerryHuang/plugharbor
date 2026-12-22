@@ -1,0 +1,844 @@
+{
+ "generated_at": "2026-12-21T03:00:00+00:00",
+ "herdr": "ok",
+ "errors": [],
+ "machines": [
+  {
+   "name": "本機",
+   "local": true,
+   "fetched_at": null,
+   "error": null,
+   "card_terminals": {},
+   "projects": [
+    {
+     "name": "harbor-api",
+     "root": "/w/harbor-api",
+     "alert": true,
+     "orphans": [
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "run-local --real",
+       "state": "landed",
+       "age_s": 14400,
+       "terminal": null,
+       "flight": {
+        "id": "L1",
+        "goal": "run-local --real",
+        "touched_n": 1,
+        "state": "landed",
+        "collision": false,
+        "with": [],
+        "landed_age_s": 14400,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      },
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "舊航班 0",
+       "state": "landed",
+       "age_s": 200000,
+       "terminal": null,
+       "flight": {
+        "id": "O0",
+        "goal": "舊航班 0",
+        "touched_n": 1,
+        "state": "landed",
+        "collision": false,
+        "with": [],
+        "landed_age_s": 200000,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      },
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "舊航班 1",
+       "state": "landed",
+       "age_s": 200001,
+       "terminal": null,
+       "flight": {
+        "id": "O1",
+        "goal": "舊航班 1",
+        "touched_n": 1,
+        "state": "landed",
+        "collision": false,
+        "with": [],
+        "landed_age_s": 200001,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      },
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "舊航班 2",
+       "state": "landed",
+       "age_s": 200002,
+       "terminal": null,
+       "flight": {
+        "id": "O2",
+        "goal": "舊航班 2",
+        "touched_n": 1,
+        "state": "landed",
+        "collision": false,
+        "with": [],
+        "landed_age_s": 200002,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      },
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "舊航班 3",
+       "state": "landed",
+       "age_s": 200003,
+       "terminal": null,
+       "flight": {
+        "id": "O3",
+        "goal": "舊航班 3",
+        "touched_n": 1,
+        "state": "landed",
+        "collision": false,
+        "with": [],
+        "landed_age_s": 200003,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      },
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "失聯 0",
+       "state": "lost",
+       "age_s": 7200,
+       "terminal": null,
+       "flight": {
+        "id": "X0",
+        "goal": "失聯目標 0",
+        "touched_n": 1,
+        "state": "lost",
+        "collision": false,
+        "with": [],
+        "landed_age_s": null,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      },
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "失聯 1",
+       "state": "lost",
+       "age_s": 7201,
+       "terminal": null,
+       "flight": {
+        "id": "X1",
+        "goal": "失聯目標 1",
+        "touched_n": 1,
+        "state": "lost",
+        "collision": false,
+        "with": [],
+        "landed_age_s": null,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      },
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "失聯 2",
+       "state": "lost",
+       "age_s": 7202,
+       "terminal": null,
+       "flight": {
+        "id": "X2",
+        "goal": "失聯目標 2",
+        "touched_n": 1,
+        "state": "lost",
+        "collision": false,
+        "with": [],
+        "landed_age_s": null,
+        "repo": "/w/harbor-api"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/harbor-api"
+      }
+     ],
+     "worktrees": [
+      {
+       "path": "/w/harbor-api",
+       "branch": "main",
+       "collisions": [],
+       "rows": [
+        {
+         "kind": "terminal",
+         "role": "worker",
+         "app": "C",
+         "title": "自動駕駛：實作看板改版",
+         "state": "working",
+         "age_s": 25000,
+         "terminal": "t2",
+         "flight": {
+          "id": "P1",
+          "goal": "實作看板改版",
+          "touched_n": 4,
+          "state": "flying",
+          "collision": false,
+          "with": [],
+          "landed_age_s": null,
+          "repo": "/w/harbor-api"
+         },
+         "card": null,
+         "progress": {
+          "done": 0,
+          "total": 56,
+          "next": "寫失敗測試",
+          "plan": "plan.md"
+         },
+         "subs": [
+          {
+           "kind": "terminal",
+           "role": "sub",
+           "app": "",
+           "title": "子航班：補測試",
+           "state": "working",
+           "age_s": 300,
+           "terminal": "t11",
+           "flight": {
+            "id": "S1",
+            "goal": "補測試",
+            "touched_n": 1,
+            "state": "flying",
+            "collision": true,
+            "with": [
+             {
+              "flight": "P9",
+              "goal": "同改路由",
+              "files": [
+               "Routes.cs"
+              ]
+             }
+            ],
+            "landed_age_s": null,
+            "repo": "/w/harbor-api"
+           },
+           "card": null,
+           "progress": null,
+           "subs": []
+          },
+          {
+           "kind": "terminal",
+           "role": "sub",
+           "app": "",
+           "title": "子航班：改文件",
+           "state": "working",
+           "age_s": 200,
+           "terminal": "t12",
+           "flight": {
+            "id": "S2",
+            "goal": "改文件",
+            "touched_n": 1,
+            "state": "flying",
+            "collision": false,
+            "with": [],
+            "landed_age_s": null,
+            "repo": "/w/harbor-api"
+           },
+           "card": null,
+           "progress": null,
+           "subs": []
+          }
+         ]
+        },
+        {
+         "kind": "terminal",
+         "role": "worker",
+         "app": "X",
+         "title": "整理路由",
+         "state": "working",
+         "age_s": 29,
+         "terminal": "t3",
+         "flight": {
+          "id": "C1",
+          "goal": "整理路由",
+          "touched_n": 1,
+          "state": "flying",
+          "collision": true,
+          "with": [
+           {
+            "flight": "P9",
+            "goal": "同改路由",
+            "files": [
+             "Routes.cs"
+            ]
+           }
+          ],
+          "landed_age_s": null,
+          "repo": "/w/harbor-api"
+         },
+         "card": null,
+         "progress": null,
+         "subs": []
+        },
+        {
+         "kind": "terminal",
+         "role": "main",
+         "app": "C",
+         "title": "評估暫停 CI 以加速開發",
+         "state": "waiting",
+         "age_s": 420,
+         "terminal": "t4",
+         "flight": null,
+         "card": null,
+         "progress": null,
+         "subs": []
+        },
+        {
+         "kind": "terminal",
+         "role": "main",
+         "app": "X",
+         "title": "確認左側選單",
+         "state": "idle",
+         "age_s": 3600,
+         "terminal": "t5",
+         "flight": null,
+         "card": null,
+         "progress": null,
+         "subs": []
+        },
+        {
+         "kind": "terminal",
+         "role": "main",
+         "app": "C",
+         "title": "撰寫更新說明",
+         "state": "done",
+         "age_s": 900,
+         "terminal": "t6",
+         "flight": null,
+         "card": null,
+         "progress": null,
+         "subs": []
+        },
+        {
+         "kind": "terminal",
+         "role": "main",
+         "app": "",
+         "title": "pwsh",
+         "state": "idle",
+         "age_s": 10,
+         "terminal": "t7",
+         "flight": null,
+         "card": null,
+         "progress": null,
+         "subs": []
+        },
+        {
+         "kind": "terminal",
+         "role": "worker",
+         "app": "C",
+         "title": "卡主：等帳號",
+         "state": "blocked",
+         "age_s": 5000,
+         "terminal": "t8",
+         "flight": null,
+         "card": {
+          "id": "c1",
+          "inbox": 1,
+          "blocked_reason": "等帳號",
+          "holder": true
+         },
+         "progress": null,
+         "subs": [],
+         "base_state": "working"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "orchard",
+     "root": "/w/orchard",
+     "alert": true,
+     "orphans": [
+      {
+       "kind": "flight",
+       "role": "flight",
+       "app": "",
+       "title": "孤兒航班",
+       "state": "lost",
+       "age_s": 9000,
+       "terminal": null,
+       "flight": {
+        "id": "Y1",
+        "goal": "孤兒航班",
+        "touched_n": 1,
+        "state": "lost",
+        "collision": false,
+        "with": [],
+        "landed_age_s": null,
+        "repo": "/w/orchard"
+       },
+       "card": null,
+       "progress": null,
+       "subs": [],
+       "worktree": "/w/orchard"
+      }
+     ],
+     "worktrees": [
+      {
+       "path": "/w/orchard",
+       "branch": "main",
+       "collisions": [],
+       "rows": []
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "id": "c1",
+   "repo": "/w/harbor-api",
+   "title": "等帳號的卡",
+   "state": "blocked",
+   "machine": null,
+   "lane": "attention",
+   "terminal_row": "t8",
+   "blocked_reason": "等帳號",
+   "age_s": 5000,
+   "inbox": 1,
+   "updated": "2026-12-21T01:00:00Z",
+   "holder_gone": false,
+   "lease_expired": false,
+   "outdated": false,
+   "next": "申請帳號",
+   "sections": {},
+   "holder": {
+    "sid": "x",
+    "pane": "p"
+   },
+   "status": "blocked"
+  }
+ ],
+ "waits": [
+  {
+   "active": true,
+   "alert": false,
+   "status": "等待中",
+   "detail": "等 CI",
+   "reason": "",
+   "card": "c1",
+   "machine": "本機",
+   "key": "ci",
+   "checks": "0",
+   "owner": "x",
+   "next": null,
+   "deadline": null,
+   "action": ""
+  }
+ ],
+ "schedules": {
+  "items": [],
+  "sources": [],
+  "alert": 0
+ },
+ "view": {
+  "multi": false,
+  "machines": 1,
+  "attention": [
+   {
+    "key": "collision::/w/harbor-api:S1",
+    "kind": "collision",
+    "title": "補測試",
+    "project": "harbor-api",
+    "machine": null,
+    "age_s": 300,
+    "terminal": "t11",
+    "flight": "S1",
+    "with": [
+     {
+      "flight": "P9",
+      "goal": "同改路由",
+      "files": [
+       "Routes.cs"
+      ],
+      "machine": null,
+      "terminal": null,
+      "reply": false
+     }
+    ],
+    "card": null,
+    "reason": "",
+    "repo": "/w/harbor-api",
+    "lost": [],
+    "reply": false
+   },
+   {
+    "key": "collision::/w/harbor-api:C1",
+    "kind": "collision",
+    "title": "整理路由",
+    "project": "harbor-api",
+    "machine": null,
+    "age_s": 29,
+    "terminal": "t3",
+    "flight": "C1",
+    "with": [
+     {
+      "flight": "P9",
+      "goal": "同改路由",
+      "files": [
+       "Routes.cs"
+      ],
+      "machine": null,
+      "terminal": null,
+      "reply": false
+     }
+    ],
+    "card": null,
+    "reason": "",
+    "repo": "/w/harbor-api",
+    "lost": [],
+    "reply": true
+   },
+   {
+    "key": "waiting:t4",
+    "kind": "waiting",
+    "title": "評估暫停 CI 以加速開發",
+    "project": "harbor-api",
+    "machine": null,
+    "age_s": 420,
+    "terminal": "t4",
+    "flight": null,
+    "with": [],
+    "card": null,
+    "reason": "",
+    "repo": null,
+    "lost": [],
+    "reply": true
+   },
+   {
+    "key": "blocked::c1",
+    "kind": "blocked",
+    "title": "等帳號的卡",
+    "project": "harbor-api",
+    "machine": null,
+    "age_s": 5000,
+    "terminal": "t8",
+    "flight": null,
+    "with": [],
+    "card": "c1",
+    "reason": "等帳號",
+    "repo": null,
+    "lost": [],
+    "reply": true
+   },
+   {
+    "key": "lost::/w/orchard:Y1",
+    "kind": "lost",
+    "title": "孤兒航班",
+    "project": "orchard",
+    "machine": null,
+    "age_s": 9000,
+    "terminal": null,
+    "flight": "Y1",
+    "with": [],
+    "card": null,
+    "reason": "",
+    "repo": "/w/orchard",
+    "lost": [
+     {
+      "id": "Y1",
+      "goal": "孤兒航班"
+     }
+    ],
+    "reply": false
+   },
+   {
+    "key": "lost::/w/harbor-api:X0,X1,X2",
+    "kind": "lost",
+    "title": "3 個航班失聯",
+    "project": "harbor-api",
+    "machine": null,
+    "age_s": 7202,
+    "terminal": null,
+    "flight": null,
+    "with": [],
+    "card": null,
+    "reason": "",
+    "repo": "/w/harbor-api",
+    "lost": [
+     {
+      "id": "X0",
+      "goal": "失聯目標 0"
+     },
+     {
+      "id": "X1",
+      "goal": "失聯目標 1"
+     },
+     {
+      "id": "X2",
+      "goal": "失聯目標 2"
+     }
+    ],
+    "reply": false
+   }
+  ],
+  "columns": {
+   "working": [
+    {
+     "title": "自動駕駛：實作看板改版",
+     "project": "harbor-api",
+     "machine": null,
+     "app": "C",
+     "age_s": 25000,
+     "terminal": "t2",
+     "reply": true,
+     "worktree": null,
+     "state": "working",
+     "turn_done": false,
+     "collision": false,
+     "flight": "P1",
+     "card": null,
+     "progress": {
+      "done": 0,
+      "total": 56,
+      "next": "寫失敗測試",
+      "plan": "plan.md"
+     },
+     "subs": [
+      {
+       "title": "子航班：補測試",
+       "project": "harbor-api",
+       "machine": null,
+       "app": "",
+       "age_s": 300,
+       "terminal": "t11",
+       "reply": false,
+       "worktree": null,
+       "state": "working",
+       "turn_done": false,
+       "collision": true,
+       "flight": "S1",
+       "card": null,
+       "progress": null,
+       "subs": []
+      },
+      {
+       "title": "子航班：改文件",
+       "project": "harbor-api",
+       "machine": null,
+       "app": "",
+       "age_s": 200,
+       "terminal": "t12",
+       "reply": false,
+       "worktree": null,
+       "state": "working",
+       "turn_done": false,
+       "collision": false,
+       "flight": "S2",
+       "card": null,
+       "progress": null,
+       "subs": []
+      }
+     ]
+    },
+    {
+     "title": "卡主：等帳號",
+     "project": "harbor-api",
+     "machine": null,
+     "app": "C",
+     "age_s": 5000,
+     "terminal": "t8",
+     "reply": true,
+     "worktree": null,
+     "state": "working",
+     "turn_done": false,
+     "collision": false,
+     "flight": null,
+     "card": "c1",
+     "progress": null,
+     "subs": []
+    },
+    {
+     "title": "整理路由",
+     "project": "harbor-api",
+     "machine": null,
+     "app": "X",
+     "age_s": 29,
+     "terminal": "t3",
+     "reply": true,
+     "worktree": null,
+     "state": "working",
+     "turn_done": false,
+     "collision": true,
+     "flight": "C1",
+     "card": null,
+     "progress": null,
+     "subs": []
+    }
+   ],
+   "idle": [
+    {
+     "title": "確認左側選單",
+     "project": "harbor-api",
+     "machine": null,
+     "app": "X",
+     "age_s": 3600,
+     "terminal": "t5",
+     "reply": true,
+     "worktree": null,
+     "state": "idle",
+     "turn_done": false,
+     "collision": false,
+     "flight": null,
+     "card": null,
+     "progress": null,
+     "subs": []
+    },
+    {
+     "title": "撰寫更新說明",
+     "project": "harbor-api",
+     "machine": null,
+     "app": "C",
+     "age_s": 900,
+     "terminal": "t6",
+     "reply": true,
+     "worktree": null,
+     "state": "done",
+     "turn_done": true,
+     "collision": false,
+     "flight": null,
+     "card": null,
+     "progress": null,
+     "subs": []
+    }
+   ],
+   "done": [
+    {
+     "title": "run-local --real",
+     "project": "harbor-api",
+     "machine": null,
+     "app": "",
+     "age_s": 14400,
+     "terminal": null,
+     "reply": false,
+     "worktree": "/w/harbor-api",
+     "state": "landed",
+     "turn_done": false,
+     "collision": false,
+     "flight": "L1",
+     "card": null,
+     "progress": null,
+     "subs": []
+    }
+   ]
+  },
+  "done_older": [
+   {
+    "title": "舊航班 3",
+    "project": "harbor-api",
+    "machine": null,
+    "app": "",
+    "age_s": 200003,
+    "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
+    "state": "landed",
+    "turn_done": false,
+    "collision": false,
+    "flight": "O3",
+    "card": null,
+    "progress": null,
+    "subs": []
+   },
+   {
+    "title": "舊航班 2",
+    "project": "harbor-api",
+    "machine": null,
+    "app": "",
+    "age_s": 200002,
+    "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
+    "state": "landed",
+    "turn_done": false,
+    "collision": false,
+    "flight": "O2",
+    "card": null,
+    "progress": null,
+    "subs": []
+   },
+   {
+    "title": "舊航班 1",
+    "project": "harbor-api",
+    "machine": null,
+    "app": "",
+    "age_s": 200001,
+    "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
+    "state": "landed",
+    "turn_done": false,
+    "collision": false,
+    "flight": "O1",
+    "card": null,
+    "progress": null,
+    "subs": []
+   },
+   {
+    "title": "舊航班 0",
+    "project": "harbor-api",
+    "machine": null,
+    "app": "",
+    "age_s": 200000,
+    "terminal": null,
+    "reply": false,
+    "worktree": "/w/harbor-api",
+    "state": "landed",
+    "turn_done": false,
+    "collision": false,
+    "flight": "O0",
+    "card": null,
+    "progress": null,
+    "subs": []
+   }
+  ]
+ }
+}

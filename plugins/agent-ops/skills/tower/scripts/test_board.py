@@ -1,10 +1,12 @@
 """塔台看板資料來源測試。"""
 import contextlib
+import http.client
 from datetime import datetime, timedelta, timezone
 import io
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -13,6 +15,7 @@ import time
 import unittest
 from unittest.mock import patch
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import board as b
@@ -221,6 +224,23 @@ class CollectLocal(unittest.TestCase):
         self.assertEqual(flights["A"]["collisions"], ["src/a.py"])
         self.assertEqual(flights["B"]["collisions"], ["src/a.py"])
         self.assertEqual((flights["C"]["state"], flights["C"]["collisions"]), ("landed", []))
+        self.assertEqual(flights["A"]["collision_with"],
+                         [{"flight": "B", "goal": "", "files": ["src/a.py"]}])
+        self.assertEqual(flights["B"]["collision_with"],
+                         [{"flight": "A", "goal": "", "files": ["src/a.py"]}])
+        self.assertEqual(flights["C"]["collision_with"], [])
+
+    def test_landed_at_falls_back_to_mtime(self):
+        landed = self.tmp / "landed"
+        landed.mkdir()
+        self.flight("C", landed, "landed")
+        self.flight("D", landed, "landed", landed_at="2026-01-01T00:00:00+00:00")
+        path = self.tower / "flights" / "C.json"
+        os.utime(path, (1_700_000_000, 1_700_000_000))
+        flights = self.flights(self.collect(self.repo))
+        self.assertEqual(flights["C"]["landed_at"],
+                         datetime.fromtimestamp(1_700_000_000, timezone.utc).isoformat())
+        self.assertEqual(flights["D"]["landed_at"], "2026-01-01T00:00:00+00:00")
 
     def test_paths_linked_worktree_and_non_repo(self):
         linked = self.tmp / "harbor-api-x"
@@ -404,7 +424,6 @@ class Merge(unittest.TestCase):
         self.assertEqual((main["title"], main["age_s"], main["terminal"]), ("標題 t1", 40, "t1"))
         self.assertEqual([(r["role"], r["state"], r["title"], r["terminal"], r["age_s"]) for r in main["subs"]],
                          [("sub", "working", "t14q", None, None)])
-        self.assertEqual(m.kpi([machine])["working"], 2)  # 找不到終端的 sub 不重複計數
         self.assertEqual((machine["name"], machine["local"], machine["fetched_at"], machine["error"]),
                          ("本機", True, None, None))
 
@@ -415,8 +434,6 @@ class Merge(unittest.TestCase):
         (main,) = self.rows(machine)
         self.assertEqual([(r["terminal"], r["role"], r["state"], r["app"], r["age_s"]) for r in main["subs"]],
                          [("t2", "sub", "idle", "X", 40), ("t3", "worker", "done", "C", 40)])
-        counts = m.kpi([machine])
-        self.assertEqual((counts["working"], counts["idle"], counts["done"]), (1, 1, 1))
 
     def test_sub_terminal_in_other_worktree_stays_top_level(self):
         machine = self.build([term("t1", subs=["t2"]), term("t2", cwd="/w/harbor-api-x", name="x--y")],
@@ -429,7 +446,11 @@ class Merge(unittest.TestCase):
     def test_waiting_from_tab_title(self):
         machine = self.build([term("t1", tab_title="[ ! ] Action Required | 設計")], snap())
         self.assertEqual(self.rows(machine)[0]["state"], "waiting")
-        self.assertEqual(m.kpi([machine])["waiting"], 1)
+        self.assertTrue(self.only(machine)["alert"])
+
+    def test_waiting_from_hc_blocked_status(self):
+        machine = self.build([term("t1", status="blocked"), term("t2", status="idle")], snap())
+        self.assertEqual([r["state"] for r in self.rows(machine)], ["waiting", "idle"])
         self.assertTrue(self.only(machine)["alert"])
 
     def test_waiting_skips_working_terminal_in_split_tab(self):
@@ -443,8 +464,33 @@ class Merge(unittest.TestCase):
         first, second = self.rows(machine)
         self.assertIsNone(first["flight"])
         self.assertEqual(second["flight"], {"id": "A", "goal": "目標 A", "touched_n": 2,
-                                            "state": "flying", "collision": False})
+                                            "state": "flying", "collision": False,
+                                            "with": [], "landed_age_s": None, "repo": ROOT})
         self.assertEqual(self.only(machine)["orphans"], [])
+
+    def test_flight_info_carries_partners_and_landed_age(self):
+        landed_at = (NOW - timedelta(seconds=300)).isoformat()
+        machine = self.build([term("t1")], snap(flights=[
+            flight("A", worktree="/w/y", collisions=["src/a.py"],
+                   collision_with=[{"flight": "B", "goal": "g", "files": ["src/a.py"]}]),
+            flight("L", worktree="/w/x", state="landed", landed_at=landed_at)]),)
+        info = {r["flight"]["id"]: r["flight"] for r in self.only(machine)["orphans"]}
+        self.assertEqual(info["L"]["landed_age_s"], 300)
+        self.assertEqual(info["A"]["with"], [{"flight": "B", "goal": "g", "files": ["src/a.py"]}])
+        self.assertIsNone(info["A"]["landed_age_s"])
+
+    def test_flight_repo_is_source_not_terminal_cwd(self):
+        other = "/w/other"
+        repos = {f"{ROOT}/.git/tower": {"root": ROOT, "name": "harbor-api",
+                                        "flights": [flight("A", session="s1")]},
+                 f"{other}/.git/tower": {"root": other, "name": "other", "flights": []}}
+        paths = {ROOT: {"repo": f"{ROOT}/.git/tower", "worktree": ROOT, "branch": "main"},
+                 other: {"repo": f"{other}/.git/tower", "worktree": other, "branch": "main"}}
+        machine = self.build([term("t1", cwd=other)],
+                             snap(repos=repos, paths=paths, sessions={"t1": "s1"}))
+        flights = [r["flight"] for p in machine["projects"] for w in p["worktrees"]
+                   for r in w["rows"] if r["flight"]]
+        self.assertEqual([f["repo"] for f in flights], [ROOT])
 
     def test_single_candidate_matches_by_cwd(self):
         machine = self.build([term("t1", cwd=ROOT + "/src")],
@@ -488,23 +534,6 @@ class Merge(unittest.TestCase):
         self.assertEqual([r["flight"] and r["flight"]["id"] for r in self.rows(machine)], [None, "A"])
         self.assertEqual([r["flight"]["id"] for r in self.only(machine)["orphans"]], ["B"])
 
-    def test_landed_flight_counts_as_done_once(self):
-        landed = [flight("A", state="landed", session="s1")]
-        waiting = {"tab_title": "[ ! ] Action Required", "status": "idle"}
-        blocked = [card("x--y", "p-t1", "blocked")]
-        for extra, cards, expected in [
-                ({"status": "idle"}, [], {"done": 1}),
-                ({"status": "done"}, [], {"done": 1}),
-                ({"status": "working"}, [], {"working": 1, "done": 1}),
-                (waiting, [], {"waiting": 1, "done": 1}),
-                ({"status": "idle"}, blocked, {"blocked": 1, "done": 1})]:
-            machine = self.build([term("t1", **extra)],
-                                 snap(flights=landed, cards=cards, sessions={"t1": "s1"}))
-            counts = {k: v for k, v in m.kpi([machine]).items() if v}
-            self.assertEqual(counts, expected, (extra, cards))
-        orphan = self.build([], snap(flights=landed))
-        self.assertEqual(m.kpi([orphan])["done"], 1)
-
     def test_remote_prefix_stripped(self):
         machine = self.build([term("work-pc/t9", cwd="C:\\Src\\Orchard\\", machine="work-pc")],
                              snap(flights=[flight("A", "D:/other", session="s9")], sessions={"t9": "s9"},
@@ -520,7 +549,6 @@ class Merge(unittest.TestCase):
         row = self.rows(machine)[0]
         self.assertEqual(row["card"], {"id": "x--y", "inbox": 2, "blocked_reason": "等帳號", "holder": True})
         self.assertEqual(row["state"], "blocked")
-        self.assertEqual(m.kpi([machine])["blocked"], 1)
         self.assertEqual(self.only(machine)["orphans"], [])
 
     def test_card_holder_pane_may_be_terminal_id(self):
@@ -539,7 +567,6 @@ class Merge(unittest.TestCase):
         self.assertEqual((blocked["kind"], blocked["role"], blocked["state"], blocked["age_s"]),
                          ("card", "card", "blocked", 60))
         self.assertEqual(orphans["卡 c--c"]["state"], "vacant")
-        self.assertEqual(m.kpi([machine])["blocked"], 1)
 
     def test_no_herdr_flights_only(self):
         machine = self.build([], snap(flights=[flight("A"), flight("B", "/w/gone", state="lost"),
@@ -549,9 +576,6 @@ class Merge(unittest.TestCase):
                          [("A", "working"), ("B", "lost"), ("C", "landed")])
         self.assertEqual(project["worktrees"], [])
         self.assertTrue(project["alert"])
-        counts = m.kpi([machine])
-        self.assertEqual((counts["working"], counts["done"]), (1, 1))
-        self.assertEqual(sorted(counts), ["blocked", "collision", "done", "idle", "waiting", "working"])
 
     def test_lost_flight_on_live_terminal_alerts(self):
         machine = self.build([term("t1")], snap(flights=[flight("A", state="lost")]))
@@ -571,7 +595,6 @@ class Merge(unittest.TestCase):
         self.assertTrue(clash["alert"])
         self.assertEqual([(w["path"], w["collisions"], w["rows"]) for w in clash["worktrees"]],
                          [("/w/clash", ["src/b.py"], []), ("/w/clash-x", ["src/a.py", "src/b.py"], [])])
-        self.assertEqual(m.kpi([machine])["collision"], 2)
 
     def test_unknown_cwd_uses_space_name(self):
         machine = self.build([term("t1", cwd="/tmp/plain"), term("t2", cwd=None)], None)
@@ -673,6 +696,342 @@ class CardBoard(unittest.TestCase):
     def test_machine_tag(self):
         cards = m.card_board([(None, [card("a--a")], {}), ("work-pc", [card("b--b")], {})], NOW)
         self.assertEqual({c["id"]: c["machine"] for c in cards}, {"a--a": None, "b--b": "work-pc"})
+
+
+def finfo(fid, **extra):
+    return {"id": fid, "goal": f"目標 {fid}", "touched_n": 1, "state": "flying", "collision": False,
+            "with": [], "landed_age_s": None, "repo": ROOT, **extra}
+
+
+def manual(rows, name="本機", local=True, orphans=()):
+    return {"name": name, "local": local, "fetched_at": None, "error": None, "card_terminals": {},
+            "projects": [{"name": "harbor-api", "root": ROOT, "alert": False, "orphans": list(orphans),
+                          "worktrees": [{"path": ROOT, "branch": "main", "collisions": [],
+                                         "rows": list(rows)}]}]}
+
+
+def named(name, flights=(), cards=()):
+    root = f"/w/{name}"
+    return snap(repos={f"{root}/.git/tower": {"root": root, "name": name, "flights": list(flights)}},
+                paths={}, cards=cards)
+
+
+class TowerView(unittest.TestCase):
+    def view(self, *sources):
+        """sources：（機器名或 None, 終端, 快照）。"""
+        machines, cards = [], []
+        for name, terminals, snapshot in sources:
+            machine = m.build_machine(name or "本機", name is None, terminals, snapshot, None, None, now=NOW)
+            machines.append(machine)
+            cards += m.card_board([(name, snapshot["cards"], machine["card_terminals"])], NOW)
+        result = m.tower_view(machines, cards, NOW)
+        json.dumps(result)
+        return result
+
+    @staticmethod
+    def kinds(view):
+        return [e["kind"] for e in view["attention"]]
+
+    @staticmethod
+    def terminals(view, column):
+        return [c["terminal"] for c in view["columns"][column]]
+
+    def lost(self, n, root="/w/a", prefix="L"):
+        return [flight(f"{prefix}{i}", f"{root}/wt{i}", state="lost") for i in range(n)]
+
+    def test_ac02_mixed_fixture(self):
+        clash = flight("A", "/w/a", session="s2", collisions=["src/a.py"],
+                       collision_with=[{"flight": "Z", "goal": "別人", "files": ["src/a.py"]}])
+        repos = {"ka": {"root": "/w/a", "name": "a", "flights": [clash, *self.lost(3)]},
+                 "kb": {"root": "/w/b", "name": "b", "flights": self.lost(1, "/w/b", "M")}}
+        snapshot = snap(repos=repos, paths={}, sessions={"t2": "s2"},
+                        cards=[card("c1", "p-t3", "blocked", repo="/w/a")])
+        terminals = [term("t1", "/w/a", tab_title="[ ! ] Action Required"), term("t2", "/w/a"),
+                     term("t3", "/w/a")]
+        view = self.view((None, terminals, snapshot))
+        self.assertEqual(self.kinds(view), ["collision", "waiting", "blocked", "lost", "lost"])
+        lost = {e["project"]: e for e in view["attention"] if e["kind"] == "lost"}
+        self.assertEqual((lost["a"]["title"], len(lost["a"]["lost"]), lost["a"]["repo"]),
+                         ("3 個航班失聯", 3, "/w/a"))
+        self.assertEqual(len(lost["b"]["lost"]), 1)
+        working = self.terminals(view, "working")
+        self.assertNotIn("t1", working + self.terminals(view, "idle"))
+        self.assertEqual(sorted(working), ["t2", "t3"])
+        self.assertTrue(next(c for c in view["columns"]["working"] if c["terminal"] == "t2")["collision"])
+        blocked = next(e for e in view["attention"] if e["kind"] == "blocked")
+        self.assertEqual((blocked["terminal"], blocked["card"], blocked["reason"]), ("t3", "c1", "等帳號"))
+        self.assertEqual(view["columns"]["working"][0]["state"], "working")
+
+    def test_two_lost_not_merged(self):
+        view = self.view((None, [], named("a", self.lost(2, "/w/a"))))
+        self.assertEqual(self.kinds(view), ["lost", "lost"])
+        self.assertEqual([len(e["lost"]) for e in view["attention"]], [1, 1])
+
+    def test_lost_grouped_by_repo_root(self):
+        repos = {"k1": {"root": "/w/x/app", "name": "app", "flights": self.lost(3, "/w/x/app", "P")},
+                 "k2": {"root": "/w/y/app", "name": "app", "flights": self.lost(3, "/w/y/app", "Q")}}
+        view = self.view((None, [], snap(repos=repos, paths={})))
+        self.assertEqual(sorted((e["repo"], len(e["lost"])) for e in view["attention"]),
+                         [("/w/x/app", 3), ("/w/y/app", 3)])
+
+    def test_hc_blocked_terminal_is_waiting_event_not_column(self):
+        view = self.view((None, [term("t1", status="blocked")], snap()))
+        self.assertEqual([(e["kind"], e["terminal"]) for e in view["attention"]], [("waiting", "t1")])
+        self.assertEqual([view["columns"][k] for k in ("working", "idle", "done")], [[], [], []])
+
+    def test_work_card_blocked_keeps_terminal_in_working_column(self):
+        view = self.view((None, [term("t1")], snap(cards=[card("x--y", "p-t1", "blocked")])))
+        self.assertEqual(self.kinds(view), ["blocked"])
+        self.assertEqual(self.terminals(view, "working"), ["t1"])
+
+    def test_nested_sub_terminal_waiting_event(self):
+        sub = m._row("terminal", "sub", "子", "waiting", app="C", terminal="t2")
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t1", subs=[sub])
+        view = m.tower_view([manual([parent])], [], NOW)
+        self.assertEqual([(e["kind"], e["key"], e["terminal"]) for e in view["attention"]],
+                         [("waiting", "waiting:t2", "t2")])
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["terminal"], [s["terminal"] for s in card_["subs"]]), ("t1", ["t2"]))
+
+    def test_nested_sub_terminal_waiting_from_hc_blocked(self):
+        view = self.view((None, [term("t1", subs=["t2"]), term("t2", status="blocked")], snap()))
+        self.assertEqual([e["terminal"] for e in view["attention"]], ["t2"])
+        self.assertEqual(self.terminals(view, "working"), ["t1"])
+
+    def test_nested_sub_plain_shell_never_waiting_event(self):
+        sub = m._row("terminal", "sub", "子", "waiting", terminal="t2")  # 沒有 app：一般 shell
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t1", subs=[sub])
+        view = m.tower_view([manual([parent])], [], NOW)
+        self.assertEqual(view["attention"], [])
+
+    def test_placeholder_sub_never_waiting_event(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["ghost"])], snap()))
+        self.assertEqual([e["terminal"] for e in view["attention"]], ["t1"])
+
+    def test_waiting_with_collision_two_events(self):
+        clash = flight("A", session="s1", collisions=["x"])
+        view = self.view((None, [term("t1", tab_title="[ ! ] Action Required")],
+                          snap(flights=[clash], sessions={"t1": "s1"})))
+        self.assertEqual(self.kinds(view), ["collision", "waiting"])
+        self.assertEqual({e["terminal"] for e in view["attention"]}, {"t1"})
+        self.assertEqual([view["columns"][k] for k in ("working", "idle", "done")], [[], [], []])
+
+    def test_terminal_with_landed_flight_stays_in_column(self):
+        old = (NOW - timedelta(hours=1)).isoformat()
+        view = self.view((None, [term("t1")], snap(
+            flights=[flight("A", state="landed", session="s1", landed_at=old)], sessions={"t1": "s1"})))
+        self.assertEqual(self.terminals(view, "working"), ["t1"])
+        self.assertEqual((view["columns"]["done"], view["done_older"]), ([], []))
+
+    def test_sub_flight_collision_uses_parent_terminal(self):
+        sub = m._row("terminal", "sub", "子", "working", flight=finfo("S", collision=True))
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t1", subs=[sub])
+        view = m.tower_view([manual([parent])], [], NOW)
+        (event,) = view["attention"]
+        self.assertEqual((event["kind"], event["terminal"], event["flight"]), ("collision", "t1", "S"))
+        self.assertTrue(view["columns"]["working"][0]["subs"][0]["collision"])
+
+    def test_collision_partner_terminal_includes_waiting(self):
+        a = flight("A", session="s1", collisions=["x"],
+                   collision_with=[{"flight": "B", "goal": "乙", "files": ["x"]}])
+        b_ = flight("B", session="s2", collisions=["x"])
+        view = self.view((None, [term("t1"), term("t2", tab_title="[ ! ] Action Required")],
+                          snap(flights=[a, b_], sessions={"t1": "s1", "t2": "s2"})))
+        event = next(e for e in view["attention"] if e["flight"] == "A" and e["kind"] == "collision")
+        self.assertEqual(event["with"][0]["terminal"], "t2")
+        self.assertEqual((event["with"][0]["flight"], event["with"][0]["goal"]), ("B", "乙"))
+
+    def test_collision_partner_orphan_has_no_terminal(self):
+        a = flight("A", session="s1", collisions=["x"],
+                   collision_with=[{"flight": "B", "goal": "乙", "files": ["x"]}])
+        b_ = flight("B", "/w/harbor-api-b", collisions=["x"])
+        view = self.view((None, [term("t1")], snap(flights=[a, b_], sessions={"t1": "s1"})))
+        event = next(e for e in view["attention"] if e["flight"] == "A")
+        self.assertEqual((event["with"][0]["terminal"], event["with"][0]["machine"]), (None, None))
+
+    def test_lost_on_terminal_uses_flight_repo(self):
+        repos = {"ka": {"root": "/w/a", "name": "a", "flights": [flight("L", "/w/a", state="lost", session="s1")]},
+                 "kb": {"root": "/w/b", "name": "b", "flights": []}}
+        view = self.view((None, [term("t1", "/w/b/")], snap(repos=repos, paths={}, sessions={"t1": "s1"})))
+        (event,) = view["attention"]
+        self.assertEqual((event["kind"], event["repo"], event["project"]), ("lost", "/w/a", "a"))
+        self.assertEqual(self.terminals(view, "working"), ["t1"])
+
+    def test_event_keys_unique(self):
+        cards = [card("c1", "p-t1", "blocked"), card("c2", "p-t1", "blocked")]
+        local = snap(flights=[flight("L", state="lost", worktree="/w/harbor-api/x")], cards=cards)
+        remote = snap(flights=[flight("L", state="lost", worktree="/w/harbor-api/x")])
+        subs = [m._row("terminal", "sub", f"s{i}", "working", flight=finfo(f"S{i}", collision=True))
+                for i in range(2)]
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t5", subs=subs)
+        machines = [m.build_machine("本機", True, [term("t1")], local, None, None, now=NOW),
+                    m.build_machine("work-pc", False, [], remote, None, None, now=NOW),
+                    manual([parent], "msi", False)]
+        board = m.card_board([(None, local["cards"], machines[0]["card_terminals"])], NOW)
+        view = m.tower_view(machines, board, NOW)
+        keys = [e["key"] for e in view["attention"]]
+        self.assertEqual(sorted(self.kinds(view)),
+                         ["blocked", "blocked", "collision", "collision", "lost", "lost"])
+        self.assertEqual(len(keys), len(set(keys)), keys)
+
+    def test_columns_group_projects_across_machines(self):
+        local = m.build_machine("本機", True, [term("t1", "/w/alpha"), term("t2", "/w/beta")],
+                                {**named("alpha"), "repos": {**named("alpha")["repos"], **named("beta")["repos"]}},
+                                None, None, now=NOW)
+        remote = m.build_machine("work-pc", False, [term("work-pc/t9", "/w/alpha", machine="work-pc")],
+                                 named("alpha"), None, None, now=NOW)
+        view = m.tower_view([local, remote], [], NOW)
+        self.assertEqual([(c["project"], c["machine"]) for c in view["columns"]["working"]],
+                         [("alpha", None), ("alpha", "work-pc"), ("beta", None)])
+
+    def test_vacant_blocked_and_stale_cards_excluded(self):
+        cards = [card("v", state="vacant", status="blocked"), card("s", state="stale"),
+                 card("b", state="blocked")]
+        view = self.view((None, [], snap(cards=cards)))
+        self.assertEqual([(e["kind"], e["card"]) for e in view["attention"]], [("blocked", "b")])
+
+    def test_done_column_24h(self):
+        def landed(fid, seconds):
+            return flight(fid, f"/w/harbor-api/{fid}", state="landed",
+                          landed_at=(NOW - timedelta(seconds=seconds)).isoformat())
+        view = self.view((None, [], snap(flights=[landed("A", 86399), landed("B", 86400)])))
+        self.assertEqual([c["flight"] for c in view["columns"]["done"]], ["A"])
+        self.assertEqual([c["flight"] for c in view["done_older"]], ["B"])
+
+    def test_age_none_sorts_last(self):
+        def aged(tid, ms):
+            detail = {"cwd": ROOT, "title": tid, "status_ms": ms}
+            return term(tid, detail=detail)
+        base = int(NOW.timestamp() * 1000)
+        view = self.view((None, [aged("t1", base - 40000), aged("t2", None), aged("t3", base - 100000)],
+                          snap()))
+        self.assertEqual(self.terminals(view, "working"), ["t3", "t1", "t2"])
+
+    def test_shell_terminal_hidden(self):
+        view = self.view((None, [term("t1", app=None, tab_title="[ ! ] Action Required")], snap()))
+        self.assertEqual((view["attention"], view["columns"]["working"], view["columns"]["idle"]), ([], [], []))
+
+    def test_turn_done_goes_idle(self):
+        view = self.view((None, [term("t1", status="done"), term("t2", status="idle")], snap()))
+        self.assertEqual({c["terminal"]: c["turn_done"] for c in view["columns"]["idle"]},
+                         {"t1": True, "t2": False})
+        self.assertEqual(view["columns"]["working"], [])
+
+    def test_multi_flag(self):
+        one = m.tower_view([manual([])], [], NOW)
+        two = m.tower_view([manual([]), manual([], "work-pc", False)], [], NOW)
+        self.assertEqual((one["multi"], one["machines"]), (False, 1))
+        self.assertEqual((two["multi"], two["machines"]), (True, 2))
+
+    def test_view_tolerates_old_remote_rows(self):
+        old_flight = {"id": "A", "goal": "舊", "touched_n": 0, "state": "flying", "collision": True}
+        landed = {"id": "B", "goal": "舊落地", "touched_n": 0, "state": "landed", "collision": False}
+        lost = {"id": "C", "goal": "舊失聯", "touched_n": 0, "state": "lost", "collision": False}
+        rows = [m._row("terminal", "main", "終端", "working", app="C", terminal="work-pc/t1", age_s=5,
+                       flight=old_flight)]
+        orphans = [m._row("flight", "flight", "舊落地", "landed", age_s=7, flight=landed),
+                   m._row("flight", "flight", "舊失聯", "lost", age_s=9, flight=lost)]
+        view = m.tower_view([manual(rows, "work-pc", False, orphans)], [], NOW)
+        self.assertEqual(self.kinds(view), ["collision", "lost"])
+        self.assertEqual(view["attention"][0]["with"], [])
+        self.assertEqual([c["flight"] for c in view["columns"]["done"]], ["B"])
+
+    def test_reply_only_for_agent_terminals(self):
+        sub = m._row("terminal", "sub", "子", "working", terminal="t2")  # 沒有 app
+        parent = m._row("terminal", "main", "父", "working", app="C", terminal="t1", subs=[sub])
+        waiting = m._row("terminal", "main", "問", "waiting", app="X", terminal="t3")
+        machines = [manual([parent, waiting])]
+        view = m.tower_view(machines, [], NOW)
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["reply"], card_["subs"][0]["reply"]), (True, False))
+        self.assertEqual([e["reply"] for e in view["attention"]], [True])
+        self.assertEqual(m.reply_terminals(machines), {"t1", "t3"})
+
+    def test_reply_false_when_collision_flight_sits_on_plain_shell(self):
+        a = flight("A", collisions=["x"], collision_with=[{"flight": "B", "goal": "乙", "files": ["x"]}])
+        b_ = flight("B", "/w/harbor-api-b", session="s2", collisions=["x"],
+                    collision_with=[{"flight": "A", "goal": "甲", "files": ["x"]}])
+        view = self.view((None, [term("t1", app=None), term("t2", "/w/harbor-api-b")],
+                          snap(flights=[a, b_], sessions={"t2": "s2"})))
+        events = {e["flight"]: e for e in view["attention"]}
+        self.assertEqual((events["A"]["terminal"], events["A"]["reply"]), ("t1", False))
+        self.assertEqual((events["A"]["with"][0]["terminal"], events["A"]["with"][0]["reply"]), ("t2", True))
+        self.assertEqual((events["B"]["reply"], events["B"]["with"][0]["reply"]), (True, False))
+
+    def test_reply_on_blocked_and_lost_events(self):
+        lost = flight("L", state="lost", session="s1")
+        view = self.view((None, [term("t1", app=None)],
+                          snap(flights=[lost], cards=[card("c1", "p-t1", "blocked")], sessions={"t1": "s1"})))
+        self.assertEqual([(e["kind"], e["terminal"], e["reply"]) for e in view["attention"]],
+                         [("blocked", "t1", False), ("lost", "t1", False)])
+
+    def test_waiting_parent_promotes_working_sub_holding_card(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["t2"]), term("t2")],
+                          snap(cards=[card("c1", "p-t2")])))
+        self.assertEqual([e["terminal"] for e in view["attention"]], ["t1"])
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["terminal"], card_["card"], card_["reply"]), ("t2", "c1", True))
+
+    def test_waiting_parent_promotes_subs_by_own_state_through_levels(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["t2", "t3", "ghost"]),
+                                 term("t2", status="blocked", subs=["t4"]),
+                                 term("t3", status="idle", app=None, subs=["t5"]),
+                                 term("t4"), term("t5", status="blocked")], snap()))
+        self.assertEqual(sorted(e["terminal"] for e in view["attention"]), ["t1", "t2", "t5"])
+        self.assertEqual(self.terminals(view, "working"), ["t4"])
+        self.assertEqual(view["columns"]["idle"], [])  # t3 沒有 app 不成卡，底下的 t5 照樣出事件
+
+    def test_waiting_parent_skips_shell_sub_but_keeps_its_agent_child(self):
+        view = self.view((None, [term("t1", status="blocked", subs=["t2"]),
+                                 term("t2", app=None, subs=["t3"]), term("t3")], snap()))
+        self.assertEqual(self.terminals(view, "working"), ["t3"])
+        self.assertEqual(view["columns"]["idle"], [])
+
+    def on_board(self, terminals, **card_kw):
+        """回 (卡持有者終端, 該終端是否在塔台分頁上可跳)。"""
+        machine = m.build_machine("本機", True, terminals, snap(cards=[card("c1", "p-t2", **card_kw)]),
+                                  None, None, now=NOW)
+        cards = m.card_board([(None, [card("c1", "p-t2", **card_kw)], machine["card_terminals"])], NOW)
+        m.tower_view([machine], cards, NOW)
+        return cards[0]["terminal_row"], cards[0]["on_board"]
+
+    def test_card_jump_only_when_holder_terminal_is_on_board(self):
+        parent = term("t1", status="blocked", subs=["t2"])
+        self.assertEqual(self.on_board([parent, term("t2", app=None)]), ("t2", False))  # shell 子列不提升
+        self.assertEqual(self.on_board([term("t2", app=None)]), ("t2", False))
+        self.assertEqual(self.on_board([term("t2", app=None)], state="blocked"), ("t2", False))  # 卡住事件列不是終端
+        self.assertEqual(self.on_board([parent, term("t2")]), ("t2", True))
+        self.assertEqual(self.on_board([term("t2", status="blocked")]), ("t2", True))  # 只在要你處理清單
+        self.assertEqual(self.on_board([term("t1", subs=["t2"]), term("t2")]), ("t2", True))  # 收在父卡裡
+
+    def test_agent_sub_under_top_level_shell_stays_on_board(self):
+        def tree(status):
+            return [term("t1", app=None, subs=["t2"]), term("t2", status=status)]
+
+        view = self.view((None, tree("blocked"), snap()))
+        self.assertEqual([(e["kind"], e["terminal"], e["reply"]) for e in view["attention"]],
+                         [("waiting", "t2", True)])
+        self.assertEqual((view["columns"]["working"], view["columns"]["idle"]), ([], []))
+        view = self.view((None, tree("working"), snap()))
+        self.assertEqual((view["attention"], self.terminals(view, "working")), ([], ["t2"]))
+        for status in ("blocked", "working"):
+            self.assertEqual(self.on_board(tree(status)), ("t2", True), status)
+
+    def test_top_level_shell_without_agent_subs_stays_hidden(self):
+        view = self.view((None, [term("t1", app=None, status="blocked", subs=["t2"]), term("t2", app=None),
+                                 term("t3", app=None)], snap()))
+        self.assertEqual((view["attention"], view["columns"]["working"], view["columns"]["idle"]), ([], [], []))
+
+    def test_view_card_carries_worktree(self):
+        view = self.view((None, [], snap(flights=[flight("A", "/w/harbor-feat")])))
+        (card_,) = view["columns"]["working"]
+        self.assertEqual((card_["terminal"], card_["worktree"], card_["reply"]),
+                         (None, "/w/harbor-feat", False))
+
+    def test_empty_view_shape(self):
+        view = m.tower_view([], [], NOW)
+        self.assertEqual(view, m.EMPTY_VIEW)
+        self.assertEqual(sorted(view), ["attention", "columns", "done_older", "machines", "multi"])
 
 
 def herdr(*spaces, details=None):
@@ -932,8 +1291,14 @@ class Board(unittest.TestCase):
         (local,) = result["machines"]
         self.assertEqual((local["name"], local["local"]), ("本機", True))
         self.assertEqual([p["name"] for p in local["projects"]], ["harbor-api"])  # 目前目錄的 repo
-        self.assertEqual(result["kpi"]["working"], 1)
+        self.assertEqual(len(result["view"]["columns"]["working"]), 1)  # 目前目錄 repo 的飛行中航班
         self.assertEqual(datetime.fromisoformat(result["generated_at"]), self.now.replace(microsecond=0))
+
+    def test_state_has_view_not_kpi(self):
+        result = self.state(lambda argv: (127, "", ""))
+        self.assertIn("view", result)
+        self.assertNotIn("kpi", result)
+        self.assertEqual(result["view"]["machines"], 1)
 
     def test_state_reports_broken_herdr(self):
         for output in [(0, "warning", ""), (124, "", "timeout")]:
@@ -1011,11 +1376,11 @@ class Board(unittest.TestCase):
         def boom(*args, **kwargs):
             raise RuntimeError("壞了")
         for target, name in [(b.s, "herdr_terminals"), (b.s, "terminal_detail"), (b.s, "collect_local"),
-                             (b.m, "build_machine"), (b.m, "kpi")]:
+                             (b.m, "build_machine"), (b.m, "tower_view")]:
             with patch.object(target, name, boom):
                 result = self.state(run)
             self.assertTrue(any("壞了" in e for e in result["errors"]), name)
-            self.assertIn("kpi", result)
+            self.assertIn("view", result)
         # 遠端快照形狀不對：該欄退回只顯示終端
         remotes = {"work-pc": {**entry(), "snap": {"schema": 1, "repos": {"k": {}}}}}
         result = self.state(run, remotes)
@@ -1033,24 +1398,86 @@ class Board(unittest.TestCase):
             self.assertEqual(data["schema"], 1)
             self.assertEqual([r["name"] for r in data["repos"].values()], expected)
 
-    def serve(self, orca_store=None):
-        server = b.make_server(0, lambda argv: (127, "", ""), {}, {}, orca_store)
+    def arm(self, server, terminals=(), sources=(), shells=()):
+        """假裝已取過 state：terminals 跑著 AI app、shells 是一般終端、sources 是航班的 (機器, repo)。"""
+        def column(machine, rows):
+            return {"name": machine or "本機", "local": machine is None,
+                    "projects": [{"worktrees": [], "orphans": rows}]}
+        rows = [m._row("terminal", "main", a, "idle", app="C", terminal=a) for a in terminals]
+        rows += [m._row("terminal", "main", a, "idle", terminal=a) for a in shells]
+        columns = [column(None, rows)]
+        for machine, repo in sources:
+            columns.append(column(machine, [m._row("flight", "main", "f", "flying", flight={"repo": repo})]))
+        server.snapshot = {"machines": columns}
+
+    def serve(self, orca_store=None, run=None, armed=True):
+        server = b.make_server(0, run or (lambda argv: (127, "", "")), {}, {}, orca_store)
+        if armed:
+            self.arm(server, ["t1", "work-pc/t9", "ms-1822/t10d", "a.b_c/t0"],
+                     [(None, str(self.repo)), ("work-pc", "C:/src/orchard"), ("mac", str(self.repo))])
         self.addCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
         return server
 
-    def request(self, server, path, method="GET", host=None):
+    def request(self, server, path, method="GET", host=None, body=None, headers=None):
         port = server.server_address[1]
+        merged = {"Host": host} if host else {}
+        merged.update(headers or {})
         request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method,
-                                         headers={"Host": host} if host else {})
+                                         headers=merged, data=body)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
             with opener.open(request, timeout=10) as response:
                 return response.status, response.read()
         except urllib.error.HTTPError as error:
             with error:
-                return error.code, b""
+                return error.code, error.read()
+
+    def post(self, server, path, payload, token=True, origin=True, host=None, raw=None):
+        port = server.server_address[1]
+        headers = {"Content-Type": "application/json"}
+        if token is True:
+            headers["X-Tower-Token"] = server.token
+        elif token:
+            headers["X-Tower-Token"] = token
+        if origin is True:
+            headers["Origin"] = f"http://127.0.0.1:{port}"
+        elif origin:
+            headers["Origin"] = origin
+        body = raw if raw is not None else json.dumps(payload).encode("utf-8")
+        status, data = self.request(server, path, "POST", host=host, body=body, headers=headers)
+        try:
+            return status, json.loads(data)
+        except ValueError:
+            return status, data
+
+    def screen(self, server, addr="t1", token=True, headers=None):
+        query = "" if addr is None else "?" + urllib.parse.urlencode({"terminal": addr})
+        sent = {} if not token else {"X-Tower-Token": server.token if token is True else token}
+        return self.request(server, "/api/screen" + query, headers={**sent, **(headers or {})})
+
+    def raw(self, server, method, path, headers, body=b"", shutdown=False):
+        """自己組請求：同名 header 可重複，Host 也由呼叫端給。回狀態碼。"""
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+        self.addCleanup(conn.close)
+        conn.putrequest(method, path, skip_host=True)
+        for name, value in headers:
+            conn.putheader(name, value)
+        conn.endheaders()
+        if body:
+            conn.send(body)
+        if shutdown:
+            conn.sock.shutdown(socket.SHUT_WR)
+        return conn.getresponse().status
+
+    def recorder(self, reply=(0, "", "")):
+        calls = []
+
+        def run(argv):
+            calls.append(list(argv))
+            return reply(argv) if callable(reply) else reply
+        return run, calls
 
     def test_html_served(self):
         server = self.serve()
@@ -1060,9 +1487,435 @@ class Board(unittest.TestCase):
             status, kind, body = response.status, response.headers["Content-Type"], response.read()
         self.assertEqual((status, kind), (200, "text/html; charset=utf-8"))
         text = body.decode("utf-8")
-        self.assertIn('id="kpis"', text)
+        self.assertIn('id="attn"', text)
+        self.assertIn('id="cols"', text)
+        self.assertNotIn('id="kpis"', text)
         self.assertIn("tower-theme", text)
         self.assertIn('<link rel="icon" href="data:,">', text)
+
+    def test_fixtures_match_view_schema(self):
+        for name in ("view-multi", "view-single"):
+            path = Path(__file__).parent / "fixtures" / f"{name}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(set(data["view"]), set(m.EMPTY_VIEW), name)
+            self.assertEqual(set(data["view"]["columns"]), set(m.EMPTY_VIEW["columns"]), name)
+            self.assertNotIn("kpi", data)
+            self.assertEqual(data["view"]["multi"], name == "view-multi")
+            view = data["view"]
+            rebuilt = m.tower_view(data["machines"], data["cards"], datetime.fromisoformat(data["generated_at"]))
+            self.assertEqual(view, rebuilt, name)  # 欄位增減時 fixtures 要跟著重產
+
+    def test_html_reply_and_copy_wiring(self):
+        # 行為以瀏覽器實測為準；這裡只防接線被整段拿掉
+        text = (Path(__file__).parent / "board.html").read_text(encoding="utf-8")
+        for needle in ("e.reply", "p.reply", "dispose()", "setEnabled(", "c.worktree", "'hc attach ' + c.terminal"):
+            self.assertIn(needle, text)
+
+    def test_html_conflict_panel_follows_latest_view(self):
+        text = (Path(__file__).parent / "board.html").read_text(encoding="utf-8")
+        render = text.split("function renderTower() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("syncConflict()", render)  # 每輪輪詢都重判
+        party = text.split("function partyRow(", 1)[1].split("\nfunction showConflict", 1)[0]
+        self.assertIn("syncConflict()", party)  # 面板剛開時也要判
+        sync = text.split("function syncConflict() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("replyTargets(view)", sync)
+        self.assertIn("panel.setEnabled(targets.has(panel.terminal))", sync)
+
+    def test_html_card_jump_or_copy_attach(self):
+        text = (Path(__file__).parent / "board.html").read_text(encoding="utf-8")
+        modal = text.split("function renderModal() {", 1)[1].split("\n}", 1)[0]
+        for needle in ("card.on_board ? '跳到終端' : '複製 attach'", "'hc attach ' + card.terminal_row",
+                       "jumpTo(card.terminal_row)"):
+            self.assertIn(needle, modal)
+
+    ID1, ID2 = "20261221-0930-ab12", "20261221-0931-cd34"
+
+    def test_html_has_token(self):
+        server = self.serve()
+        self.assertTrue(server.token)
+        status, body = self.request(server, "/")
+        text = body.decode("utf-8")
+        self.assertIn(f"const TOKEN = '{server.token}';", text)
+        self.assertNotIn("__TOWER_TOKEN__", text)
+
+    def test_post_requires_token(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        port = server.server_address[1]
+        payload = {"terminal": "t1", "text": "hi"}
+        cases = [dict(token=False), dict(token="wrong"), dict(origin="http://evil.example"),
+                 dict(origin=f"http://127.0.0.1:{port + 1}"), dict(origin=False)]
+        for case in cases:
+            self.assertEqual(self.post(server, "/api/send", payload, **case)[0], 403, case)
+        self.assertEqual(self.post(server, "/api/send", payload, origin=f"http://localhost:{port}")[0], 200)
+        self.assertEqual(len(calls), 1)  # 只有最後一個合法請求進到 runner
+
+    def test_post_rejects_bad_host(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        port = server.server_address[1]
+        for host in [f"evil.example:{port}", "127.0.0.1", f"127.0.0.1:{port + 1}"]:
+            status, _ = self.post(server, "/api/send", {"terminal": "t1", "text": "x"}, host=host)
+            self.assertEqual(status, 403, host)
+        self.assertEqual(calls, [])
+
+    def test_send_passes_text_verbatim(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        text = '選 2，"對"\n第二行'
+        self.assertEqual(self.post(server, "/api/send", {"terminal": "work-pc/t9", "text": text}),
+                         (200, {"ok": True}))
+        self.assertEqual(calls, [["hc", "send", "work-pc/t9", "--", text]])
+        for bad in ["", "x" * 4001, "a\x00b", 5, None]:
+            self.assertEqual(self.post(server, "/api/send", {"terminal": "t1", "text": bad})[0], 400, bad)
+        self.assertEqual(self.post(server, "/api/send", {"terminal": "t1", "text": "x" * 4000})[0], 200)
+        self.assertEqual(len(calls), 2)
+
+    def test_send_text_starting_with_dash(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        self.assertEqual(self.post(server, "/api/send", {"terminal": "t1", "text": "-1"}), (200, {"ok": True}))
+        self.assertEqual(calls, [["hc", "send", "t1", "--", "-1"]])
+
+    def test_send_reports_hc_failure(self):
+        run, calls = self.recorder((1, "", "no such terminal\nmore"))
+        server = self.serve(run=run)
+        status, body = self.post(server, "/api/send", {"terminal": "t1", "text": "x"})
+        self.assertEqual((status, body), (502, {"error": "no such terminal"}))
+
+    def test_keys_whitelist(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        self.assertEqual(self.post(server, "/api/keys", {"terminal": "t1", "keys": ["1"]}), (200, {"ok": True}))
+        self.assertEqual(calls, [["hc", "keys", "t1", "1"]])
+        every = [*"0123456789", "up", "down", "enter", "esc", "tab"]
+        for key in every:
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": "t1", "keys": [key]})[0], 200, key)
+        before = len(calls)
+        for bad in [["ctrl+c"], ["1"] * 11, [], "1", [1], ["Up"], ["1", "ctrl+c"]]:
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": "t1", "keys": bad})[0], 400, bad)
+        self.assertEqual(self.post(server, "/api/keys", {"terminal": "t1", "keys": ["1"] * 10})[0], 200)
+        self.assertEqual(len(calls), before + 1)
+
+    def test_bad_terminal_address(self):
+        run, calls = self.recorder((0, json.dumps({"text": "x"}), ""))
+        server = self.serve(run=run)
+        bads = ["t1;rm", "../t1", "./t1", "a/b/t1", "t1\n", "", "T1", "x/", "t" + "1" * 9, "-x/t1", "--json/t1"]
+        for addr in bads:
+            self.assertEqual(self.post(server, "/api/send", {"terminal": addr, "text": "x"})[0], 400, addr)
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": addr, "keys": ["1"]})[0], 400, addr)
+            self.assertEqual(self.screen(server, addr)[0], 400, addr)
+        self.assertEqual(self.screen(server, None)[0], 400)
+        self.assertEqual(self.post(server, "/api/send", {"text": "x"})[0], 400)
+        self.assertEqual(calls, [])
+        for good in ["t1", "work-pc/t9", "ms-1822/t10d", "a.b_c/t0"]:
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": good, "keys": ["1"]})[0], 200, good)
+
+    def test_bad_body(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        self.assertEqual(self.post(server, "/api/send", None, raw=b"not json")[0], 400)
+        self.assertEqual(self.post(server, "/api/send", None, raw=b"[1]")[0], 400)
+        self.assertEqual(self.post(server, "/api/send", None, raw=b"\xff\xfe")[0], 400)
+        big = json.dumps({"terminal": "t1", "text": "x" * 70000}).encode("utf-8")
+        self.assertEqual(self.post(server, "/api/send", None, raw=big)[0], 400)
+        self.assertEqual(self.post(server, "/api/nope", {})[0], 404)
+        self.assertEqual(calls, [])
+
+    def test_bad_content_length(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        port = server.server_address[1]
+        for length in ["5_0", "+5", "-5", "", "0x5"]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.putrequest("POST", "/api/send")
+            conn.putheader("X-Tower-Token", server.token)
+            conn.putheader("Origin", f"http://127.0.0.1:{port}")
+            conn.putheader("Content-Length", length)
+            conn.endheaders()
+            conn.send(b'{"terminal":"t1","text":"x"}')
+            response = conn.getresponse()
+            self.assertEqual(response.status, 400, length)
+            conn.close()
+        self.assertEqual(calls, [])
+
+    def test_oversized_content_length_is_400(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'
+        for length in ["9" * 5000, "1" * 60000, "65537"]:
+            headers = self.good_headers(server, body)[:3] + [("Content-Length", length)]
+            self.assertEqual(self.raw(server, "POST", "/api/send", headers, body), 400, len(length))
+        self.assertEqual(calls, [])
+
+    def test_deeply_nested_json_is_400(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        for raw in (b"[" * 60000, b'{"a":' * 12000):
+            for path in ("/api/send", "/api/keys", "/api/release"):
+                self.assertEqual(self.post(server, path, None, raw=raw)[0], 400, (path, raw[:5]))
+        self.assertEqual(calls, [])
+
+    def test_release_repo_must_be_absolute_and_exact(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        relative = ["repo", "./repo", "..", "C:repo"]
+        self.arm(server, sources=[(None, r) for r in relative] + [(None, str(self.repo))])
+        for repo in relative:  # 就算快照裡是這個值也不收
+            self.assertEqual(self.release(server, repo=repo)[0], 400, repo)
+        for repo in (str(self.repo) + "/", str(self.repo) + "/.", str(self.repo.parent) + "/x/../" + self.repo.name):
+            self.assertEqual(self.release(server, repo=repo)[0], 400, repo)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.release(server)[0], 200)
+
+    def test_screen_requires_token_before_running(self):
+        run, calls = self.recorder((0, json.dumps({"text": "x"}), ""))
+        server = self.serve(run=run)
+        for token in (False, "wrong"):
+            self.assertEqual(self.screen(server, token=token)[0], 403, token)
+        self.assertEqual(self.screen(server, "../t1", token=False)[0], 403)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.screen(server)[0], 200)  # 同源 GET 不帶 Origin 也可
+        self.assertEqual(len(calls), 1)
+
+    def test_page_get_sends_token(self):
+        page = b.PAGE.read_text(encoding="utf-8")
+        self.assertIn("{cache: 'no-store', headers: {'X-Tower-Token': TOKEN}}", page)
+
+    def test_responses_forbid_framing(self):
+        server = self.serve()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        with opener.open(url, timeout=10) as response:
+            self.assertEqual(response.headers.get_all("Content-Security-Policy"), ["frame-ancestors 'none'"])
+            self.assertEqual(response.headers.get_all("X-Frame-Options"), ["DENY"])
+
+    def good_headers(self, server, body):
+        port = server.server_address[1]
+        return [("Host", f"127.0.0.1:{port}"), ("Origin", f"http://127.0.0.1:{port}"),
+                ("X-Tower-Token", server.token), ("Content-Length", str(len(body)))]
+
+    def test_rejects_duplicate_sensitive_headers(self):
+        run, calls = self.recorder((0, json.dumps({"text": "x"}), ""))
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'
+        good = self.good_headers(server, body)
+        for name, value in good:
+            self.assertEqual(self.raw(server, "POST", "/api/send", good + [(name, value)], body), 400, name)
+        for name, value in good[:3]:
+            self.assertEqual(self.raw(server, "GET", "/api/screen?terminal=t1", good[:3] + [(name, value)]),
+                             400, name)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.raw(server, "POST", "/api/send", good, body), 200)
+
+    def test_rejects_transfer_encoding(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'
+        for value in ("chunked", "identity", ""):
+            headers = self.good_headers(server, body) + [("Transfer-Encoding", value)]
+            self.assertEqual(self.raw(server, "POST", "/api/send", headers, body), 400, value)
+        self.assertEqual(calls, [])
+
+    def test_rejects_short_body(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'  # 本身是完整 JSON，但比宣告的短
+        headers = self.good_headers(server, body + b" " * 10)
+        self.assertEqual(self.raw(server, "POST", "/api/send", headers, body, shutdown=True), 400)
+        self.assertEqual(calls, [])
+
+    def test_reply_needs_snapshot(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run, armed=False)
+        for path, payload in [("/api/send", {"terminal": "t1", "text": "x"}),
+                              ("/api/keys", {"terminal": "t1", "keys": ["1"]})]:
+            self.assertEqual(self.post(server, path, payload)[0], 409, path)
+        self.assertEqual(self.release(server)[0], 409)
+        self.assertEqual(calls, [])
+
+    def test_reply_only_to_agent_terminals_in_snapshot(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        self.arm(server, ["t1"], shells=["t2"])
+        for addr in ("t2", "t3", "work-pc/t1"):
+            self.assertEqual(self.post(server, "/api/send", {"terminal": addr, "text": "x"})[0], 409, addr)
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": addr, "keys": ["1"]})[0], 409, addr)
+        self.assertEqual(calls, [])
+
+    def test_state_request_sets_reply_targets_and_release_sources(self):
+        sent = []
+        listing = herdr(("harbor", None, ["t1"]), details={"t1": str(self.repo)})
+
+        def run(argv):
+            if argv[:2] in (["hc", "send"], ["hc", "keys"]):
+                sent.append(argv)
+                return 0, "", ""
+            return listing(argv)
+        server = self.serve(run=run, armed=False)
+        self.assertEqual(self.request(server, "/api/state")[0], 200)
+        payload = {"terminal": "t1", "text": "x"}
+        self.assertEqual(self.post(server, "/api/send", payload)[0], 200)
+        self.assertEqual(len(sent), 1)
+        root = str(self.repo)
+        with patch.object(b, "_release_one", return_value=(0, "", "")) as release:
+            self.assertEqual(self.release(server, repo=root)[0], 200)
+            for fields in [dict(repo="."), dict(repo=os.path.relpath(root)), dict(repo=root + "/x"),
+                           dict(machine="work-pc", repo=root)]:
+                self.assertEqual(self.release(server, **fields)[0], 400, fields)
+            self.assertEqual(release.call_count, 1)
+            # 組裝失敗就沒有授權依據：t1 可能已回到 shell，一律 409、不下任何指令
+            with patch.object(b, "state", side_effect=RuntimeError("壞了")):
+                self.request(server, "/api/state")
+            self.assertIsNone(server.snapshot)
+            self.assertEqual(self.post(server, "/api/send", payload)[0], 409)
+            self.assertEqual(self.post(server, "/api/keys", {"terminal": "t1", "keys": ["1"]})[0], 409)
+            self.assertEqual(self.release(server, repo=root)[0], 409)
+            self.assertEqual(release.call_count, 1)
+        self.assertEqual(len(sent), 1)
+
+    def test_state_publish_shares_lock_with_assembly(self):
+        # 組裝、序列化、發布或清空快照要在同一段互斥內：A 組好舊資料後暫停，B 組裝失敗清空快照，
+        # A 恢復後不能把舊授權寫回（審查 P1-1 的交錯順序）
+        server = self.serve()
+        good = {"schema": 1, "machines": [], "cards": [], "view": m.EMPTY_VIEW}
+        calls = {"n": 0}
+
+        def fake_state(*_args, **_kw):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return good
+            raise RuntimeError("壞了")
+
+        gate, entered = threading.Event(), threading.Event()
+        real_dumps = b.json.dumps
+
+        def slow_dumps(obj, *a, **kw):
+            if obj is good:
+                entered.set()
+                gate.wait(10)
+            return real_dumps(obj, *a, **kw)
+
+        with patch.object(b, "state", side_effect=fake_state), patch.object(b.json, "dumps", side_effect=slow_dumps):
+            a = threading.Thread(target=self.request, args=(server, "/api/state"), daemon=True)
+            a.start()
+            self.assertTrue(entered.wait(10))
+            bt = threading.Thread(target=self.request, args=(server, "/api/state"), daemon=True)
+            bt.start()
+            bt.join(0.5)
+            gate.set()
+            a.join(10)
+            bt.join(10)
+        self.assertIsNone(server.snapshot)
+
+    def test_screen_packs_blank_lines(self):
+        text = "a  \n\n\n\n b\t\n" + "\n".join(f"l{i}" for i in range(40))
+        run, calls = self.recorder((0, json.dumps({"text": text}), ""))
+        server = self.serve(run=run)
+        status, body = self.screen(server, "work-pc/t9")
+        self.assertEqual(status, 200)
+        lines = json.loads(body)["lines"]
+        self.assertEqual(lines, [f"l{i}" for i in range(10, 40)])
+        self.assertEqual(calls, [["hc", "read", "work-pc/t9", "--json"]])
+        run, _ = self.recorder((0, json.dumps({"text": "a  \n\n\n\n b\t\nc"}), ""))
+        server = self.serve(run=run)
+        self.assertEqual(json.loads(self.screen(server)[1])["lines"],
+                         ["a", "", " b", "c"])
+
+    def test_screen_reports_hc_failure(self):
+        for reply in [(1, "", "terminal gone\nx"), (0, "garbage", ""), (0, json.dumps({"x": 1}), "")]:
+            run, _ = self.recorder(reply)
+            server = self.serve(run=run)
+            status, body = self.screen(server)
+            self.assertEqual(status, 502, reply)
+            self.assertTrue(json.loads(body)["error"], reply)
+        run, _ = self.recorder((1, "", "terminal gone\nx"))
+        self.assertEqual(json.loads(self.screen(self.serve(run=run))[1]),
+                         {"error": "terminal gone"})
+
+    def release(self, server, **fields):
+        payload = {"machine": None, "repo": str(self.repo), "ids": [self.ID1], **fields}
+        return self.post(server, "/api/release", payload)
+
+    def test_release_local_and_remote_argv(self):
+        run, calls = self.recorder((0, "", ""))
+        server = self.serve(run=run)
+        status, body = self.release(server, ids=[self.ID1, self.ID2])
+        self.assertEqual((status, body), (200, {"released": [self.ID1, self.ID2], "refused": []}))
+        tower = str(Path(b.__file__).resolve().with_name("tower.py"))
+        self.assertEqual(calls, [[sys.executable, tower, "release-lost", "--repo", str(self.repo), "--id", i]
+                                 for i in (self.ID1, self.ID2)])
+        calls.clear()
+        self.assertEqual(self.release(server, machine="work-pc", repo="C:/src/orchard")[0], 200)
+        self.assertEqual(calls, [["hc", "exec", "--on", "work-pc", "--", "python", b.REMOTE_TOWER,
+                                  "release-lost", "--repo", "C:/src/orchard", "--id", self.ID1]])
+        self.assertTrue(b.REMOTE_TOWER.endswith("/tower.py"))
+        self.assertEqual(b.REMOTE_TOWER.rsplit("/", 1)[0], b.REMOTE_BOARD.rsplit("/", 1)[0])
+
+    def test_release_python3_fallback_only_on_127(self):
+        for code in (127, 9009):
+            run, calls = self.recorder(lambda argv, code=code: (code, "", "nf") if argv[5] == "python" else (0, "", ""))
+            server = self.serve(run=run)
+            status, body = self.release(server, machine="mac")
+            self.assertEqual((status, body["released"]), (200, [self.ID1]), code)
+            self.assertEqual([c[5] for c in calls], ["python", "python3"], code)
+        run, calls = self.recorder((3, "", "不是失聯"))
+        server = self.serve(run=run)
+        status, body = self.release(server, machine="mac")
+        self.assertEqual([c[5] for c in calls], ["python"])
+        self.assertEqual(body["refused"], [{"id": self.ID1, "reason": "不是失聯"}])
+        run, calls = self.recorder((1, "", "x"))
+        self.release(self.serve(run=run), machine="mac")
+        self.assertEqual(len(calls), 1)
+
+    def test_release_maps_exit_codes(self):
+        codes = {self.ID1: (0, "", ""), self.ID2: (1, "", "找不到航班\n其他"), "20261221-0932-ef56": (3, "", "不是失聯狀態"),
+                 "20261221-0933-0a1b": (2, "", "bad"), "20261221-0934-0a1c": (99, "", ""),
+                 "20261221-0935-0a1d": (1, "", "")}
+        run, _ = self.recorder(lambda argv: codes[argv[-1]])
+        server = self.serve(run=run)
+        status, body = self.release(server, ids=list(codes))
+        self.assertEqual(status, 200)
+        self.assertEqual(body["released"], [self.ID1])
+        self.assertEqual(body["refused"], [
+            {"id": self.ID2, "reason": "找不到航班"},
+            {"id": "20261221-0932-ef56", "reason": "不是失聯狀態"},
+            {"id": "20261221-0933-0a1b", "reason": "exit 2"},
+            {"id": "20261221-0934-0a1c", "reason": "exit 99"},
+            {"id": "20261221-0935-0a1d", "reason": "exit 1"}])
+
+    def test_release_rejects_bad_ids(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        many = ["20261221-0930-ab12"] * 201
+        for ids in [["../x"], many, [], "x", [self.ID1, "bad"], [5], [self.ID1 + "\n"]]:
+            self.assertEqual(self.release(server, ids=ids)[0], 400, ids)
+        for fields in [dict(machine="../x"), dict(machine=".."), dict(machine="a b"), dict(machine="-x"), dict(machine=5),
+                       dict(repo=""), dict(repo=5), dict(repo="-x"), dict(repo="a\x00b")]:
+            self.assertEqual(self.release(server, **fields)[0], 400, fields)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.release(server, ids=many[:200])[0], 200)
+        self.assertEqual(len(calls), 200)
+
+    def test_release_runs_one_at_a_time(self):
+        active, peak, guard = [0], [0], threading.Lock()
+
+        def run(argv):
+            with guard:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.05)
+            with guard:
+                active[0] -= 1
+            return 0, "", ""
+        server = self.serve(run=run)
+        threads = [threading.Thread(target=self.release, args=(server,)) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(peak[0], 1)
+
 
     def test_server_routes(self):
         server = self.serve()
@@ -1070,7 +1923,8 @@ class Board(unittest.TestCase):
         status, body = self.request(server, "/api/state")
         self.assertEqual((status, json.loads(body)["schema"]), (200, 1))
         self.assertEqual(self.request(server, "/x")[0], 404)
-        for method in ("POST", "PUT", "DELETE", "HEAD", "OPTIONS", "BREW"):
+        self.assertEqual(self.request(server, "/api/state", "POST")[0], 403)  # 沒帶 token
+        for method in ("PUT", "DELETE", "HEAD", "OPTIONS", "BREW"):
             self.assertEqual(self.request(server, "/api/state", method)[0], 405, method)
 
     def test_server_rejects_foreign_host(self):
