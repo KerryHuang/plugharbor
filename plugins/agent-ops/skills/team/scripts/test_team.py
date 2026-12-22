@@ -845,8 +845,10 @@ class RouteTest(TeamM2Base):
         self.trust(self.repo)
         (self.state / "limits.json").write_text('{"max_wakes_per_day": 1}', encoding="utf-8")
         now = datetime.now(timezone.utc)
-        self.add_ledger({"action": "wake", "wid": "c1", "to": cid, "_at": now - timedelta(minutes=10)},
+        self.add_ledger({"action": "wake", "wid": "c1", "to": cid, "_at": now},
                         {"action": "wake_failed", "wid": "zz", "_at": now})
+        (self.state / "wake").mkdir(exist_ok=True)
+        (self.state / "wake" / "c1.done").write_text("ok", encoding="utf-8")  # 上次的接手人已收尾
         attended = {"AGENT_DISPATCH_UNATTENDED": ""}
         route = lambda **env: self.j("B", "route", "--text", "加班", **env)
         self.assertEqual(route(**attended)["action"], "wake")
@@ -894,6 +896,10 @@ class RouteTest(TeamM2Base):
         r = self.j("B", "deliver", cid, "--text", "二", **attended)
         self.assertEqual((r["action"], r["limit"]), ("limit", "starting"))
         self.assertEqual(len(self.mux_calls("spawn")), 1)
+        self.j("W", "card", "claim", cid)
+        self.j("W", "card", "release", cid)  # 認領過又釋放、收尾訊號檔還沒寫：不算啟動中
+        self.assertEqual(self.j("B", "route", "--card", cid, **attended)["action"], "wake")
+        self.set_card(cid, previous=None)
         wid = next(r["wid"] for r in self.ledger() if r["action"] == "wake")
         (self.state / "wake" / f"{wid}.done").write_text("ok", encoding="utf-8")  # 接手人收尾了
         self.assertEqual(self.j("B", "deliver", cid, "--text", "三", **attended)["action"], "wake")
@@ -916,6 +922,7 @@ class RouteTest(TeamM2Base):
         self.assertIn("管假勤", self.card(cid)["body"])
         self.assertEqual(self.j("A", "card", "update", cid, "--status", "blocked", code=3)["error"], "not_holder")
         self.j("C", "card", "update", cid, "--section", "收件匣", "--text", "- [x] 勾掉", code=3)
+        self.j("C", "card", "update", cid, "--section", "職責", "--text", " ## 收件匣", code=2)
         self.j("B", "card", "claim", cid)
         self.j("B", "card", "release", cid)  # 有人持有過就照舊只有持有者能寫
         out = self.j("A", "card", "update", cid, "--section", "職責", "--text", "x", code=3)

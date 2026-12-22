@@ -386,9 +386,13 @@ def attended(env):
     return not (flight and flight.get("mode") == "unattended")
 
 
-def still_starting(state, stats, cid, now):
-    """這張（還空缺的）卡有剛喚醒、還沒收尾的接手人：再開一個就重複了。"""
+def still_starting(state, stats, card, now):
+    """這張（還空缺的）卡有剛喚醒、還沒認領也沒收尾的接手人：再開一個就重複了。"""
+    cid = card["id"]
     last = stats["last_wake"].get(cid)
+    since = T.parse_time((card.get("previous") or {}).get("since"))
+    if since and last and since >= last.replace(microsecond=0):
+        return False  # 喚醒之後認領過又釋放了
     return bool(last and now - last < T.INFLIGHT and any(
         r["to"] == cid and not (Path(state) / "wake" / f"{r['wid']}.done").is_file() for r in stats["live"]))
 
@@ -437,7 +441,7 @@ def decide(state, card, who, now, env=None, auto=False):
             out["reason"] += f"。其中 {len(closable)} 個已收尾可關：照 closable 的指令關掉後 wake {card['id']}"
         return out
     if not auto and attended(env):
-        if still_starting(state, stats, card["id"], now):
+        if still_starting(state, stats, card, now):
             return _limit("starting", id=card["id"])
         return {"action": "wake", "attended": True, "reason": "卡空缺：deliver 會開新 pane 讀卡接手"}
     if stats["today"] >= limits["max_wakes_per_day"]:
