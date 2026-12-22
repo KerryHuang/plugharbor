@@ -270,8 +270,9 @@ def planning_view(p: Planning, repo: str, issues: list[dict], board: dict | None
 
 
 def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, options: dict | None,
-                exclude_label: str = "test") -> dict:
+                exclude_label: str = "test", boards: dict[str, int] | None = None) -> dict:
     """reconcile --board-only 的檢查（不讀 md）。board=None 表示沒設看板；options 是階段 → 看板欄位值。
+    boards 是領域 → 看板號，只有設了多個看板才給：多檢查票是否剛好在自己領域的看板上。
     problems 非空代表資料不完整，diffs 不可用；options 缺用得到的階段就 raise ValueError。"""
     diffs, excluded, kept = [], {"test": 0, "triage": 0}, []
     for i in sorted(issues, key=lambda i: i["number"]):
@@ -287,6 +288,9 @@ def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, 
         diffs.append({"kind": kind, "ref": f"#{i['number']}", "detail": f"{i['title']}：{detail}"})
 
     status = {x["number"]: x["status"] for x in (board or {}).get("items", []) if x["number"] is not None}
+    on_boards = {}  # 票號 → {看板號: 欄位}
+    for x in (board or {}).get("items", []) if boards else []:
+        on_boards.setdefault(x["number"], {})[x["project"]] = x["status"]
     by_number = {i["number"]: i for i in issues}
     children, from_body, problems = children_of(kept, repo, by_number)
     open_children = {parent: [f"#{c['number']}" for c in kids if c["state"] == "OPEN"]
@@ -306,8 +310,20 @@ def board_diffs(p: Planning, repo: str, issues: list[dict], board: dict | None, 
             diff("segment_closed", i, f"段已關，子票 {'、'.join(open_children[n])} 還開著")
         if board is None:
             continue
+        if boards:
+            want_board = boards.get(areas[0][len(AREA_PREFIX):]) if len(areas) == 1 else None
+            here = on_boards.get(n, {})
+            attached = sorted(x["id"] for x in i["projects"] if not x["closed"])
+            if want_board is None and len(areas) < 2 and i["state"] == "OPEN":
+                diff("area", i, f"area label {areas or '沒掛'} 對不到看板")
+            if len(attached) > 1:
+                diff("board_duplicate", i, f"同時在看板 {'、'.join(map(str, attached))}")
+            elif want_board and here and want_board not in here:
+                diff("board_area", i, f"在看板 {'、'.join(map(str, here))}，依領域應在看板 {want_board}")
+            if want_board in here:
+                status[n] = here[want_board]
         if n not in status:
-            if i["state"] == "OPEN" and "item" in kinds:
+            if i["state"] == "OPEN" and (boards or "item" in kinds):
                 diff("missing_on_board", i, "開著的 item 不在看板上")
         elif options:
             want = options.get(gh_stage(i))

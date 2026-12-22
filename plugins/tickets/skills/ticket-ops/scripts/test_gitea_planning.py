@@ -228,6 +228,18 @@ class MultiBoardRead(unittest.TestCase):
             gt.fetch_board(MULTI, fake)
 
 
+    def test_projects_shape(self):
+        fake = Fake(boards=TWO_BOARDS).add(1, column=1)
+        fake.other_projects[1] = [{"id": 1, "is_closed": True}]
+        self.assertEqual(gt.fetch_issue(MULTI, 1, fake)["projects"],
+                         [{"id": 7, "closed": False}, {"id": 1, "closed": True}])
+        for bad in (None, {}, [{"id": 1}], [{"id": "1", "is_closed": False}], [{"id": 1, "is_closed": None}]):
+            with self.assertRaises(GhError, msg=bad):
+                gt._normalize(MULTI, {**fake.issues[1], "projects": bad})
+        with self.assertRaises(GhError):
+            gt._normalize(MULTI, fake.issues[1])
+
+
 class BoardSync(unittest.TestCase):
     def test_adds_with_db_id(self):
         fake = Fake().add(1, "doing")
@@ -647,6 +659,15 @@ class Cli(unittest.TestCase):
         code, out, _ = self.reconcile_cli(self.seeded())
         self.assertEqual(code, 0, out)
         self.assertIn("差異 0", out)
+
+    def test_reconcile_multi_board(self):
+        fake = Fake(boards=TWO_BOARDS).add(1, "stage:todo", "area:甲", column=1).add(2, "doing", "area:乙", column=12)
+        fake.other_projects[1] = [{"id": 1, "is_closed": True}]
+        code, out, _ = self.reconcile_cli(fake, MULTI)
+        self.assertEqual(code, 0, out)
+        code, out, _ = self.reconcile_cli(fake.add(3, "doing", "area:乙", column=2), MULTI)
+        self.assertEqual(code, 1, out)
+        self.assertIn("[board_area] #3", out)
 
     def test_reconcile_wrong_column(self):
         fake = Fake().add(1, "doing", column=1)

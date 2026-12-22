@@ -286,6 +286,59 @@ class BodyRelations(unittest.TestCase):
         self.assertTrue(problems[0].startswith("#1 "), problems)
 
 
+class MultiBoardDiffs(unittest.TestCase):
+    BOARDS = {"甲": 7, "乙": 8}
+    OPTIONS = {"todo": "待辦", "in-progress": "進行中", "done": "完成"}
+
+    def diffs(self, *tickets):
+        """tickets：(票號, labels, [(看板, 欄)], 其他欄位)"""
+        issues, items = [], []
+        for n, labels, cards, extra in tickets:
+            url = f"https://gitea.example.com/example-org/example-repo/issues/{n}"
+            issues.append({"number": n, "title": f"票{n}", "state": "OPEN", "stateReason": None, "body": "", "url": url,
+                           "labels": [{"name": x} for x in labels], "parent": None,
+                           "projects": [{"id": p, "closed": False} for p, _ in cards], **extra})
+            items += [{"number": n, "status": s, "project": p} for p, s in cards]
+        p = pl.load_planning({"ticket": {"tool": "gitea", "planning": {"areas": ["甲", "乙"], "area": {"mode": "label"}}}})
+        r = pl.board_diffs(p, "example-org/example-repo", issues, {"items": items}, self.OPTIONS, boards=self.BOARDS)
+        self.assertEqual(r["problems"], [])
+        return [(d["kind"], d["ref"], d["detail"]) for d in r["diffs"]]
+
+    def test_multi_board_clean(self):
+        self.assertEqual(self.diffs((1, ["area:甲", "stage:todo"], [(7, "待辦")], {}),
+                                    (2, ["area:乙", "stage:in-progress"], [(8, "進行中")], {}),
+                                    (3, ["area:乙"], [(8, "完成")], {"state": "CLOSED", "stateReason": "COMPLETED"})), [])
+
+    def test_multi_board_wrong_board(self):
+        [(kind, ref, detail)] = self.diffs((1, ["area:乙", "stage:todo"], [(7, "待辦")], {}))
+        self.assertEqual((kind, ref), ("board_area", "#1"))
+        self.assertRegex(detail, "看板 7.*應.*看板 8")
+
+    def test_multi_board_open_without_area(self):
+        for labels in (["stage:todo"], ["stage:todo", "area:丙"]):
+            self.assertEqual([d[0] for d in self.diffs((1, labels, [(7, "待辦")], {}))], ["area"], labels)
+
+    def test_multi_board_open_missing(self):
+        for kind in ([], ["segment"], ["chore"], ["idea"]):
+            got = self.diffs((1, ["area:甲", "stage:todo", *kind], [], {}))
+            self.assertEqual([d[0] for d in got], ["missing_on_board"], kind)
+
+    def test_multi_board_duplicate(self):
+        got = self.diffs((1, ["area:乙", "stage:todo"], [(7, "進行中"), (8, "待辦")], {}))
+        self.assertEqual([d[0] for d in got], ["board_duplicate"])
+
+    def test_multi_board_duplicate_with_unconfigured_open_board(self):
+        extra = {"projects": [{"id": 1, "closed": False}, {"id": 7, "closed": False}]}
+        self.assertEqual([d[0] for d in self.diffs((1, ["area:甲", "stage:todo"], [(7, "待辦")], extra))], ["board_duplicate"])
+
+    def test_multi_board_ignores_closed_board(self):
+        extra = {"projects": [{"id": 1, "closed": True}, {"id": 7, "closed": False}]}
+        self.assertEqual(self.diffs((1, ["area:甲", "stage:todo"], [(7, "待辦")], extra)), [])
+
+    def test_multi_board_column_checked_on_right_board(self):
+        self.assertEqual([d[0] for d in self.diffs((1, ["area:乙", "stage:in-progress"], [(8, "待辦")], {}))], ["board"])
+
+
 class Cli(unittest.TestCase):
     def run_cli(self, cfg, *args):
         import yaml

@@ -94,6 +94,15 @@ def _raw_labels(issue: dict) -> set[str]:
         raise GhError(f"票的 labels 缺漏或型別不符：{e!r}") from e
 
 
+def _projects(issue: dict) -> list[dict]:
+    """票掛著的全部看板，含設定以外的；用來找出同時掛在兩個看板的票。"""
+    rows = issue["projects"]
+    if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and type(r.get("id")) is int and isinstance(r.get("is_closed"), bool) for r in rows):
+        raise TypeError("projects 型別不符")
+    return [{"id": r["id"], "closed": r["is_closed"]} for r in rows]
+
+
 def _normalize(cfg: dict, issue: dict) -> dict:
     """Gitea 的 issue → planning 吃的形狀。階段 label 一律改成 stage:<抽象階段>。"""
     try:
@@ -116,6 +125,7 @@ def _normalize(cfg: dict, issue: dict) -> dict:
             "labels": [{"name": names.get(x, x)} for x in sorted(raw)],
             "parent": None if parent is None else
                       {"number": parent, "url": f"{url.rsplit('/', 1)[0]}/{parent}"},
+            **({"projects": _projects(issue)} if _is_multi(cfg) else {}),
         }
     except (KeyError, TypeError, AttributeError) as e:
         raise GhError(f"票的資料缺漏或型別不符：{e!r}") from e
@@ -187,7 +197,7 @@ def _options(cfg: dict) -> dict:
 
 
 def _is_multi(cfg: dict) -> bool:
-    return "boards" in cfg["ticket"]["project"]
+    return "boards" in ((cfg.get("ticket") or {}).get("project") or {})
 
 
 def _areas(issue: dict) -> list[str]:
