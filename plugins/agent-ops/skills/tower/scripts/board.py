@@ -8,8 +8,10 @@ from functools import partial
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import ntpath
 import os
 from pathlib import Path
+import posixpath
 import re
 import secrets
 import sys
@@ -391,7 +393,8 @@ class Handler(BaseHTTPRequestHandler):
         length_s = self.headers.get("Content-Length") or ""
         if not (length_s.isascii() and length_s.isdigit()):  # int() 會放行 "5_0"、"+5"，不用
             raise BadRequest("Content-Length 缺少或不合法")
-        length = int(length_s)
+        # 先看位數：新版 Python 的 int() 遇超長數字字串會丟 ValueError
+        length = int(length_s) if len(length_s) <= len(str(MAX_BODY)) else MAX_BODY + 1
         if length > MAX_BODY:
             self.close_connection = True  # 超長的不收，回完就斷線
             raise BadRequest("body 過大")
@@ -400,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
             raise BadRequest("body 比 Content-Length 短")
         try:
             body = json.loads(raw.decode("utf-8"))
-        except ValueError:  # JSONDecodeError、UnicodeDecodeError 都是 ValueError
+        except (ValueError, RecursionError):  # JSONDecodeError、UnicodeDecodeError、巢狀過深
             raise BadRequest("body 不是 JSON") from None
         if not isinstance(body, dict):
             raise BadRequest("body 必須是物件")
@@ -455,8 +458,9 @@ class Handler(BaseHTTPRequestHandler):
                                         and not machine.startswith("-")):
             raise BadRequest("機器名稱格式不符")
         if (not isinstance(repo, str) or not repo or len(repo) > 4096 or "\x00" in repo
-                or repo.startswith("-")):
-            raise BadRequest("repo 不合法")
+                or repo.startswith("-")
+                or not (posixpath.isabs(repo) or ntpath.isabs(repo))):  # 遠端可能是 Windows 路徑
+            raise BadRequest("repo 不合法（需絕對路徑）")
         if (not isinstance(ids, list) or not 1 <= len(ids) <= 200
                 or not all(isinstance(i, str) and s.tower.ID_RE.fullmatch(i) for i in ids)):
             raise BadRequest("ids 需 1～200 個航班編號")

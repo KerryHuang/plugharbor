@@ -1621,6 +1621,35 @@ class Board(unittest.TestCase):
             conn.close()
         self.assertEqual(calls, [])
 
+    def test_oversized_content_length_is_400(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        body = b'{"terminal":"t1","text":"x"}'
+        for length in ["9" * 5000, "1" * 60000, "65537"]:
+            headers = self.good_headers(server, body)[:3] + [("Content-Length", length)]
+            self.assertEqual(self.raw(server, "POST", "/api/send", headers, body), 400, len(length))
+        self.assertEqual(calls, [])
+
+    def test_deeply_nested_json_is_400(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        for raw in (b"[" * 60000, b'{"a":' * 12000):
+            for path in ("/api/send", "/api/keys", "/api/release"):
+                self.assertEqual(self.post(server, path, None, raw=raw)[0], 400, (path, raw[:5]))
+        self.assertEqual(calls, [])
+
+    def test_release_repo_must_be_absolute_and_exact(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        relative = ["repo", "./repo", "..", "C:repo"]
+        self.arm(server, sources=[(None, r) for r in relative] + [(None, str(self.repo))])
+        for repo in relative:  # 就算快照裡是這個值也不收
+            self.assertEqual(self.release(server, repo=repo)[0], 400, repo)
+        for repo in (str(self.repo) + "/", str(self.repo) + "/.", str(self.repo.parent) + "/x/../" + self.repo.name):
+            self.assertEqual(self.release(server, repo=repo)[0], 400, repo)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.release(server)[0], 200)
+
     def test_screen_requires_token_before_running(self):
         run, calls = self.recorder((0, json.dumps({"text": "x"}), ""))
         server = self.serve(run=run)

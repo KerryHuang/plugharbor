@@ -12,7 +12,7 @@
   - 修正輪：hc 回報 `blocked` 的終端判為等你回覆、巢狀子終端等你回覆也進要你處理；`/api/send` 以 `--` 隔開文字，開頭為 `-` 的回覆不再被當成選項；看板回覆與收掉失聯的邊角（確認進行中誤點、回應缺欄位、收合時背景輪詢、送出後清空輸入框）。
   - 修正輪：寫或刪航班檔的指令與心跳 hook 一律在跨程序鎖（`tower/flights/.lock`）內做「讀→判定→寫或刪」，`release-lost` 不會刪掉剛恢復心跳的航班、同一 worktree 不會重複起飛；航班檔缺欄位、型別錯或 `id` 與檔名不符一律拒絕（exit 3）。
   - 修正輪：`view` 的終端項目帶 `reply`（只有跑 AI app 的終端為真）、卡片帶 `worktree`；父終端等你回覆時，它的其他跑 AI app 的子終端提升為獨立卡進運行／閒置欄，不再從看板消失。一般 shell 子終端不提升；工作卡的持有者終端在塔台分頁上沒有列時，「跳到終端」改為「複製 attach」。
-  - 修正輪：`/api/send`、`/api/keys` 只接受最近一次狀態裡跑 AI app 的終端（否則 409），`/api/release` 只接受快照中航班來源的（機器, repo）；狀態組裝失敗時清掉這份依據，動作端點回 409；`/api/screen` 需 token；回應禁止被嵌入（clickjacking）；重複的敏感 header、`Transfer-Encoding`、body 不足長度一律 400。
+  - 修正輪：`/api/send`、`/api/keys` 只接受最近一次狀態裡跑 AI app 的終端（否則 409），`/api/release` 只接受快照中航班來源的（機器, repo）；狀態組裝失敗時清掉這份依據，動作端點回 409；`/api/screen` 需 token；回應禁止被嵌入（clickjacking）；重複的敏感 header、`Transfer-Encoding`、body 不足長度、超長 `Content-Length`、過深 JSON 一律 400；`/api/release` 的 repo 必須是絕對路徑。
   - 修正輪：看板只對可回覆的終端顯示回覆鈕；事件離開「等你回覆」後面板保留草稿但停用送出，撞檔彈窗裡的回覆面板也隨每輪狀態停用；非同步回覆完成不再搶焦點；回覆面板移除時一併清掉輪詢計時器；恢復點卡複製 attach 指令或 worktree 路徑。
 
 ## [0.69.7] - 2026-12-22
