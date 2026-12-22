@@ -843,9 +843,9 @@ function renderModal() {
   const holder = card.holder ? card.holder.name || card.holder.sid : '';
   const meta = [card.id, repoLine(card), '持有者 ' + (holder || '無'), CARD_STATES[card.state] || card.state];
   let jump = null;
-  if (found && card.terminal_row) {
-    jump = h('button', 'jump', '跳到終端');
-    jump.onclick = () => jumpTo(card.terminal_row);
+  if (found && card.terminal_row) {  // 看板上沒有這個終端的列（如一般 shell）就改給 attach 指令
+    jump = h('button', 'jump', card.on_board ? '跳到終端' : '複製 attach');
+    jump.onclick = card.on_board ? () => jumpTo(card.terminal_row) : () => copy('hc attach ' + card.terminal_row);
   }
   const body = card.outdated
     ? [h('p', 'text none', '遠端版本過舊，更新該機器的 agent-ops 後可看全文')]

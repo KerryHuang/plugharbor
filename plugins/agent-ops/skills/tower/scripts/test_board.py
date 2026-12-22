@@ -987,6 +987,23 @@ class TowerView(unittest.TestCase):
         self.assertEqual(self.terminals(view, "working"), ["t3"])
         self.assertEqual(view["columns"]["idle"], [])
 
+    def on_board(self, terminals, **card_kw):
+        """回 (卡持有者終端, 該終端是否在塔台分頁上可跳)。"""
+        machine = m.build_machine("本機", True, terminals, snap(cards=[card("c1", "p-t2", **card_kw)]),
+                                  None, None, now=NOW)
+        cards = m.card_board([(None, [card("c1", "p-t2", **card_kw)], machine["card_terminals"])], NOW)
+        m.tower_view([machine], cards, NOW)
+        return cards[0]["terminal_row"], cards[0]["on_board"]
+
+    def test_card_jump_only_when_holder_terminal_is_on_board(self):
+        parent = term("t1", status="blocked", subs=["t2"])
+        self.assertEqual(self.on_board([parent, term("t2", app=None)]), ("t2", False))  # shell 子列不提升
+        self.assertEqual(self.on_board([term("t2", app=None)]), ("t2", False))
+        self.assertEqual(self.on_board([term("t2", app=None)], state="blocked"), ("t2", False))  # 卡住事件列不是終端
+        self.assertEqual(self.on_board([parent, term("t2")]), ("t2", True))
+        self.assertEqual(self.on_board([term("t2", status="blocked")]), ("t2", True))  # 只在要你處理清單
+        self.assertEqual(self.on_board([term("t1", subs=["t2"]), term("t2")]), ("t2", True))  # 收在父卡裡
+
     def test_view_card_carries_worktree(self):
         view = self.view((None, [], snap(flights=[flight("A", "/w/harbor-feat")])))
         (card_,) = view["columns"]["working"]
@@ -1485,6 +1502,13 @@ class Board(unittest.TestCase):
         sync = text.split("function syncConflict() {", 1)[1].split("\n}", 1)[0]
         self.assertIn("replyTargets(view)", sync)
         self.assertIn("panel.setEnabled(targets.has(panel.terminal))", sync)
+
+    def test_html_card_jump_or_copy_attach(self):
+        text = (Path(__file__).parent / "board.html").read_text(encoding="utf-8")
+        modal = text.split("function renderModal() {", 1)[1].split("\n}", 1)[0]
+        for needle in ("card.on_board ? '跳到終端' : '複製 attach'", "'hc attach ' + card.terminal_row",
+                       "jumpTo(card.terminal_row)"):
+            self.assertIn(needle, modal)
 
     ID1, ID2 = "20261221-0930-ab12", "20261221-0931-cd34"
 

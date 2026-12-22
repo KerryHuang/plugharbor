@@ -471,10 +471,24 @@ def tower_view(machines: list[dict], cards: list[dict], now: datetime) -> dict:
         event["reply"] = event["terminal"] in targets
 
     events.sort(key=lambda e: (_EVENT_ORDER[e["kind"]], *_age_key(e["age_s"])))
+    _mark_on_board(cards, columns, done_older, events)
     order = lambda c: (c["project"], *_age_key(c["age_s"]))  # noqa: E731
     return {"multi": len(machines) > 1, "machines": len(machines), "attention": events,
             "columns": {k: sorted(v, key=order) for k, v in columns.items()},
             "done_older": sorted(done_older, key=order)}
+
+
+def _mark_on_board(cards: list[dict], columns: dict, done_older: list, events: list) -> None:
+    """卡的 on_board：持有者終端在塔台分頁上有列可跳。與能否回覆分開判定；卡住事件列只代表卡本身，不算。"""
+    shown = {e["terminal"] for e in events if e["kind"] != "blocked"}
+    pending = [c for column in (*columns.values(), done_older) for c in column]
+    while pending:
+        item = pending.pop()
+        shown.add(item["terminal"])
+        pending += item["subs"]
+    shown.discard(None)
+    for card in cards:
+        card["on_board"] = card.get("terminal_row") in shown
 
 
 def _waiting_event(row: dict, project: str, who: str | None) -> dict:
