@@ -898,6 +898,8 @@ class RouteTest(TeamM2Base):
         self.assertEqual(len(self.mux_calls("spawn")), 1)
         self.j("W", "card", "claim", cid)
         self.j("W", "card", "release", cid)  # 認領過又釋放、收尾訊號檔還沒寫：不算啟動中
+        later = iso(datetime.now(timezone.utc) + timedelta(seconds=2))  # 時間戳到秒：避免和喚醒落在同一秒
+        self.set_card(cid, previous=dict(self.card(cid)["previous"], since=later))
         self.assertEqual(self.j("B", "route", "--card", cid, **attended)["action"], "wake")
         self.set_card(cid, previous=None)
         wid = next(r["wid"] for r in self.ledger() if r["action"] == "wake")
@@ -923,6 +925,7 @@ class RouteTest(TeamM2Base):
         self.assertEqual(self.j("A", "card", "update", cid, "--status", "blocked", code=3)["error"], "not_holder")
         self.j("C", "card", "update", cid, "--section", "收件匣", "--text", "- [x] 勾掉", code=3)
         self.j("C", "card", "update", cid, "--section", "職責", "--text", " ## 收件匣", code=2)
+        self.j("C", "card", "update", cid, "--section", "職責", "--text", "x\r## 收件匣", code=2)
         self.j("B", "card", "claim", cid)
         self.j("B", "card", "release", cid)  # 有人持有過就照舊只有持有者能寫
         out = self.j("A", "card", "update", cid, "--section", "職責", "--text", "x", code=3)

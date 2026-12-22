@@ -391,7 +391,7 @@ def still_starting(state, stats, card, now):
     cid = card["id"]
     last = stats["last_wake"].get(cid)
     since = T.parse_time((card.get("previous") or {}).get("since"))
-    if since and last and since >= last.replace(microsecond=0):
+    if since and last and since > last:
         return False  # 喚醒之後認領過又釋放了
     return bool(last and now - last < T.INFLIGHT and any(
         r["to"] == cid and not (Path(state) / "wake" / f"{r['wid']}.done").is_file() for r in stats["live"]))
