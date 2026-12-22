@@ -443,7 +443,7 @@ function makePanel(terminal, onClose) {
   const key = (label, k) => { const b = h('button', '', label); b.onclick = () => press([k], label); return b; };
 
   async function refresh() {
-    if (busy) return;
+    if (busy || !el.offsetParent) return;  // 區塊收合或分頁隱藏時不輪詢
     busy = true;
     const r = await api('/api/screen?terminal=' + encodeURIComponent(terminal));
     busy = false;
@@ -463,7 +463,7 @@ function makePanel(terminal, onClose) {
     sending = true;
     const r = await api('/api/send', {terminal, text});
     sending = false;
-    if (r.ok) { input.value = ''; say('✓ 已送出「' + text + '」'); } else say('✗ ' + errText(r), true);
+    if (r.ok) { if (input.value === text) input.value = ''; say('✓ 已送出「' + text + '」'); } else say('✗ ' + errText(r), true);
     input.focus();
     refresh();
   }
@@ -483,7 +483,7 @@ function makePanel(terminal, onClose) {
     h('div', 'row', key('↑', 'up'), key('↓', 'down'), key('Enter', 'enter'), key('Esc', 'esc')),
     h('div', 'row', input, sendBtn), h('div', 'row', closeBtn, copyBtn), msg);
   timer = setInterval(() => {
-    if (el.isConnected) { wasConnected = true; refresh(); } else if (wasConnected) clearInterval(timer);
+    if (el.isConnected) { wasConnected = true; if (!document.hidden) refresh(); } else if (wasConnected) clearInterval(timer);
   }, 2000);
   return {el, input, refresh};
 }
@@ -561,6 +561,7 @@ function showCard(e) {
 
 // ---- 收掉失聯 ----
 function toggleConfirm(node) {
+  if (node.releasing) return;  // 請求進行中不處理主按鈕，避免結果寫進已移除的確認列
   if (node.confirm) { node.confirm.remove(); node.confirm = null; node.result = false; renderAttention(view); return; }
   const e = node.event;
   const names = e.lost.map(f => f.goal || '#' + f.id).join('、');
@@ -573,13 +574,20 @@ function toggleConfirm(node) {
   ok.onclick = async () => {
     const ev = node.event;
     ok.disabled = no.disabled = true;
+    node.releasing = true;
     const ids = ev.lost.map(f => f.id), released = [], refused = [];
     let failure = '';
-    for (let i = 0; i < ids.length; i += 200) {
-      const r = await api('/api/release', {machine: ev.machine, repo: ev.repo, ids: ids.slice(i, i + 200)});
-      if (!r.ok || !r.data) { failure = errText(r); break; }
-      released.push(...r.data.released);
-      refused.push(...r.data.refused);
+    try {
+      for (let i = 0; i < ids.length; i += 200) {
+        const r = await api('/api/release', {machine: ev.machine, repo: ev.repo, ids: ids.slice(i, i + 200)});
+        if (!r.ok || !r.data) { failure = errText(r); break; }
+        released.push(...(r.data.released || []));
+        refused.push(...(r.data.refused || []));
+      }
+    } catch (err) {
+      failure = String(err && err.message || err);
+    } finally {
+      node.releasing = false;
     }
     out.replaceChildren(h('div', failure ? 'bad' : '', (failure ? '✗ ' + failure + '，已完成部分：' : '') + '已收掉 ' + released.length + ' 筆'),
       ...refused.map(x => h('div', 'bad', '#' + x.id + ' 未收掉：' + x.reason)));
