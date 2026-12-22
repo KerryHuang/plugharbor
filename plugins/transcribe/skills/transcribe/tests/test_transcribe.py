@@ -441,10 +441,13 @@ def test_spawn_windows_breaks_away_from_job(monkeypatch, tmp_path):
 
     monkeypatch.setattr(t.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200, raising=False)
     monkeypatch.setattr(t.subprocess, "DETACHED_PROCESS", 0x8, raising=False)
+    monkeypatch.setattr(t.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
     monkeypatch.setattr(t.subprocess, "Popen", FakePopen)
     assert t._spawn(["ffmpeg"], tmp_path / "ffmpeg.log") == 7
     assert calls[0] & 0x01000000
     assert not calls[1] & 0x01000000
+    # DETACHED_PROCESS 會讓 worker 開的 ffmpeg 各彈一個主控台視窗
+    assert all(c & 0x08000000 and not c & 0x8 for c in calls)
 
 
 def test_build_record_cmd_flushes_segments(tmp_path):

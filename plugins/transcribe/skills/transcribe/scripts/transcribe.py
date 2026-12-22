@@ -352,7 +352,8 @@ def _spawn(cmd: List[str], log_path: Path) -> int:
     if platform.system() != "Windows":
         kw["start_new_session"] = True
         return subprocess.Popen(cmd, **kw).pid
-    base = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+    # 不用 DETACHED_PROCESS：沒有主控台的 worker，開 ffmpeg 等子程序時 Windows 會彈視窗
+    base = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     # 實測：Windows 的 SSH 連線（與部分終端機）把子程序放進 job，連線一結束就一起砍；要脫離 job 才活得下來
     try:
         return subprocess.Popen(cmd, creationflags=base | CREATE_BREAKAWAY_FROM_JOB, **kw).pid

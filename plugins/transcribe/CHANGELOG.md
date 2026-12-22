@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.3.2] - 2026-12-22
+
+- fix：Windows 上背景錄音／轉錄 worker 改用 `CREATE_NO_WINDOW` 取代 `DETACHED_PROCESS`，它開的 ffmpeg 等子程序不再彈主控台視窗。起因：同一寫法在 agent-ops 的自動駕駛看門狗造成視窗不斷彈出。
+
 ## [0.3.1] - 2026-12-21
 
 - 起因為健檢發現線上會議錄音同時觸發會議記錄。明確接手單純錄音和逐字稿，交由 meeting-minutes 整理決議。

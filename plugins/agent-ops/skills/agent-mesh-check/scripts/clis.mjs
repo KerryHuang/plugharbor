@@ -145,7 +145,7 @@ export function cliEnv(name, env, { timeoutMs = 10_000 } = {}) {
   if (name === 'claude-api') {
     if (!cmd) return null
     let key
-    try { key = execSync(cmd, { shell: true, timeout: timeoutMs, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null }
+    try { key = execSync(cmd, { shell: true, timeout: timeoutMs, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim() } catch { return null }
     if (!key) return null
     delete out.ANTHROPIC_AUTH_TOKEN
     out.ANTHROPIC_API_KEY = key
