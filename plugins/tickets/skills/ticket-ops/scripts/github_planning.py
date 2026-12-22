@@ -20,13 +20,20 @@ class GhError(Exception):
     """gh 呼叫失敗，或資料不是預期的形狀。"""
 
 
-def gh_json(args: list[str]) -> object:
+def gh_json(args: list[str], *, body: dict | None = None) -> object:
+    """僅在存取 GitHub 時呼叫 gh，缺件處理見同個 skill 的 github-deps.json。"""
     what = f"gh {' '.join(args[:2])}"
     try:
-        r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+        r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8",
+                           input=json.dumps(body) if body is not None else None, timeout=30)
         if r.returncode:
-            raise GhError(f"{what} 失敗：{r.stderr.strip()}")
+            detail = r.stderr.strip() if body is None else f"exit {r.returncode}"
+            raise GhError(f"{what} 失敗：{detail}")
         return json.loads(r.stdout)
+    except FileNotFoundError as e:
+        raise GhError("缺少 gh，無法存取 GitHub") from e
+    except subprocess.TimeoutExpired as e:
+        raise GhError(f"{what} 逾時") from e
     except (OSError, ValueError) as e:  # 沒裝 gh、輸出不是 JSON
         raise GhError(f"{what} 失敗：{e}") from e
 
@@ -41,12 +48,28 @@ def _get(obj, key: str, *types):
     return obj[key]
 
 
+def check_snapshots(proj, issues, board, parents=None):
+    if ((board or parents) and not issues) or (issues and proj and not board):
+        raise Incomplete("離線查詢缺少票或看板快照，不改用 gh")
+
+
+def read_snapshot(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise Incomplete("離線快照無法讀取或解析") from e
+
+
 def check_issues(issues) -> list[dict]:
     """gh issue list 的入口檢查。blockedBy 由 planning.blockers_of 逐張判定。"""
     if not isinstance(issues, list):
         raise GhError("票的資料不是清單")
+    seen = set()
     for i in issues:
-        _get(i, "number", int)
+        number = _get(i, "number", int)
+        if number in seen:
+            raise Incomplete(f"重複票號 #{number}")
+        seen.add(number)
         _get(i, "title", str)
         _get(i, "url", str)
         _get(i, "body", str, NULL)
@@ -100,14 +123,16 @@ def _board_query(with_area: bool) -> str:
 
 
 def _board_item(node, repo: str, with_area: bool) -> dict:
-    """GraphQL 的一個 node。合法 null：content（沒權限看的 item）、欄位沒值。"""
+    """GraphQL 的一個 node。欄位可以沒值，看不到內容則無法排除本 repo 的票。"""
     def option(key):  # 非單選欄位會回 {}，在這裡擋下
         value = _get(node, key, dict, NULL)
         return None if value is None else _get(value, "name", str, NULL)  # schema 允許 name:null
 
     number = None
     content = _get(node, "content", dict, NULL)
-    if content is not None and _get(content, "__typename", str) == "Issue":
+    if content is None or _get(content, "__typename", str) not in ("Issue", "DraftIssue", "PullRequest"):
+        raise Incomplete("看板含無法辨識或沒有權限讀取的項目")
+    if content["__typename"] == "Issue":
         if _get(_get(content, "repository", dict), "nameWithOwner", str).lower() == repo.lower():
             number = _get(content, "number", int)
     return {"item_id": _get(node, "id", str), "number": number,

@@ -3,10 +3,10 @@
     {
       "name": "PyYAML",
       "kind": "python",
-      "tier": "auto",
+      "tier": "manual",
       "optional": false,
       "check": "import yaml",
-      "install": "pyyaml"
+      "install": "請在專案選定的 Python 虛擬環境安裝 PyYAML"
     }
   ]
 }

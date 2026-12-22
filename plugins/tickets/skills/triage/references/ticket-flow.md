@@ -8,7 +8,7 @@
 
 ## 2. 標記處理中
 
-票階段為 `backlog` 或 `todo` → 叫用 `set_stage` 為 `in-progress`，回報「已將 {票號} 設為 in-progress」。已在 `in-progress`、`in-review`，或終態 `done`、`canceled` 不自動改（結案票由步驟 4 徵詢是否仍分析，避免重開結案票）。改階段失敗 → 記錄警告，繼續流程。
+有本次改階段授權且票階段為 `backlog` 或 `todo` → 叫用 `set_stage` 為 `in-progress`，回報「已將 {票號} 設為 in-progress」。已在 `in-progress`、`in-review`，或終態 `done`、`canceled` 不自動改（結案票由步驟 4 徵詢是否仍分析，避免重開結案票）。改階段失敗 → 記錄警告，繼續流程。
 
 ## 3. 內部初判（不問使用者）
 
@@ -63,9 +63,9 @@
 
 ### Feature／CR
 
-本 skill 不自己寫規格。以票描述為需求輸入：摘要重點、標示資訊缺口（需求太淺就在 `lifecycle:spec` 開頭先問清楚），整理建議起點與理由寫進報告（`lifecycle:spec` 新規格或變更既有規格）。起點選擇待閘道 A 判型確認後再問。pipeline 全貌見 `${CLAUDE_PLUGIN_ROOT}/references/pipeline.md`。
+本 skill 不自己寫規格。以票描述為需求輸入：摘要重點、標示資訊缺口，整理建議起點與理由寫進報告（新規格或變更既有規格）。起點選擇待閘道 A 判型確認後再問。pipeline 全貌見 `${CLAUDE_PLUGIN_ROOT}/references/pipeline.md`。
 
-規格走完且通過 `lifecycle:spec-check` 後才叫用 `tickets:ticket-create` 開票；此時機通常不在本次分流內，本 skill 只做起步引導。
+規格通過專案驗收（有 lifecycle 時可用 `lifecycle:spec-check`）後才叫用 `tickets:ticket-create` 開票；此時機通常不在本次分流內，本 skill 只做起步引導。
 
 ### Bug：根因分析（只分析、不改碼、不落檔）
 
@@ -107,7 +107,7 @@
 - 結論需修正 → 依補充修正後重印完整報告再問。
 - 到此結束 → 輸出摘要並終止（不發佈、不開票）。
 
-Feature／CR 判型確認後再問起點：從 `lifecycle:spec` 開始（已有需求輪廓）／以變更既有規格開始（CR）／只做分流，稍後自行接續。
+Feature／CR 判型確認後再問起點：從專案的規格流程開始（有 lifecycle 才可選用 `lifecycle:spec`）／以變更既有規格開始（CR）／只做分流，稍後自行接續。
 
 ## 9. 回票（預覽、閘道 B、發佈）
 

@@ -2,6 +2,13 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.14.0] - 2026-12-22
+
+- 起因是隔離演練發現重複票、隱藏票、缺頁仍可能列出可開工項目，離線快照缺一半會改查線上，排序可以未經核准發出請求，跨 CLI 中斷後也缺少寫入紀錄。
+- GitHub 建票、留言與關票改用 `github-write`。先核對核准範圍與現況，再送出並查回。回應遺失時沿用原核准目錄查回，不盲目重送。
+- 行為變更。GitHub 與 Gitea 的 `rank-move`、Gitea 的 `board-sync` 寫入需要 `--approval`。無人值守未獲核准只保留草稿。單包不自動安裝 PyYAML，存取 GitHub 時才檢查 gh。
+- 增加三個程序的獨立套件測試，涵蓋看板缺頁、授權、寫入後斷線與換序重試。
+
 ## [1.13.6] - 2026-12-22
 
 - fix：起因是 issue 87——`gitea.md` 的 curl 範例把 token 放在命令列參數，共用機器上其他使用者可從 process list 看到。改寫進權限 600 的暫存檔、以 `-H "@<檔>"` 讀取，用完即刪。

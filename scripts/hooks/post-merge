@@ -1,16 +1,16 @@
 #!/bin/sh
 # 啟用：git config core.hooksPath scripts/hooks
-# pull／merge 後比對 user 層設定（setup/install.sh --check），落後就提醒；只報不改檔，永遠 exit 0，不擋 pull。
+# pull／merge 後比對 user 層設定（setup/install.sh --legacy --check），落後就提醒；只報不改檔，永遠 exit 0，不擋 pull。
 ROOT=$(git rev-parse --show-toplevel) || exit 0
 [ -f "$ROOT/setup/install.sh" ] || exit 0
-out=$(bash "$ROOT/setup/install.sh" --check 2>&1); rc=$?
+out=$(bash "$ROOT/setup/install.sh" --legacy --check 2>&1); rc=$?
 case $rc in
   0) ;;
   3)
     printf '%s\n' "$out"
-    echo "⚠️ plugharbor：本機 user 層設定落後 repo（上方為差異）。修正：bash setup/install.sh" >&2 ;;
+    echo "⚠️ plugharbor：本機 user 層設定落後 repo（上方為差異）。修正：bash setup/install.sh --legacy" >&2 ;;
   *)
     printf '%s\n' "$out"
-    echo "⚠️ plugharbor：setup/install.sh --check 異常結束（exit ${rc}），無法判斷設定是否落後；請手動跑 bash setup/install.sh --check 查看" >&2 ;;
+    echo "⚠️ plugharbor：setup/install.sh --legacy --check 異常結束（exit ${rc}），無法判斷設定是否落後；請手動跑 bash setup/install.sh --legacy --check 查看" >&2 ;;
 esac
 exit 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""票務工具層中不需要 MCP 的純函式：抽象階段轉工具原生值、規劃操作（kind／area 轉換、next、planning-read、rank-move）、GitHub 附圖計畫、送出前外洩檢查。
+"""票務工具層 CLI。寫入命令須附 --approval <核准檔絕對路徑>，否則印出授權預覽，退出碼 7。
 
 用法：
   python3 ticket_backend.py stage <stage>   （讀目前目錄的 .plugharbor/lifecycle.yml，輸出 JSON）
@@ -17,6 +17,8 @@
     gitea 的 --issues-json／--board-json 不支援（直接打 API，要 GITEA_TOKEN）。
   python3 ticket_backend.py board-sync <票號>   （gitea：把票移到現在階段對應的看板欄，已在就不動 → {"ok", "column", "moved"}；沒設 ticket.project 印 null）
     1 寫入失敗或讀回不符；3 讀不完整；2 設定或參數錯（github 改用 project-option）。
+  python3 ticket_backend.py github-write <請求.json>   （建票、留言、關票，格式見 ../references/writes.md）
+    3 讀不完整或結果待核對；4 外洩檢查命中；5 缺少非空 denylist；2 設定或參數錯。
   python3 ticket_backend.py leak <檔案>     （依序用 $LEAK_DENYLIST、~/.config/plugharbor/leak-denylist、目前目錄 repo 的 .leak-denylist 掃內文）
     0 無命中；4 有命中（stdout 每行 `L<行號> <命中>`）；5 找不到 denylist。
 """
@@ -30,11 +32,12 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[3] / "scripts")]
 from config import ConfigMissing, DependencyMissing, load_config, require  # noqa: E402
 import gitea_planning  # noqa: E402
-from github_planning import (GhError, Incomplete, check_board, check_issues,  # noqa: E402
-                             fetch_board, fetch_issues, fetch_labels, rank_move)
+import writes  # noqa: E402
+from github_planning import (GhError, Incomplete, check_board, check_issues, check_snapshots,  # noqa: E402
+                             fetch_board, fetch_issues, fetch_labels, rank_move, read_snapshot)
 from planning import (LIMIT, area_plan, kind_labels, load_planning,  # noqa: E402
                       next_segments, other_areas, planning_view)
 
@@ -204,12 +207,17 @@ def rank_main(args: list) -> int:
     ap = argparse.ArgumentParser(prog="ticket_backend.py rank-move")
     ap.add_argument("id", type=int)
     ap.add_argument("--after", type=int)
+    ap.add_argument("--approval", type=Path)
     try:
         a = ap.parse_args(args)
     except SystemExit as e:
         return e.code
     try:
         cfg, p = _planning_config()
+        if a.id <= 0 or (a.after is not None and (a.after <= 0 or a.id == a.after)):
+            raise ValueError("段票號必須為正整數，且 --after 不能是自己")
+        writes.authorize(cfg, {"op": "rank-move", "id": a.id, "after": a.after,
+                               "project": require(cfg, "ticket.project")}, a.approval)
         if cfg["ticket"]["tool"] == "gitea":
             result = gitea_planning.rank_move(p, cfg, a.id, a.after, gitea_planning.connect(cfg))
         else:
@@ -238,7 +246,6 @@ def read_main(command: str, args: list) -> int:
         a = ap.parse_args(args)
     except SystemExit as e:
         return e.code
-    read = lambda f: json.loads(f.read_text(encoding="utf-8"))  # noqa: E731
     try:
         cfg, p = _planning_config()
         gitea = cfg["ticket"]["tool"] == "gitea"
@@ -255,13 +262,20 @@ def read_main(command: str, args: list) -> int:
             board = gitea_planning.fetch_board(cfg, run)
         else:
             proj = _project(cfg)
-            issues = check_issues(read(a.issues_json)) if a.issues_json else fetch_issues(repo)
-            board = (check_board(read(a.board_json)) if a.board_json
+            check_snapshots(proj, a.issues_json, a.board_json)
+            issues = check_issues(read_snapshot(a.issues_json)) if a.issues_json else fetch_issues(repo)
+            board = (check_board(read_snapshot(a.board_json)) if a.board_json
                      else fetch_board(proj, repo, p.area_field if p.area_mode == "field" else None) if proj
                      else None)
+        if board is not None:
+            numbers = [x["number"] for x in board["items"] if x["number"] is not None]
+            if len(numbers) != len(set(numbers)) or set(numbers) - {i["number"] for i in issues}:
+                raise Incomplete("看板含重複或未讀到的本 repo 票號")
         if command == "next":
             result = next_segments(p, repo, issues, board, a.n)
             code = 0 if result["complete"] else 3
+            if code:
+                result["segments"] = []
         else:
             if not issues or len(issues) >= LIMIT:
                 raise Incomplete(f"查回 {len(issues)} 張票（0 張或達上限 {LIMIT} 都不算完整）")
@@ -290,6 +304,7 @@ def read_main(command: str, args: list) -> int:
 def board_sync_main(args: list) -> int:
     ap = argparse.ArgumentParser(prog="ticket_backend.py board-sync")
     ap.add_argument("id", type=int)
+    ap.add_argument("--approval", type=Path)
     try:
         a = ap.parse_args(args)
     except SystemExit as e:
@@ -301,6 +316,10 @@ def board_sync_main(args: list) -> int:
             raise ValueError(f"board-sync 只用於 gitea；{tool} 用 project-option 照看板步驟改")
         result, code = None, 0
         if cfg["ticket"].get("project"):
+            if a.id <= 0:
+                raise ValueError("票號必須為正整數")
+            writes.authorize(cfg, {"op": "board-sync", "id": a.id,
+                                   "project": cfg["ticket"]["project"], "states": cfg["ticket"]["states"]}, a.approval)
             result = gitea_planning.board_sync(cfg, a.id, gitea_planning.connect(cfg))
     except Incomplete as e:
         result, code = {"ok": False, "complete": False, "notes": [str(e)]}, 3
@@ -312,7 +331,50 @@ def board_sync_main(args: list) -> int:
     return code
 
 
+def github_write_main(args: list) -> int:
+    ap = argparse.ArgumentParser(prog="ticket_backend.py github-write")
+    ap.add_argument("request", type=Path)
+    ap.add_argument("--approval", type=Path)
+    try:
+        a = ap.parse_args(args)
+    except SystemExit as e:
+        return e.code
+    try:
+        cfg = load_config(Path.cwd())
+        if require(cfg, "ticket.tool") != "github":
+            raise ValueError("github-write 只用於 github")
+        req = json.loads(a.request.read_text(encoding="utf-8"))
+        writes.validate_request(req)
+        approval = writes.authorize(cfg, req, a.approval)
+        if req["op"] != "close":
+            patterns = load_denylist(Path.cwd())
+            if not patterns:
+                print('{"ok":false,"error":"缺少非空 denylist"}')
+                return 5
+            if scan_leaks("\n".join([req.get("title", ""), req["body"], *req.get("labels", [])]), patterns):
+                print('{"ok":false,"error":"外洩檢查命中，未送出"}')
+                return 4
+        result = writes.github_write(cfg["ticket"]["repo"], req, approval)
+    except (ConfigMissing, ValueError, OSError, re.error) as e:
+        return _config_error(e)
+    except (Incomplete, GhError) as e:
+        print(json.dumps({"ok": False, "uncertain": approval.sent.exists(), "notes": [str(e)]}, ensure_ascii=False))
+        return 3
+    print(json.dumps({"ok": True, "id": result.id, "written": result.written}))
+    return 0
+
+
 def main(argv):
+    try:
+        return _main(argv)
+    except writes.Denied as e:
+        print(json.dumps({"ok": False, "approval": e.args[0]}, ensure_ascii=False))
+        return 7
+
+
+def _main(argv):
+    if len(argv) >= 2 and argv[1] == "github-write":
+        return github_write_main(argv[2:])
     if len(argv) >= 2 and argv[1] == "board-sync":
         return board_sync_main(argv[2:])
     if len(argv) >= 2 and argv[1] in ("next", "planning-read"):
@@ -324,7 +386,7 @@ def main(argv):
     if len(argv) >= 2 and argv[1] in ("kind", "area"):
         return planning_main(argv[1], argv[2:])
     if len(argv) != 3 or argv[1] not in ("stage", "project-option"):
-        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值> [--id n]｜next [--n 3]｜planning-read [--id n]｜rank-move <id> [--after id]｜board-sync <id>｜leak <檔案>", file=sys.stderr)
+        print("用法：ticket_backend.py stage <stage>｜project-option <stage>｜kind <k>[,<k>]｜area <值> [--id n]｜next [--n 3]｜planning-read [--id n]｜rank-move <id> [--after id]｜board-sync <id>｜github-write <請求.json>｜leak <檔案>。寫入須加 --approval <核准檔絕對路徑>。", file=sys.stderr)
         return 2
     if argv[1] == "project-option":
         try:

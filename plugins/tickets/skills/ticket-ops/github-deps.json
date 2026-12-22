@@ -1,0 +1,17 @@
+{
+  "deps": [
+    {
+      "name": "gh",
+      "kind": "cli",
+      "tier": "ask",
+      "optional": true,
+      "check": "gh --version",
+      "install": {
+        "darwin": "brew install gh",
+        "win32": "winget install --id GitHub.cli",
+        "linux": "https://github.com/cli/cli#installation"
+      },
+      "fallback": "GitHub 操作需要 gh。缺少時停止該操作並說明原因，不安裝、不替使用者登入。"
+    }
+  ]
+}

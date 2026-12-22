@@ -10,7 +10,7 @@ bash "$REPO_DIR/setup/tests/lib/stub-cli.sh" "$STUB" "$TOOLS" claude codex agy p
 export STUB_LOG="$TMP/cli.log" STUB_STATE="$TMP/state" STUB_CWD_LOG="$TMP/cwd.log"
 mkdir -p "$STUB_STATE" "$TMP/home"
 # stub 裡有 agy：不帶 PLUGHARBOR_LINK_MODE 會因偵測到 agy 改走複製，既有斷言預設釘 symlink（第 9 節 (h) 另測偵測）
-run() { HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_LINK_MODE="${PLUGHARBOR_LINK_MODE:-symlink}" bash "$SCRIPT" "$@"; }
+run() { HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_LINK_MODE="${PLUGHARBOR_LINK_MODE:-symlink}" bash "$SCRIPT" --legacy "$@"; }
 ver() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_DIR/plugins/$1/.claude-plugin/plugin.json" | head -1; }
 newproj() {  # $1=名稱 → 建 git repo，印出實體路徑
   local d="$TMP/$1"; mkdir -p "$d"; git -C "$d" init -q; (cd "$d" && pwd -P)
@@ -189,29 +189,31 @@ echo changed >> "$D/SKILL.md"
 OUT="$(PLUGHARBOR_LINK_MODE=copy run --check "$P9f" lifecycle)" || [ $? -eq 3 ] || fail "(f) --check exit 不是 0／3"
 echo "$OUT" | grep -q '^DIFF: .*release' || fail "(f) 內容不同應報 DIFF：$OUT"
 PLUGHARBOR_LINK_MODE=copy run "$P9f" lifecycle >/dev/null || fail "(f) 重跑 exit 非 0"
-if grep -q '^changed$' "$D/SKILL.md"; then fail "(f) 重跑應更新複本"; fi
+grep -q '^changed$' "$D/SKILL.md" || fail "(f) 重跑不可覆蓋手動修改"
+sed '$d' "$D/SKILL.md" > "$TMP/restored"
+cp "$TMP/restored" "$D/SKILL.md"
 # (f2) 複製模式遇到完全不含 ${CLAUDE_PLUGIN_ROOT} 的 skill（blog 的 write-post）不能中止（grep 沒命中＋pipefail）
 P9f2="$(newproj p9f2)"
 OUT="$(PLUGHARBOR_LINK_MODE=copy run "$P9f2" blog)" || fail "(f2) 不含 plugin 根的 skill 讓複製模式中止：$OUT"
 [ -f "$P9f2/.agents/skills/write-post/SKILL.md" ] || fail "(f2) 應複製 write-post"
 OUT="$(PLUGHARBOR_LINK_MODE=copy run --check "$P9f" lifecycle)" || [ $? -eq 3 ] || fail "(f) --check exit 不是 0／3"
 echo "$OUT" | grep -q '^UP-TO-DATE: link release' || fail "(f) 換過路徑的複本應視為一致：$OUT"
-# (g) 複製模式：clone 搬家後 .plugharbor-root 過期 → --check 報 DIFF、實跑修正；root 指的 plugin 不存在 → BROKEN、實跑移除
+# (g) 複製模式：clone 搬家後 .plugharbor-root 過期或失效只回報，不靠 marker 推斷歸屬
 echo "/old/clone/plugins/lifecycle" > "$D/.plugharbor-root"
 OUT="$(PLUGHARBOR_LINK_MODE=copy run --check "$P9f" lifecycle)" || [ $? -eq 3 ] || fail "(g) --check exit 不是 0／3"
 echo "$OUT" | grep -q '^DIFF: .*release' || fail "(g) marker 過期應報 DIFF：$OUT"
 PLUGHARBOR_LINK_MODE=copy run "$P9f" lifecycle >/dev/null || fail "(g) 實跑 exit 非 0"
-[ "$(cat "$D/.plugharbor-root")" = "$ROOT_SA" ] || fail "(g) 實跑應修正 marker：$(cat "$D/.plugharbor-root")"
+[ "$(cat "$D/.plugharbor-root")" = "/old/clone/plugins/lifecycle" ] || fail "(g) 實跑不可覆蓋 marker：$(cat "$D/.plugharbor-root")"
 mkdir -p "$P9f/.agents/skills/gone"; echo x > "$P9f/.agents/skills/gone/SKILL.md"; echo "$REPO_DIR/plugins/no-such" > "$P9f/.agents/skills/gone/.plugharbor-root"
 OUT="$(PLUGHARBOR_LINK_MODE=copy run --check "$P9f" lifecycle)" || [ $? -eq 3 ] || fail "(g) --check exit 不是 0／3"
 echo "$OUT" | grep -q '^BROKEN: .*\.agents/skills/gone' || fail "(g) 失效複本應報 BROKEN：$OUT"
 PLUGHARBOR_LINK_MODE=copy run "$P9f" lifecycle >/dev/null || fail "(g) 實跑 exit 非 0"
-[ ! -e "$P9f/.agents/skills/gone" ] || fail "(g) 失效複本應移除"
+[ -f "$P9f/.agents/skills/gone/SKILL.md" ] || fail "(g) 失效複本須保留"
 # (g2) 既有 symlink 切換到 agy 預設複製。檢查只報差異，轉換後必須一致。
 if [ "$CAN_LINK" = 1 ]; then
   P9g="$(newproj p9g)"
   run --no-claude "$P9g" lifecycle >/dev/null || fail "(g2) 初次安裝失敗"
-  run_with_agy() { HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_LINK_MODE= bash "$SCRIPT" --no-claude "$@"; }
+  run_with_agy() { HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" PLUGHARBOR_LINK_MODE= bash "$SCRIPT" --legacy --no-claude "$@"; }
   rc=0; run_with_agy --check "$P9g" lifecycle >/dev/null || rc=$?
   [ "$rc" = 3 ] && [ -L "$P9g/.agents/skills/release" ] || fail "(g2) 模式不同應回 3，不改 symlink"
   run_with_agy "$P9g" lifecycle >/dev/null || fail "(g2) 切換失敗"
@@ -234,13 +236,13 @@ fi
 
 # (h) 沒指定連結模式：PATH 有 agy（只載入實體檔，不跟隨 symlink）→ 預設複製並說明原因；沒有 agy → 維持 symlink
 P9h="$(newproj p9h)"
-OUT="$(HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" bash "$SCRIPT" "$P9h" lifecycle)" || fail "(h) exit 非 0：$OUT"
+OUT="$(HOME="$TMP/home" PATH="$STUB:$TOOLS:/usr/bin:/bin" bash "$SCRIPT" --legacy "$P9h" lifecycle)" || fail "(h) exit 非 0：$OUT"
 [ -d "$P9h/.agents/skills/release" ] && [ ! -L "$P9h/.agents/skills/release" ] && [ -f "$P9h/.agents/skills/release/.plugharbor-root" ] || fail "(h) 有 agy 應建實體複本：$OUT"
 echo "$OUT" | grep -q '^NOTE: 偵測到 agy' || fail "(h) 應說明因 agy 改用複製：$OUT"
 NOAGY="$TMP/stub-noagy"; mkdir -p "$NOAGY"; for c in claude codex pi; do cp "$STUB/$c" "$NOAGY/$c"; done
 if [ "$CAN_LINK" -eq 1 ]; then
 P9i="$(newproj p9i)"
-OUT="$(HOME="$TMP/home" PATH="$NOAGY:$TOOLS:/usr/bin:/bin" bash "$SCRIPT" "$P9i" lifecycle)" || fail "(h) 無 agy exit 非 0：$OUT"
+OUT="$(HOME="$TMP/home" PATH="$NOAGY:$TOOLS:/usr/bin:/bin" bash "$SCRIPT" --legacy "$P9i" lifecycle)" || fail "(h) 無 agy exit 非 0：$OUT"
 [ -L "$P9i/.agents/skills/release" ] || fail "(h) 沒有 agy 應維持 symlink：$OUT"
 fi
 
@@ -317,48 +319,46 @@ if echo "$OUT" | grep -q -E 'claude (lifecycle|marketplace)|DISABLE|RENAME: clau
 echo "$OUT" | grep -q '^MISSING: pi lifecycle' || fail "(13) --no-claude --check 仍應報 pi：$OUT"
 if grep -q '^claude ' "$STUB_LOG"; then fail "(13) --no-claude --check 不該呼叫 claude"; fi
 
-# ---------- 14) lifecycle 拆分遷移：lifecycle.yml 有 ticket: 就自動補 tickets；--check 也套用；舊 link 換指向 ----------
+# ---------- 14) lifecycle 不附帶 tickets，明確選用時才處理 tickets ----------
 mkticket() {  # $1=專案；$2=yes 時寫 ticket: 區塊
   mkdir -p "$1/.plugharbor"
   if [ "${2:-}" = yes ]; then printf 'ticket:\n  tool: github\n' > "$1/.plugharbor/lifecycle.yml"; else printf 'spec:\n  dir: docs/specs\n' > "$1/.plugharbor/lifecycle.yml"; fi
 }
-# (a) 有 ticket: → 補裝 tickets
+# (a) 有 ticket: 也不能代裝 tickets
 P14="$(newproj p14)"; mkticket "$P14" yes; : > "$STUB_CWD_LOG"
 OUT="$(run "$P14" lifecycle)" || fail "(14a) exit 非 0：$OUT"
-echo "$OUT" | grep -q 'ADD: tickets（.plugharbor/lifecycle.yml 有 ticket: 區塊）' || fail "(14a) 應印 ADD: tickets：$OUT"
-grep -qx "claude plugin install tickets@plugharbor --scope local @ $P14" "$STUB_CWD_LOG" || fail "(14a) 應裝 tickets：$(cat "$STUB_CWD_LOG")"
+if grep -q 'install tickets@' "$STUB_CWD_LOG"; then fail "(14a) 未選用 tickets"; fi
 # (b) 沒有 ticket: → 不裝
 P14b="$(newproj p14b)"; mkticket "$P14b" no; : > "$STUB_CWD_LOG"
 OUT="$(run "$P14b" lifecycle)" || fail "(14b) exit 非 0：$OUT"
 if echo "$OUT" | grep -q 'ADD: tickets'; then fail "(14b) 不該補 tickets：$OUT"; fi
 if grep -q 'install tickets@' "$STUB_CWD_LOG"; then fail "(14b) 不該裝 tickets"; fi
-# (c) --check：只有 lifecycle 裝著 → tickets MISSING、exit 3
+# (c) --check：核對 lifecycle 不要求 tickets
 P14c="$(newproj p14c)"; mkticket "$P14c" yes
 printf '[{"id": "lifecycle@plugharbor", "version": "%s", "scope": "local", "projectPath": "%s"}]\n' "$(ver lifecycle)" "$(native "$P14c")" > "$STUB_STATE/claude-list"
 rc=0; OUT="$(run --check "$P14c" lifecycle)" || rc=$?
 [ "$rc" -eq 3 ] || fail "(14c) --check 應 exit 3，實際 ${rc}：$OUT"
-echo "$OUT" | grep -q 'ADD: tickets' || fail "(14c) --check 應印 ADD：$OUT"
-echo "$OUT" | grep -q 'MISSING: claude tickets' || fail "(14c) 應報 tickets MISSING：$OUT"
+if echo "$OUT" | grep -q 'ADD: tickets\|MISSING: claude tickets'; then fail "(14c) 不可要求 tickets"; fi
 rm "$STUB_STATE/claude-list"
 # (d) 舊 lifecycle 的 triage link 已失效 → 移除並改指 tickets，並提示 skill 搬去哪
 if [ "$CAN_LINK" -eq 1 ]; then
 P14d="$(newproj p14d)"; mkticket "$P14d" yes; mkdir -p "$P14d/.agents/skills"
 ln -s ../plugharbor/lifecycle/skills/triage "$P14d/.agents/skills/triage"
-OUT="$(run "$P14d" lifecycle)" || fail "(14d) exit 非 0：$OUT"
+OUT="$(run "$P14d" lifecycle tickets)" || fail "(14d) exit 非 0：$OUT"
 echo "$OUT" | grep -q '移除失效 link' || fail "(14d) 應印移除失效 link：$OUT"
 echo "$OUT" | grep -q '^NOTE: triage 已搬到 tickets（install-project.sh <專案根> tickets）' || fail "(14d) 應提示 triage 已搬到 tickets：$OUT"
 [ "$(readlink "$P14d/.agents/skills/triage")" = "../plugharbor/tickets/skills/triage" ] || fail "(14d) triage 應改指 tickets：$(readlink "$P14d/.agents/skills/triage")"
 else
 echo "SKIP: 這台不能建 symlink，略過 14(d)"
 fi
-# (e) 複製模式：舊 lifecycle 的 triage 複本（.plugharbor-root 指 lifecycle）→ 移除失效複本、提示、從 tickets 重建
+# (e) 複製模式：舊 lifecycle 的 triage 複本（.plugharbor-root 指 lifecycle）→ 保留並提示
 P14e="$(newproj p14e)"; mkticket "$P14e" yes; mkdir -p "$P14e/.agents/skills/triage"
 printf 'old\n' > "$P14e/.agents/skills/triage/SKILL.md"
 printf '%s\n' "$(native "$REPO_DIR/plugins/lifecycle")" > "$P14e/.agents/skills/triage/.plugharbor-root"
 OUT="$(PLUGHARBOR_LINK_MODE=copy run "$P14e" lifecycle)" || fail "(14e) exit 非 0：$OUT"
-echo "$OUT" | grep -q '移除失效複本' || fail "(14e) 應印移除失效複本：$OUT"
+echo "$OUT" | grep -q '保留失效複本' || fail "(14e) 應印保留失效複本：$OUT"
 echo "$OUT" | grep -q '^NOTE: triage 已搬到 tickets' || fail "(14e) 應提示 triage 已搬到 tickets：$OUT"
-[ "$(cat "$P14e/.agents/skills/triage/.plugharbor-root")" = "$(native "$REPO_DIR/plugins/tickets")" ] || fail "(14e) triage 複本應改從 tickets 建：$OUT"
+[ "$(cat "$P14e/.agents/skills/triage/.plugharbor-root")" = "$(native "$REPO_DIR/plugins/lifecycle")" ] || fail "(14e) triage 複本應保留：$OUT"
 # (f) 搬到 user 層 plugin（cleanup-audit：lifecycle → workspace）：提示改走 install.sh，不給會被 SKIP 的 install-project.sh 指令
 P14f="$(newproj p14f)"; mkticket "$P14f" yes; mkdir -p "$P14f/.agents/skills/cleanup-audit"
 printf 'old\n' > "$P14f/.agents/skills/cleanup-audit/SKILL.md"

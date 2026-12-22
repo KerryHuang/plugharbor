@@ -5,9 +5,36 @@
 
 ## 定位
 
-`[workflow]` 專案層 plugin，用 `setup/install-project.sh <專案根> tickets` 依專案安裝；可單獨使用，不需要 lifecycle。
+票務操作可單包執行。使用 Claude Code、Codex 或 agy，只需指定本包位置及目標專案，不必載入其他 plugin、安裝全域 hook 或保留原始碼 checkout。
 
-## 安裝
+## 單獨使用
+
+在目標專案根目錄執行。下例的 `TICKETS` 為展開後的套件絕對路徑。需要 Python 3.9 以上及已備妥 PyYAML 的環境。讀寫 GitHub 才需要 gh 和對應帳號權限，Gitea 用 `GITEA_TOKEN`，Linear 由呼叫端提供 MCP，Jira 僅有設定範例。
+
+```bash
+T="$TICKETS/skills/ticket-ops/scripts"
+python3 "$T/ticket_backend.py" stage done
+python3 "$T/ticket_backend.py" next
+python3 "$T/ticket_backend.py" github-write request.json
+```
+
+`stage` 只轉換設定，`next` 需 `ticket.planning` 且要讀取完整看板。讀不完整時退出碼 3，不可宣稱沒有工作。最後一行只預覽授權範圍。1.14.0 起 `rank-move`、`board-sync` 及 GitHub 建票、留言、關票命令改用[逐次核准與查回](skills/ticket-ops/references/writes.md)。缺核准退出碼 7，原本無人值守的寫入須先調整，不能自動核准。
+
+### 離線驗收
+
+使用全新的測試目錄，三端各執行一步。每一步都呼叫實際的 ticket_backend，只有 gh 由本機測試替身接手。不讀真實帳號、不呼叫 GitHub。也可以只跑 `python3 "$T/test_handoff.py"`，用三個程序驗證獨立副本。
+
+```bash
+python3 "$T/test_handoff.py" start "$STATE"
+python3 "$T/test_handoff.py" interrupt "$STATE"
+python3 "$T/test_handoff.py" resume "$STATE"
+```
+
+第一步只選出 #1，並驗證缺頁、缺工具、無效回應、逾時。第二步模擬三次寫入成功後回應遺失，最後反向重試。結束時應有四張票、一則留言，只有 #1 從開啟變成關閉。測試目錄由驗收者管理，不能用其中的核准檔做真實操作。
+
+切換回舊版時，先查完待確認的寫入，再改指向舊套件路徑。舊版沒有逐次核准機制，不能用它重送未確認的操作。
+
+## 選用 Claude Code 原生安裝
 
 ```bash
 claude plugin marketplace add https://github.com/KerryHuang/plugharbor.git
@@ -22,7 +49,7 @@ cd <專案> && claude plugin install tickets@plugharbor --scope local
 
 ## 可選依賴
 
-`lifecycle`（triage、feedback-triage、ticket-create 建議的下一步 `spec`、`spec-check`、`implement`）、`superpowers`、`browser`、`agent-ops` 都是可選（`qa-sweep` 的畫面驗收叫 `lifecycle:qa-verify`，沒裝時該類票記待人工），沒裝時照 `references/shared-preludes.md`「可選依賴」降級。
+`lifecycle`（triage、feedback-triage、ticket-create 建議的下一步 `spec`、`spec-check`、`implement`）、`superpowers`、`browser`、`agent-ops` 都是可選。缺少這些套件時可用專案既有流程。畫面驗收沒有可核對的逐票結果就記待人工。
 
 ## Skills（7）
 

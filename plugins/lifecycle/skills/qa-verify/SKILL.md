@@ -32,7 +32,7 @@ description: Dev 完工後依驗收案例對實機做單張 E2E 驗收——輸�
 
 - `$ARGUMENTS` 是 `lifecycle:spec` 的規格（`<spec.dir>` 下的 `.md`，檔內有 `## 驗收`，或舊範本的 `## 2. 需求` 章）→ **規格模式**：照 `references/spec-to-acceptance.md` 跑 `scripts/spec_to_cases.py` 把驗收一節轉成 `<ws>/.tmp/qa/<feature>.md`（由 qa-sweep 批次派工時改用指定的 `<批次工作區>/<功能碼小寫>.md`），再以該檔走下一列。
 - `$ARGUMENTS` 是存在的檔案路徑 → **案例檔模式**。先 `<PY> -B <plugin>/skills/qa-verify/scripts/validate.py acceptance <路徑>`，非 `OK` → 停，把錯誤回給使用者（`.md` 或 `.yml`／`.yaml` 皆可）。案例檔 sha：檔案已被 git 追蹤（`git ls-files --error-unmatch <路徑>` 成功）用 `git log -1 --format=%h -- <路徑>`，否則（含 `.tmp/` 轉出的檔）用 `shasum` 前 8 碼。
-- `$ARGUMENTS` 含票號（`[A-Z]+-\d+` 或 `#\d+`）→ **票面模式**：經 `tickets:ticket-ops` 先 `get` 父票，再逐一 `get` 每個 child id，把各票標題＋body 寫成 `<工作區>/ticket.md`；記下父票 `updatedAt`。功能碼取票標題標明的功能代碼，取不到就用功能名的 ASCII slug 或 `AskUserQuestion` 問。
+- `$ARGUMENTS` 含票號（`[A-Z]+-\d+` 或 `#\d+`）→ **票面模式**：優先用專案自己的取票命令，或使用者提供的完整票面。無法取得父子票就改用案例檔，不猜測缺漏。已選用票務整合時經 `tickets:ticket-ops` 先 `get` 父票，再逐一 `get` 每個 child id，把各票標題＋body 寫成 `<工作區>/ticket.md`；記下父票 `updatedAt`。功能碼取票標題標明的功能代碼，取不到就用功能名的 ASCII slug 或 `AskUserQuestion` 問。
 - 都不是 → 視為功能名，`AskUserQuestion` 請使用者給案例檔路徑或票號。
 - 環境：`--env <名稱>`，預設 `qa.environments` 的第一項；網址取該項 `url`。前端路由：從專案前端的 router 設定找該功能的 `path`，實機網址是 `<url>/<path>`（hash 或 history 模式依專案而定，先在實機驗一次）。
 - 工作區：`<ws>/.tmp/qa-verify/<案例檔名去掉副檔名或票號，小寫 ASCII>/`，`mkdir -p`。
@@ -56,7 +56,7 @@ Step 2–4 的三個 agent **依序派、不並行**（Playwright 沒有分頁 i
 ## Step 4：runner
 
 `<PY> -B <plugin>/skills/qa-verify/scripts/strip_plan.py <工作區>/plan.yml <工作區>/steps-only.yml <工作區>/db-targets.yml`
-每輪第一次派 runner 前先 `rm -f <工作區>/pii-values.local.txt`（避免讀到上一輪的清單）；拆批再派不清。派 `lifecycle:qa-runner-ui`（sonnet）：`browser`、URL、環境名、steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。派工 prompt 附瀏覽器規則的絕對路徑：本 session 用 `--plugin-dir` 載入 browser 就用那個目錄；否則讀 `~/.claude/plugins/installed_plugins.json`，取鍵名 `browser@plugharbor` 的 `installPath`（沒有這個鍵才取 `browser@` 開頭的），順序：`projectPath` 等於目前專案的 `local`、再 `project`，都沒有才取 `user`；路徑是 `<plugin 根>/skills/live-drive/references/safety.md`，不猜版號、不翻快取。找不到或檔案不存在（含非 Claude Code）就不給路徑，agent 照內嵌的版本。
+每輪第一次派 runner 前先 `rm -f <工作區>/pii-values.local.txt`（避免讀到上一輪的清單）；拆批再派不清。派 `lifecycle:qa-runner-ui`（sonnet）：`browser`、URL、環境名、steps-only、fixtures、輸出目錄、案例檔 sha、欄位對照、`<ws>`（登入用，給它寫 steps.yml 用）、isolated_context=qa-runner-<批>。使用同包 agent 內嵌的瀏覽器安全規則，附上本次已核准的目標及操作。未獲授權就停在寫入前。
 票面模式：runner 派工的「案例檔 sha」給 `ticket:<票號>@<updatedAt>`；它產的 `steps.yml` 只留在工作區，下輪也不當快取。
 **帳密落檔檢查**（runner 每次回報後、任何步驟讀 `run-ui.yml` 前；值只經 shell 內建與管線傳遞，不回顯、不進指令引數）：
 
@@ -133,7 +133,7 @@ Step 5 的歸因修改與報告都定稿後做；`browser: chrome-devtools` → 
   改成環境名後重跑 `report.py` 再落檔。
 - 報告、`steps.yml`、`plan-patch.yml` 留在 `<工作區>/`（截圖在 `shots/`）；使用者要放進 repo 才複製，且只 add 這些檔（逐檔指名），commit 前 `git status` 驗 staged；**不 push**。
 - Step 4 記下 `contains_pii: true` 時，在 `qa-report.md` 的「環境與前置資料」節補一行「截圖含個資，已遮罩／不外流」。
-- 有票號：經 `tickets:ticket-ops` 的 `comment` 貼 report.py `--comment` 印出的那幾行；票狀態不動。
+- 有票號時先產生留言草稿。只有取得目標與內容授權才用指定的票務工具寫入並讀回，未寫入就標明，票狀態不動。
 
 ## Step 7：清理
 

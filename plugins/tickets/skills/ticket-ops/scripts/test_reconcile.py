@@ -205,6 +205,11 @@ class Cli(unittest.TestCase):
             self.assertEqual(r.returncode, 1)
             self.assertEqual(r.stdout.strip().splitlines()[-1], "差異 1")
 
+    def test_incomplete_issue_list_exit_3(self):
+        for rows in ([], [*base_issues(), base_issues()[0]]):
+            with self.subTest(size=len(rows)), tempfile.TemporaryDirectory() as d:
+                self.assertEqual(self.cli(d, rows).returncode, 3)
+
     def test_truncated_exit_3(self):
         with tempfile.TemporaryDirectory() as d:
             r = self.cli(d, base_issues() + [issue(100 + i, title="[測試] x") for i in range(992)])
@@ -392,8 +397,11 @@ class BoardOnlyCli(unittest.TestCase):
         self.code(3, [pissue(n) for n in range(1, 1001)])
 
     def test_gh_failure_exit_3(self):
-        self.code(3, None)          # 讀票時沒有 gh
-        self.code(3, board_issues(), None)  # 讀看板時沒有 gh
+        self.code(3, None, None)  # 未指定離線快照且缺 gh
+
+    def test_missing_half_of_snapshot_never_uses_gh(self):
+        self.assertIn("離線", self.code(3, None).stdout)
+        self.assertIn("離線", self.code(3, board_issues(), None).stdout)
 
     def test_bad_board_json_shape_exit_3(self):
         self.code(3, board_issues(), {"items": [{"number": 1, "area": None}]})

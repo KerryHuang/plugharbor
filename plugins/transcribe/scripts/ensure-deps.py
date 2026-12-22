@@ -184,10 +184,10 @@ def _run(cmd, **kwargs):
 
 def check(item: dict, plugin: str):
     if item["kind"] == "python":
-        ok, detail = _run([sys.executable, "-c", item["check"]])
+        ok, detail = _run([sys.executable, "-B", "-c", item["check"]])
         vp = bootstrap.venv_python(plugin)
         if not ok and vp.exists():
-            ok, detail = _run([str(vp), "-c", item["check"]])
+            ok, detail = _run([str(vp), "-B", "-c", item["check"]])
         return ok, detail
     try:
         cmd = shlex.split(item["check"])
@@ -195,7 +195,7 @@ def check(item: dict, plugin: str):
         return False, f"check 無法解析：{e}"
     # Windows 可能沒有 python3 這個執行檔：用目前的直譯器
     if cmd[0] in ("python3", "python"):
-        cmd[0] = sys.executable
+        cmd[:1] = [sys.executable, "-B"]
     # Windows 的 npm 等是 .cmd，要先解析出完整路徑
     cmd[0] = shutil.which(cmd[0]) or cmd[0]
     return _run(cmd)
