@@ -69,7 +69,8 @@ class Fake:
             return self.issues[n]
         on = [{"id": b, "is_closed": False} for b, cols in self.boards.items()
               if any(n + 100 in self.columns[c] for c in cols)]
-        return {**self.issues[n], "projects": on + self.other_projects.get(n, [])}
+        # 真的 Gitea 在票沒掛任何看板時回 null，不是空清單
+        return {**self.issues[n], "projects": on + self.other_projects.get(n, []) or None}
 
     def page(self, rows, query):
         size = min(int(query.get("limit", ["30"])[0]), self.page_size)
@@ -233,7 +234,8 @@ class MultiBoardRead(unittest.TestCase):
         fake.other_projects[1] = [{"id": 1, "is_closed": True}]
         self.assertEqual(gt.fetch_issue(MULTI, 1, fake)["projects"],
                          [{"id": 7, "closed": False}, {"id": 1, "closed": True}])
-        for bad in (None, {}, [{"id": 1}], [{"id": "1", "is_closed": False}], [{"id": 1, "is_closed": None}]):
+        self.assertEqual(gt.fetch_issue(MULTI, 2, fake.add(2))["projects"], [])
+        for bad in ({}, "", [None], [{"id": 1}], [{"id": "1", "is_closed": False}], [{"id": 1, "is_closed": None}]):
             with self.assertRaises(GhError, msg=bad):
                 gt._normalize(MULTI, {**fake.issues[1], "projects": bad})
         with self.assertRaises(GhError):

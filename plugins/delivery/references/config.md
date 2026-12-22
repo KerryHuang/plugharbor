@@ -21,7 +21,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/config.py get ticket.tool   # 缺檔、缺
 | `ticket.team` | Linear 的 team 名稱或 key | 無（`linear` 時必填） | tickets | `tickets:ticket-ops` |
 | `ticket.repo` | GitHub Issues 或 Gitea 的 `owner/repo` | 無（`github`、`gitea` 時必填） | tickets | `tickets:ticket-ops` |
 | `ticket.gitea.url` | Gitea 根網址（如 `https://gitea.example.com`，不含 `/api/v1`）；token 從環境變數 `GITEA_TOKEN` 讀，不寫進設定檔 | 無（`gitea` 時必填） | tickets | `tickets:ticket-ops` |
-| `ticket.project` | 看板。GitHub Projects：`owner`、`number`、`field`（預設 `Status`）、`options`（抽象階段 → 單選欄位的選項名）；Gitea：`number`、`options`（抽象階段 → 欄位標題）。設了 `ticket-ops` 建票時加進看板、改階段時同步改欄位 | 無（選填，只用於 `github`、`gitea`） | tickets | `tickets:ticket-ops` |
+| `ticket.project` | 看板。GitHub Projects：`owner`、`number`、`field`（預設 `Status`）、`options`（抽象階段 → 單選欄位的選項名）；Gitea：`number`（或依領域分看板的 `boards`，清單，每項 `{area, number}`，與 `number` 二擇一）、`options`（抽象階段 → 欄位標題）。設了 `ticket-ops` 建票時加進看板、改階段時同步改欄位 | 無（選填，只用於 `github`、`gitea`） | tickets | `tickets:ticket-ops` |
 | `ticket.planning` | 專案規劃操作：`kinds`（`segment`、`idea`、`chore` 等 kind → label）、`areas`（領域合法值）、`area.mode`（`field`、`label`、`area-path`）與 `area.field`（`field` 模式的欄位名，掛在 `ticket.project` 的看板）、`rank.mode`（`native`、`marker`）。實作了 `github`、`gitea`（`gitea` 的 `area.mode` 只能是 `label`） | 無（選填；沒設的專案照舊） | tickets | `tickets:ticket-ops`、`agent-ops:unattended`、`agent-ops:tower`、`workspace:commit` |
 | `ticket.states` | 抽象階段 → 工具的狀態名（Linear、Jira）或 label（GitHub、Gitea）對照 | 無（票務操作時必填，`ticket-ops` 缺鍵時與 `ticket.tool` 一併詢問） | tickets | `tickets:ticket-ops`、`tickets:ticket-report`、`tickets:qa-sweep` |
 | `publish-target` | 會議記錄等文件的發布位置，`file:<相對目錄>` 或 `hedgedoc:<url>` | 無（`meeting-minutes` 發布時必填；詢問時建議 `file:docs/meetings`） | discovery | `discovery:meeting-minutes` |

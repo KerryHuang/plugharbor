@@ -2,6 +2,12 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.15.0] - 2026-12-22
+
+- feat：Gitea 的 `ticket.project` 可用 `boards` 依領域分成多個看板。起因是單一看板混放多個系統的票，看不出各自的進度。
+- `board-sync` 依 `area:` label 選看板，改領域後把卡片搬過去；`rank-move` 限同一個看板的同一欄；`next` 先比階段、再比看板順序；`reconcile.py --board-only` 檢查放錯、漏掛與重複。
+- 只設 `number` 的專案行為不變；`boards` 不支援 GitHub。
+
 ## [1.14.0] - 2026-12-22
 
 - 起因是隔離演練發現重複票、隱藏票、缺頁仍可能列出可開工項目，離線快照缺一半會改查線上，排序可以未經核准發出請求，跨 CLI 中斷後也缺少寫入紀錄。

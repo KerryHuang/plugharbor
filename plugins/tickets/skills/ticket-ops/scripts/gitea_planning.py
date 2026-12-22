@@ -96,7 +96,9 @@ def _raw_labels(issue: dict) -> set[str]:
 
 def _projects(issue: dict) -> list[dict]:
     """票掛著的全部看板，含設定以外的；用來找出同時掛在兩個看板的票。"""
-    rows = issue["projects"]
+    rows = issue["projects"]  # 缺鍵照樣報錯
+    if rows is None:  # Gitea 28.4：沒掛任何看板時回 null
+        return []
     if not isinstance(rows, list) or not all(
             isinstance(r, dict) and type(r.get("id")) is int and isinstance(r.get("is_closed"), bool) for r in rows):
         raise TypeError("projects 型別不符")
