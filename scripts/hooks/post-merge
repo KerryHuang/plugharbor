@@ -11,6 +11,6 @@ case $rc in
     echo "⚠️ plugharbor：本機 user 層設定落後 repo（上方為差異）。修正：bash setup/install.sh" >&2 ;;
   *)
     printf '%s\n' "$out"
-    echo "⚠️ plugharbor：setup/install.sh --check 異常結束（exit $rc），無法判斷設定是否落後；請手動跑 bash setup/install.sh --check 查看" >&2 ;;
+    echo "⚠️ plugharbor：setup/install.sh --check 異常結束（exit ${rc}），無法判斷設定是否落後；請手動跑 bash setup/install.sh --check 查看" >&2 ;;
 esac
 exit 0

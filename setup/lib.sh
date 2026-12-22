@@ -91,17 +91,20 @@ ph_codex_list() {
 # 以下從 stdin 讀 CLI 輸出，印出 <plugin>@plugharbor 的已安裝版號；沒裝印空字串。
 
 # codex plugin list：「agent-ops@plugharbor  installed, enabled  0.1.0  <source>」
+# 兩支 awk 都讀完全部輸入再結束：提早 exit 會讓上游 printf 收到 SIGPIPE；
+# git 執行 hook 時 SIGPIPE 被忽略，就變成每次印「write error: Broken pipe」
 ph_codex_ver() {
-  awk -v id="$1@plugharbor" '$1 == id {
-    if ($0 ~ /not installed/) exit
-    for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]/) { print $i; exit }
+  awk -v id="$1@plugharbor" 'done { next } $1 == id {
+    done = 1
+    if ($0 ~ /not installed/) next
+    for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]/) { print $i; next }
   }'
 }
 
 # agy plugin list：「- agent-ops (enabled, 0.1.0)」
 ph_agy_ver() {
-  awk -v n="$1" '$1 == "-" && $2 == n && /, [^,)]*\)/ {
-    s = $0; sub(/.*, /, "", s); sub(/\).*/, "", s); print s; exit
+  awk -v n="$1" 'done { next } $1 == "-" && $2 == n && /, [^,)]*\)/ {
+    s = $0; sub(/.*, /, "", s); sub(/\).*/, "", s); print s; done = 1
   }'
 }
 
