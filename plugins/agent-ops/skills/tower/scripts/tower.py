@@ -664,6 +664,8 @@ def _release_refusal(f, fid):
         return f"id 與檔名不符：{f['id']!r}"
     if not isinstance(f["state"], str):
         return "state 不是字串"
+    if not isinstance(f["branch"], str):  # takeoff 一律寫字串（取不到分支是 ""）
+        return "branch 不是字串"
     if not isinstance(f["worktree"], str) or not f["worktree"]:
         return "worktree 不是非空字串"
     try:
@@ -681,6 +683,10 @@ def _unclaim(claim, p):
         os.link(claim, p)
     except FileExistsError:
         pass
+    except OSError:  # 檔案系統不支援 hard link（exFAT、部分 SMB）
+        if not p.exists():
+            os.rename(claim, p)
+            return
     claim.unlink()
 
 

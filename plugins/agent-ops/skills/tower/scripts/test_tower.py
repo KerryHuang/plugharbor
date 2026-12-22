@@ -375,6 +375,39 @@ class TowerTest(unittest.TestCase):
         self.assertEqual(self.flight(fid)["goal"], "newer")
         self.assertEqual(self.flight_files(), [f"{fid}.json"])
 
+    def test_release_lost_put_back_without_hard_links(self):
+        from unittest import mock
+        fid = self.lost_flight()
+
+        def beat_before(real, src, dst):
+            if str(src).endswith(".json"):
+                self.fake(fid, goal="revived")
+            real(src, dst)
+
+        with mock.patch.object(tower.os, "link", side_effect=OSError("no hard links")):
+            code, _, _ = self.run_release(fid, beat_before)
+        self.assertEqual(code, 3)
+        self.assertEqual(self.flight(fid)["goal"], "revived")
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+
+    def test_release_lost_without_hard_links_never_overwrites(self):
+        from unittest import mock
+        fid = self.lost_flight()
+
+        def beat_twice(real, src, dst):
+            if str(src).endswith(".json"):
+                self.fake(fid, goal="older")
+                real(src, dst)
+                self.fake(fid, goal="newer")
+            else:
+                real(src, dst)
+
+        with mock.patch.object(tower.os, "link", side_effect=OSError("no hard links")):
+            code, _, _ = self.run_release(fid, beat_twice)
+        self.assertEqual(code, 3)
+        self.assertEqual(self.flight(fid)["goal"], "newer")
+        self.assertEqual(self.flight_files(), [f"{fid}.json"])
+
     def test_release_lost_strict_refusals(self):
         fid = self.lost_flight()
         path = self.tdir / "flights" / f"{fid}.json"
@@ -388,7 +421,9 @@ class TowerTest(unittest.TestCase):
                  ("state", {k: v for k, v in good.items() if k != "state"}),
                  ("worktree", {k: v for k, v in good.items() if k != "worktree"}),
                  ("worktree", {**good, "worktree": 0}),
-                 ("branch", {k: v for k, v in good.items() if k != "branch"})]
+                 ("branch", {k: v for k, v in good.items() if k != "branch"}),
+                 ("branch", {**good, "branch": 1}),
+                 ("branch", {**good, "branch": None})]
         for field, data in cases:
             with self.subTest(field=field, data=data):
                 text = json.dumps(data)
