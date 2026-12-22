@@ -56,16 +56,17 @@ def tower_part(payload):
     if payload.get("hook_event_name") == "PostToolUse":
         msg, rel = touch(tower, payload, cwd, root, tdir, flight)
     # 寫入前重讀：航班已被 release／landed 就不寫，免得復活或改回 flying
-    try:
-        fresh = json.loads((Path(tdir) / "flights" / f"{flight['id']}.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(fresh, dict) or fresh.get("state") != "flying":
-        return None
-    if rel and rel not in fresh.setdefault("touched", []):
-        fresh["touched"].append(rel)
-    fresh["beat"] = tower.now_iso()
-    tower.save_flight(tdir, fresh)
+    with tower._flights_lock(tdir):
+        try:
+            fresh = json.loads((Path(tdir) / "flights" / f"{flight['id']}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(fresh, dict) or fresh.get("state") != "flying":
+            return None
+        if rel and rel not in fresh.setdefault("touched", []):
+            fresh["touched"].append(rel)
+        fresh["beat"] = tower.now_iso()
+        tower.save_flight(tdir, fresh)
     return msg
 
 
