@@ -4,6 +4,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -431,6 +432,20 @@ class TowerTest(unittest.TestCase):
                                      before)
                 _, err = proc.communicate(timeout=30)
                 self.assertEqual(proc.returncode, 0, err)
+
+    def test_takeoff_waiting_for_lock_stamps_time_after_acquiring(self):
+        # 等鎖期間（例如持鎖者遇到休眠）不能沿用等鎖前的時間，否則一建立就被判失聯
+        from datetime import datetime, timezone
+        with tower._flights_lock(self.tdir):
+            proc = self.spawn_cli("takeoff", "--goal", "g", "--paths", "a.py")
+            self.assert_blocked(proc)
+            time.sleep(2)
+            released = datetime.now(timezone.utc).replace(microsecond=0)
+        out, err = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, err)
+        f = json.loads((self.tdir / "flights" / f"{json.loads(out)['id']}.json").read_text(encoding="utf-8"))
+        for key in ("started", "beat"):
+            self.assertGreaterEqual(datetime.fromisoformat(f[key]), released, key)
 
     def test_release_lost_beat_cannot_slip_between_check_and_delete(self):
         fid = self.lost_flight()

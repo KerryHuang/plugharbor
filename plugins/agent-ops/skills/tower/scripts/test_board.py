@@ -1774,6 +1774,40 @@ class Board(unittest.TestCase):
             self.assertEqual(release.call_count, 1)
         self.assertEqual(len(sent), 1)
 
+    def test_state_publish_shares_lock_with_assembly(self):
+        # 組裝、序列化、發布或清空快照要在同一段互斥內：A 組好舊資料後暫停，B 組裝失敗清空快照，
+        # A 恢復後不能把舊授權寫回（審查 P1-1 的交錯順序）
+        server = self.serve()
+        good = {"schema": 1, "machines": [], "cards": [], "view": m.EMPTY_VIEW}
+        calls = {"n": 0}
+
+        def fake_state(*_args, **_kw):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return good
+            raise RuntimeError("壞了")
+
+        gate, entered = threading.Event(), threading.Event()
+        real_dumps = b.json.dumps
+
+        def slow_dumps(obj, *a, **kw):
+            if obj is good:
+                entered.set()
+                gate.wait(10)
+            return real_dumps(obj, *a, **kw)
+
+        with patch.object(b, "state", side_effect=fake_state), patch.object(b.json, "dumps", side_effect=slow_dumps):
+            a = threading.Thread(target=self.request, args=(server, "/api/state"), daemon=True)
+            a.start()
+            self.assertTrue(entered.wait(10))
+            bt = threading.Thread(target=self.request, args=(server, "/api/state"), daemon=True)
+            bt.start()
+            bt.join(0.5)
+            gate.set()
+            a.join(10)
+            bt.join(10)
+        self.assertIsNone(server.snapshot)
+
     def test_screen_packs_blank_lines(self):
         text = "a  \n\n\n\n b\t\n" + "\n".join(f"l{i}" for i in range(40))
         run, calls = self.recorder((0, json.dumps({"text": text}), ""))

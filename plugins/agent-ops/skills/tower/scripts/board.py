@@ -39,7 +39,7 @@ SCREEN_LINES = 30
 # hc exec 要連到對方機器再起 python，預設的 10 秒不夠
 remote_run = partial(s.run, timeout=60)
 # 多個請求共用 detail 快取與 remotes，整輪組裝一次只放一個
-_STATE_LOCK = threading.Lock()
+_STATE_LOCK = threading.RLock()  # 也包住 /api/state 的發布，state() 內再取一次要可重入
 EMPTY_SCHEDULES = {"sources": [], "items": [], "alert": 0}
 # 只護住 remotes 與各機 entry 的記憶體讀寫（state 與輪詢端共用）；持鎖時不下指令
 _REMOTES_LOCK = threading.Lock()
@@ -351,15 +351,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         now = datetime.now(timezone.utc)
         server = self.server
-        try:
-            data = state(server.run_command, now, server.cache, server.remotes, server.orca_store)
-            body = json.dumps(data)
-            server.snapshot = data  # 整份換掉、不就地改
-        except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
-            server.snapshot = None  # 沒有最新狀態就沒有授權依據，動作端點一律 409
-            body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
-                               "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
-                               "machines": [], "cards": [], "view": m.EMPTY_VIEW, "schedules": EMPTY_SCHEDULES})
+        with _STATE_LOCK:  # 組裝、序列化、發布或清空同一段互斥：較早組好的舊資料不能蓋掉之後的結果
+            try:
+                data = state(server.run_command, now, server.cache, server.remotes, server.orca_store)
+                body = json.dumps(data)
+                server.snapshot = data  # 整份換掉、不就地改
+            except Exception as exc:  # 最後防線：回得出錯誤訊息，不給空白的 500
+                server.snapshot = None  # 沒有最新狀態就沒有授權依據，動作端點一律 409
+                body = json.dumps({"schema": 1, "generated_at": now.isoformat(timespec="seconds"),
+                                   "herdr": "unavailable", "errors": [f"看板資料組裝失敗：{exc}"],
+                                   "machines": [], "cards": [], "view": m.EMPTY_VIEW,
+                                   "schedules": EMPTY_SCHEDULES})
         self.reply("application/json", body.encode("ascii"))
 
     def screen(self, addr: str) -> None:

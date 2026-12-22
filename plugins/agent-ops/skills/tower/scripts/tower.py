@@ -587,6 +587,7 @@ def cmd_takeoff(args):
     with _flights_lock(tdir):
         existing = find_flight(tdir, root)
         if not existing:
+            f["started"] = f["beat"] = now_iso()  # 取得鎖後才蓋時間：等鎖再久也不會一建立就判失聯
             save_flight(tdir, f)
     if existing:
         print(f"tower: 此 worktree 已有航班 {existing['id']}（{existing['goal']}）",
