@@ -2,6 +2,14 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.73.0] - 2026-12-22
+
+- feat(team)：使用者在場的主 session 發起的喚醒，不受每日上限與同卡冷卻限制、也不計次；worker、pr-bot 等服務、等待服務與無人值守航班照舊，`max_live_panes` 不豁免。起因：單日 8 次額度有 7 次被測試與開發卡用掉，使用者在場要派的工作只能排隊。
+- fix(team)：`card new --vacant` 建出的卡可以用 `card update` 寫各節（沒人持有過才行）。起因：SKILL 要求寫好職責再 `deliver`，實際回 `not_holder`。
+- fix(team)：存活查不到的 pane 仍算活著，但 `limit` 原因與看板標出幾個查不到。起因：一次 `deliver` 回報 6 個 pane 活著、看板同時顯示 0；現行版本重現不出來，先讓下次看得出來。
+- docs(team、handoff)：同一件工作換 session 走 `handoff`，不走 `deliver`／`wake`。起因：自我續做被喚醒上限擋住，回頭叫使用者開 pane。
+- fix(handoff)：`self-rotate.sh` 加 `--check`，啟動前確認找得到自己的終端；腳本開頭也查，找不到立刻失敗。起因：Codex session 沿用已關閉終端的代號，回報「已交接」後腳本才失敗，16 分鐘後使用者才發現。
+
 ## [0.71.0] - 2026-12-22
 
 - 起因是project-setup 要求改用 Claude 且會連帶改其他工具。改成三端先唯讀盤點，只做指定的設定工作。

@@ -4,10 +4,12 @@
 # 使用者：handoff 與 unattended 的自動駕駛換手。
 # 用法（在 herdr、Herdr.app 或 Orca 的終端內由 session 背景啟動）：
 #   nohup sh self-rotate.sh [接回訊息] [log] >/dev/null 2>&1 &
+# 啟動前先前景跑 `sh self-rotate.sh --check`：找不到自己的終端回非 0，不送字、不通知。
 # /clear 後立刻送的指令會在畫面重繪時被吞掉，所以每步都確認生效、最多試 3 次。
 # 閒置不能只看後端回報：有背景 shell 時，Claude Code 在回合結束後仍可能回報 working，所以另外看畫面是否停在輸入框。
 # 失敗記錄並嘗試系統通知，Codex 不盲送喚醒訊息。
 set -u
+PREFLIGHT=0; [ "${1:-}" != --check ] || { PREFLIGHT=1; shift; }
 MSG="${1:-繼續自動駕駛}"; LOG="${2:-/dev/null}"; D="${ROTATE_DELAY:-3}"
 
 MUX="$(dirname "$0")/../../agent-dispatch/scripts/mux.py"
@@ -104,7 +106,10 @@ wake() {
   [ -n "$SELF" ] || return 0
   tsend "[self-rotate 腳本訊息，不是使用者] 換新 session 失敗：${1}（紀錄：${LOG}）。這不代表使用者回來了；照換新失敗的處理做完就接著做，不要停下來等。原接續句：$MSG" >>"$LOG" 2>&1 || :
 }
-fail() { notify_os "$1"; wake "$1"; echo "失敗：$1" >>"$LOG"; exit 1; }
+fail() {
+  [ "$PREFLIGHT" = 0 ] || { echo "失敗：$1" >&2; exit 1; }
+  notify_os "$1"; wake "$1"; echo "失敗：$1" >>"$LOG"; exit 1
+}
 [ -f "$MUX" ] || fail "找不到 mux.py"
 # Windows（Git Bash）的 python3 常是 Store 假執行檔：跳過 WindowsApps 底下的，挑第一個真的跑得起來的
 for _c in python3 python; do
@@ -123,6 +128,29 @@ if [ -z "$SELF" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}" ] && command -v orca >/dev
   BACKEND=orca; SELF="$ORCA_TERMINAL_HANDLE"
 fi
 [ -n "$SELF" ] || { echo "不在 herdr、Herdr.app 或 Orca 的終端內" >&2; fail "不在 herdr、Herdr.app 或 Orca 的終端內"; }
+# 環境變數裡的終端代號可能指向已關閉的終端（Codex 恢復對話後實際發生過）：先確認還在，不要等到逾時
+alive_self() {
+  if [ "$BACKEND" = orca ]; then
+    orca_term show --json 2>/dev/null | grep -q '"connected": *true'
+  else
+    "$PY" "$MUX" alive "$SELF" 2>/dev/null | grep -q '"alive": *true'
+  fi
+}
+_n=0
+until alive_self; do
+  _n=$((_n + 1)); [ "$_n" -lt 3 ] || { _gone="$SELF"; SELF=""; fail "找不到自己的終端（${_gone}）"; }
+  sleep "${ROTATE_DELAY:-3}"
+done
+# Codex 沿用的終端代號可能還活著但已換別的對話：啟動前就核對，不要回報已交接後才失敗
+if [ "$PREFLIGHT" = 1 ]; then
+  if [ "$CLI" = codex ]; then
+    case "$(sid)" in
+      "${CODEX_THREAD_ID:-?}"|"\"session\": \"${CODEX_THREAD_ID:-?}\"") ;;
+      *) fail "原 session id 不符" ;;
+    esac
+  fi
+  exit 0
+fi
 # 畫面上有 Claude Code 的輸入框（對話框的 ❯ 後面是編號選項，不算）
 input_box() {
   if [ "$CLI" = codex ]; then

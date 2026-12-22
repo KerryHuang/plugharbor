@@ -8,6 +8,7 @@ argument-hint: "[slug，例如 pr-123-triage]"
 
 長 session 每一輪都整份重送 context。任務還沒做完、但 context 已經很大時，
 與其帶著整段探索過程繼續跑，不如把**接手需要的結論**寫成一頁，`/clear` 後讓新 session 讀檔接著做。
+同一件工作換新 session 續做（持有工作卡時也是）走這裡，不走 `agent-ops:team` 的 `deliver`／`wake`。
 
 先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" handoff`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。
 
@@ -47,6 +48,8 @@ argument-hint: "[slug，例如 pr-123-triage]"
 接續句固定是：`讀 <交接檔絕對路徑>，從「下一步」接著做；完工或我說收工時，照檔末「收工清理」刪掉它。`
 
 **在 herdr、Herdr.app 或 Orca 內自己換新**（`"$(command -v python || command -v python3)" ${CLAUDE_PLUGIN_ROOT}/skills/agent-dispatch/scripts/mux.py env` 的 `backend` 不是 `none`，或 `ORCA_TERMINAL_HANDLE` 非空）：使用者打了 `/handoff`、在 AskUserQuestion 同意換新，或是無人值守（沒人在場）時。先確認沒有還在跑的 subagent、背景工作、CI 等待（`/clear` 會讓它們變孤兒），有就等它們收完。啟動前依目前 CLI 設定環境變數。Codex 設 `ROTATE_CLI=codex` 並保留目前的 `CODEX_THREAD_ID`，Claude Code 設 `ROTATE_CLI=claude`。先核對交接檔存在且非空，接續句含絕對路徑。
+
+接著前景跑 `sh <本 skill 的 Base directory>/scripts/self-rotate.sh --check`（PowerShell：`& 'C:\Program Files\Git\bin\bash.exe' $script --check`）。exit 非 0（例如找不到自己的終端）就不啟動、不回報「已交接…自動接回」，改照下面「都不在」回報三行。
 
 ```
 nohup sh <本 skill 的 Base directory>/scripts/self-rotate.sh '<接續句>' <交接檔路徑>.rotate.log >/dev/null 2>&1 &

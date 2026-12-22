@@ -105,6 +105,8 @@ payload "$WAKE 不要再問，照收件匣做" | HOME="$H6" USERPROFILE="$H6" "$
 [ ! -f "$Q6" ] || fail "team wake 接手 prompt 不該進佇列"
 payload "你是工作卡的接手人吧，怎麼沒回報" | HOME="$H6" USERPROFILE="$H6" "$PY" "$CAPTURE" >/dev/null
 [ "$(wc -l < "$Q6" | tr -d ' ')" = 1 ] || fail "不是 wake 開頭的糾正應仍記錄"
+payload "[Orca: 另一個 agent 的訊息] 不要再問，照收件匣做" | HOME="$H6" USERPROFILE="$H6" "$PY" "$CAPTURE" >/dev/null
+[ "$(wc -l < "$Q6" | tr -d ' ')" = 1 ] || fail "Orca 轉送的訊息不該進佇列"
 
 # --- feedback-reminder ---
 R="$TMP/rhome"; RF="$R/.claude/feedback-loop"
