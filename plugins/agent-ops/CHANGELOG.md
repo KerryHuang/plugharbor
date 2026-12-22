@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.69.7] - 2026-12-22
+
+- fix：unattended 的修正輪改成「修整類，不只修反例」：每條必修交回規則、整類測試、同類位置清單，核對與複審缺一樣即判「未關閉」。規則只寫在 SKILL.md 第 4 步，`speed-rules.md` 刪掉重複段落、`dispatch.md` 指過去。起因：Formwright 流程回顧（2026-12-22），第 2 輪以後 28 項審查必修中，12 項是上一輪修正引入的新缺陷、11 項是只修一半（只修審查舉的那一個反例）。
+
 ## [0.69.6] - 2026-12-22
 
 - fix：Windows 上背景程序一直彈主控台視窗（起因：跑 hooks 測試時視窗不斷一閃即關，單跑 `autopilot.sh` 量到 29 個）。

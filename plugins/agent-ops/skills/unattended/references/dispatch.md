@@ -48,7 +48,7 @@ SKILL.md 第 2～4 步與第 6 節的細則。起因：Agent subagent 跑在主 
    node "$BG" start --continue <帳本資料夾>/bg/<段>-r1 --name <段>-r2 --ws <帳本資料夾>/bg/<段>-r2 <修正 prompt 檔>
    ```
 
-   `start` 後一樣照第 2 步掛 `wait`（秒數照 `start` 最後一行）；`--timeout` 不沿用上一輪，要長就重帶。上一輪是 claude 系就接續同一個 session（`status.json` 的 `resumed: true`）；改派到別家或 session 不見時是新 session，所以修正 prompt 照第 4 步自足：審查發現、通過條件、目前 SHA、上一輪 `result.md` 路徑。
+   `start` 後一樣照第 2 步掛 `wait`（秒數照 `start` 最後一行）；`--timeout` 不沿用上一輪，要長就重帶。上一輪是 claude 系就接續同一個 session（`status.json` 的 `resumed: true`）；改派到別家或 session 不見時是新 session，所以修正 prompt 要自足：SKILL.md 第 4 步列的內容，加審查發現與上一輪 `result.md` 路徑。
 
 帳本每個 worker 記一行：ws 路徑、單元 worktree、輪次。context 壓縮或換 session 接回時，先對帳本裡還沒收尾的每個 ws 跑 `node "$BG" status --ws <ws>`：`running` 就重掛第 2 步的 `wait`、不重派、不動那個 worktree；其他照第 3 步判讀。還有 running 的背景 worker 時不 self-rotate（`references/autopilot.md`「換新」的前提）。
 
