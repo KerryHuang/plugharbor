@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.13.6] - 2026-12-22
+
+- fix：起因是 issue 87——`gitea.md` 的 curl 範例把 token 放在命令列參數，共用機器上其他使用者可從 process list 看到。改寫進權限 600 的暫存檔、以 `-H "@<檔>"` 讀取，用完即刪。
+
 ## [1.13.5] - 2026-12-21
 
 - 起因為健檢發現建票入口與工具層同時宣告「開票」，可能略過草稿確認。模型實測另發現草稿查重會直接呼叫票務工具。統一由 ticket-create 接手，查重經 ticket-ops，只擬稿時禁止寫入。同步 QA 安全登入與待人工判定。
