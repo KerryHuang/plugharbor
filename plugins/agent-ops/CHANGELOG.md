@@ -2,6 +2,14 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.70.0] - 2026-12-22
+
+- feat：塔台看板改版。起因：使用者回饋塔台分頁看不出重點、多數人只有一台機器。
+  - 塔台分頁改為「要你處理」清單（撞檔→等你回覆→卡住→失聯）加運行／閒置／完成（24h）三欄，單機不顯示機器。
+  - 看板內可回覆終端（讀畫面、送字、按鍵）與收掉失聯航班，防護為 token＋Origin＋Host 檢查＋固定動作白名單。
+  - 新增 `tower.py release-lost`，只收掉確實失聯的航班；`tower.py landed` 記錄 `landed_at`。
+  - `/api/state` 的 `kpi` 改為 `view`（`kpi` 移除）。
+
 ## [0.69.6] - 2026-12-22
 
 - fix：Windows 上背景程序一直彈主控台視窗（起因：跑 hooks 測試時視窗不斷一閃即關，單跑 `autopilot.sh` 量到 29 個）。

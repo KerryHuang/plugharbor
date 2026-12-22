@@ -49,7 +49,7 @@ claude plugin install agent-ops@plugharbor
 
 ## tower
 
-多 session 塔台：動工前 `takeoff` 登記目標與範圍，看到與他班重疊就提醒使用者，落地前 `land-check` 核對，收工 `release`。登記表在 git common dir 的 `tower/`，同一 repo 的所有 worktree 共用（`skills/tower/scripts/tower.py`）。`skills/tower/scripts/board.py` 開本機唯讀網頁看板，看各機器、各專案的終端、航班、工作卡與計畫進度；內含唯讀「工作卡」分頁（Kanban 四欄、點卡看全文、跨機器、跳到終端）。
+多 session 塔台：動工前 `takeoff` 登記目標與範圍，看到與他班重疊就提醒使用者，落地前 `land-check` 核對，收工 `release`。登記表在 git common dir 的 `tower/`，同一 repo 的所有 worktree 共用（`skills/tower/scripts/tower.py`）。`skills/tower/scripts/board.py` 開本機網頁看板，看各機器、各專案的終端、航班、工作卡與計畫進度；「塔台」分頁以「要你處理」清單（撞檔→等你回覆→卡住→失聯）加運行／閒置／完成三欄呈現，可直接回覆終端、收掉失聯航班（token＋Origin＋Host 防護）；另有「工作卡」分頁（Kanban 四欄、點卡看全文、跨機器、跳到終端）。
 
 Claude Code 另有三支 hook 自動配合：`tower-context.py`（SessionStart 摘要在飛航班）、`tower-track.py`（心跳與改動追蹤，撞檔提醒帶出對方的工作卡 id；也負責 team 的續約）、`tower-landing.py`（commit／merge／rebase 到預設分支、push 預設分支前跑 land-check，超出範圍、撞檔、落後時擋下或詢問）。專案可用 `.plugharbor/tower.yml` 的區塊式 `shared:` 清單登記共用檔（改了不算撞檔）。其他 CLI 沒有自動追蹤與硬擋，要手動跑 `land-check`。
 
