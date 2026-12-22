@@ -207,6 +207,26 @@ for name, command in (("old-row", "bash ~/.claude/subagent-statusline.sh"),
     assert settings.read_text(encoding="utf-8") == original
     assert not (settings.parent / "skills/subagent-row").exists()
 
+# 用舊來源真裝一次，未手改的 mod 可升級，使用者改過則整組保留。
+import shutil
+home = tmp / "upgrade-row"
+current = helper
+older = tmp / "previous-setup"
+for folder in ("lib", "config", "home", "herdr/hooks"):
+    shutil.copytree(current.parent.parent / folder, older / folder)
+helper = older / "lib/claude_home.py"
+row = Path("config/subagent-row/hooks/register.mjs")
+(helper.parent.parent / row).write_text("previous", encoding="utf-8")
+call(home, "install")
+installed = home / ".claude/skills/subagent-row/hooks/register.mjs"
+assert installed.read_text(encoding="utf-8") == "previous"
+helper = current
+call(home, "install")
+assert installed.read_bytes() == (current.parent.parent / row).read_bytes()
+installed.write_text("custom", encoding="utf-8")
+call(home, "install", fail=True)
+assert installed.read_text(encoding="utf-8") == "custom"
+
 home = tmp / "foreign-row"
 row = home / ".claude/skills/subagent-row"
 (row / "hooks").mkdir(parents=True)

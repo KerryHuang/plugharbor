@@ -118,8 +118,10 @@ def _install_settings(cur, state, home, check, force):
     if not check and force != "1":
         for rel, src in SCRIPTS.items():
             if rel.startswith("skills/subagent-row/"):
-                dst = _file(home, ".claude/" + rel)
-                if dst.exists() and dst.read_bytes() != src.read_bytes():
+                key = ".claude/" + rel
+                dst = _file(home, key)
+                recorded = state["files"].get(key, {}).get("id")
+                if dst.exists() and dst.read_bytes() != src.read_bytes() and _identity(dst) != recorded:
                     sys.exit(f"FAIL: 保留既有的 {rel}，不啟用混合來源的 mod")
     if _old_row(cur.get("subagentStatusLine")):
         if check:
@@ -273,7 +275,8 @@ def main():
                 continue
             record = state["files"].get(key, {})
             if p.exists():
-                if force != "1":
+                owned_row = name.startswith("skills/subagent-row/") and record.get("id") == _identity(p)
+                if force != "1" and not owned_row:
                     print(f"SKIP: {name} 內容不同（--force 會先備份）")
                     continue
                 old = backup_file(p)
