@@ -251,7 +251,7 @@ test('routing.json：agy 項目的模型 ID 以等級結尾，且與 effort 一�
   const agy = Object.values(loadRouting().tiers).flat().filter(c => c.cli === 'agy')
   assert.ok(agy.length >= 3)
   for (const c of agy) {
-    assert.match(c.model, /^gemini-4-hydrogen-(low|medium|high|xhigh)$/, c.model)
+    assert.match(c.model, /^gemini-helium-(low|medium|high|xhigh)$/, c.model)
     assert.equal(c.model.split('-').at(-1), c.effort)
   }
 })
@@ -1349,8 +1349,8 @@ test('ask：重要審查遇到不支援的模型 → 跳到另一家，不降級
   const r = ask(['--reviewer', 'claude'], { SHIM_CODEX: 'nomodel' })
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stderr, /codex 不支援模型.*略過/)
-  assert.match(r.stdout, /交給 agy（gemini-4-hydrogen-high／high）.*跨家族/)
-  assert.match(r.stdout, /answer from agy .*--model gemini-4-hydrogen-high/s)
+  assert.match(r.stdout, /交給 agy（gemini-helium-high／high）.*跨家族/)
+  assert.match(r.stdout, /answer from agy .*--model gemini-helium-high/s)
   assert.doesNotMatch(r.stdout, /預設模型|answer from claude/)
   assert.deepEqual(r.state.blocks, {})
 })
