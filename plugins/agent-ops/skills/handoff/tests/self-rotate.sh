@@ -284,6 +284,7 @@ cmd = sys.argv[1]
 with calls.open("a", encoding="utf-8") as f: f.write(cmd + "\n")
 if cmd == "env": print(json.dumps({"backend": "hc", "self": "t1"}))
 if cmd == "alive": print(json.dumps({"alive": os.environ["CASE"] == "live"}))
+if cmd == "session": print(json.dumps({"session": "s-mine"}))
 PY
 pre() {  # CASE 參數…
   rm -f "$TMP/agent-dispatch/scripts/calls" "$TMP/notified" "$TMP/pre.log"
@@ -295,6 +296,10 @@ if pre live --check; then r=0; else r=1; fi
 check "--check 找得到終端回 0 且不送字" "$([ $r = 0 ] && [ "$(calls send)" = 0 ] && [ "$(calls wait)" = 0 ]; echo $?)"
 if pre stale --check; then r=1; else r=0; fi
 check "--check 找不到終端回非 0、印原因、不送字不通知" "$([ $r = 0 ] && grep -q '找不到自己的終端' "$TMP/pre.err" && [ "$(calls send)" = 0 ] && [ ! -e "$TMP/notified" ]; echo $?)"
+if CODEX_THREAD_ID=s-mine pre live --check; then r=0; else r=1; fi
+check "--check Codex session 相符回 0" "$r"
+if CODEX_THREAD_ID=s-other pre live --check; then r=1; else r=0; fi
+check "--check 終端屬於別的 Codex session 回非 0、不送字" "$([ $r = 0 ] && grep -q '原 session id 不符' "$TMP/pre.err" && [ "$(calls send)" = 0 ]; echo $?)"
 pre stale 接續 "$TMP/pre.log" || true
 check "找不到終端時不等閒置、不回報完成" "$([ "$(calls wait)" = 0 ] && tail -1 "$TMP/pre.log" | grep -q '^失敗：找不到自己的終端'; echo $?)"
 if command -v osascript >/dev/null 2>&1; then

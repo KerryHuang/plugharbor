@@ -31,9 +31,9 @@ description: 跨 repo 工作卡：認領、轉交負責的卡、自動喚醒。U
 | 指令 | 用途 |
 |---|---|
 | `card new --slug <slug> --title <標題> [--paths ...] [--features ...] [--tickets ...] [--keywords ...]` | 建卡並持有；id 是 `<repo 目錄名>--<slug>` |
-| `card new ... --vacant [--repo <路徑>] [--parent <你的卡 id>]` | 建空缺卡給別人接手（route 回 `new` 時用）。內容接著用 `card update <id> --section …` 寫：還沒人持有過的空缺卡不用持有就能改各節 |
+| `card new ... --vacant [--repo <路徑>] [--parent <你的卡 id>]` | 建空缺卡給別人接手（route 回 `new` 時用）。內容接著用 `card update <id> --section …` 寫：還沒人持有過的空缺卡不用持有就能改各節（收件匣仍只能追加） |
 | `card claim <id> [--force]` | 認領；被拒時 exit 3，回報持有者 |
-| `card update <id> --section <節> --text <文字> [--append]` | 改某一節（持有者；沒人持有過的空缺卡不限）；別人只能 `--section 收件匣 --append` |
+| `card update <id> --section <節> --text <文字> [--append]` | 改某一節（持有者；沒人持有過的空缺卡不限，收件匣除外）；別人只能 `--section 收件匣 --append` |
 | `card update <id> --status blocked --reason <原因>`／`--status active` | 標記卡住／解除 |
 | `card release <id> [--done]` | 釋放成空缺，或結案（未勾的收件匣會勾掉並列在 `unhandled`） |
 | `beat` | 手動續約（Claude Code 由 hook 自動續） |
@@ -134,7 +134,7 @@ frontmatter 是機器欄位（範圍、狀態、持有者、租約），本文�
 | `card_wake_cooldown_minutes` | 60 | 同一張卡多久內只喚醒一次 |
 
 拼錯鍵或值不是非負整數，指令直接報 `corrupt`，不默默用預設。另外 claude 在 agent-dispatch 額度封鎖中、不在 herdr／Herdr.app 內且 Orca 沒在跑（`limit: no_mux`），也只寫收件匣。
-使用者在場的主 session 發起的喚醒不受 `max_wakes_per_day` 與 `card_wake_cooldown_minutes` 限制，也不計入今日次數；`max_live_panes` 照舊。判定：深度 0、有 Claude Code 或 Codex 的 session 環境變數、不是派工出來的 worker（`AGENT_DISPATCH_RESULT`／`AGENT_DISPATCH_UNATTENDED`）、不是等待服務喚醒、塔台航班不是 `unattended`。其他情況（pr-bot 等服務、agy、pi）照舊受限。探針與測試用 `AGENT_TEAM_DIR` 指到暫存目錄，不佔正式帳本。
+使用者在場的主 session 發起的喚醒不受 `max_wakes_per_day` 與 `card_wake_cooldown_minutes` 限制，也不計入今日次數；`max_live_panes` 照舊。判定：深度 0、有 Claude Code 或 Codex 的 session 環境變數、不是派工出來的 worker（`AGENT_DISPATCH_RESULT`／`AGENT_DISPATCH_UNATTENDED`）、不是等待服務喚醒、塔台航班不是 `unattended`。其他情況（pr-bot 等服務、agy、pi）照舊受限。同一張卡剛喚醒的接手人還在啟動（5 分鐘內、沒寫收尾訊號檔）時不再開第二個（`limit: starting`）。已知限制：Orca `orchestration worker-start` 開的 worker 沒有派工環境變數，會被當成在場。探針與測試用 `AGENT_TEAM_DIR` 指到暫存目錄，不佔正式帳本。
 
 深度存在環境變數 `AGENT_TEAM_DEPTH`，wake 時自動加一傳給新 pane。
 

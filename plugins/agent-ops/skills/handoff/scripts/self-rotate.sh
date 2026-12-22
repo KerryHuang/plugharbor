@@ -141,7 +141,16 @@ until alive_self; do
   _n=$((_n + 1)); [ "$_n" -lt 3 ] || { _gone="$SELF"; SELF=""; fail "找不到自己的終端（${_gone}）"; }
   sleep "${ROTATE_DELAY:-3}"
 done
-[ "$PREFLIGHT" = 0 ] || exit 0
+# Codex 沿用的終端代號可能還活著但已換別的對話：啟動前就核對，不要回報已交接後才失敗
+if [ "$PREFLIGHT" = 1 ]; then
+  if [ "$CLI" = codex ]; then
+    case "$(sid)" in
+      "${CODEX_THREAD_ID:-?}"|"\"session\": \"${CODEX_THREAD_ID:-?}\"") ;;
+      *) fail "原 session id 不符" ;;
+    esac
+  fi
+  exit 0
+fi
 # 畫面上有 Claude Code 的輸入框（對話框的 ❯ 後面是編號選項，不算）
 input_box() {
   if [ "$CLI" = codex ]; then

@@ -845,7 +845,7 @@ class RouteTest(TeamM2Base):
         self.trust(self.repo)
         (self.state / "limits.json").write_text('{"max_wakes_per_day": 1}', encoding="utf-8")
         now = datetime.now(timezone.utc)
-        self.add_ledger({"action": "wake", "wid": "c1", "to": cid, "_at": now},
+        self.add_ledger({"action": "wake", "wid": "c1", "to": cid, "_at": now - timedelta(minutes=10)},
                         {"action": "wake_failed", "wid": "zz", "_at": now})
         attended = {"AGENT_DISPATCH_UNATTENDED": ""}
         route = lambda **env: self.j("B", "route", "--text", "加班", **env)
@@ -871,9 +871,32 @@ class RouteTest(TeamM2Base):
         (self.state / "limits.json").write_text('{"max_wakes_per_day": 0}', encoding="utf-8")
         tower = TEAM.parents[2] / "tower" / "scripts" / "tower.py"
         subprocess.run([sys.executable, str(tower), "takeoff", "--goal", "g", "--paths", "a.py",
-                        "--mode", "unattended", "--session", "B"], cwd=self.repo, check=True, capture_output=True)
+                        "--mode", "unattended", "--session", "before-clear"], cwd=self.repo, check=True,
+                       capture_output=True)  # /clear 後 session id 換了，航班還是舊的
         r = self.j("B", "route", "--text", "加班", AGENT_DISPATCH_UNATTENDED="")
         self.assertEqual(r["limit"], "daily")
+
+    def test_wait_service_wake_not_exempt(self):
+        cid = self.vacant()
+        self.trust(self.repo)
+        (self.state / "limits.json").write_text('{"max_wakes_per_day": 0}', encoding="utf-8")
+        job = {"card": cid, "phase": "dispatch", "attempt": "a1", "created": self.ago(minutes=1)}
+        (self.state / "waits.json").write_text(json.dumps(
+            {"jobs": {"k": job}, "events": [], "outbox": {}, "heartbeat": None}), encoding="utf-8")
+        r = self.j("B", "wake", cid, "--wait-key", "k", "--attempt", "a1", AGENT_DISPATCH_UNATTENDED="")
+        self.assertEqual(r["limit"], "daily")
+
+    def test_attended_no_second_worker_while_first_starting(self):
+        cid = self.vacant()
+        self.trust(self.repo)
+        attended = {"AGENT_DISPATCH_UNATTENDED": "", "FAKE_ALIVE": "1"}
+        self.assertEqual(self.j("B", "deliver", cid, "--text", "一", **attended)["action"], "wake")
+        r = self.j("B", "deliver", cid, "--text", "二", **attended)
+        self.assertEqual((r["action"], r["limit"]), ("limit", "starting"))
+        self.assertEqual(len(self.mux_calls("spawn")), 1)
+        wid = next(r["wid"] for r in self.ledger() if r["action"] == "wake")
+        (self.state / "wake" / f"{wid}.done").write_text("ok", encoding="utf-8")  # 接手人收尾了
+        self.assertEqual(self.j("B", "deliver", cid, "--text", "三", **attended)["action"], "wake")
 
     def test_unknown_alive_counted_and_reported(self):
         self.vacant(keywords=["加班"])
@@ -892,6 +915,7 @@ class RouteTest(TeamM2Base):
         self.j("A", "card", "update", cid, "--section", "職責", "--text", "管假勤")
         self.assertIn("管假勤", self.card(cid)["body"])
         self.assertEqual(self.j("A", "card", "update", cid, "--status", "blocked", code=3)["error"], "not_holder")
+        self.j("C", "card", "update", cid, "--section", "收件匣", "--text", "- [x] 勾掉", code=3)
         self.j("B", "card", "claim", cid)
         self.j("B", "card", "release", cid)  # 有人持有過就照舊只有持有者能寫
         out = self.j("A", "card", "update", cid, "--section", "職責", "--text", "x", code=3)

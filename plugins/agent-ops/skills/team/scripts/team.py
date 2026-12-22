@@ -253,8 +253,9 @@ def cmd_update(a, state, now):
         is_holder = (card.get("holder") or {}).get("sid") == who["sid"]
         inbox_drop = a.section == "收件匣" and a.append and not a.status
         # 還沒人持有過的空缺卡（card new --vacant）：讓建卡的人寫得進各節內容
+        # 收件匣除外：沒持有的人只能追加，不能整節改寫把別人的事項勾掉
         unclaimed = (card.get("status") == "vacant" and not card.get("holder")
-                     and not card.get("previous") and not a.status)
+                     and not card.get("previous") and not a.status and a.section != "收件匣")
         if not (is_holder or a.force or inbox_drop or unclaimed):
             raise T.TeamError("not_holder", f"卡 {a.id} 不是你持有；只能 --section 收件匣 --append",
                               holder=card.get("holder"))
@@ -315,6 +316,7 @@ LIMIT_REASON = {
     "quota": "claude 額度封鎖到 {until}：先排隊，只寫收件匣",
     "panes": "團隊開的 pane 已有 {n} 個還活著{unknown}（上限 {max}）：排隊，只寫收件匣",
     "daily": "今天已喚醒 {n} 次（上限 {max}）：排隊，只寫收件匣",
+    "starting": "卡 {id} 剛喚醒的接手人還在啟動：只寫收件匣，它認領後會讀到",
     "cooldown": "卡 {id} 在 {mins} 分鐘內才喚醒過：只寫收件匣，等它處理",
     "no_wake": "--no-wake：不喚醒，只寫收件匣；要處理時跑 wake {id}",
 }
@@ -372,16 +374,23 @@ def _limit(kind, **kw):
     return {"action": "limit", "limit": kind, "reason": LIMIT_REASON[kind].format(**kw)}
 
 
-def attended(who, env):
+def attended(env):
     """使用者在場的主 session：深度 0、有 agent session 身分（排除一般終端的服務）、不是派工出來的
-    worker、這個 worktree 的塔台航班不是無人值守。喚醒不受每日上限與同卡冷卻限制，也不計次。"""
+    worker、這個 worktree 的塔台航班不是無人值守（不比對 session：/clear 後 id 會換）。喚醒不受每日上限與同卡冷卻限制，也不計次。"""
     if T.own_depth(env) or env.get("AGENT_DISPATCH_RESULT") or env.get("AGENT_DISPATCH_UNATTENDED"):
         return False
     if not any(env.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CODEX_THREAD_ID")):
         return False
     loc = tower.locate(os.getcwd())
     flight = tower.find_flight(loc[2], loc[0]) if loc else None
-    return not (flight and flight.get("session") == who["sid"] and flight.get("mode") == "unattended")
+    return not (flight and flight.get("mode") == "unattended")
+
+
+def still_starting(state, stats, cid, now):
+    """這張（還空缺的）卡有剛喚醒、還沒收尾的接手人：再開一個就重複了。"""
+    last = stats["last_wake"].get(cid)
+    return bool(last and now - last < T.INFLIGHT and any(
+        r["to"] == cid and not (Path(state) / "wake" / f"{r['wid']}.done").is_file() for r in stats["live"]))
 
 
 def decide(state, card, who, now, env=None, auto=False):
@@ -427,7 +436,9 @@ def decide(state, card, who, now, env=None, auto=False):
             out["closable"] = closable
             out["reason"] += f"。其中 {len(closable)} 個已收尾可關：照 closable 的指令關掉後 wake {card['id']}"
         return out
-    if not auto and attended(who, env):
+    if not auto and attended(env):
+        if still_starting(state, stats, card["id"], now):
+            return _limit("starting", id=card["id"])
         return {"action": "wake", "attended": True, "reason": "卡空缺：deliver 會開新 pane 讀卡接手"}
     if stats["today"] >= limits["max_wakes_per_day"]:
         return _limit("daily", n=stats["today"], max=limits["max_wakes_per_day"])
