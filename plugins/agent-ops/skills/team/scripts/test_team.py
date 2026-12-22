@@ -253,7 +253,8 @@ class CliBase(TmpState):
 
     def env(self, sid, **extra):
         drop = ("HC_TERMINAL_ID", "ORCA_TERMINAL_HANDLE", "HERDR_ENV", "HERDR_PANE_ID", "PYTHONIOENCODING", "PYTHONUTF8",
-                "CLAUDE_SESSION_ID", "TEAM_MUX", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR")
+                "CLAUDE_SESSION_ID", "TEAM_MUX", "XDG_STATE_HOME", "CLAUDE_CONFIG_DIR", "CODEX_THREAD_ID",
+                "AGENT_TEAM_DEPTH", "AGENT_DISPATCH_RESULT", "AGENT_DISPATCH_UNATTENDED")
         e = {k: v for k, v in os.environ.items() if k not in drop}
         e.update(HOME=str(self.home), USERPROFILE=str(self.home), AGENT_TEAM_DIR=str(self.state),
                  CLAUDE_CODE_SESSION_ID=sid, TEAM_ORCA=str(self.base / "no-orca"))
@@ -718,7 +719,8 @@ class TeamM2Base(CliBase):
     def env(self, sid, **extra):
         e = super().env(sid)
         e.update(TEAM_MUX=str(self.mux), FAKE_MUX_LOG=str(self.log),
-                 XDG_STATE_HOME=str(self.base / "xdg"))
+                 XDG_STATE_HOME=str(self.base / "xdg"),
+                 AGENT_DISPATCH_UNATTENDED="1")  # 上限測試模擬自動來源；在場主 session 的案例自己清掉
         for k in ("AGENT_TEAM_DEPTH", "MUX_BACKEND"):
             e.pop(k, None)
         e.update(extra)
@@ -837,6 +839,63 @@ class RouteTest(TeamM2Base):
         self.assertEqual((r["card"], r["send_to"]), ("web--b", "C"))
         self.assertNotIn("ambiguous", r)
         self.assertEqual(self.j("B", "route", "--card", "web--zz", code=5)["error"], "not_found")
+
+    def test_attended_main_session_exempt_daily_and_cooldown(self):
+        cid = self.vacant(keywords=["加班"])
+        self.trust(self.repo)
+        (self.state / "limits.json").write_text('{"max_wakes_per_day": 1}', encoding="utf-8")
+        now = datetime.now(timezone.utc)
+        self.add_ledger({"action": "wake", "wid": "c1", "to": cid, "_at": now},
+                        {"action": "wake_failed", "wid": "zz", "_at": now})
+        attended = {"AGENT_DISPATCH_UNATTENDED": ""}
+        route = lambda **env: self.j("B", "route", "--text", "加班", **env)
+        self.assertEqual(route(**attended)["action"], "wake")
+        # worker、派工出來的 session、沒有 agent session 身分（PR 盯場服務）照舊受限
+        for env in ({}, {**attended, "AGENT_TEAM_DEPTH": "1"}, {**attended, "AGENT_DISPATCH_RESULT": "r.md"},
+                    {**attended, "CLAUDE_CODE_SESSION_ID": ""}):
+            with self.subTest(env=env):
+                self.assertEqual(route(**env).get("limit"), "daily")
+        # pane 上限不豁免
+        (self.state / "limits.json").write_text('{"max_live_panes": 0}', encoding="utf-8")
+        self.assertEqual(route(**attended)["limit"], "panes")
+
+    def test_attended_wake_not_counted(self):
+        cid = self.vacant()
+        self.trust(self.repo)
+        self.assertEqual(self.j("B", "wake", cid, AGENT_DISPATCH_UNATTENDED="")["action"], "wake")
+        self.assertEqual(self.j("B", "board", "--json")["quota"]["wakes"], 0)
+
+    def test_wait_service_wake_and_unattended_flight_not_exempt(self):
+        self.vacant(keywords=["加班"])
+        self.trust(self.repo)
+        (self.state / "limits.json").write_text('{"max_wakes_per_day": 0}', encoding="utf-8")
+        tower = TEAM.parents[2] / "tower" / "scripts" / "tower.py"
+        subprocess.run([sys.executable, str(tower), "takeoff", "--goal", "g", "--paths", "a.py",
+                        "--mode", "unattended", "--session", "B"], cwd=self.repo, check=True, capture_output=True)
+        r = self.j("B", "route", "--text", "加班", AGENT_DISPATCH_UNATTENDED="")
+        self.assertEqual(r["limit"], "daily")
+
+    def test_unknown_alive_counted_and_reported(self):
+        self.vacant(keywords=["加班"])
+        self.trust(self.repo)
+        (self.state / "limits.json").write_text('{"max_live_panes": 1}', encoding="utf-8")
+        now = datetime.now(timezone.utc)
+        self.add_ledger({"action": "wake", "wid": "u1", "to": "web--o", "_at": now},
+                        {"action": "spawned", "wid": "u1", "pane": "x", "mux": "herdr", "_at": now})
+        r = self.j("B", "route", "--text", "加班")  # 不在 herdr 裡查 herdr 的 pane：查不到
+        self.assertEqual(r["limit"], "panes")
+        self.assertIn("1 個查不到狀態", r["reason"])
+        self.assertIn("查不到 1", self.team("B", "board"))
+
+    def test_unclaimed_vacant_card_writable(self):
+        cid = self.vacant()
+        self.j("A", "card", "update", cid, "--section", "職責", "--text", "管假勤")
+        self.assertIn("管假勤", self.card(cid)["body"])
+        self.assertEqual(self.j("A", "card", "update", cid, "--status", "blocked", code=3)["error"], "not_holder")
+        self.j("B", "card", "claim", cid)
+        self.j("B", "card", "release", cid)  # 有人持有過就照舊只有持有者能寫
+        out = self.j("A", "card", "update", cid, "--section", "職責", "--text", "x", code=3)
+        self.assertEqual(out["error"], "not_holder")
 
     def test_new_vacant_parent_depth(self):
         self.vacant(parent=["web--a"])

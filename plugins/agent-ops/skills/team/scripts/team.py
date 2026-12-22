@@ -252,7 +252,10 @@ def cmd_update(a, state, now):
         card = T.load_card(state, a.id)
         is_holder = (card.get("holder") or {}).get("sid") == who["sid"]
         inbox_drop = a.section == "收件匣" and a.append and not a.status
-        if not (is_holder or a.force or inbox_drop):
+        # 還沒人持有過的空缺卡（card new --vacant）：讓建卡的人寫得進各節內容
+        unclaimed = (card.get("status") == "vacant" and not card.get("holder")
+                     and not card.get("previous") and not a.status)
+        if not (is_holder or a.force or inbox_drop or unclaimed):
             raise T.TeamError("not_holder", f"卡 {a.id} 不是你持有；只能 --section 收件匣 --append",
                               holder=card.get("holder"))
         if a.section:
@@ -310,7 +313,7 @@ LIMIT_REASON = {
     "no_mux": "不在 herdr／Herdr.app 內、Orca 也沒在跑，開不了 pane：只寫收件匣，下次有人在那個 repo 開 session，開場摘要會顯示",
     "depth": "派工深度已到上限（{depth}／{max}）：不能再喚醒，只寫收件匣；需要就寫進自己的卡交回",
     "quota": "claude 額度封鎖到 {until}：先排隊，只寫收件匣",
-    "panes": "團隊開的 pane 已有 {n} 個還活著（上限 {max}）：排隊，只寫收件匣",
+    "panes": "團隊開的 pane 已有 {n} 個還活著{unknown}（上限 {max}）：排隊，只寫收件匣",
     "daily": "今天已喚醒 {n} 次（上限 {max}）：排隊，只寫收件匣",
     "cooldown": "卡 {id} 在 {mins} 分鐘內才喚醒過：只寫收件匣，等它處理",
     "no_wake": "--no-wake：不喚醒，只寫收件匣；要處理時跑 wake {id}",
@@ -369,7 +372,19 @@ def _limit(kind, **kw):
     return {"action": "limit", "limit": kind, "reason": LIMIT_REASON[kind].format(**kw)}
 
 
-def decide(state, card, who, now, env=None):
+def attended(who, env):
+    """使用者在場的主 session：深度 0、有 agent session 身分（排除一般終端的服務）、不是派工出來的
+    worker、這個 worktree 的塔台航班不是無人值守。喚醒不受每日上限與同卡冷卻限制，也不計次。"""
+    if T.own_depth(env) or env.get("AGENT_DISPATCH_RESULT") or env.get("AGENT_DISPATCH_UNATTENDED"):
+        return False
+    if not any(env.get(k) for k in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CODEX_THREAD_ID")):
+        return False
+    loc = tower.locate(os.getcwd())
+    flight = tower.find_flight(loc[2], loc[0]) if loc else None
+    return not (flight and flight.get("session") == who["sid"] and flight.get("mode") == "unattended")
+
+
+def decide(state, card, who, now, env=None, auto=False):
     """這張卡的事該怎麼交：self／send／wake／limit／untrusted（唯讀，不寫帳本）。"""
     env = os.environ if env is None else env
     if card.get("status") == "done":
@@ -404,12 +419,16 @@ def decide(state, card, who, now, env=None):
         return _limit("quota", until=until)
     stats = team_stats(state, now)
     if len(stats["live"]) >= limits["max_live_panes"]:
-        out = _limit("panes", n=len(stats["live"]), max=limits["max_live_panes"])
+        unknown = sum(1 for r in stats["live"] if r.get("unknown"))
+        out = _limit("panes", n=len(stats["live"]), max=limits["max_live_panes"],
+                     unknown=f"（其中 {unknown} 個查不到狀態，仍算活著）" if unknown else "")
         closable = closable_panes(state, stats)
         if closable:
             out["closable"] = closable
             out["reason"] += f"。其中 {len(closable)} 個已收尾可關：照 closable 的指令關掉後 wake {card['id']}"
         return out
+    if not auto and attended(who, env):
+        return {"action": "wake", "attended": True, "reason": "卡空缺：deliver 會開新 pane 讀卡接手"}
     if stats["today"] >= limits["max_wakes_per_day"]:
         return _limit("daily", n=stats["today"], max=limits["max_wakes_per_day"])
     last = stats["last_wake"].get(card["id"])
@@ -573,7 +592,7 @@ def do_wake(state, cid, who, now, src, text, wait_key=None, attempt=None):
                     or not attempt or job.get("attempt") != attempt
                     or any(r.get("attempt") == attempt for r in T.ledger_read(state, T.parse_time(job["created"])))):
                 raise T.TeamError("held", "等待狀態已變更")
-        d = decide(state, card, who, now)
+        d = decide(state, card, who, now, auto=bool(wait_key))  # 等待服務的喚醒是自動來源
         if d["action"] != "wake":
             if d["action"] in ("limit", "untrusted"):
                 return _queue(state, card, d, src, text, now)
@@ -584,6 +603,8 @@ def do_wake(state, cid, who, now, src, text, wait_key=None, attempt=None):
         model, effort = T.wake_model(ROUTING)
         wid = secrets.token_hex(4)
         reservation = {"wait_key": wait_key, "attempt": attempt} if wait_key else {}
+        if d.get("attended"):
+            reservation["attended"] = True
         T.ledger_append(state, {"action": "wake", "wid": wid, "from": src, **reservation, "to": cid, "text": text[:80],
                                 "depth": depth, "model": f"{model}/{effort}"}, now=now)
         card["depth"] = depth
@@ -773,6 +794,7 @@ def board_quota(state, now):
     st = team_stats(state, now)
     return {"wakes": st["today"], "max_wakes": limits["max_wakes_per_day"],
             "live_panes": len(st["live"]), "max_panes": limits["max_live_panes"],
+            "unknown_panes": sum(1 for r in st["live"] if r.get("unknown")),
             "sends": st["sends"], "queued": st["queued"],
             "blocked_until": T.quota_blocked("claude", now)}
 
@@ -780,6 +802,8 @@ def board_quota(state, now):
 def quota_line(q):
     line = (f"今日派工：wake {q['wakes']}/{q['max_wakes']}、活著的團隊 pane {q['live_panes']}/{q['max_panes']}、"
             f"send {q['sends']}")
+    if q["unknown_panes"]:
+        line += f"、pane 狀態查不到 {q['unknown_panes']}"
     if q["queued"]:
         line += f"、排隊 {q['queued']}"
     if q["blocked_until"]:

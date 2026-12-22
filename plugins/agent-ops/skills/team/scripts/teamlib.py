@@ -603,7 +603,7 @@ def wake_stats(entries, now, alive):
             continue
         if act != "wake" or e.get("wid") in failed:
             continue
-        if ts >= midnight:
+        if ts >= midnight and not e.get("attended"):
             st["today"] += 1
         to = e.get("to")
         if to and (to not in st["last_wake"] or ts > st["last_wake"][to]):
@@ -613,8 +613,9 @@ def wake_stats(entries, now, alive):
         sp = spawned.get(e.get("wid"))
         if sp:
             row = {"wid": e["wid"], "pane": sp.get("pane"), "mux": sp.get("mux"), "to": to}
-            if alive(row) is not False:
-                st["live"].append(row)
+            got = alive(row)
+            if got is not False:  # 查不到寧可算活著；另外標出來，上限擋住時才看得出原因
+                st["live"].append(row if got else {**row, "unknown": True})
         elif now - ts <= INFLIGHT:
             st["live"].append({"wid": e["wid"], "pane": None, "mux": None, "to": to})
     return st
