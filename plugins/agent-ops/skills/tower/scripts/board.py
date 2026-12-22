@@ -413,7 +413,7 @@ class Handler(BaseHTTPRequestHandler):
         addr, text = _terminal(body), body.get("text")
         if not isinstance(text, str) or not 1 <= len(text) <= 4000 or "\x00" in text:
             raise BadRequest("text 需 1～4000 字且不含 NUL")
-        return self.hc_action(["hc", "send", addr, text])
+        return self.hc_action(["hc", "send", addr, "--", text])
 
     def act_keys(self, body: dict) -> tuple[int, dict]:
         addr, keys = _terminal(body), body.get("keys")

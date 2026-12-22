@@ -1406,11 +1406,17 @@ class Board(unittest.TestCase):
         text = '選 2，"對"\n第二行'
         self.assertEqual(self.post(server, "/api/send", {"terminal": "work-pc/t9", "text": text}),
                          (200, {"ok": True}))
-        self.assertEqual(calls, [["hc", "send", "work-pc/t9", text]])
+        self.assertEqual(calls, [["hc", "send", "work-pc/t9", "--", text]])
         for bad in ["", "x" * 4001, "a\x00b", 5, None]:
             self.assertEqual(self.post(server, "/api/send", {"terminal": "t1", "text": bad})[0], 400, bad)
         self.assertEqual(self.post(server, "/api/send", {"terminal": "t1", "text": "x" * 4000})[0], 200)
         self.assertEqual(len(calls), 2)
+
+    def test_send_text_starting_with_dash(self):
+        run, calls = self.recorder()
+        server = self.serve(run=run)
+        self.assertEqual(self.post(server, "/api/send", {"terminal": "t1", "text": "-1"}), (200, {"ok": True}))
+        self.assertEqual(calls, [["hc", "send", "t1", "--", "-1"]])
 
     def test_send_reports_hc_failure(self):
         run, calls = self.recorder((1, "", "no such terminal\nmore"))
