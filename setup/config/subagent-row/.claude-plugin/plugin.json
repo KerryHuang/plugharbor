@@ -1,0 +1,5 @@
+{
+  "name": "subagent-row",
+  "description": "subagent 列顯示類型、模型／effort、進度與 token",
+  "version": "0.1.0"
+}

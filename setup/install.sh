@@ -171,10 +171,9 @@ ok_plugins = set(sys.argv[6].split()) if len(sys.argv) > 6 else set()
 tpl = json.load(open(tpl_path, encoding="utf-8"))
 # Windows：裸 bash 可能叫到 WSL，範本的 "bash ~/…" 改用 Git Bash 絕對路徑（PH_GIT_BASH 由 settings_py 傳入）
 if os.environ.get("PH_GIT_BASH"):
-    for k in ("statusLine", "subagentStatusLine"):
-        c = tpl.get(k, {}).get("command", "")
-        if c.startswith("bash ~/"):
-            tpl[k]["command"] = '"%s" %s/%s' % (os.environ["PH_GIT_BASH"], HOME.replace("\\", "/"), c[len("bash ~/"):])
+    c = tpl.get("statusLine", {}).get("command", "")
+    if c.startswith("bash ~/"):
+        tpl["statusLine"]["command"] = '"%s" %s/%s' % (os.environ["PH_GIT_BASH"], HOME.replace("\\", "/"), c[len("bash ~/"):])
 try:
     cur = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
 except ValueError as e:
@@ -218,7 +217,14 @@ if mode == "check":
 elif mode == "clean":
     for s_, owner in kept:
         print(f"STALE:   settings.json {s_}（舊 claude-home hook；未移除：這次沒有在 claude 裝好 {owner} plugin，移除會失去對應功能）")
+# 2026-12-22：Claude Code 淘汰 subagentStatusLine，改由 ~/.claude/skills/subagent-row 這個 mod 畫；只認範本裝的那支腳本，使用者自己的指令不動
+def old_row(c):
+    s = c.get("subagentStatusLine")
+    return isinstance(s, dict) and key(s.get("command")) == "subagent-statusline.sh"
+
 if mode == "check":
+    if old_row(cur):
+        print("STALE:   settings.json subagentStatusLine（已改用 subagent-row mod；install 會移除）")
     def walk(t, c, p0):
         for k, val in t.items():
             if not p0 and (k in MANAGED or k == TEMPLATE_HOOKS):
@@ -283,6 +289,9 @@ if isinstance(so, dict):
     for k, v in RETIRED_OVERRIDES.items():
         if so.get(k) == v:
             del so[k]
+
+if old_row(cur):
+    del cur["subagentStatusLine"]
 
 if "statusLine" in tpl and ("statusLine" not in cur or force):
     cur["statusLine"] = tpl["statusLine"]
