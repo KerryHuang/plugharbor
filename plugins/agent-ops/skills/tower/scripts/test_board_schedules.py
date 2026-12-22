@@ -493,18 +493,18 @@ class Hc(unittest.TestCase):
         return source, items
 
     def test_lists_remote_service(self):
-        source, items = self.items([hc_term("ms-1822/t10d", name="pr-watch")])
+        source, items = self.items([hc_term("office-pc/t10d", name="pr-watch")])
         self.assertEqual(source["status"], "ok")
         self.assertEqual(len(items), 1)
         item = items[0]
         self.assertEqual((item["source"], item["machine"], item["name"], item["state"]),
-                         ("hc", "ms-1822", "pr-watch", "running"))
-        self.assertEqual(item["copy"], "hc read ms-1822/t10d")
+                         ("hc", "office-pc", "pr-watch", "running"))
+        self.assertEqual(item["copy"], "hc read office-pc/t10d")
         self.assertEqual((item["rule"], item["next_run"], item["last_run"]), ("常駐", None, None))
 
     def test_agents_and_unnamed_skipped(self):
         _, items = self.items([
-            hc_term("ms-1822/t107", agent="C:\\x\\codex.cmd", name="rotation-smoke-cli"),
+            hc_term("office-pc/t107", agent="C:\\x\\codex.cmd", name="rotation-smoke-cli"),
             hc_term("t14w", agent="zsh", name=None),
             hc_term("msi/t3h", agent="C:\\Program Files\\Git\\bin\\bash.exe", name="ph-update"),
         ])
@@ -533,18 +533,18 @@ class Hc(unittest.TestCase):
 
     def test_restart_keeps_live(self):
         _, items = self.items([
-            hc_term("ms-1822/t105", name="pr-watch", state="finished", exit_code=1, reason="killed"),
-            hc_term("ms-1822/t10d", name="pr-watch"),
-        ], {"ms-1822/t105": hc_ms(0.5)})
-        self.assertEqual([i["id"] for i in items], ["ms-1822/t10d"])
+            hc_term("office-pc/t105", name="pr-watch", state="finished", exit_code=1, reason="killed"),
+            hc_term("office-pc/t10d", name="pr-watch"),
+        ], {"office-pc/t105": hc_ms(0.5)})
+        self.assertEqual([i["id"] for i in items], ["office-pc/t10d"])
 
     def test_same_name_other_machine_kept(self):
-        _, items = self.items([hc_term("ms-1822/t1", name="pr-watch"), hc_term("msi/t2", name="pr-watch")])
-        self.assertEqual(sorted(i["machine"] for i in items), ["ms-1822", "msi"])
+        _, items = self.items([hc_term("office-pc/t1", name="pr-watch"), hc_term("msi/t2", name="pr-watch")])
+        self.assertEqual(sorted(i["machine"] for i in items), ["msi", "office-pc"])
 
     def test_killed_is_stopped(self):
-        _, items = self.items([hc_term("ms-1822/t105", name="pr-watch", state="finished", exit_code=1,
-                                       reason="killed")], {"ms-1822/t105": hc_ms(0.2)})
+        _, items = self.items([hc_term("office-pc/t105", name="pr-watch", state="finished", exit_code=1,
+                                       reason="killed")], {"office-pc/t105": hc_ms(0.2)})
         self.assertEqual(items[0]["state"], "stopped")
 
     def test_finished_states(self):
@@ -618,9 +618,9 @@ class Hc(unittest.TestCase):
     def test_fetch_wraps_items(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "services.json"
-            path.write_text(json.dumps([dict(machine="ms-1822", name="pr-watch", enabled=True)]), encoding="utf-8")
+            path.write_text(json.dumps([dict(machine="office-pc", name="pr-watch", enabled=True)]), encoding="utf-8")
             with patch.dict(os.environ, TOWER_HC_SERVICES=str(path)):
-                result = sc.hc_fetch(hc_run([hc_term("ms-1822/t10d", name="pr-watch")]))
+                result = sc.hc_fetch(hc_run([hc_term("office-pc/t10d", name="pr-watch")]))
         self.assertEqual((result["source"], result["status"]), ("hc", "ok"))
         self.assertEqual([i["name"] for i in result["items"]], ["pr-watch"])
         self.assertIsNotNone(result["fetched_at"])

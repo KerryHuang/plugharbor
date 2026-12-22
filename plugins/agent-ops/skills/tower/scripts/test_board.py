@@ -1079,7 +1079,7 @@ class Board(unittest.TestCase):
         self.repo = self.tmp / "harbor-api"
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True, capture_output=True)
         services = self.tmp / "services.json"
-        services.write_text(json.dumps([dict(machine="ms-1822", name="pr-watch", enabled=True)]), encoding="utf-8")
+        services.write_text(json.dumps([dict(machine="office-pc", name="pr-watch", enabled=True)]), encoding="utf-8")
         # 隔離本機真實的工作卡、session 對照與目前目錄
         for patcher in (patch.dict(os.environ, {"AGENT_TEAM_DIR": str(self.tmp / "team"),
                                                 "TOWER_HC_SERVICES": str(services),
@@ -1215,7 +1215,7 @@ class Board(unittest.TestCase):
 
     def test_items_have_machine(self):
         launchd = {"source": "launchd", "id": "com.plugharbor.a", "state": "ok", "next_run": None}
-        live = [{"address": "ms-1822/t10d", "agent": "pwsh", "name": "pr-watch", "state": "live"}]
+        live = [{"address": "office-pc/t10d", "agent": "pwsh", "name": "pr-watch", "state": "live"}]
         run = lambda argv: (0, json.dumps({"terminals": live}), "") if argv == sc.HC_LS else (127, "", "")
         store = {"orca": orca_result([{"source": "orca", "id": "o1", "state": "ok", "next_run": None}]),
                  "hc": sc.hc_fetch(run)}
@@ -1223,9 +1223,9 @@ class Board(unittest.TestCase):
             items = {i["id"]: i for i in self.state(lambda argv: (127, "", ""), orca_store=store)["schedules"]["items"]}
         self.assertEqual(items["com.plugharbor.a"]["machine"], "本機")
         self.assertEqual(items["o1"]["machine"], "本機")
-        hc = items["ms-1822/t10d"]
+        hc = items["office-pc/t10d"]
         self.assertEqual((hc["machine"], hc["rule"], hc["next_run"], hc["last_run"]),
-                         ("ms-1822", "常駐", None, None))
+                         ("office-pc", "常駐", None, None))
 
     def test_request_never_calls_hc(self):
         calls = []
@@ -1413,7 +1413,7 @@ class Board(unittest.TestCase):
     def serve(self, orca_store=None, run=None, armed=True):
         server = b.make_server(0, run or (lambda argv: (127, "", "")), {}, {}, orca_store)
         if armed:
-            self.arm(server, ["t1", "work-pc/t9", "ms-1822/t10d", "a.b_c/t0"],
+            self.arm(server, ["t1", "work-pc/t9", "office-pc/t10d", "a.b_c/t0"],
                      [(None, str(self.repo)), ("work-pc", "C:/src/orchard"), ("mac", str(self.repo))])
         self.addCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -1608,7 +1608,7 @@ class Board(unittest.TestCase):
         self.assertEqual(self.screen(server, None)[0], 400)
         self.assertEqual(self.post(server, "/api/send", {"text": "x"})[0], 400)
         self.assertEqual(calls, [])
-        for good in ["t1", "work-pc/t9", "ms-1822/t10d", "a.b_c/t0"]:
+        for good in ["t1", "work-pc/t9", "office-pc/t10d", "a.b_c/t0"]:
             self.assertEqual(self.post(server, "/api/keys", {"terminal": good, "keys": ["1"]})[0], 200, good)
 
     def test_bad_body(self):

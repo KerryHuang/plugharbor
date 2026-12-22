@@ -4,7 +4,7 @@
 
 ## 意圖
 
-排程分頁（agent-ops 0.63.0）只列本機 launchd 與 Orca。使用者在 ms-1822 用 hc 終端常駐跑服務（如 `pr-watch`，定時輪詢 PR 的 pwsh 迴圈），看板上看不到它活著沒有。要在任一台的看板上看到所有機器的 hc 常駐服務，最重要的是「服務死了」看得出來。
+排程分頁（agent-ops 0.63.0）只列本機 launchd 與 Orca。使用者在 office-pc 用 hc 終端常駐跑服務（如 `pr-watch`，定時輪詢 PR 的 pwsh 迴圈），看板上看不到它活著沒有。要在任一台的看板上看到所有機器的 hc 常駐服務，最重要的是「服務死了」看得出來。
 
 ## 目標／非目標
 
@@ -14,7 +14,7 @@
 
 ## 做法
 
-考慮過三種：(A) 各台 `board.py --snapshot` 多帶自己的排程；(B) 看板對每台遠端 `hc exec` 查詢；(C) 各台跑看板、經 HTTP 互抓。使用者拿掉 Windows 工作排程器後，剩下的 hc 服務本機一支 `hc ls --all --json` 就涵蓋所有機器（實測回傳 `ms-1822/…`、`msi/…` 位址），不必經遠端，三種都不需要；採「本機直讀 hc」。
+考慮過三種：(A) 各台 `board.py --snapshot` 多帶自己的排程；(B) 看板對每台遠端 `hc exec` 查詢；(C) 各台跑看板、經 HTTP 互抓。使用者拿掉 Windows 工作排程器後，剩下的 hc 服務本機一支 `hc ls --all --json` 就涵蓋所有機器（實測回傳 `office-pc/…`、`msi/…` 位址），不必經遠端，三種都不需要；採「本機直讀 hc」。
 
 ## 決定
 
@@ -37,13 +37,13 @@
 
 ### AC-01 列出遠端的常駐服務
 #### 步驟
-1. `hc ls --all --json` 回 `{"address":"ms-1822/t10d","agent":"pwsh","name":"pr-watch","state":"live"}`，讀取排程
+1. `hc ls --all --json` 回 `{"address":"office-pc/t10d","agent":"pwsh","name":"pr-watch","state":"live"}`，讀取排程
 #### 預期
-- 有一列 機器「ms-1822」、名稱「pr-watch」、狀態「執行中」、來源「hc 常駐服務」
+- 有一列 機器「office-pc」、名稱「pr-watch」、狀態「執行中」、來源「hc 常駐服務」
 
 ### AC-02 agent 與沒名字的終端不列
 #### 步驟
-1. hc ls 回 `{"address":"ms-1822/t107","agent":"C:\\x\\codex.cmd","name":"rotation-smoke-cli","state":"live"}` 與 `{"address":"t14w","agent":"zsh","state":"live"}`（無 name），讀取排程
+1. hc ls 回 `{"address":"office-pc/t107","agent":"C:\\x\\codex.cmd","name":"rotation-smoke-cli","state":"live"}` 與 `{"address":"t14w","agent":"zsh","state":"live"}`（無 name），讀取排程
 #### 預期
 - 兩者都不出現
 - 反例：`{"address":"msi/t3h","agent":"C:\\Program Files\\Git\\bin\\bash.exe","name":"ph-update","state":"live"}` 會列出
@@ -63,13 +63,13 @@
 
 ### AC-05 重開的服務只顯示新的
 #### 步驟
-1. 同機器同名兩筆：`ms-1822/t105`（finished、reason killed、exit 1）與 `ms-1822/t10d`（live），讀取排程
+1. 同機器同名兩筆：`office-pc/t105`（finished、reason killed、exit 1）與 `office-pc/t10d`（live），讀取排程
 #### 預期
 - 只有一列 pr-watch，狀態「執行中」
 
 ### AC-06 被停掉的服務
 #### 步驟
-1. 只有 `ms-1822/t105`（finished、reason killed、exit 1，10 分鐘前），讀取排程
+1. 只有 `office-pc/t105`（finished、reason killed、exit 1，10 分鐘前），讀取排程
 #### 預期
 - 狀態「已停止」，分頁鈕數字 0
 
