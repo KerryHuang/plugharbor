@@ -121,11 +121,11 @@ class LandingTest(HookTest):
 
     def test_merge_into_main_triggers(self):
         self._collide()
-        self.assertEqual(self.landing("git merge feat/x")["permissionDecision"], "ask")
+        self.assertEqual(self.landing("git merge feat/x")["permissionDecision"], "deny")
 
     def test_rebase_on_main_triggers(self):
         self._collide()
-        self.assertEqual(self.landing("git rebase origin/main")["permissionDecision"], "ask")
+        self.assertEqual(self.landing("git rebase origin/main")["permissionDecision"], "deny")
 
     def test_sync_on_main_ignores_scope_extra(self):
         self.takeoff()
@@ -348,11 +348,52 @@ class LandingTest(HookTest):
         (self.repo / "a.py").write_text("a\n")
         return fid
 
-    def test_collision_asks_when_attended(self):
-        self._collide()
+    def test_collision_attended_points_to_confirmation(self):
+        fid = self._collide()
         out = self.landing("git commit -m x")
-        self.assertEqual(out["permissionDecision"], "ask")
-        self.assertIn("a.py", out["permissionDecisionReason"])
+        self.assertEqual(out["permissionDecision"], "deny")
+        reason = out["permissionDecisionReason"]
+        self.assertIn("a.py", reason)
+        self.assertIn(f"override --kind collision --id {fid} --flight {self.landing_other_id(fid)}", reason)
+        self.assertIn("--confirmed-by", reason)
+
+    def _override(self, fid, other):
+        return (f'python "{TOWER}" override --kind collision --id {fid} --flight {other} '
+                f'--confirmed-by kerry --reason ok')
+
+    def test_confirmed_unattended_flight_can_land(self):
+        """#63：航班是 unattended，但使用者在場確認過，就要能落地。"""
+        fid = self._collide(("--mode", "unattended"))
+        other = self.landing_other_id(fid)
+        self.assertIn("--confirmed-by", self.landing("git commit -m x")["permissionDecisionReason"])
+        self.assertEqual(self.landing(self._override(fid, other))["permissionDecision"], "ask")
+        self.run_cli(self.repo, "override", "--kind", "collision", "--flight", other,
+                     "--confirmed-by", "kerry", "--reason", "ok")
+        self.assertNotIn("permissionDecision", self.landing("git commit -m x"))
+
+    def test_collision_override_command_asks_user(self):
+        fid = self._collide()
+        other = self.landing_other_id(fid)
+        cmd = self._override(fid, other)
+        for c in (cmd, cmd.replace("--kind collision", "--kind=collision"), f"T='{TOWER}'\n" + cmd):
+            with self.subTest(command=c):
+                out = self.landing(c)
+                self.assertEqual(out["permissionDecision"], "ask")
+                self.assertIn(f"{other}（fb）", out["permissionDecisionReason"])
+        r = self.hook("tower-landing.py", {"tool_name": "PowerShell", "tool_input": {"command": "& " + cmd}})
+        self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "ask")
+
+    def test_collision_override_command_denied_when_unattended_env(self):
+        fid = self._collide()
+        out = self.landing(self._override(fid, self.landing_other_id(fid)),
+                           env=self.env(AGENT_DISPATCH_UNATTENDED="1"))
+        self.assertEqual(out["permissionDecision"], "deny")
+
+    def test_other_tower_commands_not_asked(self):
+        self._collide()
+        for c in (f'python "{TOWER}" override --kind scope --reason r', f'python "{TOWER}" land-check',
+                  "python test_tower.py override collision", "grep -n collision tower.py"):
+            self.assertIsNone(self.landing(c), c)
 
     def test_collision_reason_names_card(self):
         self.takeoff(self.repo, "main", ("a.py",))
@@ -376,6 +417,7 @@ class LandingTest(HookTest):
         out = self.landing("git commit -m x", env=self.env(AGENT_DISPATCH_UNATTENDED="1"))
         self.assertEqual(out["permissionDecision"], "deny")
         self.assertIn("排隊", out["permissionDecisionReason"])
+        self.assertNotIn("--confirmed-by", out["permissionDecisionReason"])
 
     def test_collision_denies_when_flight_unattended(self):
         fid = self._collide(("--mode", "unattended"))
@@ -622,7 +664,7 @@ class RegistrationTest(unittest.TestCase):
                     for g in hooks[event] for h in g["hooks"]}
 
         self.assertIn((".*", "tower-track.py", 15), reg("PreToolUse"))
-        self.assertIn(("Bash", "tower-landing.py", 15), reg("PreToolUse"))
+        self.assertIn(("Bash|PowerShell", "tower-landing.py", 15), reg("PreToolUse"))
         self.assertIn(("", "tower-track.py", 15), reg("UserPromptSubmit"))
         self.assertIn(("Edit|Write|MultiEdit", "tower-track.py", 15), reg("PostToolUse"))
         self.assertIn(("", "tower-context.py", 15), reg("SessionStart"))
