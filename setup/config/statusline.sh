@@ -36,6 +36,34 @@ FIVE_H_RESET=$(get_section_number "five_hour" "resets_at")
 WEEK_PCT=$(get_section_number "seven_day" "used_percentage")
 WEEK_RESET=$(get_section_number "seven_day" "resets_at")
 
+# === 額度檔：給 ai-usage-bar 桌面小條讀取 ===
+# 每個 session 一檔，read_at 是最後一次 API 回應的時間。閒置 session 重繪時會帶著舊額度，
+# 所以第一次看到只記基準（read_at 0），api_ms 改變才代表有新回應；失敗一律不影響顯示。
+usage_window() {
+  if [ -n "$1" ] && [ -n "$2" ]; then printf '{"used_percentage":%s,"resets_at":%s}' "$1" "$2"
+  else printf 'null'; fi
+}
+write_usage_file() {
+  local sid ms dir file read_at=0 five=null week=null
+  sid=$(get_json_string "session_id")
+  case "$sid" in ''|*[!A-Za-z0-9-]*) return 0 ;; esac
+  ms=$(get_json_number "total_api_duration_ms")
+  [ -n "$ms" ] || return 0
+  dir="$HOME/.ai-usage-bar/claude"; file="$dir/$sid.json"
+  if [ -f "$file" ]; then
+    [ -n "$FIVE_H_PCT$WEEK_PCT" ] || return 0
+    grep -q "\"api_ms\":$ms[,}]" "$file" && return 0
+    read_at=$(date +%s)
+    five=$(usage_window "$FIVE_H_PCT" "$FIVE_H_RESET"); week=$(usage_window "$WEEK_PCT" "$WEEK_RESET")
+  else
+    mkdir -p "$dir" || return 0
+  fi
+  printf '{"read_at":%s,"api_ms":%s,"five_hour":%s,"seven_day":%s}\n' "$read_at" "$ms" "$five" "$week" \
+    > "$file.$$.tmp" && mv -f "$file.$$.tmp" "$file"
+  return 0
+}
+write_usage_file 2>/dev/null
+
 # === Git 資訊 ===
 GIT_BRANCH=""
 REPO_NAME=""

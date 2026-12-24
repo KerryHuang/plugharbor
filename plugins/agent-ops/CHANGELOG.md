@@ -2,7 +2,7 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
-## [0.72.0] - 2026-12-22
+## [0.74.0] - 2026-12-24
 
 - feat(tower)：撞檔（land-check 11）改成「使用者確認後放行」。起因：#76 兩班互改同一檔、#63 無人值守航班撞檔，使用者確認後仍無法落地。0.41.0 已讓 `override --kind collision` 生效，但 agent 填個理由就能自己放行、一次放行之後所有撞檔、紀錄沒寫誰確認，擋下訊息也沒告訴使用者怎麼放行。
   - `override --kind collision` 必填 `--flight`（對方航班）與 `--confirmed-by`（確認的使用者），只放行指定航班；`AGENT_DISPATCH_UNATTENDED=1` 時拒絕。確認者、時間、航班寫進航班檔與 `log.jsonl`。
@@ -10,6 +10,14 @@
   - 舊格式的 collision override（沒有對象與確認者）不再有效，要重新確認。
   - unattended：同一主控、換過 session 的航班不再由 agent 自行放行，改記待決等使用者。
 - fix(tower)：`override --kind` 只收 `scope`、`collision`；以前打錯字會被記下卻沒有作用。
+
+## [0.73.0] - 2026-12-22
+
+- feat(team)：使用者在場的主 session 發起的喚醒，不受每日上限與同卡冷卻限制、也不計次；worker、pr-bot 等服務、等待服務與無人值守航班照舊，`max_live_panes` 不豁免。起因：單日 8 次額度有 7 次被測試與開發卡用掉，使用者在場要派的工作只能排隊。
+- fix(team)：`card new --vacant` 建出的卡可以用 `card update` 寫各節（沒人持有過才行）。起因：SKILL 要求寫好職責再 `deliver`，實際回 `not_holder`。
+- fix(team)：存活查不到的 pane 仍算活著，但 `limit` 原因與看板標出幾個查不到。起因：一次 `deliver` 回報 6 個 pane 活著、看板同時顯示 0；現行版本重現不出來，先讓下次看得出來。
+- docs(team、handoff)：同一件工作換 session 走 `handoff`，不走 `deliver`／`wake`。起因：自我續做被喚醒上限擋住，回頭叫使用者開 pane。
+- fix(handoff)：`self-rotate.sh` 加 `--check`，啟動前確認找得到自己的終端；腳本開頭也查，找不到立刻失敗。起因：Codex session 沿用已關閉終端的代號，回報「已交接」後腳本才失敗，16 分鐘後使用者才發現。
 
 ## [0.71.0] - 2026-12-22
 

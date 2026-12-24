@@ -150,11 +150,22 @@ ABS_TK="$(python3 -c 'import os,sys;print(os.path.normpath(os.path.join(sys.argv
 EXP_TK="$(python3 -c 'import os,sys;print(os.path.normpath(sys.argv[1]))' "$REPO_DIR/plugins/agent-ops")"
 [ -n "$REL_TK" ] && [ "$ABS_TK" = "$EXP_TK" ] || fail "pi packages 未加指向 agent-ops 的相對路徑：$(cat "$P")"
 [ "$(head -2 "$P" | tail -1 | tr -d ' ')" = '"packages":[' ] || fail "pi settings 鍵順序被改：$(cat "$P")"
-grep -q '"git:github.com/obra/superpowers@v' "$P" || fail "pi packages 未加 superpowers git 來源：$(cat "$P")"
+if grep -q 'obra/superpowers' "$P"; then fail "pi 不應自動安裝 superpowers"; fi
 PB="$(ls "$H"/.claude/backups/plugharbor-*/pi/settings.json 2>/dev/null | head -1)"
 [ -n "$PB" ] && grep -q 'npm:keep-me' "$PB" && ! grep -q 'plugins/agent-ops' "$PB" || fail "pi settings 改動前未備份原檔"
 cp "$P" "$TMP/pi1"; PLUGINS="agent-ops research" run "$H" >/dev/null
 cmp -s "$P" "$TMP/pi1" || fail "pi packages 重跑不冪等"
+python3 - "$P" <<'PYEOF'
+import json, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+d = json.loads(p.read_text(encoding="utf-8"))
+d["packages"].append("git:github.com/obra/superpowers")
+p.write_text(json.dumps(d), encoding="utf-8")
+PYEOF
+cp "$P" "$TMP/pi-opt-in"
+PLUGINS="agent-ops research" run "$H" >/dev/null || fail "已選用 superpowers 時安裝失敗"
+cmp -s "$P" "$TMP/pi-opt-in" || fail "不應改寫已選用的 superpowers"
 rm "$STUB/pi"
 
 # ---------- 7) 沒有 node、沒有 herdr：清楚 SKIP，exit 0 ----------
@@ -492,6 +503,25 @@ printf '[{"id": "ui-ux@plugharbor", "version": "%s", "scope": "local", "projectP
 run "$H" --check-projects >/dev/null || fail "(26) 全部一致應 exit 0"
 OUT="$(RUN_PATH="$TOOLS:/usr/bin:/bin" run "$H" --check-projects)" || fail "(26) 沒有 claude 應 exit 0：$OUT"
 echo "$OUT" | grep -q '^SKIP: claude' || fail "(26) 沒有 claude 應印 SKIP：$OUT"
+# 已有的 project scope 不需要額外的共用文件或 superpowers 宣告。
+mkdir -p "$P26/.claude"
+printf '{"enabledPlugins":{"lifecycle@plugharbor":true}}\n' > "$P26/.claude/settings.json"
+LV="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_DIR/plugins/lifecycle/.claude-plugin/plugin.json")"
+printf '[{"id":"lifecycle@plugharbor","version":"%s","scope":"project","projectPath":"%s"}]\n' "$LV" "$P26" > "$STUB_STATE/claude-list"
+hashes "$P26" > "$TMP/before26"
+OUT="$(run "$H" --check-projects)" || fail "(26) 應接受單獨啟用 lifecycle：$OUT"
+echo "$OUT" | grep -qF "UP-TO-DATE: ${P26}（project：lifecycle）" || fail "(26) 不可跳過已安裝的專案：$OUT"
+hashes "$P26" > "$TMP/after26"
+diff "$TMP/before26" "$TMP/after26" || fail "(26) 不應改動共用檔"
+for invalid in '' 'null' '{}' '[{"id":"lifecycle@plugharbor","scope":"project"}]'; do
+  echo "$invalid" > "$STUB_STATE/claude-list"
+  rc=0; OUT="$(run "$H" --check-projects 2>&1)" || rc=$?
+  [ "$rc" -eq 1 ] || fail "(26) 壞清單不可回報通過：$OUT"
+done
+echo 'claude plugin list --json' > "$STUB_STATE/fail"
+rc=0; run "$H" --check-projects > "$TMP/list-failure" 2>&1 || rc=$?
+[ "$rc" -eq 1 ] || fail "(26) Claude CLI 失敗不可回報通過"
+rm "$STUB_STATE/fail"
 rm "$STUB_STATE/claude-list"
 
 # ---------- 27) setup/home 選配：預設不裝；--with-home 裝並留標記；CLAUDE.md 與 repo 一致不能代替選用 ----------

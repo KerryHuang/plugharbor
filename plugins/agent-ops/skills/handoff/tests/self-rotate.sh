@@ -91,7 +91,7 @@ cat > "$TMP/bin/hc" <<'STUB'
 . "$STUB_DIR/lib.sh"
 echo "hc $*" >> "$S/calls"
 case "$1" in
-  get)  echo '{"address":"t3","status":"idle"}' ;;
+  get)  echo '{"address":"t3","state":"live","status":"idle"}' ;;
   wait) case "$M" in
       bgshell|busy|anim|empty) echo '{"ended":false,"reason":"timeout","status":"working"}' ;;
       blocked) echo '{"wait":{"ended":true,"status":"blocked"}}' ;;
@@ -107,6 +107,7 @@ cat > "$TMP/bin/orca" <<'STUB'
 echo "orca $*" >> "$S/calls"
 echo "${MSYS_NO_PATHCONV-unset}" >> "$S/pathconv"
 case "$2" in
+  show) echo '{"ok":true,"result":{"terminal":{"connected":true}}}' ;;
   read) src=screen; [ "$M" = noscreen ] && src=screen-unavailable
     # 真的畫面：沒有對話框時底部是輸入框
     { show; case "$M" in codex|unchanged|noid|draft|worktree|disconnected|bgshell|busy|anim|blocked|empty|noscreen) ;; *) printf '────────\n❯ \n────────\n' ;; esac; } | "$STUB_PY" -c 'import json,sys; print(json.dumps({"ok": True, "result": {"terminal": {"tail": sys.stdin.buffer.read().decode("utf-8").splitlines(), "source": sys.argv[1]}}}))' "$src" ;;
@@ -269,6 +270,40 @@ if [ "$BACKENDS" != orca ]; then
   check "core 沒跑時不呼叫 hc" "$(! grep -q '^hc ' "$TMP/calls" 2>/dev/null; echo $?)"
   check "core 沒跑時 log 記失敗" "$(grep -q '^失敗：' "$TMP/log"; echo $?)"
   check "core 沒跑時仍發系統通知" "$([ -s "$TMP/notified" ]; echo $?)"
+fi
+
+# 啟動前確認找得到自己的終端（2026-12-22：Codex 沿用已關閉終端的 ID，回報已交接後腳本才失敗）。
+# 用獨立的假 mux，三個平台都跑得到 mux 後端。
+mkdir -p "$TMP/handoff/scripts" "$TMP/agent-dispatch/scripts"
+cp "$SCRIPT" "$TMP/handoff/scripts/"
+cat > "$TMP/agent-dispatch/scripts/mux.py" <<'PY'
+import json, os, sys
+from pathlib import Path
+calls = Path(__file__).with_name("calls")
+cmd = sys.argv[1]
+with calls.open("a", encoding="utf-8") as f: f.write(cmd + "\n")
+if cmd == "env": print(json.dumps({"backend": "hc", "self": "t1"}))
+if cmd == "alive": print(json.dumps({"alive": os.environ["CASE"] == "live"}))
+if cmd == "session": print(json.dumps({"session": "s-mine"}))
+PY
+pre() {  # CASE 參數…
+  rm -f "$TMP/agent-dispatch/scripts/calls" "$TMP/notified" "$TMP/pre.log"
+  local c="$1"; shift
+  CASE="$c" PATH="$BASEPATH" ROTATE_DELAY=0 ROTATE_IDLE_TIMEOUT=2 sh "$TMP/handoff/scripts/self-rotate.sh" "$@" 2>"$TMP/pre.err"
+}
+calls() { grep -cx "$1" "$TMP/agent-dispatch/scripts/calls" || true; }
+if pre live --check; then r=0; else r=1; fi
+check "--check 找得到終端回 0 且不送字" "$([ $r = 0 ] && [ "$(calls send)" = 0 ] && [ "$(calls wait)" = 0 ]; echo $?)"
+if pre stale --check; then r=1; else r=0; fi
+check "--check 找不到終端回非 0、印原因、不送字不通知" "$([ $r = 0 ] && grep -q '找不到自己的終端' "$TMP/pre.err" && [ "$(calls send)" = 0 ] && [ ! -e "$TMP/notified" ]; echo $?)"
+if CODEX_THREAD_ID=s-mine pre live --check; then r=0; else r=1; fi
+check "--check Codex session 相符回 0" "$r"
+if CODEX_THREAD_ID=s-other pre live --check; then r=1; else r=0; fi
+check "--check 終端屬於別的 Codex session 回非 0、不送字" "$([ $r = 0 ] && grep -q '原 session id 不符' "$TMP/pre.err" && [ "$(calls send)" = 0 ]; echo $?)"
+pre stale 接續 "$TMP/pre.log" || true
+check "找不到終端時不等閒置、不回報完成" "$([ "$(calls wait)" = 0 ] && tail -1 "$TMP/pre.log" | grep -q '^失敗：找不到自己的終端'; echo $?)"
+if command -v osascript >/dev/null 2>&1; then
+  check "找不到終端時發系統通知" "$([ -s "$TMP/notified" ]; echo $?)"
 fi
 
 exit $fail

@@ -5,19 +5,20 @@
 
 ## 定位
 
-`[workflow]` 專案層 plugin，用 `setup/install-project.sh <專案根> lifecycle` 依專案安裝。
+`[workflow]` 專案層 plugin。用 `setup/install-project.sh <專案根> lifecycle` 建立專案外的獨立包。專案流程與 CLI 啟用分開管理，詳見[安裝與移除](../../setup/README.md)。
 技術層面（後端、前端、資料庫、桌面）交給職責 plugin；git 與工作區工具在 `workspace`。
 
 ## 安裝
 
 ```bash
+# 在專案根目錄執行。尚未登錄 marketplace 時才需要第一行。
 claude plugin marketplace add https://github.com/KerryHuang/plugharbor.git
-cd <專案> && claude plugin install lifecycle@plugharbor --scope local
+claude plugin install lifecycle@plugharbor --scope local
 ```
 
 ## 設定
 
-專案根 `.plugharbor/lifecycle.yml`，鍵與預設值見 `references/config.md`。重點：
+專案根 `.plugharbor/lifecycle.yml` 只提供流程參數，不啟用外掛。安裝時不會附加 superpowers 或改寫專案指示。鍵與預設值見 `references/config.md`。
 
 - `spec.dir`：規格目錄，預設 `docs/superpowers/specs`。
 - `ticket.tool`：`linear`、`github`、`jira`；票務動作經 `tickets:ticket-ops`（沒裝 `tickets` 時只更新清單，見可選依賴）。

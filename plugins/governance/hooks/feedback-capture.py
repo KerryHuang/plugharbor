@@ -35,7 +35,7 @@ PATTERN = re.compile(
 def main():
     data = json.load(sys.stdin)
     prompt = (data.get("prompt") or "").strip()
-    if not prompt or len(prompt) > MAX_PROMPT or prompt.startswith(("/", "<", 'Sub-agent "', "唯讀任務", "背景 worker 任務", "你是工作卡 ")):
+    if not prompt or len(prompt) > MAX_PROMPT or prompt.startswith(("/", "<", 'Sub-agent "', "唯讀任務", "背景 worker 任務", "你是工作卡 ", "[Orca: ")):
         return
     # 自由文字只留在經過遮罩判定的摘要，規則名稱不收使用者填入的內容。
     labels = {"should": "應該…才對", "question": "不就…嗎"}

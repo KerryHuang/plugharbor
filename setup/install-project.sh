@@ -6,7 +6,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ "${1:-}" = --legacy ] || ph_portable project "$@"
 shift
 
-usage() { echo "用法：install-project.sh [--shared] [--no-claude] [--check] <專案根> <plugin…>"; exit 2; }
+usage() { echo "用法：install-project.sh --legacy [--shared] [--no-claude] [--check] <專案根> <plugin…>"; exit 2; }
 SHARED=0; NOCLAUDE=0; CHECK=0; ROOT=""; WANT=""
 for a in "$@"; do
   case "$a" in
@@ -48,34 +48,8 @@ RENAMED="$(renamed_pairs)"
 
 [ "$CHECK" -eq 1 ] && echo "比對專案層 plugin（${SCOPE}）↔ ${ROOT}（只報不改）" || echo "安裝專案層 plugin（${SCOPE}）→ ${ROOT}"
 
-# claude plugin list --json：印出 <plugin>@plugharbor 在本專案、指定 scope 的版號
-claude_ver() {  # $1=plugin
-  [ -n "$PY" ] || { cat >/dev/null; return 0; }
-  "$PY" -c '
-import json, os, sys
-try:
-    items = json.load(sys.stdin)
-except Exception:
-    items = []
-pid, scope, root = sys.argv[1] + "@plugharbor", sys.argv[2], os.path.realpath(sys.argv[3])
-for x in items if isinstance(items, list) else []:
-    pp = x.get("projectPath")
-    if x.get("id") == pid and x.get("scope") == scope and pp and os.path.realpath(pp) == root:
-        print(x.get("version", "")); break
-' "$1" "$SCOPE" "$ROOT"
-}
-
-# 專案 .claude/settings.json 已登記 plugharbor marketplace
-project_has_mkt() {
-  [ -f "$ROOT/.claude/settings.json" ] && [ -n "$PY" ] || return 1
-  "$PY" -c '
-import json, sys
-try:
-    d = json.load(open(sys.argv[1], encoding="utf-8"))
-except Exception:
-    sys.exit(1)
-sys.exit(0 if isinstance(d, dict) and "plugharbor" in (d.get("extraKnownMarketplaces") or {}) else 1)
-' "$ROOT/.claude/settings.json"
+claude_ver() {
+  awk -v name="$1" '$1 == name {print $2}' <<< "$versions"
 }
 
 # ---------- Claude Code：在專案根執行，scope 才會落在這個專案 ----------
@@ -85,27 +59,26 @@ elif [ "$NOCLAUDE" -eq 1 ]; then
   echo "SKIP: claude（--no-claude）"
 elif command -v claude >/dev/null 2>&1; then
   cd "$ROOT"
-  if [ "$SHARED" -eq 1 ]; then
-    if ! project_has_mkt; then
-      if [ "$CHECK" -eq 1 ]; then note_diff "MISSING: claude marketplace plugharbor（專案 scope）"
-      else run claude plugin marketplace add "$PH_REPO_URL" --scope project; fi
-    fi
-  else
-    out="$(claude plugin marketplace list --json 2>/dev/null | tr -d '\r')" || out=""
-    if ! printf '%s\n' "$out" | ph_claude_has_marketplace; then
-      if [ "$CHECK" -eq 1 ]; then note_diff "MISSING: claude marketplace plugharbor（user 層，先跑 setup/install.sh）"
-      else run claude plugin marketplace add "$PH_REPO_URL"; fi
-    fi
+  versions="$(ph_claude_projects "$SCOPE" "$(ph_native_path "$ROOT")")" || exit 1
+  # 只在需要下載時確認來源。既有安裝不要求把 marketplace 寫入共用設定。
+  if [ "$CHECK" -eq 0 ]; then
+    for p in $PLUGINS; do
+      [ "$(claude_ver "$p")" != "$(ph_version "$p")" ] || continue
+      if ! claude plugin marketplace list --json | ph_claude_has_marketplace; then
+        echo "FAIL: 請先另行登錄 plugharbor marketplace，再安裝或更新 $p"
+        exit 1
+      fi
+      break
+    done
   fi
-  out="$(claude plugin list --json 2>/dev/null | tr -d '\r')" || out=""
   while read -r o n; do
-    [ -n "$o" ] && [ -n "$(printf '%s\n' "$out" | claude_ver "$o")" ] || continue
+    [ -n "$o" ] && [ -n "$(claude_ver "$o")" ] || continue
     if [ "$CHECK" -eq 1 ]; then note_diff "RENAME: claude ${o} → ${n}（舊名，install-project 會卸載後裝新名）"
     else run claude plugin uninstall "$o@plugharbor" --scope "$SCOPE"; fi
   done <<< "$RENAMED"
   REFRESHED=0
   for p in $PLUGINS; do
-    cur="$(printf '%s\n' "$out" | claude_ver "$p")"; want="$(ph_version "$p")"
+    cur="$(claude_ver "$p")"; want="$(ph_version "$p")"
     if [ -n "$cur" ] && [ "$cur" = "$want" ]; then
       echo "UP-TO-DATE: claude $p $want"
     elif [ "$CHECK" -eq 1 ]; then
@@ -121,22 +94,8 @@ elif command -v claude >/dev/null 2>&1; then
     fi
   done
 else
+  if [ "$SHARED" -eq 1 ]; then echo "FAIL: --shared 需要 Claude Code"; exit 1; fi
   echo "SKIP: claude（未安裝）"
-fi
-
-# ---------- 專案層接點（--shared + lifecycle）：AGENTS.md 段落、CLAUDE.md 引用、宣告 superpowers ----------
-case " $PLUGINS " in *" lifecycle "*) HAS_LC=1 ;; *) HAS_LC=0 ;; esac
-if [ "$SHARED" -eq 1 ] && [ "$HAS_LC" -eq 1 ]; then
-  if [ -z "$PY" ]; then
-    echo "WARN: 找不到 python 3，略過 AGENTS.md／settings.json 接點"
-  else
-    mode=apply; [ "$CHECK" -eq 0 ] || mode=check
-    hout="$(PYTHONUTF8=1 "$PY" "$(ph_native_path "$REPO_DIR/setup/lib/project_hooks.py")" "$(ph_native_path "$ROOT")" \
-      "$(ph_native_path "$REPO_DIR/plugins/lifecycle/templates/agents-md-section.md")" "$mode" | tr -d '\r')" && rc=0 || rc=$?
-    [ -z "$hout" ] || echo "$hout"
-    DIFFS=$((DIFFS + $(printf '%s\n' "$hout" | grep -c -E '^(MISSING|DIFF):' || true)))
-    [ "$rc" -eq 0 ] || FAILS=$((FAILS + 1))
-  fi
 fi
 
 # ---------- pi：專案 .pi/settings.json 的 packages（絕對路徑，只限 local） ----------
@@ -239,7 +198,14 @@ copy_skill() {  # $1=plugin $2=skill
     WARNED_COPY=1
   fi
   root="$(ph_native_path "$REPO_DIR/plugins/$1")"
-  cp -R "$REPO_DIR/plugins/$1/skills/$2" "$d"
+  local src="$REPO_DIR/plugins/$1/skills/$2"
+  if [ -n "$PY" ]; then
+    "$PY" -B -c 'import shutil, sys
+shutil.copytree(sys.argv[1], sys.argv[2], symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))' \
+      "$(ph_native_path "$src")" "$(ph_native_path "$d")"
+  else
+    cp -R "$src" "$d"
+  fi
   pin_root "$d" "$root"
   printf '%s\n' "$root" > "$d/.plugharbor-root"
 }
@@ -248,7 +214,7 @@ same_copy() {  # $1=複本 $2=來源 $3=plugin；內容（換過 plugin 根之�
   root="$(ph_native_path "$REPO_DIR/plugins/$3")"
   [ "$(cat "$1/.plugharbor-root" 2>/dev/null)" = "$root" ] || return 1
   t="$(mktemp -d)"; cp -R "${2%/}" "$t/s"; pin_root "$t/s" "$root"
-  diff -rq -x .plugharbor-root "$1" "$t/s" >/dev/null 2>&1; rc=$?
+  diff -rq -x .plugharbor-root -x __pycache__ "$1" "$t/s" >/dev/null 2>&1; rc=$?
   rm -rf "$t"; return "$rc"
 }
 moved_note() {  # $1=skill 名 $2=舊 plugin：這個 skill 現在在別的 plugin 就提示
