@@ -3,6 +3,12 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.11.0] - 2026-12-28
+
+起因：使用者 2026-12-28 反映除錯用的 Chrome 視窗會打斷工作，也和自己的 Chrome 分不清。
+- feat：chrome-devtools 標準註冊加上 `--headless`（文件、`browser-doctor` 提示、`live-drive` 的 deps 同步）。實測 `emulate` 1680x1000x2 與截圖 3360×2000 不受影響。
+- docs：新增「偶爾要看畫面」，用 `claude --mcp-config` 以同名設定臨時改開 Chrome for Testing 視窗。
+
 ## [0.10.0] - 2026-12-28
 
 起因：使用者 2026-12-28 安裝 ego-lite，要求 agent 用瀏覽器時不跟人搶、也不互搶；它附的 skill 要求一律優先用它，與現有分工衝突。

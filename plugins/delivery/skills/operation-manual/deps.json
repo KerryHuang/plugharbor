@@ -68,7 +68,7 @@
       "tier": "ask",
       "optional": false,
       "check": "ToolSearch 查得到 mcp__chrome-devtools__list_pages 且呼叫有回應；MCP 以 --isolated 註冊",
-      "install": "claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers"
+      "install": "claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --headless --redact-network-headers"
     }
   ]
 }
