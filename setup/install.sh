@@ -83,9 +83,10 @@ backup_once() {  # $1=原檔 $2=備份目錄下的相對路徑；同一次執行
 [ -n "$PY" ] || { echo "FAIL: 找不到 Python 3，無法記錄 Claude 檔案來源"; exit 1; }
 mode=install
 if [ "$CHECK" -eq 1 ]; then mode=check; echo "比對 plugharbor ↔ 本機（只報不改）"; else echo "安裝 plugharbor → $HOME"; fi
+# 路徑參數都先轉成原生形式：家目錄含單引號時 Git Bash 不會自動轉換，會寫到別的目錄
 git_bash=""
 if command -v cygpath >/dev/null 2>&1; then git_bash="$(cygpath -m /)"; git_bash="${git_bash%/}/bin/bash.exe"; fi
-out="$(PH_GIT_BASH="$git_bash" PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" "$mode" "$HOME" "$BACKUP" "$FORCE" "$WITH_HOME")" || { echo "$out"; exit 1; }
+out="$(PH_GIT_BASH="$git_bash" PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" "$mode" "$(ph_native_path "$HOME")" "$(ph_native_path "$BACKUP")" "$FORCE" "$WITH_HOME")" || { echo "$out"; exit 1; }
 if [ -n "$out" ]; then
   echo "$out"
   if [ "$CHECK" -eq 1 ]; then DIFFS=$((DIFFS + $(printf '%s\n' "$out" | wc -l))); fi

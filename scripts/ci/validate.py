@@ -706,7 +706,7 @@ def manual_skill_errors(root: Path) -> list[str]:
         text = f.read_text(encoding="utf-8")
         for ref in sorted(manual):
             if re.search(rf"(?<![\w:-]){re.escape(ref)}(?![\w-])", text):
-                out.append(f"{f.relative_to(root)}: hook 叫 agent 用 {ref}，但它設了 disable-model-invocation"
+                out.append(f"{f.relative_to(root).as_posix()}: hook 叫 agent 用 {ref}，但它設了 disable-model-invocation"
                            "（只能使用者手動叫用）：拿掉該旗標，或改寫成請使用者打 /指令")
     return out
 
@@ -726,7 +726,7 @@ def sh_var_errors(root: Path) -> list[str]:
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             code = re.split(r"(?:^|\s)#", line, maxsplit=1)[0]   # 去掉註解（含行尾註解）
             if SH_VAR_NONASCII.search(code):
-                out.append(f"{f.relative_to(root)}:{n}: 變數後緊接非 ASCII 字元，改寫成 ${{VAR}}")
+                out.append(f"{f.relative_to(root).as_posix()}:{n}: 變數後緊接非 ASCII 字元，改寫成 ${{VAR}}")
     return out
 
 

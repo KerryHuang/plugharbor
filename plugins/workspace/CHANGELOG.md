@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [3.0.5] - 2026-12-28
+
+- fix：`check-cleanup.sh` 在 Windows 把 `/c/…` 轉成 `C:/…` 再與 git 的清單比對。起因是兩種寫法永遠對不上，目錄已刪但 worktree 登記還在時誤報「已移除」。
+- 測試改用 Git for Windows 的 bash，不再叫到 WSL。
+
 ## [3.0.4] - 2026-12-22
 
 - 起因是品質檢查要查別包的安裝紀錄才能取得 .NET 附錄。改由本包提供，並驗證來源一致。
