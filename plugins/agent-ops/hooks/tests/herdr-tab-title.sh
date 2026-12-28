@@ -40,24 +40,24 @@ PYEOF
 run() { echo '{}' | HOME="$H" USERPROFILE="$H" PATH="$BIN:$PATH" HC_TERMINAL_ID="${1:-t1}" "$PY" "$HOOK"; }
 renamed() { cat "$TMP/renamed" 2>/dev/null || true; }
 
-# 1) 預設名稱「Claude Code」→ 改成標題（去掉開頭的 ✳）
+# 1) 預設名稱「Claude Code」→ 改成「代號 標題」（去掉開頭的 ✳）
 setup "✳ 登入頁修正" "Claude Code" "t1"
-run; [ "$(renamed)" = "tab.rename --id tb1 --name 登入頁修正" ] || fail "預設名稱未改：$(renamed)"
+run; [ "$(renamed)" = "tab.rename --id tb1 --name t1 登入頁修正" ] || fail "預設名稱未改：$(renamed)"
 
 # 2) 編號名稱 → 改
 setup "登入頁修正" "2" "t1"
 run; [ -n "$(renamed)" ] || fail "編號名稱未改"
 
 # 3) 上次 hook 寫的名稱 → 標題變了跟著改
-setup "結帳流程" "登入頁修正" "t1"
-run; [ "$(renamed)" = "tab.rename --id tb1 --name 結帳流程" ] || fail "未跟著更新自己寫的名稱"
+setup "結帳流程" "t1 登入頁修正" "t1"
+run; [ "$(renamed)" = "tab.rename --id tb1 --name t1 結帳流程" ] || fail "未跟著更新自己寫的名稱"
 
 # 4) 使用者手動改過 → 不覆寫
 setup "新標題" "我自己取的" "t1"
 run; [ -z "$(renamed)" ] || fail "覆寫了手動命名"
 
 # 5) 已同名 → 不重複改
-setup "結帳流程" "結帳流程" "t1"
+setup "結帳流程" "t1 結帳流程" "t1"
 run; [ -z "$(renamed)" ] || fail "同名仍重複改"
 
 # 6) 標題還是預設「Claude Code」→ 不改
@@ -72,5 +72,10 @@ run t1; [ -z "$(renamed)" ] || fail "worker 改了主分頁"
 setup "登入頁修正" "Claude Code" "t1"
 echo '{}' | HOME="$H" PATH="$BIN:$PATH" env -u HC_TERMINAL_ID "$PY" "$HOOK"
 [ -z "$(renamed)" ] || fail "沒有 HC_TERMINAL_ID 仍改名"
+
+# 9) 舊版寫的名稱沒有代號 → 標題沒變也補上
+echo '{"tb1": "結帳流程"}' > "$H/.claude/state/herdr-tab-title.json"
+setup "結帳流程" "結帳流程" "t1"
+run; [ "$(renamed)" = "tab.rename --id tb1 --name t1 結帳流程" ] || fail "舊名稱沒補代號：$(renamed)"
 
 echo "herdr-tab-title: all passed"

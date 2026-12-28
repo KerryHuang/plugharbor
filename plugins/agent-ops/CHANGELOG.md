@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.77.0] - 2026-12-28
+
+- feat(hooks)：`herdr-tab-title.py` 寫分頁名稱時，前面加上 terminal 代號（例如「t14x 登入頁修正」）；舊名稱在該對話下一次回合結束時補上，手動命名的分頁不動。起因：工具與回報都用代號指稱對話（「t14x 沒記住」），但畫面上看不到代號，使用者找不到是哪個視窗。
+
 ## [0.76.0] - 2026-12-28
 
 - feat(agent-dispatch)：主 session 在 Orca 時，本機長任務改為一律開在 Herdr.app；沒裝 Herdr、派到別台、或無人值守時 Herdr 沒開才用 Orca worker。起因：使用者 12-17 已定「長時間工作用 Herdr」，但選層規則看主 session 在哪，從 Orca 派出的長任務仍留在 Orca，任務散在兩個視窗。

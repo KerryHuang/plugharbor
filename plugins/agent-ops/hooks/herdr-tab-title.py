@@ -3,7 +3,8 @@
 
 Herdr.app 分頁顯示的是分頁自己的 name（開 Claude 時多半固定成「Claude Code」、沒名字顯示編號），
 不跟 terminal title 走；Claude 的標題（內建 ai-title 或 /rename）只寫進 terminal title。
-每回合結束讀 `hc get` 的 title，用 `herdr-app do tab.rename` 寫進分頁名稱。
+每回合結束讀 `hc get` 的 title，用 `herdr-app do tab.rename` 寫進分頁名稱，
+前面加上 terminal 代號（「t14x 登入頁修正」）：其他工具與訊息都用代號指稱對話，看名稱就能找到是哪個分頁。
 
 不覆寫手動命名：分頁名稱是預設值（空、編號、「Claude Code」）或等於上次本 hook 寫的才改。
 分頁有多個 terminal（worker 切在旁邊）時只認第一個，worker 不改主分頁。
@@ -67,6 +68,7 @@ def main():
     terms = [t.get("terminal") for t in tab.get("terminals") or []]
     if terms and terms[0] != term:
         return
+    title = f"{term} {title}"
     name = (tab.get("name") or "").strip()
     state = load_state()
     if name == title:
