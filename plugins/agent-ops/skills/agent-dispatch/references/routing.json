@@ -29,7 +29,7 @@
       { "cli": "agy", "model": "gemini-helium-low", "effort": "low" },
       { "cli": "claude-api", "model": "haiku", "effort": "low" },
       { "cli": "claude", "model": "haiku", "effort": "low" },
-      { "cli": "codex", "model": "gpt-6.2-sol", "effort": "low" },
+      { "cli": "codex", "model": "gpt-6-luna", "effort": "medium" },
       { "cli": "pi", "model": "claude-bridge/claude-haiku-5-5", "effort": "low" }
     ]
   },

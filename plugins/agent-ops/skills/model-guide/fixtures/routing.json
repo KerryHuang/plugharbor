@@ -1,0 +1,32 @@
+{
+  "types": {
+    "implement": "standard",
+    "docs": "cheap"
+  },
+  "tiers": {
+    "standard": [
+      {
+        "cli": "claude",
+        "model": "opus",
+        "effort": "high"
+      },
+      {
+        "cli": "pi",
+        "model": "bridge/claude-m",
+        "effort": "medium"
+      }
+    ],
+    "cheap": [
+      {
+        "cli": "codex",
+        "model": "gpt-a",
+        "effort": "low"
+      },
+      {
+        "cli": "agy",
+        "model": "gemini-x-low",
+        "effort": "low"
+      }
+    ]
+  }
+}
