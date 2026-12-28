@@ -59,6 +59,14 @@ echo '{"ctx_limit":50000}' > "$T/proj/.plugharbor/autopilot.json"
 printf '模式＝自動駕駛\n' > "$T/proj/.tmp/a/plan.md"
 ev PostToolUse s2 '"tool_name":"Bash","tool_input":{"command":"cat .tmp/a/plan.md"}' >/dev/null
 [ ! -e "$T/state/s2.json" ] && ok "只讀帳本不啟用" || no "只讀帳本不啟用"
+i=0; for c in 'cat .tmp/a/plan.md 2>/dev/null' 'head -5 .tmp/a/plan.md > /tmp/out.txt' 'cat .tmp/a/plan.md 2>&1 | tee /tmp/out.txt' 'L=.tmp/a/plan.md; cat $L >/dev/null' 'echo x >> .tmp/b/plan.md; cat .tmp/a/plan.md'; do
+  i=$((i+1)); ev PostToolUse "ro$i" "\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$c\"}" >/dev/null
+  [ ! -e "$T/state/ro$i.json" ] && ok "只讀帳本、寫到別處不啟用：$c" || no "只讀帳本、寫到別處不啟用：$c"
+done
+i=0; for c in 'echo x >> .tmp/a/plan.md' 'echo x >>.tmp/a/plan.md 2>/dev/null' "echo x >> '.tmp/a/plan.md'" 'echo x | tee -a .tmp/a/plan.md' "sed -i 's|a|b|' .tmp/a/plan.md" 'L=.tmp/a/plan.md; echo x >> $L' 'D=.tmp/a; echo x >> ${D}/plan.md' 'cat >> .tmp/a/plan.md <<E\nx\nE'; do
+  i=$((i+1)); ev PostToolUse "wr$i" "\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$c\"}" >/dev/null
+  [ -e "$T/state/wr$i.json" ] && ok "用指令寫帳本會啟用：$c" || no "用指令寫帳本會啟用：$c"
+done
 ev PostToolUse s2 '"tool_name":"Write","tool_input":{"file_path":".tmp/a/plan.md"}' >/dev/null
 has "寫帳本即啟用，專案設定覆寫門檻" "$(ev PostToolUse s2 "$commit")" '50000'
 ev UserPromptSubmit s2 '"prompt":"暫停"' >/dev/null
@@ -129,7 +137,7 @@ sleep 5; [ ! -s "$LOGF" ] && [ ! -e "$T/state/w2.json" ] && ok "換新成功：�
 rm -f "$T/state/"*.json; : > "$LOGF"
 ev UserPromptSubmit w4 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w4 >/dev/null; ev SessionEnd w4 '"reason":"clear"' >/dev/null
 waitfor "mux send p1" && ok "換新沒接上：喚醒" || no "換新沒接上：喚醒"
-drain
+drain; [ ! -e "$T/state/w4.json" ] && ok "放棄喚醒後不留 /clear 前的狀態" || no "放棄喚醒後不留 /clear 前的狀態"
 
 rm -f "$T/state/"*.json; : > "$LOGF"
 ev UserPromptSubmit w5 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w5 >/dev/null; ev SessionEnd w5 '"reason":"prompt_input_exit"' >/dev/null
@@ -138,6 +146,22 @@ rm -f "$T/state/"*.json; : > "$LOGF"
 ev UserPromptSubmit w6 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w6 >/dev/null; ev SessionEnd w6 '"reason":"clear"' >/dev/null
 ev UserPromptSubmit w7 '"prompt":"暫停"' >/dev/null
 sleep 5; [ ! -s "$LOGF" ] && ok "/clear 後暫停：前代看門狗撤掉" || no "/clear 後暫停：前代看門狗撤掉：$(cat "$LOGF")"
+# /clear 後使用者在同一終端做別的事：前代看門狗撤掉，不會喚醒、也不會把新對話登記成自動駕駛
+rm -f "$T/state/"*.json; : > "$LOGF"
+ev UserPromptSubmit w9 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w9 >/dev/null; ev SessionEnd w9 '"reason":"clear"' >/dev/null
+ev UserPromptSubmit n1 '"prompt":"讀 handoff.md，接著做"' >/dev/null
+sleep 5; [ ! -s "$LOGF" ] && [ ! -e "$T/state/w9.json" ] && [ ! -e "$T/state/n1.json" ] && ok "/clear 後改做別的事：前代看門狗撤掉" || no "/clear 後改做別的事：前代看門狗撤掉：$(cat "$LOGF")"
+# /resume 回到 /clear 過的對話：又活了，不得當成前代撤掉
+rm -f "$T/state/"*.json; : > "$LOGF"
+ev UserPromptSubmit w11 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w11 >/dev/null; ev SessionEnd w11 '"reason":"clear"' >/dev/null
+ev UserPromptSubmit w11 '"prompt":"看一下進度"' >/dev/null; ev UserPromptSubmit n3 '"prompt":"回答一個問題"' >/dev/null
+[ -e "$T/state/w11.json" ] && ok "resume 回來的對話不被撤" || no "resume 回來的對話不被撤"
+# 沒 /clear 過的 session 還活著（例如同終端裡另起的 claude -p），不得撤它的看門狗
+rm -f "$T/state/"*.json; : > "$LOGF"
+ev UserPromptSubmit w10 '"prompt":"繼續自動駕駛"' >/dev/null; ev Stop w10 >/dev/null
+ev UserPromptSubmit n2 '"prompt":"回答一個問題"' >/dev/null
+[ -e "$T/state/w10.json" ] && waitfor "mux send p1" && ok "同終端的另一個對話不撤還活著的看門狗" || no "同終端的另一個對話不撤還活著的看門狗"
+drain
 rm -f "$T/state/"*.json
 mkdir -p "$T/state/lock"; touch -t 202001010000 "$T/state/lock"
 ev UserPromptSubmit l1 '"prompt":"繼續自動駕駛"' >/dev/null; [ -e "$T/state/l1.json" ] && ok "殘留的舊鎖會清掉" || no "殘留的舊鎖會清掉"

@@ -34,7 +34,10 @@ PAUSE_RE = re.compile(r"停止自動駕駛|^暫停(自動駕駛)?[。！!]?$")
 QUOTED_RE = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'")
 GIT_RE = re.compile(r"\bgit\b(?:\s+(?:(?:-[Cc]|--git-dir|--work-tree)\s+\S+|--?[\w-]+(?:=\S+)?))*\s+(commit|merge|cherry-pick|push)\b(?!-)")
 LEDGER_PATH_RE = re.compile(r"[^\s\"'<>|;&=]*plan\.md")
-LEDGER_WRITE_RE = re.compile(r">|\btee\b|\bsed\s+-i|\.write")
+# 指令的寫入目標：stdout 轉向（2>、>&2 不算）、tee 的檔案、sed -i 之後到行尾。只讀帳本不算寫
+_WORD = r"""(?:"[^"\n]+"|'[^'\n]+'|[^\s;&|<>()"']+)"""
+WRITE_TARGET_RE = re.compile(rf"(?:(?<![\d<>=-])1?|&)>>?\|?[ \t]*({_WORD})|\btee\b((?:[ \t]+{_WORD})+)|\bsed[ \t]+-i([^\n]*)")
+SHELL_VAR_RE = re.compile(rf"(?:^|[\s;&|(])([A-Za-z_]\w*)=({_WORD})")
 TAIL_BYTES = 512 * 1024
 BUDGET = 9  # 秒：慢查詢的總額；hooks.json 的 timeout 是 15，留給取鎖（至多 5）與輸出
 PANE_QUIET = ("idle", "done", "gone", "blocked")
@@ -165,7 +168,7 @@ def needs_pane(event, data, path):
         return not st.get("pane") and event in ("UserPromptSubmit", "Stop")
     if event == "UserPromptSubmit":
         prompt = data.get("prompt") or ""
-        return "自動駕駛" in prompt or bool(PAUSE_RE.search(prompt.strip()) and any(STATE_DIR.glob("*.json")))
+        return "自動駕駛" in prompt or bool(PAUSE_RE.search(prompt.strip()) and any(STATE_DIR.glob("*.json"))) or bool(cleared_states())
     return event == "PostToolUse" and not data.get("agent_id") and writes_ledger(data)
 
 
@@ -198,6 +201,20 @@ def pause(path):
             other.unlink(missing_ok=True)
 
 
+def cleared_states():
+    """/clear 前留下、還等著喚醒接班對話的狀態檔。"""
+    return [p for p in STATE_DIR.glob("*.json") if (load(p) or {}).get("cleared")]
+
+
+def retire_cleared():
+    """使用者在 /clear 後的新對話做別的事：同 pane 前代的看門狗撤掉，免得喚醒時把這個對話登記成自動駕駛。"""
+    old = cleared_states()
+    pane = my_pane() if old else None
+    for p in old:
+        if pane and (load(p) or {}).get("pane") == pane:
+            p.unlink(missing_ok=True)
+
+
 def is_ledger(path):
     try:
         with open(path, encoding="utf-8-sig", errors="replace") as f:
@@ -216,13 +233,22 @@ def native(path):
     return re.sub(r"^/([A-Za-z])/", r"\1:/", path) if os.name == "nt" else path
 
 
+def write_targets(command):
+    """指令裡看起來像帳本的寫入目標。同一段指令內的 VAR=路徑 先代入。"""
+    names = {k: v.strip("\"'") for k, v in SHELL_VAR_RE.findall(command)}
+    command = re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: names.get(m[1] or m[2], m[0]), command)
+    if ".write" in command:  # 內嵌腳本寫檔：看不出目標，提到的帳本都算
+        return LEDGER_PATH_RE.findall(command)
+    return [n for m in WRITE_TARGET_RE.finditer(command) for n in LEDGER_PATH_RE.findall(m[1] or m[2] or m[3])]
+
+
 def ledger_written(data):
     """這次工具呼叫寫到的帳本路徑；沒寫帳本回 None。"""
     tool, inp = data.get("tool_name"), data.get("tool_input") or {}
     if tool in ("Write", "Edit", "MultiEdit"):
         names = [inp.get("file_path") or ""]
-    elif tool == "Bash" and LEDGER_WRITE_RE.search(inp.get("command") or ""):
-        names = LEDGER_PATH_RE.findall(inp.get("command") or "")
+    elif tool == "Bash":
+        names = write_targets(inp.get("command") or "")
     else:
         return None
     base = Path(data.get("cwd") or ".")
@@ -452,7 +478,10 @@ def on_prompt(data, path):
         st = bind(path) if m else active(path)
         if st is not None and ledger:
             st["ledger"] = ledger
+        if st is None and load(path) is None:
+            retire_cleared()
     if st:
+        st.pop("cleared", None)  # /resume 回到 /clear 過的對話：又活了
         st["token"] = None  # 有動靜就解除看門狗，回合結束（Stop）再上
         st["turn_at"] = time.time()  # 背景工作回報也會觸發本事件，一樣算新回合
         if not (from_script or from_report):
@@ -583,6 +612,8 @@ def watchdog(path, token):
             continue
         mins = f"{st['idle_seconds'] / 60:g}"
         if not wake:
+            if st.get("cleared"):  # 放棄喚醒：沒有接班對話要等了
+                path.unlink(missing_ok=True)
             notify(f"主控閒置超過 {mins} 分鐘，已喚醒 {st['wakes']} 次仍沒有進展，不再喚醒")
             return
         pane = st.get("pane")
@@ -648,8 +679,13 @@ def handle(event, data, path):
             save(path, st)
     elif event == "Stop":
         on_stop(data, path)
-    elif event == "SessionEnd" and data.get("reason") != "clear":
-        # /clear 是換新：舊看門狗留著，新 session 沒接上時由它喚醒
+    elif event == "SessionEnd" and data.get("reason") == "clear":
+        # /clear 是換新：舊看門狗留著，新 session 沒接上時由它喚醒；使用者改做別的事就撤（retire_cleared）
+        st = load(path)
+        if st and st.get("token"):  # 沒有看門狗在等就不用標
+            st["cleared"] = True
+            save(path, st)
+    elif event == "SessionEnd":
         path.unlink(missing_ok=True)
 
 
