@@ -2,6 +2,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("app_layout_t", Path(__file__).with_name("app_layout.py"))
 al = importlib.util.module_from_spec(spec)
@@ -95,6 +96,45 @@ class Relayout(unittest.TestCase):
     def test_name_falls_back_to_terminal_when_tab_unnamed(self):
         r = self.run_relayout(ls(("t1", "pm"), name=""), fn=lambda: al.name_panes("pm"))
         self.assertEqual(r["main"], "★ t1")
+
+    def run_own_tab(self, status, label="w1", listing=None):
+        """status：依序回傳的 status（最後一個重複用）；keep 是非同步的，新分頁晚一點才建好並搶走焦點。"""
+        self.calls = []
+        orig, statuses = al.app, list(status)
+
+        def fake(*args):
+            self.calls.append(" ".join(args))
+            if args == ("status",):
+                return statuses.pop(0) if len(statuses) > 1 else statuses[0]
+            if args == ("ls",):
+                return listing or ls(("t9", "p9"))
+            return {"pane": "p9", "tab": "tb9"} if args[:2] == ("do", "terminal.keep") else {}
+        al.app = fake
+        try:
+            with mock.patch.object(al.time, "sleep"):
+                return al.own_tab("t9", label)
+        finally:
+            al.app = orig
+
+    def test_own_tab_waits_for_new_tab_before_restoring_focus(self):
+        r = self.run_own_tab([{"focused_pane": "pu"}, {"focused_pane": "pu"}, {"focused_pane": "p9"}])
+        self.assertEqual(r, {"pane": "p9", "visible": True, "tab": "tb9"})
+        self.assertEqual(self.calls, ["status", "do terminal.keep --terminal t9", "status", "status",
+                                      "do tab.rename --id tb9 --name w1", "do pane.focus --pane pu"])
+
+    def test_own_tab_user_moved_focus_but_tab_exists(self):
+        r = self.run_own_tab([{"focused_pane": "pu"}], listing=ls(("t9", "p9")))
+        self.assertTrue(r["visible"])
+        self.assertEqual(self.calls[-1], "do pane.focus --pane pu")
+
+    def test_own_tab_never_created_is_an_error(self):
+        with self.assertRaises(al.LayoutError):
+            self.run_own_tab([{"focused_pane": "pu"}], listing=ls(("t1", "pu")))
+        self.assertEqual(self.calls[-1], "do pane.focus --pane pu")
+
+    def test_own_tab_without_focused_pane_skips_restore(self):
+        self.run_own_tab([{}])
+        self.assertFalse([c for c in self.calls if "pane.focus" in c])
 
     def test_main_missing_raises(self):
         with self.assertRaises(al.LayoutError):

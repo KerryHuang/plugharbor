@@ -47,6 +47,7 @@ SKILL.md 第 6 節的補充。派工一律走 `scripts/mux.py`，同一組動作
 - **core 的重啟只能請使用者做**：禁止自行 stop／restart core（會中斷所有終端與 worker）。
 - core 沒跑（`core_not_running`）：請使用者從 Dock 開 Herdr.app。不要為了確認 core 狀態直接跑 `hc`：hc 會以你的環境自動啟動 core；改用 `mux.py env`／任何 `mux.py` 動作，它先連 socket 判斷，沒跑就直接回錯。
 - 視窗沒開：`spawn` 回 `visible:false`，worker 在背景照跑；請使用者開視窗後叫出。
+- 主 session 不在 Herdr（例如在 Orca，以 `MUX_BACKEND=hc` 呼叫）：每個 worker 自己一個新 tab，以 `--name` 命名，焦點還給使用者原本的 pane。
 - 版面：第 1 個 worker 在主 session 右側，之後依序往下、往右對切（app 沒有指定比例的指令），主 session 不被切；第 7 個起開新 tab。`close` 後格子自動消失。
 
 ## 防睡眠

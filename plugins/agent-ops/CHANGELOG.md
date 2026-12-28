@@ -2,6 +2,12 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.76.0] - 2026-12-28
+
+- feat(agent-dispatch)：主 session 在 Orca 時，本機長任務改為一律開在 Herdr.app；沒裝 Herdr、派到別台、或無人值守時 Herdr 沒開才用 Orca worker。起因：使用者 12-17 已定「長時間工作用 Herdr」，但選層規則看主 session 在哪，從 Orca 派出的長任務仍留在 Orca，任務散在兩個視窗。
+  - `mux.py spawn` 從 Herdr 外面呼叫（`MUX_BACKEND=hc`、沒有 `HC_TERMINAL_ID`）時，worker 自己開一個新 tab 並還原焦點；原本會變成看不見的背景 worker。
+  - `send --wait` 放背景執行，worker 一停就叫醒 Orca 的主 session。
+
 ## [0.75.1] - 2026-12-28
 
 - agent-dispatch：cheap 級的 Codex 候選由 `gpt-6.2-sol`／low 改為 `gpt-6-luna`／medium。起因：首次跑 `/model-guide` 逐一評估 14 個候選，發現 cheap 級用的是日常主力型號；Luna 的官方定位是專注、高量的任務，API 牌價為 Sol 的 1/20，思考等級提高一級以補能力差距。已實際呼叫成功。其餘 13 個候選維持。
