@@ -26,7 +26,14 @@ codex mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --
 ```
 
 Windows Git Bash 前面加 `MSYS_NO_PATHCONV=1`（否則 `/c` 會被轉成 `C:/`），且 command 用 `cmd /c npx …`。
-Codex `exec` 非互動模式：`-s workspace-write`（approval on-request）下 MCP 呼叫不需 approval；`-s read-only` 會被 approval policy `never` 擋。
+Codex `exec` 非互動模式的 approval policy 是 `never`：在 `-s workspace-write`、`-s read-only` 下，`new_page` 這類操作會失敗，回報 `MCP tool call requires approval, but approval policy is never`（`list_pages` 可用；`danger-full-access` 不受影響）。
+要讓背景的 Codex 操作瀏覽器，在 `~/.codex/config.toml` 的 `[mcp_servers.chrome-devtools]` 加一行（`codex mcp add` 沒有對應參數，重新註冊後要補回）：
+
+```toml
+default_tools_approval_mode = "approve"
+```
+
+加了之後，點擊、填表、送出都不再詢問，所以只用在 `--isolated` 的拋棄式瀏覽器，不要設在能寫入資料或帶登入狀態的 MCP。
 
 ## 偶爾要看畫面（Claude Code）
 
