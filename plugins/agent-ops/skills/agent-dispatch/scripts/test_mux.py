@@ -772,6 +772,27 @@ class TestWindows(unittest.TestCase):
         self.assertEqual(cm.exception.kind, "core_not_running")
         self.assertNotIn("Dock", cm.exception.hint)
 
+    def spawn_from(self, env, ls='{"spaces":[]}'):
+        self.resp["hc server status"] = (0, STATUS_JSON, "")
+        self.resp["hc run"] = (0, '{"address":"t7"}', "")
+        self.resp["herdr-app ls"] = (0, ls, "")
+        self.resp[" ".join([sys.executable, str(MUX.with_name("app_layout.py")), "own-tab"])] = (
+            0, '{"pane":"p9","visible":true,"tab":"tb9"}', "")
+        args = mux.parse_args(["spawn", "--name", "w1", "--kind", "claude", "--cwd", "D:\\x"])
+        return mux.dispatch(args, env)
+
+    def own_tab_calls(self):
+        return [c[2:] for c in self.calls if "own-tab" in c]
+
+    def test_spawn_from_outside_herdr_opens_own_tab(self):
+        r = self.spawn_from({"MUX_BACKEND": "hc", "ORCA_TERMINAL_HANDLE": "term_x", "PATH": "C:\\bin"})
+        self.assertEqual(r, {"id": "t7", "visible": True, "pane": "p9"})
+        self.assertEqual(self.own_tab_calls(), [["own-tab", "--terminal", "t7", "--label", "w1"]])
+
+    def test_spawn_inside_herdr_without_main_pane_stays_hidden(self):
+        self.assertEqual(self.spawn_from(self.env), {"id": "t7", "visible": False})
+        self.assertEqual(self.own_tab_calls(), [])
+
     def test_spawn_wraps_with_python_not_env(self):
         self.resp["hc server status"] = (0, STATUS_JSON, "")
         self.resp["hc run"] = (0, '{"address":"t7"}', "")

@@ -1,6 +1,6 @@
 # Orca 長任務：派工細節
 
-SKILL.md 第 5 節第 0 層的補充。主 session 在 Orca 的終端裡（有 `ORCA_TERMINAL_HANDLE`，沒有 `HC_TERMINAL_ID`、`HERDR_PANE_ID`）時走這裡，不用 `mux.py`。
+SKILL.md 第 5 節第 0 層的補充。主 session 在 Orca 的終端裡（有 `ORCA_TERMINAL_HANDLE`，沒有 `HC_TERMINAL_ID`、`HERDR_PANE_ID`）時走這裡，不用 `mux.py`；但本機裝了 Herdr.app 時長任務一律開在 Herdr（同節第 0 層），只有沒裝、要派別台、或無人值守時 Herdr 沒開，才用本檔。自己的 runbook 明定用 `worker-start` 的 Orca bot 照 runbook。
 
 Orca 指令的確切用法以 Orca 隨版本附的指南為準：開工前跑 `orca skills get orchestration`（必要時再讀它點名的 reference），本檔只寫 agent-dispatch 這邊的對照與規則，不抄 Orca 的指令細節。
 

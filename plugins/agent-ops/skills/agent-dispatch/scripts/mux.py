@@ -256,8 +256,11 @@ class HcBackend:
             fail_from("hc run", code, out, err)
         if window:
             main = self._main_pane()
-            pane = self._place(ident, main)
-            if pane:
+            if main or self.env.get("HC_TERMINAL_ID"):
+                pane = self._place(ident, main)
+            else:  # 主 session 不在 Herdr（例如在 Orca，以 MUX_BACKEND=hc 呼叫）：沒有主 pane 可依附，worker 自己一個 tab
+                pane = self._layout_pane(["own-tab", "--terminal", ident, "--label", name])
+            if pane and main:
                 self._relayout(main, widen=False)
                 self._name_panes(main, pane, name)
         elif remote:
@@ -324,11 +327,14 @@ class HcBackend:
         extra_env 的 HERDR_APP_ON 讓 app_layout.py 改用 `hc exec --on <機器> -- herdr-app` 操作遠端視窗。"""
         if not main:
             return None
+        return self._layout_pane(["place", "--main", main, "--terminal", ident], extra_env)
+
+    def _layout_pane(self, args, extra_env=None):
         cmd = os.environ.get("MUX_APP_LAYOUT_CMD")
         argv = shlex.split(cmd) if cmd else [sys.executable, str(Path(__file__).with_name("app_layout.py"))]
         if not (cmd or Path(argv[1]).exists()):
             return None
-        code, out, err = run([*argv, "place", "--main", main, "--terminal", ident], env={**self.env, **(extra_env or {})})
+        code, out, err = run([*argv, *args], env={**self.env, **(extra_env or {})})
         data = parse_json(out)
         if code != 0 or not isinstance(data, dict) or not data.get("pane"):
             print(f"mux: 版面放置失敗（worker 仍在背景執行）：{(err or out).strip()[:200]}", file=sys.stderr)

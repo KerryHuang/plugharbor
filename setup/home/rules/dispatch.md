@@ -6,7 +6,7 @@
 |---|---|
 | 小、需要目前對話的 context | 自己做 |
 | 範圍明確、不需中途問人、結果一份回報就裝得下 | 背景 worker（`agent-dispatch` 的 `bg.mjs --type`，自帶路由；standard 的 claude 先走訂閱、設了 API key 才溢流到 API）；Agent subagent 同一則訊息平行派 |
-| 長（預估 15 分鐘以上）、可能中途問人、要完整 session 能力或換 CLI | 看得見的 worker，依所在環境選 Orca／Herdr 等（專案有派工 skill（如 `<plugin>:dispatch-worker`）就用；沒有或要派 agy／pi，用 `agent-dispatch` 第 5 節；唯讀第二意見用 `agent-dispatch` 短問答，不開 worker） |
+| 長（預估 15 分鐘以上）、可能中途問人、要完整 session 能力或換 CLI | 看得見的 worker，在 Orca 也一律開在 Herdr（專案有派工 skill（如 `<plugin>:dispatch-worker`）就用；沒有或要派 agy／pi，用 `agent-dispatch` 第 5 節；唯讀第二意見用 `agent-dispatch` 短問答，不開 worker） |
 
 派 worker、開 pane、交辦跨 session 工作前，先讀 `~/.claude/shared/dispatch-details.md`（路由、拆分、平行、工作卡、審查升級的做法）。以下紅線每次都適用：
 

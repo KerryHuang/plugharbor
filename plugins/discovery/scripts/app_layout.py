@@ -4,6 +4,8 @@
 用法：
   app_layout.py place --main <主 pane> --terminal <hc 位址>
     → {"pane":str,"visible":true[,"tab":str]}；失敗 {"error":"layout_failed","hint":…} exit 1。
+  app_layout.py own-tab --terminal <hc 位址> --label <名稱>
+    → {"pane":str,"visible":true,"tab":str}；失敗同上。主 session 不在 Herdr（例如在 Orca）時用：worker 自己一個新 tab，焦點還給原本的 pane。
   app_layout.py relayout --main <主 pane> [--gone <hc 位址>] [--no-widen]
     → {"swapped":bool,"widened":bool,"panes":n}；失敗同上。spawn、close 之後呼叫，修正「主 pane 不在左邊或不是最大」。
   app 的格子在 hc kill 後自動消失但不重排：剩下的格子會吃掉空位（實例：關掉 t123 後 t128 占右半整個高度，主 pane 只剩 1/4）。
@@ -186,6 +188,32 @@ def place(main, terminal):
     return result
 
 
+def own_tab(terminal, label):
+    """沒有主 pane 可依附：不帶 place 的 keep 會開新 tab 並搶走焦點，開完把焦點還給使用者原本的 pane。
+    keep 是非同步的（回 pending:true）：tab 還沒建好就還原，焦點會被晚到的 tab 搶走，tab.rename 也會回 no tab
+    （2026-12-28 實測）。所以先等焦點真的到新 pane（至多約 3 秒）。"""
+    with locked():
+        before = find_key(app("status"), "focused_pane")
+        try:
+            kept = keep("--terminal", terminal)
+            pane, tab = find_key(kept, "pane"), find_key(kept, "tab")
+            for _ in range(KEEP_RETRIES):
+                if find_key(app("status"), "focused_pane") == pane:
+                    break
+                time.sleep(0.3)
+            else:  # 焦點沒過去：可能使用者自己切走了，也可能 tab 還沒建好；後者不能回報成看得見
+                if terminals_of_tab(app("ls"), pane) is None:
+                    raise LayoutError(f"新 tab 逾時未建好：{terminal}")
+            try:
+                app("do", "tab.rename", "--id", tab, "--name", label)
+            except LayoutError:
+                pass  # 命名盡力而為：worker 已放好
+        finally:
+            if before:
+                restore_focus(before)
+    return {"pane": pane, "visible": True, "tab": tab}
+
+
 def tab_of_pane(ls, main_pane):
     """主 pane 所在的 tab（含 id、name、terminals）；找不到回 None。"""
     stack = [ls]
@@ -273,12 +301,17 @@ def main():
     p = sub.add_parser("place")
     p.add_argument("--main", required=True)
     p.add_argument("--terminal", required=True)
+    o = sub.add_parser("own-tab")
+    o.add_argument("--terminal", required=True)
+    o.add_argument("--label", required=True)
     a = ap.parse_args()
     try:
         if a.cmd == "relayout":
             result = relayout(a.main, a.gone, not a.no_widen)
         elif a.cmd == "name":
             result = name_panes(a.main, a.pane, a.label)
+        elif a.cmd == "own-tab":
+            result = own_tab(a.terminal, a.label)
         else:
             result = place(a.main, a.terminal)
     except LayoutError as e:
