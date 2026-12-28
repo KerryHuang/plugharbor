@@ -25,7 +25,7 @@
 覆寫 SKILL.md 第 2 節預設的地方，例如：什麼規模以上才另寫實作計畫、審查要幾個視角、本機要跑哪些測試類別、前端 typecheck／build 的指令、哪些變更一定要走兩次審查（安全、權限）。沒寫就用預設：設計夠細不另寫計畫、整段一次審查一次 CI。
 
 ## 影響範圍標籤
-本專案的 `area:<範圍>` 清單，一行一個，附對應的模組、spec 或路徑，例如 `area:export`：`src/Export/`、匯出相關 spec。票用 GitHub 以外的系統或本機佇列時，寫明怎麼匯出成 `area_queue.py --items` 的 JSON（`[{"number":1,"title":"…","labels":["area:export"]}]`）；GitHub 寫 repo（`--repo`）。沒寫這節就依模組目錄自己取名，第一次用時記在帳本。
+本專案的 `area:<範圍>` 清單，一行一個，附對應的模組、spec 或路徑，例如 `area:export`：`src/Export/`、匯出相關 spec。票用 GitHub 以外的系統或本機佇列時，寫明怎麼匯出成 `area_queue.py --items` 的 JSON（`[{"number":1,"title":"…","labels":["area:export"]}]`）；GitHub 寫 repo（`--repo`）。本節選用：沒寫就不標、不跑該腳本。
 
 ## 插單預算
 工作中發現的小錯可當場修的時間上限，預設 45 分鐘，計入測試、審查、CI、整合；超過後除安全（含權限洩漏）、資料破壞、交付阻塞外轉入佇列。
