@@ -120,7 +120,8 @@ def call(root, board, code, *argv):
     output, err, cwd = io.StringIO(), io.StringIO(), Path.cwd()
     try:
         os.chdir(root / "repo")
-        with patch.dict(os.environ, {"HOME": str(root), "LEAK_DENYLIST": str(root / "deny"),
+        with patch.dict(os.environ, {"HOME": str(root), "USERPROFILE": str(root),  # Windows 的 Path.home() 讀 USERPROFILE
+                                     "LEAK_DENYLIST": str(root / "deny"),
                                      "GH_HOST": "github.com"}, clear=True), \
              patch.object(subprocess, "run", side_effect=board), \
              contextlib.redirect_stdout(output), contextlib.redirect_stderr(err):
@@ -247,7 +248,7 @@ class Handoff(unittest.TestCase):
         result = subprocess.run([sys.executable, "-IBS", str(HERE / "ticket_backend.py"),
                                  "leak", str(self.root / "comment.json")],
                                 cwd=self.root, capture_output=True, text=True, timeout=30,
-                                env={"PATH": str(self.root), "HOME": str(self.root),
+                                env={"PATH": str(self.root), "HOME": str(self.root), "USERPROFILE": str(self.root),
                                      "LEAK_DENYLIST": str(self.root / "deny")})
         self.assertEqual(result.returncode, 0, result.stderr)
 

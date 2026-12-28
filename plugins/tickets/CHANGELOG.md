@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.15.1] - 2026-12-28
+
+- fix：`test_handoff.py` 補設 `USERPROFILE`。起因是 Windows 的 Python 不看 `HOME`，測試找不到家目錄而失敗；執行行為不變。
+
 ## [1.15.0] - 2026-12-22
 
 - feat：Gitea 的 `ticket.project` 可用 `boards` 依領域分成多個看板。起因是單一看板混放多個系統的票，看不出各自的進度。

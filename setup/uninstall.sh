@@ -11,6 +11,8 @@ BACKUP="$TARGET/backups/plugharbor-uninstall-$STAMP-$$"
 # 含改名前的舊名：pull 後沒跑 install.sh 就解除安裝時，裝著的還是舊名
 OLD_NAMES="$(ph_rename_pairs | awk '{print $1}')"
 PLUGINS="$(ph_all_plugins; printf '%s\n' $OLD_NAMES)"
+# 交給 Windows 原生 python 的路徑先轉換：家目錄含單引號時 Git Bash 不會自動轉換
+NHOME="$(ph_native_path "$HOME")"; NBACKUP="$(ph_native_path "$BACKUP")"
 FAILS=0
 run() {
   echo "RUN:  $*"
@@ -20,11 +22,11 @@ run() {
 [ -n "$PY" ] || { echo "FAIL: 找不到 Python 3，無法核對安裝紀錄，未移除"; exit 1; }
 echo "移除 plugharbor ← ${HOME}（備份與使用者改過的檔案不動）"
 
-PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" verify "$HOME" "$BACKUP" 0 0
+PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" verify "$NHOME" "$NBACKUP" 0 0
 
 # 先核對 Codex hook，歸屬不清就停在任何移除之前，避免留下找不到腳本的指令。
 if [ -f "$HOME/.codex/hooks.json" ]; then
-  PYTHONUTF8=1 "$PY" - "$HOME" "$BACKUP" <<'PYEOF'
+  PYTHONUTF8=1 "$PY" - "$NHOME" "$NBACKUP" <<'PYEOF'
 import hashlib, json, shutil, sys
 from pathlib import Path
 
@@ -119,10 +121,10 @@ if command -v herdr >/dev/null 2>&1; then
 fi
 
 # 先清掉有紀錄的設定，再移除未被修改且沒有其他設定引用的腳本。
-PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" remove "$HOME" "$BACKUP" 0 0
+PYTHONUTF8=1 "$PY" "$REPO_DIR/setup/lib/claude_home.py" remove "$NHOME" "$NBACKUP" 0 0
 
 # ---------- adapter 副本（~/.codex/plugharbor-manifest.json） ----------
-PYTHONUTF8=1 "$PY" - "$HOME" <<'PYEOF' || FAILS=$((FAILS + 1))
+PYTHONUTF8=1 "$PY" - "$NHOME" <<'PYEOF' || FAILS=$((FAILS + 1))
 import hashlib, json, os, sys
 home = sys.argv[1]
 mpath = os.path.join(home, ".codex", "plugharbor-manifest.json")

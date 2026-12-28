@@ -4,6 +4,8 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $1"; exit 1; }
+# Git Bash 不會自動轉換含單引號的路徑參數，交給 Windows 原生程式前先轉
+nat() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 STUB="$TMP/stub"; TOOLS="$TMP/tools"
 bash "$REPO_DIR/setup/tests/lib/stub-cli.sh" "$STUB" "$TOOLS" claude codex agy herdr pi
 export STUB_LOG="$TMP/cli.log" STUB_STATE="$TMP/state"
@@ -169,14 +171,14 @@ for mode in fresh existing; do
   mkdir -p "$H/.codex"
   if [ "$mode" = existing ]; then printf '%s\n' '{"hooks":{}}' > "$hooks"; fi
   for attempt in 1 2; do
-    HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" node "$REPO_DIR/setup/adapters/sync-user.mjs" --install --quiet --home "$H"
+    HOME="$H" PATH="$STUB:$TOOLS:/usr/bin:/bin" node "$REPO_DIR/setup/adapters/sync-user.mjs" --install --quiet --home "$(nat "$H")"
   done
   grep -q tool-policy.mjs "$hooks" || fail "$mode 未安裝 hook"
   run uninstall.sh >/dev/null || fail "$mode 移除失敗"
   if [ "$mode" = fresh ]; then
     [ ! -e "$hooks" ] && [ ! -e "$H/.claude/backups" ] || fail "全新安裝留下空設定或多餘備份"
   else
-    python3 -c 'import json, sys; assert json.load(open(sys.argv[1], encoding="utf-8")) == {"hooks": {}}' "$hooks"
+    python3 -c 'import json, sys; assert json.load(open(sys.argv[1], encoding="utf-8")) == {"hooks": {}}' "$(nat "$hooks")"
   fi
 done
 
