@@ -1,8 +1,8 @@
 {
-  "claude": "2.1.353 (Claude Code)",
+  "claude": "2.1.358 (Claude Code)",
   "codex": "codex-cli 0.179.0",
-  "agy": "1.6.0",
+  "agy": "1.6.4",
   "pi": "1.9.1",
   "herdr": null,
-  "orca": "1.4.312"
+  "orca": "1.4.324"
 }
