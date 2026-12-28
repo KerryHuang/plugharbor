@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""票務工具層 CLI。寫入命令須附 --approval <核准檔絕對路徑>，否則印出授權預覽，退出碼 7。
+"""票務工具層 CLI。rank-move、github-write 須附 --approval <核准檔絕對路徑>，否則印出授權預覽，退出碼 7。
 
 用法：
   python3 ticket_backend.py stage <stage>   （讀目前目錄的 .plugharbor/lifecycle.yml，輸出 JSON）
@@ -307,7 +307,6 @@ def read_main(command: str, args: list) -> int:
 def board_sync_main(args: list) -> int:
     ap = argparse.ArgumentParser(prog="ticket_backend.py board-sync")
     ap.add_argument("id", type=int)
-    ap.add_argument("--approval", type=Path)
     try:
         a = ap.parse_args(args)
     except SystemExit as e:
@@ -321,9 +320,7 @@ def board_sync_main(args: list) -> int:
         if cfg["ticket"].get("project"):
             if a.id <= 0:
                 raise ValueError("票號必須為正整數")
-            gitea_planning.boards_of(cfg)  # 設定錯就不必要求核准
-            writes.authorize(cfg, {"op": "board-sync", "id": a.id,
-                                   "project": cfg["ticket"]["project"], "states": cfg["ticket"]["states"]}, a.approval)
+            gitea_planning.boards_of(cfg)  # 設定錯就不連線
             result = gitea_planning.board_sync(cfg, a.id, gitea_planning.connect(cfg))
     except Incomplete as e:
         result, code = {"ok": False, "complete": False, "notes": [str(e)]}, 3

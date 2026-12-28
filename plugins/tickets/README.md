@@ -18,7 +18,7 @@ python3 "$T/ticket_backend.py" next
 python3 "$T/ticket_backend.py" github-write request.json
 ```
 
-`stage` 只轉換設定，`next` 需 `ticket.planning` 且要讀取完整看板。讀不完整時退出碼 3，不可宣稱沒有工作。最後一行只預覽授權範圍。1.14.0 起 `rank-move`、`board-sync` 及 GitHub 建票、留言、關票命令改用[逐次核准與查回](skills/ticket-ops/references/writes.md)。缺核准退出碼 7，原本無人值守的寫入須先調整，不能自動核准。
+`stage` 只轉換設定，`next` 需 `ticket.planning` 且要讀取完整看板。讀不完整時退出碼 3，不可宣稱沒有工作。最後一行只預覽授權範圍。1.14.0 起 `rank-move` 及 GitHub 建票、留言、關票命令改用[逐次核准與查回](skills/ticket-ops/references/writes.md)。缺核准退出碼 7，原本無人值守的寫入須先調整，不能自動核准。
 
 ### 離線驗收
 

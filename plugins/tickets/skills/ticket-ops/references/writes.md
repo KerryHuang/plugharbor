@@ -5,7 +5,7 @@
 ## 支援範圍
 
 - GitHub.com 的 `github-write` 接受單一 UTF-8 JSON 檔。`actor` 須符合 `gh api user` 的登入帳號。建票的 labels 先依 `stage` 和 `kind` 算好。父子關係、看板欄位或階段標籤異動依 [GitHub 對照](github.md) 逐項核准及查回。
-- GitHub 與 Gitea 的 `rank-move`、Gitea 的 `board-sync` 也要核對授權。GitHub 缺 gh、Gitea 缺 GITEA_TOKEN 就停在該步。Gitea 排序可能重編整欄，核准時須納入影響範圍。
+- GitHub 與 Gitea 的 `rank-move` 也要核對授權。Gitea 的 `board-sync` 只把卡片移到票現在的階段與領域對應的欄位，不需核准檔。GitHub 缺 gh、Gitea 缺 GITEA_TOKEN 就停在該步。Gitea 排序可能重編整欄，核准時須納入影響範圍。
 - 其他操作依後端契約逐項確認。未實作自動查回的路徑遇到斷線，保留現況和待查目標，禁止自動重送。
 
 請求範例每行各是一個獨立檔案。

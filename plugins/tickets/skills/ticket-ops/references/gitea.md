@@ -93,10 +93,10 @@ curl -sS -w "\n%{http_code}" -H "@$H" -F "attachment=@<圖檔>" "U/api/v1/repos/
 
 要依領域分成多個看板時，以 `boards` 取代 `number`（二擇一），每項是 `{area, number}`：領域要和 `ticket.planning.areas` 完全相同、不能重複，每個看板都要有 `options` 用到的欄位。清單順序就是看板的先後。票放哪個看板由它唯一的 `area:<值>` label 決定，沒掛、掛兩個或對不到看板都報錯。
 
-關票、改 label 都不會移動卡片。建票與改階段之後在專案根跑下列指令，讀環境變數 `GITEA_TOKEN`。同步和排序都須依[寫入確認與接續](writes.md)指定 `--approval`，未核准時退出碼 7。
+關票、改 label 都不會移動卡片。建票與改階段之後在專案根跑下列指令，讀環境變數 `GITEA_TOKEN`。同步只讓卡片跟上票的階段與領域，不需核准檔；排序（`rank-move`）須依[寫入確認與接續](writes.md)指定 `--approval`，未核准時退出碼 7。
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py" board-sync <票號> --approval <核准檔絕對路徑>
+python3 "${CLAUDE_SKILL_DIR}/scripts/ticket_backend.py" board-sync <票號>
 ```
 
 它從票現在的 label 與開關推出階段，移到對應欄（不在看板就加入，已在對的欄就不動）→ `{"ok","column","moved"}`；沒設看板印 `null`。多個看板時多回 `project`（看板號）；改領域（`set_area`）後也要跑，它先加進新看板、讀回確認，再從設定內的其他看板移除，中斷了重跑即可。不在設定裡的看板不會動。同一張票不要由兩個 session 同時同步：沒有鎖，撞到時會報錯要求重跑。退出碼 1 寫入失敗或讀回不符、3 讀不完整（原因在 stdout 的 `notes`）；2 設定或參數錯（缺階段對照、看板沒有該欄或欄位重名、票沒有或有多個階段 label，原因在 stderr）。照實回報，不自行移卡。不要直接打看板 API：加卡用的是資料庫 id，且重加會把卡片丟到欄底。

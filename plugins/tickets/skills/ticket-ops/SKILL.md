@@ -56,7 +56,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/config.py" get ticket.tool
    ```
 
    退出碼 4 → 停下，回報行號，不貼出敏感內容，不送出、不自動改寫。退出碼 5（依序找 `$LEAK_DENYLIST` 指的檔、`~/.config/plugharbor/leak-denylist`、repo 根目錄與主 checkout 的 `.leak-denylist`，都找不到）→ `github-write` 的建票、留言一律停下。其他 GitHub 操作先查 `gh repo view <repo> --json visibility -q .visibility`，`PUBLIC` 就停下請使用者建 denylist，建議放 `~/.config/plugharbor/leak-denylist`（一行一個字串，`regex:` 開頭為正規式），否則警告後繼續；Gitea 先查 `GET <url>/api/v1/repos/<repo>` 的 `.private`，為 false 就停下請使用者建 denylist，否則警告後繼續；Linear 警告後繼續。
-4. 寫入前核對本次操作、帳號、目標與完整內容的授權。無法確認就停在草稿。GitHub 建票、留言、關票及排序與看板同步依 [寫入確認與接續](references/writes.md)。其他操作依各自的 reference 執行。禁止跳過失敗的檢查改走別條寫入途徑。寫入後查回，結果不明時先查原系統再續做。
+4. 寫入前核對本次操作、帳號、目標與完整內容的授權。無法確認就停在草稿。GitHub 建票、留言、關票及排序依 [寫入確認與接續](references/writes.md)。Gitea 看板同步（`board-sync`）不需核准檔。其他操作依各自的 reference 執行。禁止跳過失敗的檢查改走別條寫入途徑。寫入後查回，結果不明時先查原系統再續做。
 5. 回傳票 ID／URL 與實際做了什麼；工具降級（例如舊版 gh 沒有 `--parent`，父子票退回內文慣例）時明講落差。
 
 ## 對帳（雙軌時）
