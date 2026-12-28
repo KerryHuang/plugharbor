@@ -3,6 +3,11 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.11.1] - 2026-12-28
+
+起因：2026-12-28 用 Codex 0.180.0 實測，`codex exec -s workspace-write` 開新分頁被核准政策擋下，與文件寫的「不需 approval」不符。
+- fix：`browser-setup.md` 改正 Codex 非互動模式的核准說明，補上 `default_tools_approval_mode` 的寫法與使用範圍。
+
 ## [0.11.0] - 2026-12-28
 
 起因：使用者 2026-12-28 反映除錯用的 Chrome 視窗會打斷工作，也和自己的 Chrome 分不清。
