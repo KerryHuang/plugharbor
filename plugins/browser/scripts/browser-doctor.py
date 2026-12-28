@@ -8,8 +8,8 @@ exit 0 / 1。順便清殘留暫存 profile 與孤兒 MCP server。
 import argparse, json, os, pathlib, re, shutil, subprocess, sys, tempfile
 sys.stdout.reconfigure(encoding="utf-8")
 
-STD_CLAUDE = '"command": "npx", "args": ["-y", "chrome-devtools-mcp@latest", "--isolated", "--redact-network-headers", "--viewport", "1680x1000"]（Windows: "command": "cmd", "args": ["/c", "npx", ...]）'
-STD_CODEX = 'codex mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers --viewport 1680x1000（Git Bash 前加 MSYS_NO_PATHCONV=1）'
+STD_CLAUDE = '"command": "npx", "args": ["-y", "chrome-devtools-mcp@latest", "--isolated", "--headless", "--redact-network-headers", "--viewport", "1680x1000"]（Windows: "command": "cmd", "args": ["/c", "npx", ...]）'
+STD_CODEX = 'codex mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --headless --redact-network-headers --viewport 1680x1000（Git Bash 前加 MSYS_NO_PATHCONV=1）'
 STD_PW_CLAUDE = '"command": "npx", "args": ["-y", "@playwright/mcp@latest", "--isolated", "--headless", "--viewport-size", "1680x1000", "--output-dir", "/tmp/playwright-mcp"]（Windows: "command": "cmd", "args": ["/c", "npx", ...]，--output-dir 填展開後的 %TEMP%\\playwright-mcp 絕對路徑）'
 STD_PW_CODEX = 'codex mcp add playwright -- npx -y @playwright/mcp@latest --isolated --headless --viewport-size 1680x1000 --output-dir <絕對暫存路徑>（Git Bash 前加 MSYS_NO_PATHCONV=1）'
 TOOLS = ("chrome-devtools", "playwright")

@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.3.7] - 2026-12-28
+
+起因：使用者 2026-12-28 反映除錯用的 Chrome 視窗會打斷工作，也和自己的 Chrome 分不清。
+- docs：三個 qa agent 的 chrome-devtools 註冊提示加上 `--headless`，與 browser 0.11.0 的標準一致。
+
 ## [6.3.6] - 2026-12-22
 
 - docs：同步 `references/config.md`，`ticket.project` 新增 Gitea 多看板的 `boards`（tickets 1.15.0）。

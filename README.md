@@ -23,10 +23,10 @@ bash setup/uninstall.sh tickets
 
 | 外掛 | 版本 | 內容 |
 |------|------|------|
-| [lifecycle](./plugins/lifecycle/README.md) | 6.3.6 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
+| [lifecycle](./plugins/lifecycle/README.md) | 6.3.7 | 開發主線——規格、規格檢查、實作入口、QA 實機驗收、發版；工程核心交 superpowers，票務、需求會議、交付文件各自獨立成 plugin |
 | [tickets](./plugins/tickets/README.md) | 1.15.0 | 票務——建票、改階段、回覆、日報週報、分流、清單對帳；工具可換 Linear／GitHub／Jira |
 | [discovery](./plugins/discovery/README.md) | 2.4.5 | 需求與會議——會議記錄、訪談準備、既有系統勘察、HTML 原型 |
-| [delivery](./plugins/delivery/README.md) | 1.10.5 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
+| [delivery](./plugins/delivery/README.md) | 1.10.6 | 交付文件——操作手冊（Word／PDF／簡報）與示範影片 |
 | [workspace](./plugins/workspace/README.md) | 3.0.4 | git 與工作區工具＋輕量開發核心——commit、worktree、分支清理、暫存檔、品質檢查、跨平台 |
 | [backend](./plugins/backend/README.md) | 1.3.0 | 後端——分層架構、CQRS、資料存取、領域模型、API 端點、背景作業、單元測試；附 .NET 附錄 |
 | [frontend](./plugins/frontend/README.md) | 1.1.2 | 前端——架構分層、元件邏輯抽取、i18n、執行期除錯；附 Vue 附錄 |
@@ -40,7 +40,7 @@ bash setup/uninstall.sh tickets
 | [transcribe](./plugins/transcribe/README.md) | 0.3.2 | 本機錄音與語音轉逐字稿（whisper 本機跑、不上雲端）；線上會議可開語音顧問 |
 | [research](./plugins/research/README.md) | 0.8.1 | 探索與研究——ai-radar AI 情報雷達（週版＋工作日消化採納待辦的每日版）、plugin-harvest 吸收外部 plugin 做法 |
 | [blog](./plugins/blog/README.md) | 0.2.2 | 部落格寫作流程——收素材、寫白話初稿、上線前檢查 |
-| [browser](./plugins/browser/README.md) | 0.10.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
+| [browser](./plugins/browser/README.md) | 0.11.0 | 瀏覽器實機操作——Chrome 實機驅動與畫面勘察、截圖標註與脫敏 |
 | [doc-convert](./plugins/doc-convert/README.md) | 0.3.0 | PDF 轉 Word／Excel 且版面內容須一致——回轉驗證迴圈、佔位符範本模式、擬真度審查 |
 | [graphify](./plugins/graphify/README.md) | 0.3.0 | 把任何資料夾建成知識圖譜——社群偵測、互動 HTML、GraphRAG JSON；改寫自 Graphify-Labs/graphify（Apache-2.0） |
 

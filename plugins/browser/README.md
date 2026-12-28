@@ -13,7 +13,7 @@ claude plugin install browser@plugharbor
 
 | 項目 | 用途 | 備註 |
 |------|------|------|
-| chrome-devtools MCP | 除錯、探索、截圖勘察 | 一律以 `--isolated` 註冊，標準寫法見 `references/browser-setup.md` |
+| chrome-devtools MCP | 除錯、探索、截圖勘察 | 一律以 `--isolated --headless` 註冊，標準寫法見 `references/browser-setup.md` |
 | Playwright MCP | `live-drive` 的 e2e（產 spec） | 選配；沒有時 e2e 退回 chrome-devtools、不產 spec |
 | ego-lite | 需要使用者既有登入的後台 | 選配；沒裝時由主 session 用 Claude in Chrome，分工見 `references/browser-tooling.md` |
 | Chrome | MCP 啟動的瀏覽器 | `scripts/find-chrome.sh` 協助找路徑 |

@@ -17,7 +17,7 @@
 
 - 驗收／e2e 退回 chrome-devtools：只產報告與截圖、不產 spec，報告註明。
 - 除錯退回 Playwright MCP：`--caps devtools` 未開時沒有 network 細節，報告註明。`live-drive` 的 investigate／explore 不走這條，缺 chrome-devtools 就停。
-- ego-lite 與 Claude in Chrome 都不可用時不退回別的工具（另外兩個拿不到使用者的登入）：請使用者自己操作，或改在 isolated 瀏覽器內登入。
+- ego-lite 與 Claude in Chrome 都不可用時不退回別的工具（另外兩個拿不到使用者的登入）：請使用者自己操作，或用開視窗的設定重開 session（[browser-setup.md](browser-setup.md)「偶爾要看畫面」），在 isolated 瀏覽器內登入。
 - 都沒有 → 協助使用者安裝（標準見 [browser-setup.md](browser-setup.md)），不要跳過瀏覽器步驟硬做。
 
 ## Playwright MCP 隔離
@@ -31,8 +31,8 @@
 
 ## 隔離模型：每個 session 一個拋棄式 Chrome
 
-MCP 註冊一律 `chrome-devtools-mcp --isolated`（[browser-setup.md](browser-setup.md)）。
-每個 session 開自己的 Chrome＋暫存 profile（`puppeteer_dev_chrome_profile-XXXXXX`）、獨立 cookie jar、獨立視窗，session 結束自動消失。
+MCP 註冊一律 `chrome-devtools-mcp --isolated --headless`（[browser-setup.md](browser-setup.md)）。
+每個 session 開自己的 Chrome＋暫存 profile（`puppeteer_dev_chrome_profile-XXXXXX`）、獨立 cookie jar，不跳視窗，session 結束自動消失。
 
 | 舊症狀 | 為何消失 |
 |---|---|

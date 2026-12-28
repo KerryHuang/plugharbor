@@ -2,7 +2,7 @@
 
 哪個情境用哪個瀏覽器工具，見 [browser-tooling.md](browser-tooling.md) 的分工表；本檔只寫怎麼註冊。
 `chrome-devtools` 與 `playwright` 兩個 MCP 的註冊一律 **`--isolated`**。以 `chrome-devtools` 為例：
-每個 session 開自己的拋棄式 Chrome（暫存 profile、獨立 cookie jar、獨立視窗），
+每個 session 開自己的拋棄式 Chrome（暫存 profile、獨立 cookie jar，headless 不跳視窗），
 session 結束自動消失。跨 session 的 profile lock／登入互踢／分頁互見／resize 互擾
 在結構上不存在，不需要任何 daemon 或協調。理由見 `browser-tooling.md`。
 
@@ -10,23 +10,36 @@ session 結束自動消失。跨 session 的 profile lock／登入互踢／分�
 
 macOS／Linux：
 ```json
-{"command": "npx", "args": ["-y", "chrome-devtools-mcp@latest", "--isolated", "--redact-network-headers", "--viewport", "1680x1000"]}
+{"command": "npx", "args": ["-y", "chrome-devtools-mcp@latest", "--isolated", "--headless", "--redact-network-headers", "--viewport", "1680x1000"]}
 ```
 
 Windows：
 ```json
-{"command": "cmd", "args": ["/c", "npx", "-y", "chrome-devtools-mcp@latest", "--isolated", "--redact-network-headers", "--viewport", "1680x1000"]}
+{"command": "cmd", "args": ["/c", "npx", "-y", "chrome-devtools-mcp@latest", "--isolated", "--headless", "--redact-network-headers", "--viewport", "1680x1000"]}
 ```
 
 ## Codex — `~/.codex/config.toml`
 
 ```bash
 codex mcp remove chrome-devtools
-codex mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --redact-network-headers --viewport 1680x1000
+codex mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --isolated --headless --redact-network-headers --viewport 1680x1000
 ```
 
 Windows Git Bash 前面加 `MSYS_NO_PATHCONV=1`（否則 `/c` 會被轉成 `C:/`），且 command 用 `cmd /c npx …`。
 Codex `exec` 非互動模式：`-s workspace-write`（approval on-request）下 MCP 呼叫不需 approval；`-s read-only` 會被 approval policy `never` 擋。
+
+## 偶爾要看畫面（Claude Code）
+
+平常一律 `--headless`，視窗不會搶焦點，也不會和使用者自己的 Chrome 混在一起。要親眼看 agent 操作或在頁面上親手登入時，另存一份設定檔（例 `~/.claude/mcp-headed.json`），名稱同樣用 `chrome-devtools`、拿掉 `--headless`：
+
+```json
+{"mcpServers": {"chrome-devtools": {"command": "npx", "args": ["-y", "chrome-devtools-mcp@latest", "--isolated", "--redact-network-headers", "--viewport", "1680x1000", "--executablePath", "<Chrome for Testing 執行檔絕對路徑>"]}}}
+```
+
+用 `claude --mcp-config ~/.claude/mcp-headed.json` 開 session：同名會蓋掉 user 層那組，只啟動一份，agent 不用改。
+
+- `--executablePath` 指向 Chrome for Testing，是為了和平常的 Chrome 分成兩個 app；拿掉就開 Google Chrome。官方只支援這兩種。
+- Playwright 快取裡的 Chrome for Testing 路徑帶版號，升級後會失效，開不起來先查路徑。
 
 ## `--redact-network-headers`
 
