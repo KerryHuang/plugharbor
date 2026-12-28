@@ -3,6 +3,12 @@
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
 
+## [0.10.0] - 2026-12-28
+
+起因：使用者 2026-12-28 安裝 ego-lite，要求 agent 用瀏覽器時不跟人搶、也不互搶；它附的 skill 要求一律優先用它，與現有分工衝突。
+- feat：分工表新增 ego-lite，需要使用者既有登入的後台優先用它，沒裝才由主 session 用 Claude in Chrome；補上只看公開網頁的一列。
+- docs：新增 ego-lite 一節，寫安裝偵測、Space 共用登入的實測結果，以及 Codex、agy 的已知限制。
+
 ## [0.9.3] - 2026-12-21
 
 - 起因為健檢發現雙 project 會重複送出，無斷言的操作會假通過，登入密碼出現在 MCP 回應。限次回放只執行有逐字預期的案例，按實際結果回報。登入改用本機秘密代號，統一唯讀判斷與輸出路徑。

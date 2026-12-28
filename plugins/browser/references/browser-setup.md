@@ -73,5 +73,5 @@ Windows Git Bash 的注意事項同 chrome-devtools 的 Codex 段。
 
 - 不要用 `--browserUrl`／`--autoConnect` 附掛共用 Chrome——那是把 cookie jar 與分頁也共用起來，正是要根除的形狀。
 - 不要依賴 `--viewport`：它只對第一個分頁做一次 OS 視窗 resize，`isolatedContext` 開的新視窗吃不到、headed 模式還會被螢幕高度夾住。尺寸由 agent 對自己的頁 `emulate(viewport: "1680x1000x2")`。
-- 不要在 agent 用 `claude-in-chrome`——它需要 Claude Code `/login` 訂閱帳號，Codex 沒有這條路。它只給主 session 用在需要使用者既有登入的後台。
+- 不要在 agent 用 `claude-in-chrome`——它需要 Claude Code `/login` 訂閱帳號，Codex 沒有這條路。它只給主 session，在沒裝 ego-lite 時用於需要使用者既有登入的後台。
 - 不要用包裝腳本（如 `~/.claude/bin/chrome-devtools-mcp.sh`）代替直接註冊——doctor 看的是 args 裡有沒有 `chrome-devtools-mcp` 與 `--isolated`，包裝腳本會被判「未註冊」。
