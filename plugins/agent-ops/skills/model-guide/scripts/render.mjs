@@ -59,7 +59,7 @@ function inventorySection(report) {
   const block = ([cli, inv]) => `<details${inv.status === 'ok' ? '' : ' open'}><summary><b>${esc(cli)}</b>：${
     inv.status === 'ok' ? `${inv.models.length} 個` : `查詢失敗（${esc(inv.reason)}）`}</summary><ul class="ids">${inv.models.map(m =>
     `<li><code>${esc(m.id)}</code>${m.hidden ? ' 隱藏' : ''}${m.alias ? ` 別名${m.canonical !== m.id ? `，指向 ${esc(m.canonical)}` : ''}` : ''}</li>`).join('')}</ul></details>`
-  return `<section id="inventory"><h2>本機清單</h2><p class="muted">各 CLI 自己回報的模型，依帳號方案而定。</p>${Object.entries(report.inventory).map(block).join('')}</section>`
+  return `<section id="inventory"><h2>本機清單</h2><p class="muted">各 CLI 自己回報的模型，依帳號方案而定。claude 沒有列清單的指令，只列派工表用到的別名。</p>${Object.entries(report.inventory).map(block).join('')}</section>`
 }
 
 function diffSection({ state, diff }) {
@@ -77,7 +77,7 @@ const CSS = `
 @media (prefers-color-scheme:dark){:root{--bg:#191919;--card:#222;--text:#efefef;--soft:#a6a6a6;--line:#383838;--accent:#6db3ff;--ok:#3fd0a5;--warn:#ffa45c}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
 main{max-width:1280px;margin:0 auto;padding:24px}h1{font-size:24px;margin:0}h2{font-size:18px;margin:40px 0 8px}h3{font-size:14px;margin:20px 0 6px}
-a{color:var(--accent)}.muted,small{color:var(--soft)}code{font-size:12px;overflow-wrap:anywhere}
+a{color:var(--accent)}.muted,small{color:var(--soft)}code{font-size:12px;overflow-wrap:anywhere}td code{white-space:nowrap}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}th{background:var(--card);white-space:nowrap}tbody tr:last-child td{border-bottom:0}
 .num{white-space:nowrap;font-variant-numeric:tabular-nums}.wide{min-width:180px}.model{min-width:190px}td ul{margin:0;padding-left:16px}

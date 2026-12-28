@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.75.1] - 2026-12-28
+
+- agent-dispatch：cheap 級的 Codex 候選由 `gpt-6.2-sol`／low 改為 `gpt-6-luna`／medium。起因：首次跑 `/model-guide` 逐一評估 14 個候選，發現 cheap 級用的是日常主力型號；Luna 的官方定位是專注、高量的任務，API 牌價為 Sol 的 1/20，思考等級提高一級以補能力差距。已實際呼叫成功。其餘 13 個候選維持。
+- fix(model-guide)：報告在手機寬度下，表格裡的型號不再逐字斷行。
+
 ## [0.75.0] - 2026-12-28
 
 - feat(model-guide)：新增 `/model-guide`，查清各家 AI 現役模型、產 HTML 報告並校正派工表。起因：派工表型號靠人工核對，agy 改名後舊 ID 直接失敗、12-22 又補換 Helium，每次都重查各家模型，查完也沒有可比較的紀錄。
