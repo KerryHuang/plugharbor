@@ -14,3 +14,8 @@
 @shared/communication.md
 @shared/engineering.md
 @shared/context-management.md
+
+## 找過去的對話
+
+我問起過去的對話、做法或決定，而目前對話與記憶沒有答案時，有 `orca` 就先用 `orca search "<關鍵字>" --limit 5`，不自己掃 transcript。
+關鍵字用英文、檔名或錯誤代碼（中文會漏），0 筆就換詞；回答附日期、標題與接續指令。
