@@ -655,7 +655,8 @@ class Cli(unittest.TestCase):
         self.assertFalse(json.loads(out)["complete"])
 
     def test_board_sync(self):
-        code, out, _ = self.authorized("board-sync", "1", fake=Fake().add(1, "doing"))
+        # 不需核准檔：只把卡片移到票現在階段的欄位
+        code, out, _ = self.run_cli("board-sync", "1", fake=Fake().add(1, "doing"))
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["column"], "進行中")
         code, out, _ = self.run_cli("board-sync", "1", cfg=cfg_with(project=None), fake=Fake())

@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.16.0] - 2026-12-28
+
+- feat：Gitea 的 `board-sync` 不再需要 `--approval`，參數一併移除。起因是每次改階段、關票後，使用者都要自己跑一行指令移卡片；它只讓卡片跟上票已改好的階段與領域，移錯可以重跑。`rank-move` 與 GitHub 寫入照舊要核准。
+
 ## [1.15.1] - 2026-12-28
 
 - fix：`test_handoff.py` 補設 `USERPROFILE`。起因是 Windows 的 Python 不看 `HOME`，測試找不到家目錄而失敗；執行行為不變。
