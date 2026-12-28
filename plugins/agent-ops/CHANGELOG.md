@@ -2,6 +2,11 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.75.2] - 2026-12-28
+
+- fix(agent-dispatch)：pi 候選改用 Claude 5.6：top 級 `claude-opus-5-5` → `claude-opus-5-6`，standard 級 `claude-sonnet-5-5` → `claude-sonnet-5-6`（都走 claude-bridge，思考等級不變）。起因：重跑 `/model-guide` 發現 pi 停在 5.5 只因本機 pi 太舊；升級後清單已收錄 5.6，與 5.5 同價，也和 claude 候選的別名指向一致。
+  - 需要 pi 1.11.0 以上（實測組合：pi 1.12.0＋pi-claude-bridge 0.13.4）；更舊的 pi 沒有這兩個型號，派到 pi 會失敗，先升級。
+
 ## [0.75.1] - 2026-12-28
 
 - agent-dispatch：cheap 級的 Codex 候選由 `gpt-6.2-sol`／low 改為 `gpt-6-luna`／medium。起因：首次跑 `/model-guide` 逐一評估 14 個候選，發現 cheap 級用的是日常主力型號；Luna 的官方定位是專注、高量的任務，API 牌價為 Sol 的 1/20，思考等級提高一級以補能力差距。已實際呼叫成功。其餘 13 個候選維持。
