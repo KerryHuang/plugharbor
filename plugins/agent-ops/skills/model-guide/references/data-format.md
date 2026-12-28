@@ -27,7 +27,7 @@
 
 ## recommendations（各種工作建議用哪個模型）
 
-`{ task, model, effort, alternative, why }`
+`{ task, model, effort, alternative, why }`，`model` 與 `alternative` 都要是 `models` 裡有的 ID。
 
 ## evaluations（派工表每個候選一筆，不可漏）
 
@@ -35,7 +35,8 @@
 
 - `to` 是 `null` 代表維持；要換就填 `{ model, effort }`，只能用該 CLI 本機清單裡的 ID。
 - 只換同一家的型號與等級。想調整各家順序，寫進 `routingNotes`。
-- `verified` 由 `guide.mjs verify` 填，不要手寫。
+- pi 不可換 provider；agy 的 ID 要以等級結尾；同級的 `claude` 與 `claude-api` 要一起換成同一型號。
+- `verified` 由 `guide.mjs` 填，不要手寫；`apply` 不採信它，會當場再實測一次。
 
 ## routingNotes
 

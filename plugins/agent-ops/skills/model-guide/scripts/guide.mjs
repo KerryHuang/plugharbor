@@ -5,8 +5,8 @@ import { spawn } from 'node:child_process'
 import { dirname, join, resolve, basename } from 'node:path'
 import { loadRouting } from '../../agent-dispatch/scripts/route.mjs'
 import { collect } from './inventory.mjs'
-import { check, wasVerified } from './check.mjs'
-import { verify, applyText } from './routing.mjs'
+import { check } from './check.mjs'
+import { verify, applyFresh } from './routing.mjs'
 import { renderHtml, diffReports } from './render.mjs'
 
 const USAGE = `用法：
@@ -14,7 +14,7 @@ const USAGE = `用法：
   node guide.mjs check <models.json>               驗證資料
   node guide.mjs verify <models.json>              實際呼叫每個派工建議，結果寫回資料檔
   node guide.mjs render <models.json> [--no-open]  產出同目錄的 report.html
-  node guide.mjs apply <models.json> --repo <根>   把實測成功的建議寫進 plugharbor repo 的派工表
+  node guide.mjs apply <models.json> --repo <根>   再實測一次，把成功的建議寫進 plugharbor repo 的派工表
   前四個可加 --routing <routing.json>
 exit：0 成功、1 驗證或執行失敗、2 參數錯誤、3 不是 plugharbor repo`
 
@@ -40,19 +40,20 @@ function parse(argv) {
 }
 
 // 同層日期資料夾裡，比這次早的最近一份
-function loadPrev(file, date) {
+function loadPrev(file, cur) {
   const root = dirname(dirname(resolve(file))), self = basename(dirname(resolve(file)))
-  const dir = readdirSync(root).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < date && d !== self && existsSync(join(root, d, 'models.json'))).sort().at(-1)
+  const dir = readdirSync(root).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < cur.date && d !== self && existsSync(join(root, d, 'models.json'))).sort().at(-1)
   if (!dir) return { state: 'first' }
   try {
     const report = read(join(root, dir, 'models.json'))
-    return report.schema === 1 ? { state: 'ok', report } : { state: 'mismatch' }
+    if (report.schema !== 1) return { state: 'mismatch' }
+    return { state: 'ok', diff: diffReports(report, cur) }
   } catch { return { state: 'unreadable' } }
 }
 
 function openFile(path) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [path]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', path]] : ['xdg-open', [path]]
+    : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', path]] : ['xdg-open', [path]]
   const child = spawn(cmd, args, { stdio: 'ignore', detached: true })
   child.on('error', e => console.error(`無法自動開啟（${e.message}），請手動開：${path}`))
   child.unref()
@@ -89,18 +90,18 @@ async function main(argv) {
     for (const e of report.evaluations.filter(e => e.to)) console.log(`${e.verified.ok ? '✓' : '✗'} ${e.tier}/${e.cli} ${e.to.model}／${e.to.effort}：${e.verified.detail}`)
   }
   if (o.cmd === 'render') {
-    const prev = loadPrev(o.file, report.date), out = join(dirname(resolve(o.file)), 'report.html')
-    if (prev.state === 'ok') prev.diff = diffReports(prev.report, report)
+    const prev = loadPrev(o.file, report), out = join(dirname(resolve(o.file)), 'report.html')
     writeFileSync(out, renderHtml(report, prev, routing))
     console.log(`報告：${out}`)
     if (!o.noOpen) openFile(out)
   }
   if (o.cmd === 'apply') {
-    const before = readFileSync(o.routing, 'utf8'), after = applyText(before, report.evaluations)
-    if (after !== before) writeFileSync(o.routing, after)
-    const done = report.evaluations.filter(wasVerified)
+    const { text, evaluations, applied: done } = await applyFresh(readFileSync(o.routing, 'utf8'), report.evaluations)
+    write(o.file, { ...report, evaluations })
+    if (done.length) writeFileSync(o.routing, text)
+    for (const e of evaluations.filter(e => e.to && !e.verified?.ok)) console.log(`✗ ${e.tier}/${e.cli} 不套用：${e.verified.detail}`)
     for (const e of done) console.log(`${e.tier}/${e.cli}：${e.from.model}／${e.from.effort} → ${e.to.model}／${e.to.effort}`)
-    console.log(done.length ? `已改 ${done.length} 項：${o.routing}` : '沒有實測成功的建議，派工表不變')
+    console.log(done.length ? `已改 ${done.length} 項：${o.routing}` : '沒有要改的項目，派工表不變')
   }
   return 0
 }

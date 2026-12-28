@@ -27,14 +27,16 @@ export function diffReports(prev, cur) {
 }
 
 function localClis(report, m) {
-  return Object.entries(report.inventory).filter(([, inv]) => inv.models.some(x => x.canonical === m.id)).map(([cli]) => cli)
+  return Object.entries(report.inventory).filter(([, inv]) => inv.status === 'ok' && inv.models.some(x => x.canonical === m.id && !x.hidden)).map(([cli]) => cli)
 }
+// 有 CLI 查詢失敗時，找不到不代表不能用
+const localState = (report, clis) => clis.length ? 'yes' : Object.values(report.inventory).some(i => i.status !== 'ok') ? 'unknown' : 'no'
 
 function modelRow(report, m) {
   const clis = localClis(report, m)
   const bench = m.benchmarks?.length ? `<details><summary>評測 ${m.benchmarks.length} 筆</summary><ul>${m.benchmarks.map(b =>
     `<li>${link(b.source, b.name)}：${esc(b.score)}<br><small>${esc(b.by)}</small></li>`).join('')}</ul></details>` : ''
-  return `<tr data-id="${esc(m.id)}" data-vendor="${esc(m.vendor)}" data-status="${esc(m.status)}" data-local="${clis.length ? 'yes' : 'no'}">
+  return `<tr data-id="${esc(m.id)}" data-vendor="${esc(m.vendor)}" data-status="${esc(m.status)}" data-local="${localState(report, clis)}">
 <td class="model"><b>${esc(m.name)}</b><br><code>${esc(m.id)}</code><br><small>${esc(m.vendor)}・${esc(m.released ?? '發布日不明')}</small><br>${tag(STATUS[m.status] ?? m.status, m.status)}${clis.map(c => tag(c, 'local')).join('')}</td>
 <td class="num">${usd(m.priceIn)}<br>${usd(m.priceOut)}</td><td class="num">${tokens(m.context)}<br>${tokens(m.maxOutput)}</td>
 <td>${m.efforts ? esc(show(m.efforts)) : '—'}</td>
@@ -116,7 +118,7 @@ export function renderHtml(report, prev, routing) {
 ${routingSection(report, routing)}
 ${diffSection(prev)}
 <section id="models"><h2>三大廠商模型</h2><div class="filters" id="filters" hidden>${select('vendor', '廠商', vendors.map(v => [v, v]))}${
-    select('local', '本機', [['yes', '可用'], ['no', '不可用']])}${select('status', '狀態', Object.entries(STATUS))}<span id="count" class="muted" aria-live="polite">${detail.length} 個模型</span></div>
+    select('local', '本機', [['yes', '可用'], ['no', '不可用'], ['unknown', '未知（清單查詢失敗）']])}${select('status', '狀態', Object.entries(STATUS))}<span id="count" class="muted" aria-live="polite">${detail.length} 個模型</span></div>
 <p class="muted">評測多為廠商自報，版本與條件不同，不宜跨廠商直接排名。</p>${table(MODEL_HEAD, detail.map(m => modelRow(report, m)))}</section>
 <section id="overview"><h2>其他廠商</h2>${table(MODEL_HEAD, overview.map(m => modelRow(report, m)))}</section>
 ${inventorySection(report)}

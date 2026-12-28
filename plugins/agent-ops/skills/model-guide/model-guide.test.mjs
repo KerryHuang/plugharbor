@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { check, allowed } from './scripts/check.mjs'
 import { renderHtml, diffReports } from './scripts/render.mjs'
-import { verify, callCli, applyText } from './scripts/routing.mjs'
+import { verify, callCli, applyText, applyFresh } from './scripts/routing.mjs'
 import { parseCodex, parseAgy, parsePi, collect } from './scripts/inventory.mjs'
 
 const FX = name => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -182,7 +182,7 @@ test('applyText：只套用實測成功的，其餘內容、順序、排版不�
   assert.equal(applyText(src, [change('codex', cheap(old, 'codex'), 'gpt-z', false)]), src)
   const out = applyText(src, [change('codex', cheap(old, 'codex'), 'gpt-z', true), change('agy', cheap(old, 'agy'), 'gemini-z-low', false)])
   const want = structuredClone(old)
-  cheap(want, 'codex').model = 'gpt-z'
+  Object.assign(cheap(want, 'codex'), { model: 'gpt-z', effort: 'low' })
   assert.deepEqual(JSON.parse(out), want)
   const lines = src.split('\n')
   assert.equal(out.split('\n').filter((l, i) => l !== lines[i]).length, 1)
@@ -232,7 +232,7 @@ test('本機清單：查詢失敗寫原因、隱藏與別名有標示、每個 I
 test('本機可用：claude 別名填了實際型號就對得上', () => {
   const r = good()
   assert.match(html(r), /data-id="gpt-a"[^>]*data-local="yes"/)
-  r.inventory.pi.models = []
+  r.inventory.pi.models = [{ id: 'bridge/gpt-a', canonical: 'gpt-a', efforts: null, hidden: false }]
   assert.match(html(r), /data-id="claude-m"[^>]*data-local="no"/)
   r.inventory.claude.models[0].canonical = 'claude-m'
   assert.match(html(r), /data-id="claude-m"[^>]*data-local="yes"/)
@@ -297,25 +297,122 @@ test('CLI render：首次、上次損毀、上次格式版本不同', () => {
   }
 })
 
-test('CLI apply：不是 plugharbor repo 就 exit 3；是就只改那個 repo 的派工表', () => {
-  const r = good()
-  r.evaluations[0].verified = { ok: true, target: 'cheap|codex|gpt-b|low', at: '2026-12-28', detail: '' }
-  const w = workspace(r)
+test('CLI apply：不是 plugharbor repo 就 exit 3', () => {
+  const w = workspace()
   assert.equal(guide('apply', w.file, '--repo', w.root).status, 3)
-  const refs = join(w.root, 'plugins/agent-ops/skills/agent-dispatch/references')
-  mkdirSync(refs, { recursive: true })
-  mkdirSync(join(w.root, '.claude-plugin'))
-  writeFileSync(join(w.root, '.claude-plugin/marketplace.json'), '{"name":"plugharbor"}')
-  const compact = `{\n  "types": {"implement": "standard", "docs": "cheap"},\n  "tiers": {\n${Object.entries(routing.tiers).map(([t, l]) =>
-    `    "${t}": [\n${l.map(c => `      { "cli": "${c.cli}", "model": "${c.model}", "effort": "${c.effort}" }`).join(',\n')}\n    ]`).join(',\n')}\n  }\n}\n`
-  writeFileSync(join(refs, 'routing.json'), compact)
-  const out = guide('apply', w.file, '--repo', w.root)
-  assert.equal(out.status, 0, out.stderr)
-  assert.match(out.stdout, /cheap\/codex：gpt-a／low → gpt-b／low/)
-  assert.equal(JSON.parse(readFileSync(join(refs, 'routing.json'), 'utf8')).tiers.cheap[0].model, 'gpt-b')
   rmSync(w.root, { recursive: true })
 })
 
 test('CLI：參數錯誤 exit 2', () => {
   for (const a of [[], ['nope'], ['check'], ['check', 'x', '--bad'], ['apply', 'x'], ['inventory']]) assert.equal(guide(...a).status, 2, a.join(' '))
+})
+
+// ── 總審反例 ──
+const yes = async () => ({ ok: true, detail: 'OK' }), no = async () => ({ ok: false, detail: '額度用盡' })
+const oneLine = r => `{"types":${JSON.stringify(r.types)},"tiers":{\n${Object.entries(r.tiers).map(([t, l]) =>
+  `"${t}": [\n${l.map(c => JSON.stringify(c)).join(',\n')}\n]`).join(',\n')}\n}}`
+
+test('applyFresh：不採信檔案裡的成功紀錄，當場實測', async () => {
+  const r = good()
+  r.evaluations[0].verified = { ok: true, target: 'cheap|codex|gpt-b|low' }
+  const failed = await applyFresh(oneLine(routing), r.evaluations, no)
+  assert.equal(failed.text, oneLine(routing))
+  assert.deepEqual(failed.applied, [])
+  assert.match(failed.evaluations[0].verified.detail, /額度用盡/)
+  const done = await applyFresh(oneLine(routing), r.evaluations, yes)
+  assert.equal(JSON.parse(done.text).tiers.cheap[0].model, 'gpt-b')
+  assert.equal(done.applied.length, 1)
+  // 已套用過再跑一次：不呼叫、不報錯、不重複計數
+  const again = await applyFresh(done.text, r.evaluations, async () => { throw new Error('不該呼叫') })
+  assert.deepEqual([again.text, again.applied], [done.text, []])
+})
+
+test('applyFresh：claude 與 claude-api 要一起通過才套用', async () => {
+  const rt = { types: {}, tiers: { standard: [{ cli: 'claude', model: 'sonnet', effort: 'medium' }, { cli: 'claude-api', model: 'sonnet', effort: 'medium' }] } }
+  const ev = cli => ({ tier: 'standard', cli, from: { model: 'sonnet', effort: 'medium' }, to: { model: 'opus', effort: 'medium' } })
+  const evs = [ev('claude'), ev('claude-api')]
+  const half = await applyFresh(oneLine(rt), evs, async cli => ({ ok: cli === 'claude', detail: cli === 'claude' ? 'OK' : '額度用盡' }))
+  assert.equal(half.text, oneLine(rt))
+  assert.match(half.evaluations[0].verified.detail, /claude-api/)
+  assert.equal((await applyFresh(oneLine(rt), evs, yes)).applied.length, 2)
+  const single = await applyFresh(oneLine(rt), [evs[0]], yes)
+  assert.equal(single.text, oneLine(rt))
+})
+
+test('applyText：欄位間沒有空格、型號與 CLI 同名，都要改對欄位', () => {
+  const src = '{"tiers":{\n"cheap": [\n{ "cli": "codex", "model": "codex", "effort":"low" }\n]\n}}'
+  const out = JSON.parse(applyText(src, [{ tier: 'cheap', cli: 'codex', from: { model: 'codex', effort: 'low' }, to: { model: 'gpt-b', effort: 'medium' }, verified: { ok: true, target: 'cheap|codex|gpt-b|medium' } }]))
+  assert.deepEqual(out.tiers.cheap, [{ cli: 'codex', model: 'gpt-b', effort: 'medium' }])
+})
+
+test('callCli：任何 CLI 回報別的型號、或答案只出現在診斷訊息，都不算成功', async () => {
+  const wrap = f => async (...a) => { const r = await solve(...a); return { ...r, out: f(r.out.trim()) } }
+  assert.equal((await call('agy', 'm-low', wrap(n => `Using gemini-default instead of m-low\n${n}`))).ok, false)
+  assert.equal((await call('pi', 'b/m', wrap(n => `model: another-model\n${n}`))).ok, false)
+  assert.equal((await call('agy', 'm-low', wrap(n => `request id 17-${n}-3 failed`))).ok, false)
+  assert.equal((await call('agy', 'm-low', wrap(n => `**${n}**`))).ok, true)
+})
+
+test('清單格式改變：缺 ID、表頭、欄數不對都要 throw 或略過，不可混入假模型', () => {
+  assert.throws(() => parseCodex('{"models":[{"id":"gpt-new"}]}'))
+  assert.deepEqual(parseAgy('ID\tName\ngemini-x-low\tX\n').map(m => m.id), ['gemini-x-low'])
+  const head = 'provider  model  context  max-out  thinking  images\n', row = 'a  m1  1M  64K  yes  yes\n'
+  assert.throws(() => parsePi(`${head}${row}a  m2  1M  64K  yes\n`), /欄/)
+  assert.deepEqual(parsePi(`${head}${row}\nWarning: a new version of pi is available now\n`).map(m => m.id), ['a/m1'])
+})
+
+test('check：整家清單、模型、推薦缺失都要擋', () => {
+  bad(r => { delete r.inventory.pi }, 'inventory.pi：', /缺少/)
+  bad(r => { r.inventory.pi.models = [] }, 'inventory.pi：', /空/)
+  bad(r => { r.inventory.pi = { status: 'error', models: [] } }, 'inventory.pi：', /原因/)
+  bad(r => { r.models = [] }, 'report.models：', /空/)
+  bad(r => { delete r.recommendations }, 'report.recommendations：', /陣列/)
+  bad(r => { r.recommendations[0].model = 'nope' }, 'recommendations[0].model：', /nope/)
+  bad(r => { r.recommendations[0].alternative = 'nope' }, 'recommendations[0].alternative：', /nope/)
+  bad(r => { r.recommendations[0].effort = 'turbo' }, 'recommendations[0].effort：', /turbo/)
+  bad(r => { r.models[0].level = 'overview' }, 'gpt-a.level：', /detail/)
+})
+
+test('check：壞結構要指出位置，不可丟 JavaScript 例外', () => {
+  bad(r => { r.models[1] = null }, 'models[1]：', /物件/)
+  bad(r => { r.models[0].benchmarks = {} }, 'gpt-a.benchmarks：', /陣列/)
+  bad(r => { r.inventory.pi.models = null }, 'inventory.pi：', /陣列/)
+  bad(r => { r.models[0].level = 'constructor' }, 'gpt-a.level：', /detail/)
+  bad(r => { r.models[0].goodFor = '一般實作' }, 'gpt-a.goodFor：', /陣列/)
+  bad(r => { r.models[0].avoidFor = 'x' }, 'gpt-a.avoidFor：', /陣列/)
+  bad(r => { r.models[0].efforts = [null] }, 'gpt-a.efforts：', /字串/)
+  bad(r => { r.evaluations[0] = null }, 'evaluations[0]：', /物件/)
+  bad(r => { r.routingNotes = 'x' }, 'report.routingNotes：', /陣列/)
+})
+
+test('check：重複評估、換成同值、換 provider、agy 沒有等級尾綴都要擋', () => {
+  bad(r => { r.evaluations.push(r.evaluations[0]) }, 'cheap/codex.from：', /重複/)
+  bad(r => { r.evaluations[0].to = { ...r.evaluations[0].from } }, 'cheap/codex.to：', /相同/)
+  bad(r => {
+    r.inventory.pi.models.push({ id: 'openai/gpt-b', canonical: 'gpt-b', efforts: null, hidden: false })
+    r.evaluations[2 + 1].to = { model: 'openai/gpt-b', effort: 'low' }
+  }, 'standard/pi.to：', /provider/)
+  bad(r => {
+    r.inventory.agy.models.push({ id: 'gemini-x', canonical: 'gemini-x', efforts: null, hidden: false })
+    r.evaluations[1].to = { model: 'gemini-x', effort: 'medium' }
+  }, 'cheap/agy.to：', /結尾/)
+})
+
+test('上次報告同版本但結構損毀：略過比較', () => {
+  for (const prev of ['{"schema":1,"models":null}', '{"schema":1,"models":[null]}', 'null']) {
+    const w = workspace(good(), prev), out = guide('render', w.file, '--no-open', ...RT)
+    assert.equal(out.status, 0, out.stderr)
+    assert.match(readFileSync(w.html, 'utf8'), /上次資料無法讀取/)
+    rmSync(w.root, { recursive: true })
+  }
+})
+
+test('本機可用：清單查詢失敗是「未知」，隱藏模型不算可用', () => {
+  const r = good()
+  r.inventory.codex = { status: 'error', reason: '逾時', models: [] }
+  assert.match(html(r), /data-id="gpt-a"[^>]*data-local="unknown"/)
+  assert.match(html(r), /data-id="gemini-x"[^>]*data-local="yes"/)
+  const h = good()
+  h.inventory.codex.models[0].hidden = true
+  assert.match(html(h), /data-id="gpt-a"[^>]*data-local="no"/)
 })

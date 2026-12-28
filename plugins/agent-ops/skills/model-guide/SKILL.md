@@ -8,7 +8,9 @@ disable-model-invocation: true
 
 產出一頁 HTML：什麼工作用哪個模型、派工表「現在 → 建議」、各家規格與價格。你負責查證與判斷；清單、驗證、實測、改檔、排版都由 `scripts/guide.mjs` 做，不要自己拼 HTML 或手改派工表。
 
-非 Claude 入口把 `${CLAUDE_SKILL_DIR}` 換成本檔所在目錄。以下 `<dir>` 是 `~/.claude/model-guide/<今天 yyyy-mm-dd>`。報告含帳號可用的模型，只留在本機，不放進 repo。
+非 Claude 入口把 `${CLAUDE_SKILL_DIR}` 換成本檔所在目錄。以下 `<dir>` 是 `~/.claude/model-guide/<今天 yyyy-mm-dd>`。報告含帳號可用的模型，只留在本機，不放進 repo。同一天重跑時，先把舊的 `models.json` 改名（例如 `models-1.json`），`inventory` 不會覆寫它。
+
+在 plugharbor repo 裡執行時，`inventory`、`check`、`verify`、`render` 都加 `--routing <repo 根>/plugins/agent-ops/skills/agent-dispatch/references/routing.json`；不加會讀已安裝版本的派工表，可能和 repo 不同。
 
 ## 1. 本機清單
 
@@ -66,7 +68,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/guide.mjs" render <dir>/models.json
 node "${CLAUDE_SKILL_DIR}/scripts/guide.mjs" apply <dir>/models.json --repo <repo 根>
 ```
 
-使用者已裁決不逐項詢問：實測成功的直接套用，失敗的留在報告。沒有項目被套用就停在這裡。有的話：
+`apply` 會當場再實測一次，只採信這次的結果。使用者已裁決不逐項詢問：實測成功的直接套用，失敗的留在報告。沒有項目被套用就停在這裡。有的話：
 
 1. 全文搜尋被換掉的型號，同步測試與文件；CHANGELOG 與舊設計文件是歷史，不改。
 2. 照 repo 規則 bump 版號、寫 CHANGELOG，跑該 repo `AGENTS.md`「驗證」段的兩支腳本。
