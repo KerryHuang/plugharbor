@@ -1,0 +1,290 @@
+{
+  "schema": 1,
+  "date": "2026-12-28",
+  "inventory": {
+    "claude": {
+      "status": "ok",
+      "models": [
+        {
+          "id": "opus",
+          "canonical": "opus",
+          "efforts": null,
+          "hidden": false,
+          "alias": true
+        }
+      ]
+    },
+    "codex": {
+      "status": "ok",
+      "models": [
+        {
+          "id": "gpt-a",
+          "canonical": "gpt-a",
+          "efforts": [
+            "low",
+            "medium"
+          ],
+          "hidden": false
+        },
+        {
+          "id": "gpt-b",
+          "canonical": "gpt-b",
+          "efforts": [
+            "low",
+            "medium"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    "agy": {
+      "status": "ok",
+      "models": [
+        {
+          "id": "gemini-x-low",
+          "canonical": "gemini-x",
+          "efforts": [
+            "low"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    "pi": {
+      "status": "ok",
+      "models": [
+        {
+          "id": "bridge/claude-m",
+          "canonical": "claude-m",
+          "efforts": null,
+          "hidden": false
+        }
+      ]
+    }
+  },
+  "models": [
+    {
+      "vendor": "OpenAI",
+      "name": "GPT-A",
+      "id": "gpt-a",
+      "level": "detail",
+      "status": "active",
+      "released": "2026-01-02",
+      "context": 1000000,
+      "maxOutput": 64000,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "priceIn": 1.5,
+      "priceOut": 7.5,
+      "positioning": "測試用模型",
+      "goodFor": [
+        "一般實作"
+      ],
+      "avoidFor": [
+        "極難推理"
+      ],
+      "benchmarks": [
+        {
+          "name": "測試題組",
+          "score": "50%",
+          "by": "廠商自報",
+          "source": "https://example.com/b"
+        }
+      ],
+      "sources": {
+        "spec": "https://example.com/spec",
+        "price": "https://example.com/price"
+      },
+      "missing": {},
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "vendor": "OpenAI",
+      "name": "GPT-B",
+      "id": "gpt-b",
+      "level": "detail",
+      "status": "active",
+      "released": "2026-01-02",
+      "context": 1000000,
+      "maxOutput": 64000,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "priceIn": 0.5,
+      "priceOut": 2,
+      "positioning": "測試用模型",
+      "goodFor": [
+        "一般實作"
+      ],
+      "avoidFor": [
+        "極難推理"
+      ],
+      "benchmarks": [],
+      "sources": {
+        "spec": "https://example.com/spec",
+        "price": "https://example.com/price"
+      },
+      "missing": {},
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "vendor": "Google",
+      "name": "GEMINI-X",
+      "id": "gemini-x",
+      "level": "detail",
+      "status": "active",
+      "released": "2026-01-02",
+      "context": 1000000,
+      "maxOutput": 64000,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "priceIn": 1.5,
+      "priceOut": 7.5,
+      "positioning": "測試用模型",
+      "goodFor": [
+        "一般實作"
+      ],
+      "avoidFor": [
+        "極難推理"
+      ],
+      "benchmarks": [],
+      "sources": {
+        "spec": "https://example.com/spec",
+        "price": "https://example.com/price"
+      },
+      "missing": {},
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "vendor": "Anthropic",
+      "name": "CLAUDE-M",
+      "id": "claude-m",
+      "level": "detail",
+      "status": "deprecated",
+      "released": "2026-01-02",
+      "context": 1000000,
+      "maxOutput": 64000,
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "priceIn": 1.5,
+      "priceOut": 7.5,
+      "positioning": "測試用模型",
+      "goodFor": [
+        "一般實作"
+      ],
+      "avoidFor": [
+        "極難推理"
+      ],
+      "benchmarks": [],
+      "sources": {
+        "spec": "https://example.com/spec",
+        "price": "https://example.com/price"
+      },
+      "missing": {},
+      "checkedAt": "2026-12-28"
+    },
+    {
+      "vendor": "其他廠",
+      "name": "OTHER-1",
+      "id": "other-1",
+      "level": "overview",
+      "status": "active",
+      "released": null,
+      "context": null,
+      "maxOutput": null,
+      "efforts": null,
+      "priceIn": 1.5,
+      "priceOut": 7.5,
+      "positioning": "測試用模型",
+      "goodFor": [
+        "一般實作"
+      ],
+      "avoidFor": [
+        "極難推理"
+      ],
+      "benchmarks": [],
+      "sources": {
+        "spec": "https://example.com/spec",
+        "price": "https://example.com/price"
+      },
+      "missing": {},
+      "checkedAt": "2026-12-28"
+    }
+  ],
+  "recommendations": [
+    {
+      "task": "一般實作",
+      "model": "gpt-a",
+      "effort": "medium",
+      "alternative": "gemini-x",
+      "why": "價格與能力平衡"
+    }
+  ],
+  "evaluations": [
+    {
+      "tier": "cheap",
+      "cli": "codex",
+      "from": {
+        "model": "gpt-a",
+        "effort": "low"
+      },
+      "to": {
+        "model": "gpt-b",
+        "effort": "low"
+      },
+      "why": "同級更便宜",
+      "risk": "品質可能下降",
+      "verified": null
+    },
+    {
+      "tier": "cheap",
+      "cli": "agy",
+      "from": {
+        "model": "gemini-x-low",
+        "effort": "low"
+      },
+      "to": null,
+      "why": "仍是最適合的",
+      "risk": "",
+      "verified": null
+    },
+    {
+      "tier": "standard",
+      "cli": "claude",
+      "from": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "to": null,
+      "why": "仍是最適合的",
+      "risk": "",
+      "verified": null
+    },
+    {
+      "tier": "standard",
+      "cli": "pi",
+      "from": {
+        "model": "bridge/claude-m",
+        "effort": "medium"
+      },
+      "to": null,
+      "why": "仍是最適合的",
+      "risk": "",
+      "verified": null
+    }
+  ],
+  "routingNotes": [
+    "順序維持不變"
+  ]
+}

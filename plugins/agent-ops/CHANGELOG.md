@@ -2,6 +2,14 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.75.0] - 2026-12-28
+
+- feat(model-guide)：新增 `/model-guide`，查清各家 AI 現役模型、產 HTML 報告並校正派工表。起因：派工表型號靠人工核對，agy 改名後舊 ID 直接失敗、12-22 又補換 Helium，每次都重查各家模型，查完也沒有可比較的紀錄。
+  - 資料由 agent 查官方頁填寫，腳本擋下缺來源、漏列本機模型、漏評估派工候選、用了叫不動型號的資料。
+  - 派工建議要實際呼叫成功才套用，只換同一家候選的型號與等級，不動各家順序；停在開好 PR，不自行合併。
+  - 設 `disable-model-invocation`，不增加常駐 context。
+- test(agent-dispatch)：agy 型號改由 `routing.json` 取得，換型號不必再改測試；等級仍要和 ID 結尾一致。
+
 ## [0.74.1] - 2026-12-28
 
 - fix(hooks)：`autopilot.py` 不再把一般對話登記成自動駕駛。起因：2026-12-24 一個互動 session 接手 /clear 過的終端，前代自動駕駛的看門狗把喚醒訊息送進來，訊息含「自動駕駛」就把它登記了；之後 4 天反覆被要求換手、對別班的帳本。
