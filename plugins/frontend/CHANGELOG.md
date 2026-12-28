@@ -2,6 +2,11 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.1.2] - 2026-12-28
+
+起因：browser 0.10.0 把需要既有登入的後台改為 ego-lite 優先。
+- docs：`runtime-debug` 的登入前置條件同步改為 ego-lite，沒裝時用 Claude in Chrome。
+
 ## [1.1.1] - 2026-12-09
 
 起因：使用者 2026-12-09 要求把 Playwright 納入瀏覽器工具分工（設計見 `docs/superpowers/specs/2026-12-09-browser-tool-selection-design.md`）。
