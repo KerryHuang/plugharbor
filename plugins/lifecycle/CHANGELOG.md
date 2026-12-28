@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.3.7] - 2026-12-28
+
+- fix：`test_preflight.py` 在 Windows 改用 Git for Windows 的 bash。起因是裸 `bash` 會叫到 WSL，看不到 Windows 路徑而失敗；執行行為不變。
+
 ## [6.3.6] - 2026-12-22
 
 - docs：同步 `references/config.md`，`ticket.project` 新增 Gitea 多看板的 `boards`（tickets 1.15.0）。

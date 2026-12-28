@@ -10,6 +10,8 @@ bash "$REPO_DIR/setup/tests/lib/stub-cli.sh" "$STUB" "$TOOLS"
 export STUB_LOG="$TMP/cli.log" STUB_STATE="$TMP/state"
 mkdir -p "$STUB_STATE"
 BASE_PATH="$STUB:$TOOLS:/usr/bin:/bin"
+# Windows 原生程式寫出的是 C:/… 路徑，拿 Git Bash 的 /tmp/… 去比會對不上
+nat() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 hashes() { (cd "$1" && find . -type f | LC_ALL=C sort | while IFS= read -r f; do cksum "$f"; done); }
 run() {  # $1=HOME，其餘為 install.sh 參數；預設帶 --with-home，HOME_FLAG= 可拿掉
   local h="$1"; shift
@@ -75,7 +77,10 @@ grep -q '"my-model"'       "$C/settings.json" || fail "settings 合併弄丟既�
 grep -q 'Custom(x)'        "$C/settings.json" || fail "settings 合併弄丟既有清單項"
 grep -qF 'Bash(rm -rf *)' "$C/settings.json" && grep -qF 'Bash(rm -r -f *)' "$C/settings.json" || fail "誤刪既有 rm ask 規則"
 grep -qF 'Bash(my-ask *)'  "$C/settings.json" || fail "本機自加的 ask 規則被移除"
-grep -q 'bash ~/.claude/statusline.sh' "$C/settings.json" || fail "statusLine 未補上"
+# Windows 的 statusLine 改用 Git Bash 絕對路徑（內容由第 31 組驗）
+WANT='bash ~/.claude/statusline.sh'
+if command -v cygpath >/dev/null 2>&1; then WANT="/bin/bash.exe\\\" $(nat "$C")/statusline.sh"; fi
+grep -qF "$WANT" "$C/settings.json" || fail "statusLine 未補上：$(grep statusline "$C/settings.json")"
 if grep -q 'subagentStatusLine' "$C/settings.json"; then fail "已淘汰的 subagentStatusLine 未移除"; fi
 [ "$(grep -o 'herdr-parent-tag.py' "$C/settings.json" | wc -l | tr -d ' ')" = 2 ] || fail "herdr-parent-tag 應有 Pre／Post 各一筆"
 grep -q '"Notification"' "$C/settings.json" || fail "既有 Notification 事件應保留"
@@ -477,7 +482,6 @@ H="$TMP/h26"; mkdir -p "$H"; echo '[{"name": "plugharbor", "source": "git"}]' > 
 P26="$TMP/p26"; mkdir -p "$P26"; git -C "$P26" init -q; P26="$(cd "$P26" && pwd -P)"
 OK26="$TMP/ok26"; mkdir -p "$OK26"; git -C "$OK26" init -q; OK26="$(cd "$OK26" && pwd -P)"
 # Windows：claude 記的 projectPath 是原生路徑（C:/…）；寫 /tmp/… 進假清單會在 Git Bash 傳參給 python 時兩邊對不上
-nat() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 P26="$(nat "$P26")"; OK26="$(nat "$OK26")"; T26="$(nat "$TMP")"
 HOME="$H" PATH="$BASE_PATH" bash "$REPO_DIR/setup/install-project.sh" --legacy "$OK26" ui-ux >/dev/null || fail "(26) 前置安裝失敗"
 UIV="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_DIR/plugins/ui-ux/.claude-plugin/plugin.json" | head -1)"
@@ -633,9 +637,13 @@ printf '#!/bin/sh\n[ "$2" = / ] && echo "C:/Program Files/Git/" || echo "$2"\n' 
 H="$TMP/h31"; mkdir -p "$H"
 export STUB_STATE="$TMP/state31"; mkdir -p "$STUB_STATE"
 OUT="$(RUN_PATH="$WIN:$BASE_PATH" run "$H" 2>&1)" || fail "(31) 安裝 exit 非 0：$OUT"
-grep -qF "\"\\\"C:/Program Files/Git/bin/bash.exe\\\" $H/.claude/statusline.sh\"" "$H/.claude/settings.json" || fail "(31) statusLine 應為 Git Bash 絕對路徑：$(grep statusline "$H/.claude/settings.json")"
+grep -qF "\"\\\"C:/Program Files/Git/bin/bash.exe\\\" $(nat "$H")/.claude/statusline.sh\"" "$H/.claude/settings.json" || fail "(31) statusLine 應為 Git Bash 絕對路徑：$(grep statusline "$H/.claude/settings.json")"
 grep -qF 'bash ~/.claude/' "$H/.claude/settings.json" && fail "(31) 不應留下裸 bash：$(grep statusline "$H/.claude/settings.json")"
 OUT="$(RUN_PATH="$WIN:$BASE_PATH" run "$H" --check 2>&1)" || true
 echo "$OUT" | grep -q 'settings.json statusLine' && fail "(31) 同一台 --check 不應報 statusLine 差異：$OUT"
-echo "PASS: install.sh（31 組）"
+# 32) 家目錄含單引號：Git Bash 不會自動轉換這種路徑參數，要先轉成原生路徑，否則會寫到別的目錄
+H="$TMP/user's home"; mkdir -p "$H"
+OUT="$(run "$H" 2>&1)" || fail "(32) 安裝 exit 非 0：$OUT"
+[ -f "$H/.claude/settings.json" ] && [ -f "$H/.claude/statusline.sh" ] || fail "(32) 設定沒有裝進家目錄：$OUT"
+echo "PASS: install.sh（32 組）"
 

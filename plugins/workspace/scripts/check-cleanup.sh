@@ -7,6 +7,8 @@ case $1 in
     parent="$(cd -P -- "$(dirname -- "$2")" && pwd -P)" || exit 2
     target="$parent/$(basename -- "$2")"
     [[ ! -e "$target" && ! -L "$target" ]] || exit 1
+    # Git Bash 的 pwd 是 /c/…，git 列出的是 C:/…，先轉成同一種寫法再比
+    if command -v cygpath >/dev/null 2>&1; then target="$(cygpath -m -- "$target")" || exit 2; fi
     list="$(mktemp)" || exit 2
     trap 'rc=$?; rm -f "$list"; exit "$rc"' EXIT
     git worktree list --porcelain -z >"$list" || exit 2
