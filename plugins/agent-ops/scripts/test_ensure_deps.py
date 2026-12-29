@@ -394,11 +394,14 @@ class DispatchLayerDocs(unittest.TestCase):
         self.assertIn("照下面選層", rows[0])
         self.assertNotIn("背景", rows[0])
         layer = ref.split("**派第一個 worker 前先選層**", 1)[1].split("\n## ", 1)[0]
-        for text in ("agent-dispatch 第 5 節", "mux.py env", "派工層：", "只有這兩種情況用背景 worker", ".plugharbor/unattended.md", "告訴使用者原因"):
+        for text in ("agent-dispatch 第 5 節", "mux.py env", "派工層：", "只有這三種情況用背景 worker", "Orca worker", "Ghostty 分割", "各層合計", ".plugharbor/unattended.md", "告訴使用者原因"):
             self.assertIn(text, layer)
         pane = ref.split("## 開 Herdr pane", 1)[1].split("\n## ", 1)[0]
-        for text in ("`visible:false` 不是退回背景的理由", "--add-dir", "不 push、不合併", "result-r<輪次>.md", "--resume"):
+        for text in ("`visible:false` 不是退回背景的理由", "--add-dir", "不 push、不合併", "result-r<輪次>.md", "--resume", "`alive` 只表示終端還在", "只剩 `claude-api`"):
             self.assertIn(text, pane)
+        subagent = ref.split("## 什麼時候改用 Agent subagent", 1)[1].split("\n## ", 1)[0]
+        for text in ("`cli_not_found`", "要中途問人"):
+            self.assertIn(text, subagent)
         impl = [x for x in self.read("unattended/SKILL.md").splitlines() if x.startswith("2. 派實作")]
         self.assertEqual(len(impl), 1)
         self.assertIn("看得見的 pane 優先", impl[0])

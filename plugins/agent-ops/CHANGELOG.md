@@ -5,7 +5,7 @@
 ## [0.78.0] - 2026-12-29
 
 - feat(unattended)：無人值守派實作改成能開 pane 就開 pane，開不了或專案指定才用背景 worker；選層只以 agent-dispatch 第 5 節為準。起因：本 skill 寫「實作一律派背景」，與 agent-dispatch 第 5 節及使用者的派工規則矛盾，自動駕駛派出的 worker 都看不見，使用者問「為什麼沒開 pane」才發現。
-  - 派第一個 worker 前要實跑 `mux.py env` 並把結果記進帳本；退回背景時當下告訴使用者原因。
+  - 派第一個 worker 前要先確認能不能開 pane（開場提示或實跑 `mux.py env`）並把結果記進帳本；退回背景時當下告訴使用者原因。
   - 代價：pane 額度用完不會自動改派，由主控封鎖後改派下一個候選；pane 也沒有背景 worker 的推送防線，prompt 要寫明不 push。
   - 專案要維持舊行為，在 `.plugharbor/unattended.md`「單元流程」寫「派工層：背景」。
 - fix(hooks)：主 session 在 Orca 時，自動駕駛的不閒置檢查查得到開在 Herdr.app 的 worker；原本查詢沒指定後端，一律當成查不到而放行。起因：0.78.0 的跨家族審查。

@@ -19,7 +19,7 @@ Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Pyt
 
 - 先跑 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ensure-deps.py" unattended`，單獨一次呼叫：不串接其他指令、不與其他工具並行，看到 exit code 照 `${CLAUDE_PLUGIN_ROOT}/references/deps-preflight.md` 處置後才繼續。非 Claude 入口的 `${CLAUDE_PLUGIN_ROOT}` 是本 SKILL.md 所在目錄往上兩層（plugin 根）。
 - 讀 `.plugharbor/unattended.md`。沒有這份檔，**趁使用者還在**一次一題問，先問閘門與合併（必要），再問部署與實機驗證，照範本寫出來再開始。問不到（人已經走了）就不合併、不部署：每個單元做到審查完，留在自己的分支上，寫進報告。
-- 把授權範圍寫進帳本開頭，派出去的每個 worker／subagent prompt 也照抄：
+- 把授權範圍寫進帳本開頭，派出去的每個 worker／subagent prompt 也照抄，但合併、push、發版只屬於主控，worker 的 prompt 一律改寫成「不合併、不 push、不發版」：
   - 可改：本 repo 的哪些 worktree／分支；可不可以合併、push（專案）。
   - **授權 repo 清單**：只能動專案設定「授權 repo」明列的 repo 與操作（改、push、發版）；沒列的一律不動：看到該修，只寫進回來報告的「處置結果」，不 commit、不 push、不發版。細則見 `references/speed-rules.md` 的「工具 repo」。
   - 範圍：路線上的哪幾個工作單元、做到哪算哪。
@@ -44,7 +44,7 @@ Windows 先以 `python3 -c "import sys; print(sys.version)"` 確認能執行 Pyt
 
    有裝 lifecycle：決定題（本節的行為類、停下條件要列進「待決」的）先交 `lifecycle:domain-advisor` 分流（`mode: triage`），它判 decided 的照做記帳，escalate 的才照本檔處置；沒裝照上述。
 1. 開工登記：有裝 `agent-ops:tower` 就在單元 worktree（沒有先開）裡跑 `tower.py takeoff --mode unattended --goal "<單元目標>" --segment <段號>`（帶預計 `--paths`），航班 ID 記帳本；起飛回 `kind: work` 重疊就跳過此段，`kind: path` 當共用檔照順序；沒裝照舊。
-2. 派實作，prompt 自足並含第 0 節的授權範圍。實作、QA／走查、文件、機械類照 `agent-ops:agent-dispatch` 第 5 節選層、依路由派：看得見的 pane 優先，開不了或專案指定才用背景 worker，並告訴使用者原因；兩者都派不了才用 Agent subagent，帳本記 `退回訂閱：<原因>`。派之前必讀 `references/dispatch.md`，派出後立刻背景掛 `wait`，不靠桌面通知。**設計夠細（介面、權限、錯誤行為、驗收案例都有）就不另寫實作計畫、不審計畫**，整段交一個實作者做到底；缺哪項先補哪項。本機只跑新增或修改的測試類別、直接受影響的既有類別，加前端 typecheck／build；安全網與完整套件交閘門（第 5 步）。
+2. 派實作，prompt 自足並含第 0 節的授權範圍。實作、QA／走查、文件、機械類照 `agent-ops:agent-dispatch` 第 5 節選層、依路由派：看得見的 pane 優先，開不了或專案指定才用背景 worker，並告訴使用者原因；兩者都派不了才用 Agent subagent，帳本記 `退回訂閱：<原因>`。派之前必讀 `references/dispatch.md`，派出後照該層的方式等（Herdr 與背景 worker 立刻背景掛 `wait`），不靠桌面通知。**設計夠細（介面、權限、錯誤行為、驗收案例都有）就不另寫實作計畫、不審計畫**，整段交一個實作者做到底；缺哪項先補哪項。本機只跑新增或修改的測試類別、直接受影響的既有類別，加前端 typecheck／build；安全網與完整套件交閘門（第 5 步）。
 3. 審查：整段完成後**讀整份 diff 審一次**，新 context；有 `agent-ops:agent-dispatch` 就用 `ask.mjs --reviewer <作者 CLI> <prompt 檔>` 送最終審查，作者取實際寫檔的模型家族（見派工參考，多家以逗號分隔）。修正輪照第 4 步核對，複審依 agent-dispatch 的一般複審流程。審查材料（`git diff BASE..HEAD` 存成檔、上一輪裁決）先寫進單元 worktree 內被 gitignore 的暫存目錄（如 `.tmp/`）再派：審查者可能沒有 Bash（如 `backend:reviewer`）、讀不到 worktree 外的檔。落檔後看每檔 diff 大小（`--stat` 看不出單行大檔）：單檔超過 100 KB 或任一行超過 5,000 bytes，且是機器產生或單行資料（minified、語系檔、lock、快照）的，用 pathspec `':(top,exclude)<路徑>'` 排除，改附指令產生的摘要（如 JSON 鍵差異表），prompt 寫明排除清單、叫審查者不要讀原檔；有 `agent-ops:agent-dispatch` 照它審查範本的「大檔先排除」。依輸出回報跨家族或退回同家。exit 75 記為未完成合格審查，不視為通過。沒裝就用同家新 context 審，回報寫「退回同家審查」。審查者從 diff 出發，可讀必要上下文（呼叫端、權限守衛、既有測試），**不跑測試**。工具故障在回報最前面標 🔴，附錯誤訊息，有推播工具就推播。
 4. 修正：交回**原實作者**（續派沿用 context；做法照 `references/dispatch.md`），修一輪；同一問題反覆誤解就換人診斷。修正 prompt 附錯誤情境、通過條件、目前 SHA，並要求每條必修**修整類，不只修審查舉的反例**，交回三樣：
    - **規則**：一句話寫出被違反的不變式，不是重述反例。

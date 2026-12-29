@@ -11,12 +11,13 @@ SKILL.md 第 2～4 步與第 6 節的細則。worker 開在哪一層，只以 `a
 
 **派第一個 worker 前先選層**：照 agent-dispatch 第 5 節由上往下，取第一個可用的。開場有「本 session 在 herdr 內」提示就是可以開 pane，沒有才實際跑 `mux.py env`。不從 `ensure-deps.py` 的缺件推論：缺 `herdr` 指令不代表開不了 pane，Herdr.app 用的是 `hc`。帳本記一行 `派工層：pane（<backend>）` 或 `派工層：背景，原因：<原因>`。
 
-只有這兩種情況用背景 worker，而且當下就告訴使用者原因，並寫進回來報告：
+只有這三種情況用背景 worker，而且當下就告訴使用者原因，並寫進回來報告：
 
 - 第 5 節排在背景前面的各層實際都開不了。環境故障造成的，下一個單元重新選層。
+- 可用的候選只剩 `claude-api`（pane 只走訂閱）。
 - 專案的 `.plugharbor/unattended.md`「單元流程」指定用背景。
 
-等待、續派、接回照選到的那一層做：Herdr 照下節，Orca worker 照 agent-dispatch 的 `references/orca-long-task.md`（`worker_done` 會叫醒主控），Ghostty 分割與背景 worker 照 `references/background-worker.md`。
+等待、續派、接回照選到的那一層做：Herdr 照下節，Orca worker 照 agent-dispatch 目錄下的 orca-long-task 文件（`worker_done` 會叫醒主控），Ghostty 分割與背景 worker 照同目錄的 background-worker 文件。
 
 並行上限（預設 4，遇到額度錯誤或逾時就降）各層合計，腳本只數得到 `bg/` 底下的：派新的之前，自己數帳本裡還在工作的 worker；閒置等修正的不算。
 
@@ -26,10 +27,10 @@ SKILL.md 第 2～4 步與第 6 節的細則。worker 開在哪一層，只以 `a
 
 照 agent-dispatch 第 6 節，無人值守另外注意：
 
-- 挑對象：跑 `route.mjs pick <類型>`，依序試，跳過 `claude-api`（pane 只走訂閱）；`spawn` 回 `cli_not_found` 就試下一個。只剩 `claude-api` 就改用背景 worker。
-- 開之前先建好結果資料夾 `<帳本資料夾>/pane/<段>/`。`spawn` 的 `--cwd` 是單元 worktree，帶 `AGENT_DISPATCH_RESULT=<結果資料夾>/result.md`、`AGENT_DISPATCH_INTERACTIVE=1`、`AGENT_DISPATCH_UNATTENDED=1`；結果資料夾在 worktree 外，claude 的參數最後加 `--add-dir <結果資料夾>`，否則會卡在寫檔授權。一次 Bash 呼叫只 `spawn` 一個，hook 才記得到。
+- 挑對象：跑 `route.mjs pick <類型>`，依序試，跳過 `claude-api`（pane 只走訂閱）；`spawn` 回 `cli_not_found` 就試下一個。只剩 `claude-api` 就改用背景 worker；全部試完都沒有，照「什麼時候改用 Agent subagent」。
+- 開之前先建好結果資料夾 `<帳本資料夾>/pane/<段>/`。`spawn` 的 `--cwd` 是單元 worktree，帶 `AGENT_DISPATCH_RESULT=<結果資料夾>/result.md`、`AGENT_DISPATCH_INTERACTIVE=1`、`AGENT_DISPATCH_UNATTENDED=1`；結果資料夾在 worktree 外，claude 與 codex 的參數最後加 `--add-dir <結果資料夾>`，否則會卡在寫檔授權；agy、pi 沒有這個參數，送出後先看畫面，卡在授權就換下一個候選。一次 Bash 呼叫只 `spawn` 一個，hook 才記得到。
 - `spawn` 回 `visible:false` 不是退回背景的理由：worker 照跑。多半是 Herdr.app 視窗沒開，告訴使用者開視窗後可以叫出來。
-- pane 沒有背景 worker 的推送防線（不移除 token、不關 git 遠端）。合併與 push 的授權只屬於主控，prompt 一定要寫「不 push、不合併」，交回後核對遠端分支沒被動過。
+- pane 沒有背景 worker 的推送防線（不移除 token、不關 git 遠端）。prompt 一定要寫「不 push、不合併」，交回後核對遠端分支沒被動過。
 - `send --wait` 用背景執行、`--timeout 3600`；回 `timeout` 或 `working` 就用 `wait` 重掛，不重送。
 - 修正輪：先把上一輪的 `result.md` 改名成 `result-r<輪次>.md`，再對同一個 worker `send`，結果仍寫 `result.md`。不換檔名：Stop hook 只認 `spawn` 時給的路徑，舊檔還在就不會提醒 worker 交件。worker 已關就重新 `spawn`，claude 加 `--resume <session>`；沒有 session 或接不上時，prompt 要自足（同背景 worker 第 4 步）。背景 worker 的修正輪也可以改到 pane，session 取 `status.json` 的 `sessionId`。
 - 額度用完不會自動改派：用 `route.mjs block <cli> <到期時間>` 封鎖那一家，在同一個 worktree 照「挑對象」改派，prompt 註明可能有半成品。
@@ -40,7 +41,7 @@ SKILL.md 第 2～4 步與第 6 節的細則。worker 開在哪一層，只以 `a
 pane 與背景都派不了時才改用，帳本與回報寫 `退回訂閱：<原因>`：
 
 - 沒裝 `agent-ops`（叫用不到 `agent-ops:agent-dispatch`）→「沒裝 agent-ops」。
-- `pick` 回 `[]` 或 `start` exit 75 →「候選全被濾掉」。
+- `pick` 回 `[]`、所有候選都 `cli_not_found`，或 `start` exit 75 →「候選全被濾掉」。
 - 選到背景層，而工作要用 MCP（瀏覽器、DB）、要再開 subagent、要中途問人或 `git fetch` →「需要 <哪一項>」。背景 worker 只放行 Bash 與編輯，git 遠端傳輸被關掉；pane 沒有這個限制。
 
 沒設 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD` **不是**退回的理由：路由表只是不列 `claude-api`，照樣派 `claude` 訂閱。起因：退到 Agent subagent 會讓「還有 subagent 在跑」擋住換新（issue 143）。
