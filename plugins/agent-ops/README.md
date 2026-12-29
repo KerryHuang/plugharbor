@@ -87,7 +87,7 @@ Claude Code、Codex、agy 都可直接盤點。只有明確指定補裝、外部
 把工作交給另一個 agent CLI。路由規則在 `skills/agent-dispatch/references/routing.json`：任務類型 × 難度（top／standard／cheap）查表，得出 CLI＋模型＋思考等級的候選順序，並濾掉 agent-mesh-check 沒通過的 CLI 與額度封鎖中的 CLI。
 
 - **短問答**（`scripts/ask.mjs`）：額度用盡自動改派下一家，輸出超過 16000 字元只回摘要、全文落檔。審查材料裡有單行或過大的 diff 檔會先提醒（`scripts/diff-size.mjs`）。
-- **長任務**：依序用 herdr／Herdr.app 的 pane（一律經 `skills/agent-dispatch/scripts/mux.py`：`env`、`spawn`、`send`、`wait`、`read`、`alive`、`session`、`close`、`attach-hint`，後端自動判斷）、Ghostty 分割（macOS）、背景 worker（`scripts/bg.mjs`，在獨立或指定的 git worktree 執行；`--type` 查表並在額度用盡時改派，`--continue` 續派修正輪，`--agent` 套 Agent 定義）。
+- **長任務**：主 session 在 Orca 時開在 Herdr.app，其他環境依序用 herdr／Herdr.app 的 pane（一律經 `skills/agent-dispatch/scripts/mux.py`：`env`、`spawn`、`send`、`wait`、`read`、`alive`、`session`、`close`、`attach-hint`，後端自動判斷）、Ghostty 分割（macOS）、背景 worker（`scripts/bg.mjs`，在獨立或指定的 git worktree 執行；`--type` 查表並在額度用盡時改派，`--continue` 續派修正輪，`--agent` 套 Agent 定義）。
 - **跨專案收件**：改走 `agent-ops:team` 的 `route`／`deliver`（舊的 `xdispatch.py` 與 dispatch-registry 已移除）。
 - **claude-api**：設 `AGENT_DISPATCH_CLAUDE_API_KEY_CMD`（印 key 的指令）後，非互動派工可走 API 額度（同一支 claude、API key 計費）；沒設則與以前相同。
 - **其他**：
