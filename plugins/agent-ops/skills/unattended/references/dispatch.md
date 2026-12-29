@@ -28,12 +28,12 @@ SKILL.md 第 2～4 步與第 6 節的細則。worker 開在哪一層，只以 `a
 照 agent-dispatch 第 6 節，無人值守另外注意：
 
 - 挑對象：跑 `route.mjs pick <類型>`，依序試，跳過 `claude-api`（pane 只走訂閱）；`spawn` 回 `cli_not_found` 就試下一個。只剩 `claude-api` 就改用背景 worker；全部試完都沒有，照「什麼時候改用 Agent subagent」。
-- 開之前先建好結果資料夾 `<帳本資料夾>/pane/<段>/`。`spawn` 的 `--cwd` 是單元 worktree，帶 `AGENT_DISPATCH_RESULT=<結果資料夾>/result.md`、`AGENT_DISPATCH_INTERACTIVE=1`、`AGENT_DISPATCH_UNATTENDED=1`；結果資料夾在 worktree 外，claude 與 codex 的參數最後加 `--add-dir <結果資料夾>`，否則會卡在寫檔授權；agy、pi 沒有這個參數，送出後先看畫面，卡在授權就換下一個候選。一次 Bash 呼叫只 `spawn` 一個，hook 才記得到。
+- 開之前先建好結果資料夾 `<帳本資料夾>/pane/<段>/`。`spawn` 的 `--cwd` 是單元 worktree，帶 `AGENT_DISPATCH_RESULT=<結果資料夾>/result.md`、`AGENT_DISPATCH_INTERACTIVE=1`、`AGENT_DISPATCH_UNATTENDED=1`；結果資料夾在 worktree 外，claude 與 codex 的參數最後加 `--add-dir <結果資料夾>`，否則會卡在寫檔授權；agy、pi 沒有這個參數，送出後先看畫面，卡在授權就照第 6 節的 `blocked` 處置。一次 Bash 呼叫只 `spawn` 一個，hook 才記得到。
 - `spawn` 回 `visible:false` 不是退回背景的理由：worker 照跑。多半是 Herdr.app 視窗沒開，告訴使用者開視窗後可以叫出來。
 - pane 沒有背景 worker 的推送防線（不移除 token、不關 git 遠端）。prompt 一定要寫「不 push、不合併」，交回後核對遠端分支沒被動過。
 - `send --wait` 用背景執行、`--timeout 3600`；回 `timeout` 或 `working` 就用 `wait` 重掛，不重送。
 - 修正輪：先把上一輪的 `result.md` 改名成 `result-r<輪次>.md`，再對同一個 worker `send`，結果仍寫 `result.md`。不換檔名：Stop hook 只認 `spawn` 時給的路徑，舊檔還在就不會提醒 worker 交件。worker 已關就重新 `spawn`，claude 加 `--resume <session>`；沒有 session 或接不上時，prompt 要自足（同背景 worker 第 4 步）。背景 worker 的修正輪也可以改到 pane，session 取 `status.json` 的 `sessionId`。
-- 額度用完不會自動改派：用 `route.mjs block <cli> <到期時間>` 封鎖那一家，在同一個 worktree 照「挑對象」改派，prompt 註明可能有半成品。
+- 額度用完不會自動改派：用 `route.mjs block <cli> <到期時間>` 封鎖那一家，先 `mux.py close` 原 worker、確認 `alive` 是 false（不得兩個 worker 同時寫一個 worktree），再於同一個 worktree 照「挑對象」改派，prompt 註明可能有半成品。
 - 帳本每個 worker 記 backend、id、session、結果檔絕對路徑、單元 worktree、輪次。壓縮或換 session 接回時，先看本輪的 `result.md`：在就判讀；不在就跑 `mux.py wait <id> --timeout 5`，還在工作才重掛，其他照第 6 節第 4 步處置。`alive` 只表示終端還在，不代表在工作。
 
 ## 什麼時候改用 Agent subagent
