@@ -11,7 +11,7 @@
         "win32": "https://herdr.dev",
         "linux": "https://herdr.dev"
       },
-      "fallback": "只有主 session 在 herdr TUI 裡才用得到 herdr：不在裡面（含用 Herdr.app）屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。使用者指定要用 herdr TUI 而沒裝時，不自行安裝：停下來把缺 herdr 與 install 指令寫進回報（無人值守寫進結果檔）。"
+      "fallback": "缺 `herdr` 指令不代表開不了 pane：它只供 herdr TUI 使用，Herdr.app 用的是 `hc`。直接繼續，能不能開 pane 以 agent-dispatch 的 `mux.py env` 為準，`backend` 不是 `none` 就照第 5 節開，依實際回傳處理。使用者指定要用 herdr TUI 而沒裝時，不自行安裝：停下來把缺 herdr 與 install 指令寫進回報（無人值守寫進結果檔）。"
     },
     {
       "name": "herdr-app",
@@ -19,7 +19,7 @@
       "tier": "ask",
       "optional": true,
       "check": "python3 -c \"import shutil, sys; sys.exit(shutil.which('herdr-app') is None)\"",
-      "fallback": "只有主 session 在 Herdr.app 裡才用得到 herdr-app（隨 Herdr.app 提供）：不在裡面屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。不詢問、不安裝。"
+      "fallback": "`herdr-app` 隨 Herdr.app 提供，沒裝 Herdr.app 屬正常。直接繼續，能不能開 pane 以 agent-dispatch 的 `mux.py env` 為準；`backend` 是 `none` 才照 agent-dispatch 第 5 節往下選。不詢問、不安裝。"
     },
     {
       "name": "hc",
@@ -27,7 +27,7 @@
       "tier": "ask",
       "optional": true,
       "check": "python3 -c \"import shutil, sys; sys.exit(shutil.which('hc') is None)\"",
-      "fallback": "只有主 session 在 Herdr.app 裡才用得到 hc（隨 Herdr.app 提供）：不在裡面屬正常，直接繼續，換新 session 與 pane worker 照 references 的「backend 是 none」做法。不詢問、不安裝。"
+      "fallback": "`hc` 隨 Herdr.app 提供，沒裝 Herdr.app 屬正常。直接繼續，能不能開 pane 以 agent-dispatch 的 `mux.py env` 為準；`backend` 是 `none` 才照 agent-dispatch 第 5 節往下選。不詢問、不安裝。"
     },
     {
       "name": "gh",

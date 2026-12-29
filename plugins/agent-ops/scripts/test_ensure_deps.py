@@ -369,5 +369,58 @@ class SchemaErrors(unittest.TestCase):
         self.assertEqual(len(self.errors(item(kind="node", install=dict(mixed, linux="npm i x")))), 1)
 
 
+class DispatchLayerDocs(unittest.TestCase):
+    """派工層只有 agent-dispatch 第 5 節一份依據；缺 herdr TUI 不得被說成不能開 pane。"""
+
+    SKILLS = HERE.parent / "skills"
+
+    def read(self, rel):
+        return (self.SKILLS / rel).read_text(encoding="utf-8")
+
+    def test_missing_herdr_cli_does_not_rule_out_panes(self):
+        for skill in ("unattended", "agent-dispatch"):
+            deps = {d["name"]: d for d in json.loads(self.read(f"{skill}/deps.json"))["deps"]}
+            for name in ("herdr", "herdr-app", "hc"):
+                with self.subTest(skill=skill, dep=name):
+                    fallback = deps[name]["fallback"]
+                    self.assertIn("mux.py env", fallback)
+                    self.assertNotIn("「backend 是 none」做法", fallback)
+                    self.assertNotIn("依序退到下一層", fallback)
+
+    def test_unattended_defers_to_agent_dispatch_layers(self):
+        ref = self.read("unattended/references/dispatch.md")
+        rows = [x for x in ref.splitlines() if x.startswith("| 實作（`implement`）")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("照下面選層", rows[0])
+        self.assertNotIn("背景", rows[0])
+        layer = ref.split("**派第一個 worker 前先選層**", 1)[1].split("\n## ", 1)[0]
+        for text in ("agent-dispatch 第 5 節", "mux.py env", "派工層：", "只有這三種情況用背景 worker", "Orca worker", "Ghostty 分割", "各層合計", ".plugharbor/unattended.md", "告訴使用者原因"):
+            self.assertIn(text, layer)
+        pane = ref.split("## 開 Herdr pane", 1)[1].split("\n## ", 1)[0]
+        for text in ("`visible:false` 不是退回背景的理由", "--add-dir", "不 push、不合併", "result-r<輪次>.md", "--resume", "`alive` 只表示終端還在", "只剩 `claude-api`"):
+            self.assertIn(text, pane)
+        subagent = ref.split("## 什麼時候改用 Agent subagent", 1)[1].split("\n## ", 1)[0]
+        for text in ("`cli_not_found`", "要中途問人"):
+            self.assertIn(text, subagent)
+        impl = [x for x in self.read("unattended/SKILL.md").splitlines() if x.startswith("2. 派實作")]
+        self.assertEqual(len(impl), 1)
+        self.assertIn("看得見的 pane 優先", impl[0])
+
+    def test_resume_covers_pane_workers(self):
+        for rel in ("unattended/SKILL.md", "unattended/references/autopilot.md"):
+            with self.subTest(rel=rel):
+                self.assertIn("還沒收尾的 pane 與背景 worker", self.read(rel))
+
+    def test_user_rule_rows_do_not_overlap(self):
+        rule = HERE.parents[2] / "setup" / "home" / "rules" / "dispatch.md"
+        rows = [x for x in rule.read_text(encoding="utf-8").splitlines() if x.startswith("| ")]
+        background = [x for x in rows if "背景 worker" in x]
+        visible = [x for x in rows if "看得見的 worker" in x]
+        self.assertEqual((len(background), len(visible)), (1, 1))
+        self.assertIn("下一列都不符合", background[0])
+        self.assertIn("無人值守派實作", visible[0])
+        self.assertEqual(rows.index(visible[0]), rows.index(background[0]) + 1)
+
+
 if __name__ == "__main__":
     unittest.main()

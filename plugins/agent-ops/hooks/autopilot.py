@@ -129,11 +129,11 @@ def orca_send(pane, text):
     return orca.send(pane.removeprefix(ORCA_PANE), text)
 
 
-def mux(*args, timeout=30):
+def mux(*args, timeout=30, env=None):
     script = os.environ.get("AUTOPILOT_MUX") or str(HERE.parent / "skills" / "agent-dispatch" / "scripts" / "mux.py")
     try:
         p = subprocess.run([sys.executable, script, *args], capture_output=True, text=True,
-                           encoding="utf-8", timeout=timeout)
+                           encoding="utf-8", timeout=timeout, env=env)
         return p.returncode, p.stdout
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
@@ -363,13 +363,22 @@ def bg_running(ledger):
     return names, problems
 
 
+def pane_env():
+    """主 session 在 Orca 時 worker 開在 Herdr.app（agent-dispatch 第 5 節），mux.py 要指定 hc 才查得到。"""
+    e = os.environ
+    if e.get("ORCA_TERMINAL_HANDLE") and not (e.get("HC_TERMINAL_ID") or e.get("HERDR_PANE_ID") or e.get("MUX_BACKEND")):
+        return {**e, "MUX_BACKEND": "hc"}
+    return None
+
+
 def pane_running(panes):
     problems = []
+    env = pane_env()
     for ident in reversed(panes):
         if remaining() < 1:
             problems.append("pane worker 太多或後端太慢，沒查完")
             break
-        out = mux("wait", ident, "--timeout", "1", timeout=min(5, remaining()))[1]
+        out = mux("wait", ident, "--timeout", "1", timeout=min(5, remaining()), env=env)[1]
         try:
             status = json.loads(out)["status"]
         except (ValueError, KeyError, TypeError):
