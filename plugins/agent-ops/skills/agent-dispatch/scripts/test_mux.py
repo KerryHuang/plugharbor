@@ -719,6 +719,62 @@ class TestMainPane(unittest.TestCase):
             self.assertIsNone(backend._main_pane())
 
 
+class TestRemoteMain(unittest.TestCase):
+    """遠端機器的 PATH 沒有 ~/.local/bin 時（Mac 的 core 實例），改用完整路徑；仍失敗要說出原因。"""
+    LS = json.dumps({"spaces": [{"tabs": [{"terminals": [{"terminal": "msi/t1", "pane": "msi/p1"}]}]}]})
+    NO_CLI = (1, "", '{"error":{"kind":"spawn_failed","message":"cannot start herdr-app: No such file or directory (os error 2)"}}')
+
+    def remote(self, plain, fallback=None):
+        calls = []
+
+        def fake(argv, env=None, **kw):
+            calls.append(argv)
+            if argv[1:3] == ["machine", "ls"]:
+                return 0, '{"machines":[{"name":"mac","state":"connected"}]}', ""
+            return fallback if "sh" in argv else plain
+        backend = mux.HcBackend({"HC_TERMINAL_ID": "t1"})
+        with mock.patch.object(mux, "run", side_effect=fake):
+            return backend, backend.remote_main(), calls
+
+    def test_cli_not_on_remote_path_uses_home_local_bin(self):
+        backend, hit, calls = self.remote(self.NO_CLI, (0, self.LS, ""))
+        self.assertEqual(hit, ("mac", "msi/", "msi/p1"))
+        self.assertIsNone(backend.remote_error)
+        self.assertEqual(calls[-1][:5], ["hc", "exec", "--on", "mac", "--"])
+        self.assertIn(".local/bin/herdr-app", calls[-1][7])
+        self.assertEqual(calls[-1][-1], "ls")
+
+    def test_failure_is_reported_with_machine_name(self):
+        backend, hit, _ = self.remote(self.NO_CLI, (127, "", "not found"))
+        self.assertIsNone(hit)
+        self.assertIn("mac", backend.remote_error)
+        self.assertIn("not found", backend.remote_error)
+
+    def test_no_remote_window_is_not_an_error(self):
+        backend, hit, calls = self.remote((2, "", "herdr-app: no Herdr window at x"))
+        self.assertEqual((hit, backend.remote_error), (None, None))
+        self.assertEqual(len(calls), 2)
+
+    def test_spawn_and_env_report_the_error(self):
+        backend = mux.HcBackend({"HC_TERMINAL_ID": "t1", "PATH": ""})
+
+        def lost():
+            backend.remote_error = "mac：找不到"
+        with mock.patch.object(mux, "window_open", return_value=False), \
+                mock.patch.object(mux.shutil, "which", return_value="claude"), \
+                mock.patch.object(mux, "run", return_value=(0, '{"address":"t7"}', "")), \
+                mock.patch.object(backend, "remote_main", side_effect=lost):
+            self.assertEqual(backend.spawn("w", "claude", "/tmp", {}, []),
+                             {"id": "t7", "visible": False, "hint": "mac：找不到"})
+        with mock.patch.object(mux, "resolve_backend", return_value="hc"), \
+                mock.patch.object(mux, "core_running", return_value=True), \
+                mock.patch.object(mux, "window_open", return_value=False), \
+                mock.patch.object(mux, "HcBackend", return_value=backend), \
+                mock.patch.object(backend, "remote_main", side_effect=lost):
+            r = mux.cmd_env({"HC_TERMINAL_ID": "t1"})
+            self.assertEqual((r["window"], r["window_error"]), (False, "mac：找不到"))
+
+
 class _NoUnixSocket:
     SOCK_STREAM = socket.SOCK_STREAM
 

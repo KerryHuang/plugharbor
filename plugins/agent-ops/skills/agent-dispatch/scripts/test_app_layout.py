@@ -141,5 +141,30 @@ class Relayout(unittest.TestCase):
             self.run_relayout(ls(("t2", "p2")))
 
 
+class RemoteApp(unittest.TestCase):
+    """HERDR_APP_ON：遠端 PATH 沒有 herdr-app 時改用 ~/.local/bin 的完整路徑，參數原樣帶過去。"""
+
+    def test_cli_not_on_remote_path_uses_home_local_bin(self):
+        calls = []
+
+        def fake(argv, **kw):
+            calls.append(argv)
+            if "sh" in argv:
+                return mock.Mock(returncode=0, stdout='{"ok":true}', stderr="")
+            return mock.Mock(returncode=1, stdout="", stderr="cannot start herdr-app: No such file or directory")
+        with mock.patch.dict(al.os.environ, {"HERDR_APP_ON": "mac"}), mock.patch.object(al.subprocess, "run", side_effect=fake):
+            self.assertEqual(al.app("do", "tab.rename", "--name", "主題 a b"), {"ok": True})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1][:5], ["hc", "exec", "--on", "mac", "--"])
+        self.assertEqual(calls[1][-4:], ["do", "tab.rename", "--name", "主題 a b"])
+
+    def test_other_failure_is_not_retried(self):
+        with mock.patch.dict(al.os.environ, {"HERDR_APP_ON": "mac"}), mock.patch.object(
+                al.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="boom")) as r:
+            with self.assertRaises(al.LayoutError):
+                al.app("ls")
+        self.assertEqual(r.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

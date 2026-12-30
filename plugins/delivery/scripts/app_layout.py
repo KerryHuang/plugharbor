@@ -57,6 +57,10 @@ WIDEN_PX = 320  # 三格以上 close 後把主 pane 往右拉寬的固定步距�
 KEEP_RETRIES = 10  # 實機：spawn 後立刻 keep 會回 no running terminal
 
 
+# hc exec 用的是遠端 core 的 PATH，常缺 ~/.local/bin（Herdr.app 的 CLI 裝在那裡）；mux.py 有同一份
+REMOTE_APP_HOME = ["sh", "-c", 'exec "$HOME/.local/bin/herdr-app" "$@"', "herdr-app"]
+
+
 class LayoutError(Exception):
     pass
 
@@ -64,9 +68,11 @@ class LayoutError(Exception):
 def app(*args):
     # HERDR_APP_ON=<機器>：視窗開在 hc 已連線的另一台（mux.py remote_main 找到的），經 hc exec 操作那邊的 herdr-app
     on = os.environ.get("HERDR_APP_ON")
-    argv = ["hc", "exec", "--on", on, "--", "herdr-app", *args] if on else ["herdr-app", *args]
+    prefix = ["hc", "exec", "--on", on, "--"] if on else []
     try:
-        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8")
+        r = subprocess.run([*prefix, "herdr-app", *args], capture_output=True, text=True, encoding="utf-8")
+        if on and r.returncode != 0 and "cannot start herdr-app" in r.stderr + r.stdout:
+            r = subprocess.run([*prefix, *REMOTE_APP_HOME, *args], capture_output=True, text=True, encoding="utf-8")
     except FileNotFoundError:
         raise LayoutError("找不到 herdr-app")
     if r.returncode != 0:

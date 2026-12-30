@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [1.16.1] - 2026-12-30
+
+- fix：同步 `scripts/mux.py`、`scripts/app_layout.py`（agent-ops 0.78.1）：從沒開 Herdr 視窗的機器派工時，worker 會擺進遠端視窗的主 tab，查詢失敗會說明原因。
+
 ## [1.16.0] - 2026-12-28
 
 - feat：Gitea 的 `board-sync` 不再需要 `--approval`，參數一併移除。起因是每次改階段、關票後，使用者都要自己跑一行指令移卡片；它只讓卡片跟上票已改好的階段與領域，移錯可以重跑。`rank-move` 與 GitHub 寫入照舊要核准。

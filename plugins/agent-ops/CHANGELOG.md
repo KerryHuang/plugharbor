@@ -2,6 +2,13 @@
 
 格式：每次改動 `hooks/`、`guards/`、`skills/`、`agents/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.78.1] - 2026-12-30
+
+起因：2026-12-30 從 Windows 派出四個 worker，都在使用者的 Herdr 跳成獨立小視窗。Windows 沒開視窗，改到已連線的 Mac 找主 tab；但 Mac 的 core 執行指令時 PATH 沒有 `~/.local/bin`，找不到 `herdr-app`，`mux.py` 把它當成「沒有視窗」，也沒有提示。
+- fix(agent-dispatch)：`mux.py`、`app_layout.py` 在遠端找不到 `herdr-app` 時，改用那台的 `~/.local/bin/herdr-app`。
+- fix(agent-dispatch)：遠端視窗查詢失敗不再當成沒開視窗。`spawn` 回 `hint` 並在 stderr 警告，`env` 回 `window_error`。
+- test：兩支腳本各補「PATH 找不到時改用完整路徑」與「其他失敗照實回報」，在 Windows 也會跑。
+
 ## [0.78.0] - 2026-12-29
 
 - feat(unattended)：無人值守派實作改成能開 pane 就開 pane，開不了或專案指定才用背景 worker；選層只以 agent-dispatch 第 5 節為準。起因：本 skill 寫「實作一律派背景」，與 agent-dispatch 第 5 節及使用者的派工規則矛盾，自動駕駛派出的 worker 都看不見，使用者問「為什麼沒開 pane」才發現。
