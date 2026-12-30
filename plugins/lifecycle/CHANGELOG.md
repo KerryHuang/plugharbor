@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [6.3.9] - 2026-12-30
+
+- fix：同步 `scripts/mux.py`、`scripts/app_layout.py`（agent-ops 0.78.1）：從沒開 Herdr 視窗的機器派工時，worker 會擺進遠端視窗的主 tab，查詢失敗會說明原因。
+
 ## [6.3.8] - 2026-12-28
 
 起因：使用者 2026-12-28 反映除錯用的 Chrome 視窗會打斷工作，也和自己的 Chrome 分不清。

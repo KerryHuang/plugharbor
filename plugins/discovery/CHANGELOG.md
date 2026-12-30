@@ -2,6 +2,10 @@
 
 格式：每次改動 `skills/`、`agents/`、`references/`、`templates/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [2.4.6] - 2026-12-30
+
+- fix：同步 `scripts/mux.py`、`scripts/app_layout.py`（agent-ops 0.78.1）：從沒開 Herdr 視窗的機器派工時，worker 會擺進遠端視窗的主 tab，查詢失敗會說明原因。
+
 ## [2.4.5] - 2026-12-22
 
 - docs：同步 `references/config.md`，`ticket.project` 新增 Gitea 多看板的 `boards`（tickets 1.15.0）。

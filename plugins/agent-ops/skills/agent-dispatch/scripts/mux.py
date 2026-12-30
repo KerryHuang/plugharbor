@@ -4,7 +4,7 @@
 用法：mux.py <動作> ...，stdout 為 JSON（read 例外，輸出畫面純文字）。
   env                                  → {"backend":"hc|herdr|none","self":…,"window":bool[,"window_on":機器][,"window_error":…]}
     本機沒開 Herdr.app 時，會到 `hc machine ls` 已連線的機器找顯示主 session 的視窗（window_on），spawn 照樣擺進主 tab。
-  spawn --name N --kind K --cwd D [--env K=V]... -- <CLI 參數>   → {"id":…,"visible":bool[,"pane":…]}
+  spawn --name N --kind K --cwd D [--env K=V]... -- <CLI 參數>   → {"id":…,"visible":bool[,"pane":…][,"hint":擺不進視窗的原因]}
   spawn：cwd 的 .mcp.json 引用的 ${VAR} 若在呼叫者環境裡、又沒用 --env 指定，會自動帶給 worker。
   send ID (--text T | --file F) [--wait] [--timeout 秒]          → {"status":S,"raw":…}
   wait ID [--timeout 秒]                                          → {"status":S,"raw":…}
@@ -221,11 +221,15 @@ def fail_from(what, code, out, err):
 
 # ---------- hc ----------
 
+# hc exec 用的是遠端 core 的 PATH，常缺 ~/.local/bin（Herdr.app 的 CLI 裝在那裡）；app_layout.py 有同一份
+REMOTE_APP_HOME = ["sh", "-c", 'exec "$HOME/.local/bin/herdr-app" "$@"', "herdr-app"]
+
 class HcBackend:
     name = "hc"
 
     def __init__(self, env):
         self.env = env
+        self.remote_error = None  # remote_main 查不到視窗的原因；None＝真的沒有視窗
 
     def hc(self, *args, strip_id=False):
         env = dict(self.env)
@@ -271,7 +275,12 @@ class HcBackend:
                 self._name_panes(main, pane, name, {"HERDR_APP_ON": machine})
         else:
             pane = None
-        return {"id": ident, "visible": True, "pane": pane} if pane else {"id": ident, "visible": False}
+        if pane:
+            return {"id": ident, "visible": True, "pane": pane}
+        if self.remote_error:
+            print(f"mux: 找不到可擺放的視窗（worker 仍在背景執行）：{self.remote_error}", file=sys.stderr)
+            return {"id": ident, "visible": False, "hint": self.remote_error}
+        return {"id": ident, "visible": False}
 
     @staticmethod
     def _terminals(data):
@@ -307,19 +316,26 @@ class HcBackend:
 
     def remote_main(self):
         """本機沒開視窗時，到 hc 已連線的機器找顯示主 session 的 Herdr.app（例：Mac 視窗遠端看 Windows core，
-        主 session 在那邊叫 `msi/t2h`）。回 (機器, 位址前綴, 主 pane)；找不到或不只一處回 None。"""
+        主 session 在那邊叫 `msi/t2h`）。回 (機器, 位址前綴, 主 pane)；找不到或不只一處回 None。
+        查詢本身失敗（不是沒開視窗）時把原因寫進 remote_error。"""
         me = self.env.get("HC_TERMINAL_ID")
         code, out, err = self.hc("machine", "ls", "--json")
         data = parse_json(out) if code == 0 else None
         machines = data.get("machines") if isinstance(data, dict) else None
-        hits = []
+        hits, errors = [], []
         for m in machines if (me and isinstance(machines, list)) else []:
             if not (isinstance(m, dict) and m.get("state") == "connected" and m.get("name")):
                 continue
-            code, out, err = self.hc("exec", "--on", m["name"], "--", "herdr-app", "ls")
+            on = ("exec", "--on", m["name"], "--")
+            code, out, err = self.hc(*on, "herdr-app", "ls")
+            if code != 0 and "cannot start herdr-app" in err + out:
+                code, out, err = self.hc(*on, *REMOTE_APP_HOME, "ls")
+            if code != 0 and "no Herdr window" not in err + out:
+                errors.append(f"{m['name']} 的 herdr-app 查詢失敗（exit {code}）：{(err or out).strip()[:200]}")
             for t in self._terminals(parse_json(out) if code == 0 else None):
                 if t["terminal"].endswith("/" + me):
                     hits.append((m["name"], t["terminal"][:-len(me)], t["pane"]))
+        self.remote_error = "；".join(errors) if errors and not hits else None
         return hits[0] if len(hits) == 1 else None
 
     def _place(self, ident, main, extra_env=None):
@@ -649,9 +665,12 @@ def cmd_env(env):
         except MuxError as e:  # 判斷不出來不讓整個 env 失敗；spawn 才硬擋
             extra["window_error"] = e.hint
         if not window and "window_error" not in extra:
-            remote = HcBackend(env).remote_main()
+            backend = HcBackend(env)
+            remote = backend.remote_main()
             if remote:
                 window, extra["window_on"] = True, remote[0]
+            elif backend.remote_error:
+                extra["window_error"] = backend.remote_error
     me = {"hc": env.get("HC_TERMINAL_ID"), "herdr": env.get("HERDR_PANE_ID")}.get(name)
     return {"backend": name, "self": me, "window": window, **extra}
 
