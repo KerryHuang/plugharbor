@@ -764,7 +764,7 @@ class TestRemoteMain(unittest.TestCase):
                 mock.patch.object(mux.shutil, "which", return_value="claude"), \
                 mock.patch.object(mux, "run", return_value=(0, '{"address":"t7"}', "")), \
                 mock.patch.object(backend, "remote_main", side_effect=lost):
-            self.assertEqual(backend.spawn("w", "claude", "/tmp", [], []),
+            self.assertEqual(backend.spawn("w", "claude", "/tmp", {}, []),
                              {"id": "t7", "visible": False, "hint": "mac：找不到"})
         with mock.patch.object(mux, "resolve_backend", return_value="hc"), \
                 mock.patch.object(mux, "core_running", return_value=True), \
