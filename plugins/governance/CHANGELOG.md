@@ -2,6 +2,10 @@
 
 格式：每次改動 `hooks/`、`skills/`、`agents/`、`references/` 時，於最上方新增版本條目並同步 bump 版號（規則見 `.claude/rules/version-consistency.md`）。
 
+## [0.4.3] - 2026-12-30
+
+- fix：`feedback-capture` 先去掉「First user message of a new coding session:」開場白再判斷。起因：經 SDK 派工的唯讀任務多了這句開頭，躲過排除清單，回饋佇列 9 筆裡有 8 筆是這種誤記。
+
 ## [0.4.2] - 2026-12-22
 
 - fix：`feedback-capture` 不收開頭是 `[Orca: ` 的轉送訊息。起因：其他 agent 轉來的訊息兩次被當成使用者的糾正收進回饋佇列。
