@@ -15,6 +15,7 @@ from pathlib import Path
 QUEUE = Path(os.path.expanduser("~/.claude")) / "feedback-loop" / "queue.jsonl"
 MAX_PROMPT = 2000   # 超過視為貼上的長文，跳過
 EXCERPT = 300
+PREAMBLE = "First user message of a new coding session:"   # 經 SDK 派工時加在 prompt 最前面
 
 SENSITIVE = re.compile(
     r"password|passwd|pwd|secret|token|api[-_ ]?key|authorization|bearer\s+|private[-_ ]?key"
@@ -34,7 +35,7 @@ PATTERN = re.compile(
 
 def main():
     data = json.load(sys.stdin)
-    prompt = (data.get("prompt") or "").strip()
+    prompt = (data.get("prompt") or "").strip().removeprefix(PREAMBLE).lstrip()
     if not prompt or len(prompt) > MAX_PROMPT or prompt.startswith(("/", "<", 'Sub-agent "', "唯讀任務", "背景 worker 任務", "你是工作卡 ", "[Orca: ")):
         return
     # 自由文字只留在經過遮罩判定的摘要，規則名稱不收使用者填入的內容。

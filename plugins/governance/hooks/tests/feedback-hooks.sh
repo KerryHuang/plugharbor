@@ -108,6 +108,14 @@ payload "你是工作卡的接手人吧，怎麼沒回報" | HOME="$H6" USERPROF
 payload "[Orca: 另一個 agent 的訊息] 不要再問，照收件匣做" | HOME="$H6" USERPROFILE="$H6" "$PY" "$CAPTURE" >/dev/null
 [ "$(wc -l < "$Q6" | tr -d ' ')" = 1 ] || fail "Orca 轉送的訊息不該進佇列"
 
+# 14) 經 SDK 派工時前面會多一句英文開場白：去掉再判斷；開場白後面是真糾正的仍記錄（獨立 HOME）
+H7="$TMP/home7"; Q7="$H7/.claude/feedback-loop/queue.jsonl"; mkdir -p "$H7"
+PRE=$'First user message of a new coding session:\n\n'
+payload "${PRE}唯讀任務：複審修正，檢查有沒有漏掉的" | HOME="$H7" USERPROFILE="$H7" "$PY" "$CAPTURE" >/dev/null
+[ ! -f "$Q7" ] || fail "帶開場白的唯讀任務 prompt 不該進佇列"
+payload "${PRE}你漏掉了一步" | HOME="$H7" USERPROFILE="$H7" "$PY" "$CAPTURE" >/dev/null
+[ "$(wc -l < "$Q7" | tr -d ' ')" = 1 ] || fail "開場白後面的糾正應仍記錄"
+
 # --- feedback-reminder ---
 R="$TMP/rhome"; RF="$R/.claude/feedback-loop"
 rrun() { HOME="$R" USERPROFILE="$R" "$PY" "$REMINDER"; }
