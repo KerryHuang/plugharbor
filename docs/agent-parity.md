@@ -108,6 +108,27 @@ Codex 0.166.0 與 agy 都讀專案根的 `.agents/skills/<skill>/SKILL.md`；Cod
 - pi 的專案層檔案要信任才載入：沒加 `--approve` 的非互動執行，專案的 skill 不會出現（互動模式第一次開專案時會問）。pi 沒有列 skill 的子命令，只能在專案目錄用 `pi --approve -p` 問模型。
 - agy：`.agents/skills/` 下的目錄 symlink 與檔案 symlink 都不會載入，只有實體複本出現在 skill 清單；沒載入的同名 skill 會被別處的同名 skill 頂替。所以 `install-project.sh` 偵測到 agy 就預設複製（`PLUGHARBOR_LINK_MODE=symlink` 可改回），代價是 plugharbor 更新後要重跑。
 
+## 跨 CLI 實測（Windows）
+
+版本：Claude Code 2.1.358、Codex 0.180.0、agy 1.6.7、pi 1.12.0、Orca 1.4.327。格子依序是「載入／skill／hook」：✅ 實測 2027-01-01 通過，「無」是沒有該項，「—」是本輪沒跑。只列本輪抽測的 6 個 plugin，其餘未驗證。
+
+| plugin | Claude Code | Codex | agy | pi | Orca | herdr |
+|---|---|---|---|---|---|---|
+| guardrails | ✅ 0.1.3／無／✅ | ✅ 0.1.3／無／✅（adapter 擋下） | 未驗證（額度用盡）／無／無 | ✅ 0.1.3／無／✅ | Claude ✅、Codex ✅（adapter 擋下）；pi、agy 未驗證 | 本機無 herdr，沿用上次結果 |
+| workspace | ✅ 3.0.5／✅／— | ✅ 3.0.5／✅／— | 未驗證（額度用盡） | ✅ 3.0.5／✅／— | 未驗證（本輪沒跑） | 同上 |
+| agent-ops | ✅ 0.78.1／✅／— | ✅ 0.77.0／✅／— | 未驗證（額度用盡） | ✅ 0.77.0／✅／— | 未驗證（本輪沒跑） | 同上 |
+| governance | ✅ 0.4.3／✅／— | ✅ 0.4.2／✅／— | 未驗證（額度用盡） | ✅ 0.4.2／✅／— | 未驗證（本輪沒跑） | 同上 |
+| lifecycle | ✅ 6.3.9／✅／無 | ✅ 6.3.9（專案層 `.agents/skills`）／✅／無 | 未驗證（額度用盡）／—／無 | ✅ 6.3.9／✅／無 | 未驗證（本輪沒跑） | 同上 |
+| research | ✅ 0.8.1／✅／無 | ✅ 0.8.1／✅／無 | 未驗證（額度用盡）／—／無 | ✅ 0.8.1／✅／無 | 未驗證（本輪沒跑） | 同上 |
+
+- 「skill」是讀代表性 skill 並答出第一步：`workspace:commit`、`agent-dispatch`、`context-hygiene`、`spec`、`plugin-harvest`。Claude 的「載入」另以 `--output-format stream-json` 的 init 清單核對。
+- hook 欄只測 `git add -A`。Codex 的拒絕訊息來自 adapter 的 `tool-policy.mjs`；plugin 的 `guard.py` 是否也拒絕，未驗證（Orca 的 Codex worker 從本機 log 看到 guardrails 的 PreToolUse 有執行）。
+- `guard.py` 餵壞掉的 stdin：exit 0（放行）。
+- guardrails 的 PreToolUse matcher 是 `Bash|Write|Edit|MultiEdit`，不含 `PowerShell`；Claude 用 PowerShell 工具下 git 指令是否被擋，未驗證。
+- agy：回 429 `RESOURCE_EXHAUSTED`，呼叫時顯示約 72 小時後重置。
+- pi：預設的 anthropic provider 登入過期（`invalid_grant`），本輪改用 `--model claude-bridge/claude-sonnet-5-6`；lifecycle 另加 `--approve`。pi 的 `agent-ops`、`governance` 清單不含限手動叫用的 skill。
+- Orca：pi 依 `orca-long-task.md` 的 Windows 限制沒有開 worker；agy 因額度沒有開。
+
 ## 已知落差
 
 - **pi 套件自動掃描**：除 `session-style`（僅 Claude Code hooks）外，其餘 19 個 plugin 都有 `package.json`，`install.sh` 掃到 `pi` 欄位就寫進 packages，不用另外維護清單。
